@@ -160,6 +160,83 @@ function Send-HxPosture([string]$version) {
     Send-Report $key $p
     [IO.File]::WriteAllText($stamp,$version+' '+[string]$p.sampled)
 }
+# HX CONFIG CHECKS 1.0: read-only configuration facts for the server's detection templates and baseline checks.
+# A fixed list of registry values, services, listening ports and settings; nothing is changed and no text from the
+# server is run. Sent from the heartbeat at most once an hour and after an agent update.
+$HxFactRegistry=@(
+ @('lsa.RunAsPPL','HKLM:\SYSTEM\CurrentControlSet\Control\Lsa','RunAsPPL'),
+ @('lsa.LmCompatibilityLevel','HKLM:\SYSTEM\CurrentControlSet\Control\Lsa','LmCompatibilityLevel'),
+ @('lsa.NoLMHash','HKLM:\SYSTEM\CurrentControlSet\Control\Lsa','NoLMHash'),
+ @('lsa.RestrictAnonymous','HKLM:\SYSTEM\CurrentControlSet\Control\Lsa','RestrictAnonymous'),
+ @('lsa.RestrictAnonymousSAM','HKLM:\SYSTEM\CurrentControlSet\Control\Lsa','RestrictAnonymousSAM'),
+ @('wdigest.UseLogonCredential','HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest','UseLogonCredential'),
+ @('uac.EnableLUA','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System','EnableLUA'),
+ @('uac.ConsentPromptBehaviorAdmin','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System','ConsentPromptBehaviorAdmin'),
+ @('autorun.NoDriveTypeAutoRun','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer','NoDriveTypeAutoRun'),
+ @('dns.EnableMulticast','HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient','EnableMulticast'),
+ @('winrm.AllowUnencryptedTraffic','HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service','AllowUnencryptedTraffic'),
+ @('winrm.AllowBasic','HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service','AllowBasic'),
+ @('ps.EnableScriptBlockLogging','HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging','EnableScriptBlockLogging'),
+ @('rdp.fDenyTSConnections','HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server','fDenyTSConnections'),
+ @('rdp.UserAuthentication','HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp','UserAuthentication'),
+ @('rdp.MinEncryptionLevel','HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp','MinEncryptionLevel'),
+ @('smb.server.SMB1','HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters','SMB1'),
+ @('smb.server.DisableCompression','HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters','DisableCompression'),
+ @('smb.server.RequireSecuritySignature','HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters','RequireSecuritySignature'),
+ @('smb.client.RequireSecuritySignature','HKLM:\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters','RequireSecuritySignature'),
+ @('smb.client.mrxsmb10.Start','HKLM:\SYSTEM\CurrentControlSet\Services\mrxsmb10','Start'),
+ @('print.RestrictDriverInstallationToAdministrators','HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Printers\PointAndPrint','RestrictDriverInstallationToAdministrators'),
+ @('print.RegisterSpoolerRemoteRpcEndPoint','HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Printers','RegisterSpoolerRemoteRpcEndPoint'),
+ @('schannel.TLS10.Server.Enabled','HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\TLS 1.0\Server','Enabled'),
+ @('schannel.TLS11.Server.Enabled','HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\TLS 1.1\Server','Enabled'),
+ @('schannel.SSL30.Server.Enabled','HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\SSL 3.0\Server','Enabled'),
+ @('tcpip6.DisabledComponents','HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters','DisabledComponents'),
+ @('defender.DisableAntiSpyware','HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender','DisableAntiSpyware')
+)
+$HxFactServices=@('Spooler','TermServLicensing','RemoteRegistry','WinRM','SSDPSRV','upnphost','W3SVC','FTPSVC','TermService','SNMP','TlntSvr','sshd','LanmanServer','WebClient','Browser','XboxGipSvc','MSiSCSI')
+function Get-HxFacts([string]$version) {
+    $f=[ordered]@{}
+    foreach($r in $HxFactRegistry){
+        try{$v=(Get-ItemProperty -LiteralPath $r[1] -Name $r[2] -ErrorAction Stop).($r[2]);if($v -is [int] -or $v -is [long] -or $v -is [uint32]){$f['reg.'+$r[0]]=[long]$v}else{$f['reg.'+$r[0]]=ConvertTo-HxPostureText $v 200}}catch{$f['reg.'+$r[0]]=$null}
+    }
+    try{$smb=Get-SmbServerConfiguration -ErrorAction Stop;$f['smb.server.smb1_enabled']=[bool]$smb.EnableSMB1Protocol;$f['smb.server.signing_required']=[bool]$smb.RequireSecuritySignature;$f['smb.server.encrypt_data']=[bool]$smb.EncryptData}catch{}
+    try{
+        $run=New-Object System.Collections.ArrayList;$start=@{}
+        foreach($s in (Get-CimInstance Win32_Service -ErrorAction Stop)){
+            if($s.State -eq 'Running' -and $run.Count -lt 400){[void]$run.Add((ConvertTo-HxPostureText $s.Name 80))}
+            if($HxFactServices -contains $s.Name){$f['svc.'+$s.Name+'.start']=ConvertTo-HxPostureText $s.StartMode 20;$f['svc.'+$s.Name+'.state']=ConvertTo-HxPostureText $s.State 20}
+        }
+        $f['svc.running']=@($run|Sort-Object -Unique)
+    }catch{}
+    try{
+        $names=@{};foreach($p in (Get-Process -ErrorAction SilentlyContinue)){$names[[int]$p.Id]=$p.ProcessName}
+        $l=New-Object System.Collections.ArrayList
+        foreach($c in (Get-NetTCPConnection -State Listen -ErrorAction Stop)){if($l.Count -ge 300){break};[void]$l.Add((ConvertTo-HxPostureText ($c.LocalAddress+':'+$c.LocalPort+' '+$names[[int]$c.OwningProcess]) 120))}
+        $f['listen.tcp']=@($l|Sort-Object -Unique)
+        $u=New-Object System.Collections.ArrayList
+        foreach($c in (Get-NetUDPEndpoint -ErrorAction Stop)){if($u.Count -ge 300){break};[void]$u.Add((ConvertTo-HxPostureText ($c.LocalAddress+':'+$c.LocalPort+' '+$names[[int]$c.OwningProcess]) 120))}
+        $f['listen.udp']=@($u|Sort-Object -Unique)
+    }catch{}
+    try{$b=@(Get-NetAdapterBinding -ComponentID ms_tcpip6 -ErrorAction Stop|Where-Object{$_.Enabled});$f['net.ipv6_bound']=($b.Count -gt 0)}catch{}
+    try{$g=Get-CimInstance Win32_UserAccount -Filter "LocalAccount=True AND SID LIKE '%-501'" -ErrorAction Stop|Select-Object -First 1;if($g){$f['accounts.guest_enabled']=-not [bool]$g.Disabled}}catch{}
+    try{
+        foreach($line in (& net.exe accounts 2>$null)){
+            if($line -match '^\s*Minimum password length\s+(\d+)'){$f['policy.min_password_length']=[long]$Matches[1]}
+            elseif($line -match '^\s*Maximum password age \(days\):\s+(\S+)'){$f['policy.max_password_age']=ConvertTo-HxPostureText $Matches[1] 20}
+            elseif($line -match '^\s*Lockout threshold:\s+(\S+)'){$f['policy.lockout_threshold']=ConvertTo-HxPostureText $Matches[1] 20}
+            elseif($line -match '^\s*Length of password history maintained:\s+(\S+)'){$f['policy.password_history']=ConvertTo-HxPostureText $Matches[1] 20}
+        }
+    }catch{}
+    try{$ps2=Get-WindowsOptionalFeature -Online -FeatureName MicrosoftWindowsPowerShellV2Root -ErrorAction Stop;$f['feature.powershell_v2']=([string]$ps2.State -eq 'Enabled')}catch{}
+    return @{mode='config';version=$version;facts=$f}
+}
+function Send-HxFacts([string]$version) {
+    $stamp=Join-Path $base 'config.sent';$now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    try{$s=([IO.File]::ReadAllText($stamp)).Split(' ');$age=$now-[double]$s[1];if($s[0] -ceq $version -and $age -ge 0 -and $age -lt 3600){return}}catch{}
+    $p=Get-HxFacts $version;$p.host=$hostName;$p.kind='windows';$p.sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    Send-Report $key $p
+    [IO.File]::WriteAllText($stamp,$version+' '+[string]$p.sampled)
+}
 # HX REMOTE EXTRAS 1.0.0: network adapters (MAC and IPv4 networks) for Wake-on-LAN, and the magic packet itself.
 function Get-HxNics {
     $rows=@()
@@ -2396,6 +2473,7 @@ if($Mode -eq 'heartbeat' -and $PSCommandPath -eq (Join-Path $base 'agent.ps1')){
 }
 if($Mode -eq 'heartbeat'){
     try{Send-HxPosture ([string]$r.version)}catch{Write-Warning ('Posture not sent: '+$_.Exception.GetType().Name)}
+    try{Send-HxFacts ([string]$r.version)}catch{Write-Warning ('Configuration facts not sent: '+$_.Exception.GetType().Name)}
 }
 
 # HyperX Ops ran a native-OpenSSH password pilot on one named Windows Server host. HyperX RMM uses the agent shell on

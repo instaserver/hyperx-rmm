@@ -48,3 +48,5 @@
 .vx-accept{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:8px;margin:4px 0;max-width:640px}
 .vx-accept input{flex:1 1 260px;min-width:200px}
 .vx-detail th{white-space:nowrap}.vx-detail td:first-child{white-space:nowrap}
+.vx-ok-pill{color:#052e16;background:#4ade80;border-color:#4ade80}
+.vx-exp{display:flex;flex-direction:column;gap:3px;align-items:flex-start;max-width:260px}

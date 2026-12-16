@@ -508,6 +508,9 @@ def automation_view(read_only):
 # HX POSTURE 1.0: security posture page.
 FILES['/posture.js']=('posture.js','application/javascript; charset=utf-8')
 FILES['/posture.css']=('posture.css','text/css; charset=utf-8')
+# HX CONFIG CHECKS 1.0: Configuration checks page.
+FILES['/checks.js']=('checks.js','application/javascript; charset=utf-8')
+FILES['/checks.css']=('checks.css','text/css; charset=utf-8')
 # HX INVENTORY 1.0 + HX VULNERABILITY INTELLIGENCE 1.0: software inventory and vulnerability findings, written by
 # hyperx-rmm-vuln (ops/vuln/hxvuln.py). Read-only here.
 FILES['/vuln.js']=('vuln.js','application/javascript; charset=utf-8')
@@ -725,6 +728,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path=='/api/posture': # HX POSTURE 1.0: written by the Sentinel collector
                 f=ROOT/'posture.json'
                 raw=f.read_bytes() if f.exists() else json.dumps({'schema':1,'waiting':True,'hosts':[]}).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/checks': # HX CONFIG CHECKS 1.0: written by the Sentinel collector
+                f=ROOT/'checks.json'
+                raw=f.read_bytes() if f.exists() else json.dumps({'schema':1,'waiting':True,'hosts':[],'checks':[]}).encode(); mime='application/json; charset=utf-8'
             elif u.path in ('/api/vulnerabilities','/api/inventory'): # HX VULNERABILITY INTELLIGENCE 1.0
                 f=ROOT/('vulnerabilities.json' if u.path=='/api/vulnerabilities' else 'inventory.json')
                 raw=f.read_bytes() if f.exists() else json.dumps({'schema':1,'waiting':True,'enabled':False,'hosts':[] if u.path=='/api/inventory' else {}}).encode(); mime='application/json; charset=utf-8'

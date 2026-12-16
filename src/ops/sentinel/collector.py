@@ -297,5 +297,8 @@ def main():
     try:  # HX POSTURE 1.0: the Posture page (read-only)
         import posture; posture.write(registered,now,ROOT/'posture.json')
     except Exception as e:print('Posture not written:',type(e).__name__)
+    try:  # HX CONFIG CHECKS 1.0: baseline checks, drift alerts and the compliance view (read-only)
+        import hxchecks; hxchecks.write(registered,now,ROOT/'checks.json',ROOT/'checks-state.json')
+    except Exception as e:print('Configuration checks not written:',type(e).__name__)
     print(f'Sentinel: {len(registered)} enrolled, {len(result["incidents"])} open incidents')
 if __name__=='__main__':main()

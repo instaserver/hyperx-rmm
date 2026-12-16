@@ -163,6 +163,91 @@ def os_info(path='/etc/os-release'):
         if found.get(pkg):out.update(product=name,product_version=found[pkg]);break
     return out
 
+# HX CONFIG CHECKS 1.0: read-only configuration facts for the server's detection templates and baseline checks.
+# A fixed list of settings, read from files, /proc and status commands; nothing is changed and no server-supplied
+# text is run. Sent from the heartbeat at most once an hour and after an agent update.
+FACTS_SYSCTL=('kernel.randomize_va_space','kernel.kptr_restrict','kernel.dmesg_restrict','kernel.yama.ptrace_scope','kernel.unprivileged_bpf_disabled',
+ 'kernel.unprivileged_userns_clone','fs.suid_dumpable','fs.protected_hardlinks','fs.protected_symlinks','net.ipv4.ip_forward','net.ipv4.tcp_syncookies',
+ 'net.ipv4.conf.all.accept_redirects','net.ipv4.conf.all.send_redirects','net.ipv4.conf.all.accept_source_route','net.ipv4.conf.all.rp_filter',
+ 'net.ipv4.conf.all.log_martians','net.ipv4.icmp_echo_ignore_broadcasts','net.ipv6.conf.all.accept_redirects','net.ipv6.conf.all.disable_ipv6')
+FACTS_SSHD=('permitrootlogin','passwordauthentication','permitemptypasswords','kbdinteractiveauthentication','pubkeyauthentication','hostbasedauthentication',
+ 'ignorerhosts','x11forwarding','allowtcpforwarding','allowagentforwarding','maxauthtries','logingracetime','clientaliveinterval','clientalivecountmax',
+ 'maxsessions','maxstartups','usepam','loglevel','ciphers','macs','kexalgorithms','port')
+FACTS_FILES=('/etc/passwd','/etc/shadow','/etc/group','/etc/gshadow','/etc/ssh/sshd_config','/etc/crontab','/etc/sudoers')
+FACTS_MOUNTS=('/tmp','/dev/shm','/var/tmp','/home')
+FACTS_MODULES=('cramfs','freevxfs','hfs','hfsplus','jffs2','squashfs','udf','usb_storage','dccp','sctp','rds','tipc')
+FACTS_LOGIN=('PASS_MAX_DAYS','PASS_MIN_DAYS','PASS_WARN_AGE','UMASK','ENCRYPT_METHOD')
+def facts_listen(proto):
+    import re
+    rc,out=pcmd(['ss','-H','-ln'+('t' if proto=='tcp' else 'u')+'p'],10)
+    rows=[]
+    for line in out.splitlines()[:400]:
+        f=line.split()
+        if len(f)<5:continue
+        local=f[3];proc=''
+        m=re.search(r'users:\(\("([^"]{1,60})"',line)
+        if m:proc=m.group(1)
+        rows.append(pt(local+' '+proc,120))
+    return sorted(set(rows))[:300]
+def facts_units(args):
+    rc,out=pcmd(['systemctl']+args+['--type=service','--no-legend','--plain','--no-pager'],10)
+    names=set()
+    for l in out.splitlines():
+        u=(l.split() or [''])[0]
+        if u.endswith('.service'):names.add(pt(u[:-8],80))
+    return sorted(names)[:400]
+def facts():
+    import platform
+    f={}
+    for k in FACTS_SYSCTL:
+        v=safe(lambda k=k:pathlib.Path('/proc/sys/'+k.replace('.','/')).read_text().strip())
+        if v is not None:f['sysctl.'+k]=pt(v,60)
+    sshd=ptool('sshd')
+    if sshd:
+        rc,out=safe(lambda:pcmd([sshd,'-T'],10),(1,''))
+        if rc==0:
+            seen={}
+            for line in out.splitlines():
+                k,_,v=line.partition(' ')
+                if k in FACTS_SSHD and k not in seen:seen[k]=v
+            for k,v in seen.items():f['sshd.'+k]=pt(v,600)
+    f['sshd.installed']=bool(sshd)
+    if ptool('systemctl'):
+        f['svc.running']=safe(lambda:facts_units(['list-units','--state=running']),[])
+        f['svc.enabled']=safe(lambda:facts_units(['list-unit-files','--state=enabled']),[])
+    if ptool('ss'):f['listen.tcp']=safe(lambda:facts_listen('tcp'),[]);f['listen.udp']=safe(lambda:facts_listen('udp'),[])
+    for path in FACTS_FILES:
+        try:
+            st=os.stat(path);import pwd,grp
+            f['file.'+path]=pt('%04o %s:%s'%(st.st_mode&0o7777,safe(lambda:pwd.getpwuid(st.st_uid).pw_name,str(st.st_uid)),safe(lambda:grp.getgrgid(st.st_gid).gr_name,str(st.st_gid))),80)
+        except OSError:f['file.'+path]=None
+    mounts={}
+    for line in (safe(lambda:pathlib.Path('/proc/mounts').read_text(),'') or '').splitlines():
+        x=line.split()
+        if len(x)>=4 and x[1] in FACTS_MOUNTS:mounts[x[1]]=x[3]
+    for mp in FACTS_MOUNTS:f['mount.'+mp]=pt(mounts[mp],200) if mp in mounts else None
+    loaded={l.split()[0] for l in (safe(lambda:pathlib.Path('/proc/modules').read_text(),'') or '').splitlines() if l.split()}
+    for m in FACTS_MODULES:f['module.'+m]=m in loaded
+    for line in (safe(lambda:pathlib.Path('/etc/login.defs').read_text(errors='replace'),'') or '').splitlines():
+        x=line.split()
+        if len(x)>=2 and x[0] in FACTS_LOGIN:f['login.'+x[0]]=pt(x[1],40)
+    empty=[]
+    for line in (safe(lambda:pathlib.Path('/etc/shadow').read_text(errors='replace'),'') or '').splitlines():
+        x=line.split(':')
+        if len(x)>=2 and x[1]=='':empty.append(pt(x[0],64))
+    f['accounts.empty_password']=sorted(empty)[:50]
+    aa=safe(lambda:pathlib.Path('/sys/module/apparmor/parameters/enabled').read_text().strip())
+    f['mac.apparmor']=aa=='Y' if aa is not None else None
+    se=ptool('getenforce')
+    if se:f['mac.selinux']=pt(safe(lambda:pcmd([se],5)[1],'').strip().lower(),20)
+    f['kernel.release']=pt(platform.release(),80)
+    return dict(mode='config',version=VERSION,facts=f)
+def facts_send(key):
+    stamp=BASE/'config.sent'
+    if not posture_due(stamp):return
+    r=facts();r.update(host=HOST,kind='linux',sampled=time.time());send(key,r)
+    stamp.write_text(VERSION+' '+str(int(r['sampled'])))
+
 # HX POSTURE 1.0: read-only security posture (firewall, disk encryption, Secure Boot, administrator accounts and
 # automatic updates). Sent from the heartbeat at most once an hour and after an agent update. Nothing here changes
 # the host: every command below only reads state.
@@ -1308,6 +1393,8 @@ if __name__=='__main__':
         except Exception as e:print('Native SSH provisioning:',str(e)[:160],file=sys.stderr)
         try:posture_send(key)
         except Exception as e:print('Posture not sent:',type(e).__name__,file=sys.stderr)
+        try:facts_send(key)
+        except Exception as e:print('Configuration facts not sent:',type(e).__name__,file=sys.stderr)
     if mode=='patch':
         try:
             inv=inventory();inv.update(host=HOST,kind='linux',sampled=time.time());send(key,inv)
