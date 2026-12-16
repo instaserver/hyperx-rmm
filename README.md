@@ -111,6 +111,7 @@ for web remote desktop with an RDP session open.
 | 📊 **Reports** | Weekly or monthly PDF and CSV reports e-mailed to you: patch compliance, vulnerabilities (open, overdue, accepted, mean time to fix), inventory, backups, security posture and uptime, for every device or one device group ([details](docs/REPORTS.md)) |
 | 🧩 **Enterprise integrations** | Optional: audit and security events to a SIEM (CEF or JSON over syslog), tickets in Jira, ServiceNow, Zendesk or a webhook from incidents and vulnerabilities, read-only Intune and Entra ID sync that flags unmanaged devices |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
+| 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
@@ -362,6 +363,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
 - [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
+- [Clients and sites (multi-tenancy)](docs/CLIENTS.md)
 - [Scheduled PDF and CSV reports](docs/REPORTS.md)
 - [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)

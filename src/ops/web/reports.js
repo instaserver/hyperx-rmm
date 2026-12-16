@@ -65,6 +65,7 @@ function confirmButton(label, run) {
 }
 const groupSelect = (value, id) => h('select', {id, 'aria-label': 'Devices'},
  h('option', {value: '', text: 'All devices'}),
+ ...(S.clients || []).map(c => { const o = h('option', {value: 'client:' + c.id, text: `Client: ${c.name} (${c.count})`}); if (value === 'client:' + c.id) o.selected = true; return o; }),   // HX CLIENTS 1.0
  ...(S.groups || []).map(g => { const o = h('option', {value: String(g.id), text: `${g.name} (${g.count})`}); if (value === g.id) o.selected = true; return o; }));
 const kindBoxes = (chosen, name) => h('div', {class: 'rp-kinds'}, ...S.kinds.map(k =>
  h('label', {class: 'rp-check'}, h('input', {type: 'checkbox', name, value: k.key, checked: chosen.includes(k.key)}), ' ' + k.title)));
@@ -118,7 +119,7 @@ function editor(s) {
   h('h2', {text: isNew ? 'New report schedule' : 'Change “' + s.name + '”'}),
   h('div', {class: 'rp-grid'},
    h('label', {}, h('span', {text: 'Name'}), name),
-   h('label', {}, h('span', {text: 'Devices'}), groupSelect(s.group_id ?? null, 'rp-ed-group')),
+   h('label', {}, h('span', {text: 'Devices'}), groupSelect(s.client_id ? 'client:' + s.client_id : s.group_id ?? null, 'rp-ed-group')),
    h('div', {class: 'rp-field'}, h('span', {text: 'When'}), h('div', {class: 'rp-row'}, freq, weekday, monthday, at)),
    h('div', {class: 'rp-field'}, h('span', {text: 'Format'}), h('div', {class: 'rp-row'}, h('label', {class: 'rp-check'}, pdf, ' PDF'), h('label', {class: 'rp-check'}, csv, ' CSV')))),
   h('div', {class: 'rp-field'}, h('span', {text: 'Reports'}), kindBoxes(s.kinds || ['patch'], 'rp-ed-kind')),
@@ -133,7 +134,7 @@ function editor(s) {
   const formats = [pdf.checked && 'pdf', csv.checked && 'csv'].filter(Boolean);
   const g = form.querySelector('#rp-ed-group').value;
   act(msg, {action: 'save', id: s.id ?? null, schedule: {name: name.value, kinds: picked(form, 'rp-ed-kind'), formats, frequency: freq.value,
-   weekday: +weekday.value, monthday: +monthday.value, at: at.value, group: g ? +g : null, recipients: to.value, enabled: on.checked}},
+   weekday: +weekday.value, monthday: +monthday.value, at: at.value, group: g ? (g.startsWith('client:') ? g : +g) : null, recipients: to.value, enabled: on.checked}},
    () => { editing = null; });
  });
  return form;
@@ -157,7 +158,7 @@ function schedulesPanel(admin) {
   const msg = h('span', {class: 'rp-msg', role: 'status'});
   return h('tr', {class: s.enabled ? '' : 'rp-off'},
    h('td', {}, h('strong', {text: s.name}), s.enabled ? null : h('span', {class: 'rp-pill', text: 'Paused'}),
-    h('div', {class: 'rp-sub', text: (s.group_id ? (groupName(s.group_id) || s.group_name || 'Deleted group') : 'All devices') + ' · ' + s.formats.map(f => f.toUpperCase()).join(' + ')})),
+    h('div', {class: 'rp-sub', text: (s.client_id ? 'Client: ' + (s.group_name || '#' + s.client_id) : s.group_id ? (groupName(s.group_id) || s.group_name || 'Deleted group') : 'All devices') + ' · ' + s.formats.map(f => f.toUpperCase()).join(' + ')})),
    h('td', {text: s.kinds.map(kindTitle).join(', ')}),
    h('td', {}, cadence(s), h('div', {class: 'rp-sub', text: s.enabled ? 'Next: ' + (s.next_run ? when(s.next_run) : 'worked out within a minute') : 'Paused'})),
    h('td', {class: 'rp-to', text: s.recipients.length ? s.recipients.join(', ') : 'E-mail channel recipients'}),

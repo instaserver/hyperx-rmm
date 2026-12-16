@@ -222,6 +222,7 @@ class Store:
         return web.json_response({'ok':True,'until':now+STEPUP,'method':used})
     async def list_users(self,r):
         actor=self.require(r,admin=False);u=self.users();s=self.sessions();cfg=DIR.load()
+        if hxrbac.role_of(self.current(r)).get('clients') is not None:u={k:v for k,v in u.items() if k==actor} # HX CLIENTS 1.0: a role limited to clients sees no other people
         return web.json_response({'actor':actor,'read_only':not hxrbac.is_admin(self.current(r)),'roles':hxrbac.names(),'local_admins':local_admins(u),
             'directory':{'ad':cfg['ad']['enabled'],'entra':cfg['entra']['enabled'],'oidc':OIDC.load()['enabled']},
             'users':[{'username':n,'enabled':v['enabled'],'role':role(v),'source':source(v),'display':v.get('display',''),'upn':v.get('upn',''),
@@ -279,11 +280,18 @@ class Store:
             import hxgroups;snap=hxgroups.snapshot()
             return [{'id':g['id'],'name':g['name'],'count':len(g.get('members',[]))} for g in snap.get('groups',[])]
         except Exception:return None
+    def clients(self): # HX CLIENTS 1.0: the clients a role can be limited to
+        try:
+            import hxclients
+            return [{'id':c['id'],'name':c['name'],'count':c['devices']} for c in hxclients.snapshot()['clients']]
+        except Exception:return None
     async def roles(self,r):
-        self.require(r,admin=False);d=hxrbac.load();u=self.users();groups=await asyncio.to_thread(self.device_groups)
+        self.require(r,admin=False);d=hxrbac.load();u=self.users();groups=await asyncio.to_thread(self.device_groups);clients=await asyncio.to_thread(self.clients)
         out=hxrbac.public(d)
-        for x in out['roles']:x['users']=sorted(n for n,v in u.items() if role(v)==x['id'])
-        return web.json_response(dict(out,groups=groups,can_edit=hxrbac.is_admin(self.current(r))))
+        limited=hxrbac.role_of(self.current(r)).get('clients')
+        for x in out['roles']:x['users']=sorted(n for n,v in u.items() if role(v)==x['id']) if limited is None else []
+        if limited is not None:clients=[c for c in clients or [] if c['id'] in limited] # HX CLIENTS 1.0
+        return web.json_response(dict(out,groups=groups,clients=clients,can_edit=hxrbac.is_admin(self.current(r))))
     def role_users(self,rid):
         u=self.users();cfg=DIR.load();oc=OIDC.load()
         mapped=[g['name'] for g in cfg['ad']['groups']+cfg['entra']['groups']+oc['groups'] if g.get('role')==rid]
@@ -297,14 +305,14 @@ class Store:
                     rid=d.get('id')
                     if rid is not None and rid not in roles:raise ValueError('Unknown role')
                     if rid is None and len(roles)>=hxrbac.MAX_ROLES:raise ValueError('At most %d custom roles'%hxrbac.MAX_ROLES)
-                    groups=await asyncio.to_thread(self.device_groups)
-                    new=hxrbac.validate(d.get('role'),roles,rid,{g['id'] for g in groups} if groups is not None else None)
+                    groups=await asyncio.to_thread(self.device_groups);clients=await asyncio.to_thread(self.clients)
+                    new=hxrbac.validate(d.get('role'),roles,rid,{g['id'] for g in groups} if groups is not None else None,{c['id'] for c in clients} if clients is not None else None)
                     old=roles.get(rid);rid=rid or hxrbac.new_id(roles);roles[rid]=new
-                    if old and any(old.get(k)!=new[k] for k in ('permissions','groups','approval')):
+                    if old and any(old.get(k)!=new[k] for k in ('permissions','groups','clients','approval')):
                         # What the role allows changed: its people sign in again (every service also reads roles live).
                         ended,_=self.role_users(rid)
                     what='role.update' if old else 'role.create';target=new['name']
-                    detail={'permissions':new['permissions'],'device_groups':new['groups'] or 'all devices','four_eyes':new['approval'],'sessions_ended':ended}
+                    detail={'permissions':new['permissions'],'device_groups':new['groups'] or 'all devices','clients':new['clients'] or 'all clients','four_eyes':new['approval'],'sessions_ended':ended}
                 elif action=='delete':
                     rid=d.get('id')
                     if rid not in roles:raise ValueError('Unknown role')
@@ -327,6 +335,11 @@ class Store:
         if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
         try:rows=await asyncio.to_thread(hxapprovals.listing,200)
         except Exception:raise web.HTTPServiceUnavailable(text='The approvals store cannot be read right now')
+        limited=hxrbac.role_of(s).get('clients')
+        if limited is not None: # HX CLIENTS 1.0: only requests about this role's own clients' devices
+            try:mine=await asyncio.to_thread(hxrbac.client_hosts,limited)
+            except Exception:mine=set()
+            rows=[x for x in rows if x.get('hosts') and isinstance(x['hosts'],list) and all(str(h).upper() in mine for h in x['hosts'])]
         for x in rows:x['can_decide']=x['state']=='pending' and x['requester']!=s['user'] and await asyncio.to_thread(hxrbac.can,s,x['permission'],x['hosts'])
         return web.json_response({'user':s['user'],'requests':rows})
     async def approvals_decide(self,r):

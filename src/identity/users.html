@@ -13,7 +13,7 @@
 <!-- HX RMM ROLES 1.0.0: custom roles and four-eyes approval -->
 <div id="tab-roles" hidden>
 <section class="panel"><h2>Roles</h2><p class="muted">A role is a set of permissions. A custom role can be limited to some device groups: then its people can act only on the devices in those groups, and the role holds device permissions only. Four-eyes approval makes an action wait until a second person with the same permission approves it. Managing users, roles and sign-in always needs an Administrator.</p>
-<div class="tablewrap"><table><thead><tr><th>Role</th><th>Permissions</th><th>Devices</th><th>Four-eyes approval</th><th>People</th><th></th></tr></thead><tbody id="role-rows"></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Role</th><th>Permissions</th><th>Devices and clients</th><th>Four-eyes approval</th><th>People</th><th></th></tr></thead><tbody id="role-rows"></tbody></table></div>
 <div class="row" data-admin><button type="button" id="role-new">New role</button></div></section>
 <section class="panel" id="role-edit" hidden><h2 id="role-title">New role</h2>
 <form id="role-form" class="grid2" autocomplete="off">
@@ -21,6 +21,7 @@
 <label>Description<input id="role-desc" maxlength="200" placeholder="First-line support for the branch offices"></label>
 <fieldset class="wide perms" id="role-perms"><legend>Permissions</legend></fieldset>
 <fieldset class="wide perms"><legend>Devices</legend><label class="check"><input type="radio" name="role-scope" value="all" checked> All devices</label><label class="check"><input type="radio" name="role-scope" value="groups"> Only devices in these groups</label><div id="role-groups" class="perms-list"></div><small class="hint" id="role-groups-hint"></small></fieldset>
+<fieldset class="wide perms"><legend>Clients</legend><label class="check"><input type="radio" name="role-clients" value="all" checked> All clients</label><label class="check"><input type="radio" name="role-clients" value="some"> Only these clients: people with this role see nothing else</label><div id="role-client-list" class="perms-list"></div><small class="hint" id="role-clients-hint"></small></fieldset>
 <fieldset class="wide perms" id="role-approval"><legend>Four-eyes approval: these actions wait for a second person</legend></fieldset>
 <div class="row wide"><button type="submit">Save role</button><button type="button" class="secondary" id="role-cancel">Cancel</button><button type="button" class="secondary danger" id="role-delete" hidden>Delete role</button></div>
 </form><p class="muted small">When a role's permissions, devices or approvals change, its people are signed out and sign in again with the new rights.</p></section>

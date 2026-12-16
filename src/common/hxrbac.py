@@ -8,6 +8,9 @@ Custom roles (made on Users > Roles) hold a set of permissions from PERMISSIONS 
 list of device groups. A role with a scope may only act on devices in those groups, and holds device permissions
 only (a server-wide permission such as Settings would reach past its scope).
 
+A custom role may also be limited to clients (hxclients, HX CLIENTS 1.0): its people see only those clients' devices
+on every page, and may act only on them. Like a group scope, a client limit allows device permissions only.
+
 Four-eyes approval: a role may name permissions from APPROVABLE whose actions need a second person's approval (the
 Administrator role too, through admin_approval). The request waits in hxapprovals until someone else with the same
 permission on the same devices approves it; then the requester repeats the action and it runs once.
@@ -97,8 +100,9 @@ def _label(v, n, what):
     return v
 
 
-def validate(d, roles, rid=None, group_ids=None):
-    """A role from the Roles form. group_ids: the device group ids that exist (None skips that check)."""
+def validate(d, roles, rid=None, group_ids=None, client_ids=None):
+    """A role from the Roles form. group_ids, client_ids: the device group and client ids that exist (None skips
+    that check)."""
     if not isinstance(d, dict):
         raise ValueError('Invalid role')
     name = _label(d.get('name'), 40, 'Role name')
@@ -123,11 +127,23 @@ def validate(d, roles, rid=None, group_ids=None):
         wide = [PERMISSIONS[p][0] for p in perms if PERMISSIONS[p][1] != 'device']
         if wide:
             raise ValueError('A role limited to device groups can only hold device permissions; remove: ' + ', '.join(wide))
+    clients = d.get('clients')
+    if clients in (None, 'all'):
+        clients = None
+    else:
+        if not isinstance(clients, list) or not 1 <= len(clients) <= 100 or any(type(c) is not int for c in clients):
+            raise ValueError('Choose all clients, or 1 to 100 clients')
+        if client_ids is not None and any(c not in client_ids for c in clients):
+            raise ValueError('Unknown client')
+        clients = sorted(set(clients))
+        wide = [PERMISSIONS[p][0] for p in perms if PERMISSIONS[p][1] != 'device']
+        if wide:
+            raise ValueError('A role limited to clients can only hold device permissions; remove: ' + ', '.join(wide))
     approval = d.get('approval') or []
     if not isinstance(approval, list) or any(p not in APPROVABLE for p in approval):
         raise ValueError('Four-eyes approval is available for: ' + ', '.join(PERMISSIONS[p][0] for p in APPROVABLE))
     approval = [p for p in APPROVABLE if p in approval and p in perms]
-    return {'name': name, 'description': desc, 'permissions': perms, 'groups': groups, 'approval': approval}
+    return {'name': name, 'description': desc, 'permissions': perms, 'groups': groups, 'clients': clients, 'approval': approval}
 
 
 def new_id(roles):
@@ -165,28 +181,28 @@ def describe(rid, d=None):
     """A role for the Roles page: permissions, scope and four-eyes in one object."""
     d = d or load()
     if rid == 'admin':
-        return {'id': 'admin', 'name': BUILTIN['admin'], 'builtin': True, 'permissions': list(PERMISSIONS), 'groups': None,
+        return {'id': 'admin', 'name': BUILTIN['admin'], 'builtin': True, 'permissions': list(PERMISSIONS), 'groups': None, 'clients': None,
                 'approval': [p for p in APPROVABLE if p in d.get('admin_approval', [])], 'description': 'Everything, on every device'}
     if rid == 'viewer':
-        return {'id': 'viewer', 'name': BUILTIN['viewer'], 'builtin': True, 'permissions': [], 'groups': None, 'approval': [],
+        return {'id': 'viewer', 'name': BUILTIN['viewer'], 'builtin': True, 'permissions': [], 'groups': None, 'clients': None, 'approval': [],
                 'description': 'Sees every page, changes nothing'}
     r = d['roles'][rid]
-    return dict(r, id=rid, builtin=False)
+    return dict({'clients': None}, **r, id=rid, builtin=False)
 
 
 # ---- checks --------------------------------------------------------------------------------------------------------
 
 def role_of(session, d=None):
-    """The effective role of a session: {'id', 'name', 'permissions': set, 'groups': None|[ids], 'approval': set}.
-    Anything unknown or unreadable is Read-only."""
-    none = {'id': 'viewer', 'name': BUILTIN['viewer'], 'permissions': set(), 'groups': None, 'approval': set()}
+    """The effective role of a session: {'id', 'name', 'permissions': set, 'groups': None|[ids], 'clients': None|[ids],
+    'approval': set}. Anything unknown or unreadable is Read-only; a custom role that cannot be read sees no client."""
+    none = {'id': 'viewer', 'name': BUILTIN['viewer'], 'permissions': set(), 'groups': None, 'clients': None, 'approval': set()}
     if not isinstance(session, dict):
         return none
     role = session.get('role', 'admin')   # sessions from before roles are Administrator sessions
     try:
         if role == 'admin':
             d = d or load()
-            return {'id': 'admin', 'name': BUILTIN['admin'], 'permissions': set(PERMISSIONS), 'groups': None,
+            return {'id': 'admin', 'name': BUILTIN['admin'], 'permissions': set(PERMISSIONS), 'groups': None, 'clients': None,
                     'approval': {p for p in d.get('admin_approval', []) if p in APPROVABLE}}
         if role == 'custom':
             d = d or load()
@@ -194,12 +210,16 @@ def role_of(session, d=None):
             if isinstance(r, dict):
                 perms = {p for p in r.get('permissions', []) if p in PERMISSIONS}
                 groups = r.get('groups')
-                if groups is not None:
+                clients = r.get('clients')
+                if clients is not None and (not isinstance(clients, list) or any(type(c) is not int for c in clients)):
+                    clients = []   # a damaged client limit sees nothing
+                if groups is not None or clients is not None:
                     perms = {p for p in perms if PERMISSIONS[p][1] == 'device'}
-                return {'id': session.get('role_id'), 'name': r.get('name', ''), 'permissions': perms, 'groups': groups,
+                return {'id': session.get('role_id'), 'name': r.get('name', ''), 'permissions': perms, 'groups': groups, 'clients': clients,
                         'approval': {p for p in r.get('approval', []) if p in perms and p in APPROVABLE}}
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        pass
+        if role == 'custom':
+            return dict(none, clients=[])
     return none
 
 
@@ -227,18 +247,32 @@ def scope_hosts(groups, resolve=None):
     return out
 
 
-def in_scope(role, hosts, resolve=None):
-    """True when every host is inside the role's device scope. A scoped role needs named hosts."""
-    if role['groups'] is None or hosts == STOP:
+def client_hosts(clients):
+    """Device names in the given clients (upper case)."""
+    import hxclients
+    return hxclients.hosts_of(clients)
+
+
+def in_scope(role, hosts, resolve=None, clients=None):
+    """True when every host is inside the role's device scope (its groups and its clients). A scoped role needs
+    named hosts."""
+    if (role['groups'] is None and role.get('clients') is None) or hosts == STOP:
         return True
     hosts = [h.upper() for h in hosts or () if isinstance(h, str)]
     if not hosts:
         return False
     try:
-        allowed = scope_hosts(role['groups'], resolve)
-    except Exception:   # the groups store cannot be read: fail closed
+        if role['groups'] is not None:
+            allowed = scope_hosts(role['groups'], resolve)
+            if not all(h in allowed for h in hosts):
+                return False
+        if role.get('clients') is not None:
+            allowed = (clients or client_hosts)(role['clients'])
+            if not all(h in allowed for h in hosts):
+                return False
+    except Exception:   # the groups or clients store cannot be read: fail closed
         return False
-    return all(h in allowed for h in hosts)
+    return True
 
 
 def can(session, perm, hosts=None, resolve=None, d=None):
@@ -340,6 +374,8 @@ def classify(service, path, body=None, query=None):
             return perm, (_hosts(body, 'hosts') if perm == 'scripts' else [])
         return 'settings', []
     if service == 'ops':
+        if path.startswith('/api/clients'):   # clients and sites decide who sees which devices: Administrators only
+            return 'admin', []
         if path.startswith('/api/groups') or path.startswith('/api/docs'):   # device groups; device documentation
             return 'devices', []
         if path.startswith('/api/proxmox'):
@@ -373,8 +409,9 @@ def gate(session, service, path, body=None, query=None, client='', resolve=None,
     if not can(session, perm, hosts, resolve, d):
         label = PERMISSIONS[perm][0]
         if perm in role['permissions']:
-            return Refusal(403, 'Your role (%s) may use %s only on its device groups%s' % (
-                role['name'], label, '' if hosts else '; choose the devices explicitly'))
+            return Refusal(403, 'Your role (%s) may use %s only on its %s%s' % (
+                role['name'], label, 'clients\' devices' if role.get('clients') is not None and role['groups'] is None else 'device groups',
+                '' if hosts else '; choose the devices explicitly'))
         return Refusal(403, 'Your role (%s) does not include %s. Ask a HyperX RMM administrator.' % (role['name'], label))
     if perm not in role['approval']:
         return None
@@ -423,4 +460,5 @@ def public(d=None):
 def summary(session):
     """For /auth/api/me: what the browser may offer."""
     r = role_of(session)
-    return {'role_name': r['name'], 'permissions': sorted(r['permissions']), 'groups': r['groups'], 'approval': sorted(r['approval'])}
+    return {'role_name': r['name'], 'permissions': sorted(r['permissions']), 'groups': r['groups'], 'clients': r.get('clients'),
+            'approval': sorted(r['approval'])}

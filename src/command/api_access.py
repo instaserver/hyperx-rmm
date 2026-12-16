@@ -47,11 +47,19 @@ def group_names():
         return []
 
 
+def client_names():   # HX CLIENTS 1.0: tokens and webhook receivers can be limited to clients
+    try:
+        import hxclients
+        return [{'id': c['id'], 'name': c['name'], 'members': c['devices']} for c in hxclients.snapshot()['clients']]
+    except Exception:
+        return []
+
+
 def state():
     try: hooks = hxwebhooks.hooks(); deliveries = hxwebhooks.recent(40)
     except Exception: hooks = []; deliveries = []
     return dict(version=VERSION, tokens=hxapi.tokens(), requests=hxapi.requests(limit=200), pending=hxapi.pending_count(),
-                kinds=list(hxapi.KINDS), roles=list(hxapi.ROLES), groups=group_names(), default_networks=[str(n) for n in HXS.ADMIN_NETWORKS],
+                kinds=list(hxapi.KINDS), roles=list(hxapi.ROLES), groups=group_names(), clients=client_names(), default_networks=[str(n) for n in HXS.ADMIN_NETWORKS],
                 hooks=hooks, deliveries=deliveries, events=list(hxwebhooks.EVENTS), api_url=HXS.OPS_URL + '/api/v1/',
                 patches_export=hxapi.patches().get('sampled'))
 
