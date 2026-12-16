@@ -71,3 +71,9 @@ See [VULNERABILITIES.md](VULNERABILITIES.md).
 Sentinel polls agentless devices (switches, printers, UPS) over SNMP v2c/v3 or ping with the standard-library client
 `hxsnmp`, and raises incidents by the rules of Settings → Warnings & thresholds. Network scans run on a Linux agent as a
 signed, read-only `net_scan` ticket through hxcommand. See [NETWORK-DEVICES.md](NETWORK-DEVICES.md).
+
+## Reports
+
+Administration › Reports keeps weekly and monthly report schedules in `/var/lib/hyperx-rmm/reports` (written by the
+dashboard). `hyperx-rmm-reports.timer` (root, every minute) builds the PDF and CSV reports that are due from the
+dashboard's data files and e-mails them through the E-mail notification channel. See [REPORTS.md](REPORTS.md).

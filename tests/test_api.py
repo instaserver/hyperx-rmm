@@ -291,7 +291,9 @@ class Packaging(unittest.TestCase):
     def test_dashboard(self):
         html = (ROOT / 'src/ops/web/index.html').read_text()
         self.assertIn('data-tab="api"', html)
-        self.assertIn('<section id="api"', html)
+        self.assertEqual(html.count('<section id="api"'), 1)
+        self.assertEqual(html.count('<nav '), 1)
+        self.assertEqual(html.count('data-tab="api"'), 1)
         ops = (ROOT / 'src/ops/ops4.py').read_text()
         self.assertIn("FILES['/api.js']", ops)
 
