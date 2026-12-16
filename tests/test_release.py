@@ -60,7 +60,8 @@ class Versions(unittest.TestCase):
         # Every component's version comes from this release or an earlier one.
         self.assertTrue(all(build(c['version']) <= build(m['version']) for c in m['components'].values()))
         self.assertTrue(any(c['version'] == m['version'] for c in m['components'].values()))
-        self.assertEqual(m['components']['agent']['update_number'], '1.0.0')
+        self.assertEqual(m['components']['agent']['update_number'], R.agent_number())
+        self.assertEqual(m['agent_labels'][R.agent_number()], m['components']['agent']['version'])
 
     def test_install_command_names_the_release(self):
         v = (ROOT / 'VERSION').read_text().strip()
