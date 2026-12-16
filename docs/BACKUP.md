@@ -5,10 +5,13 @@ over, so agents keep working without being enrolled again.
 
 | In the archive | Why |
 | --- | --- |
-| `/etc/hyperx-rmm` | Settings, Nginx Proxy Manager credentials, agent-release signing key, integrations, sign-in settings |
-| `/var/lib/hyperx-rmm` | Every SQLite database (users, history, Sentinel, Patch Center, ...), command signing key, remote access key, Nginx Proxy Manager data and certificates |
+| `/etc/hyperx-rmm` | Settings, Nginx Proxy Manager credentials, agent-release signing key, integrations, sign-in settings, the [secrets vault](VAULT.md) key |
+| `/var/lib/hyperx-rmm` | Every SQLite database (users, history, Sentinel, Patch Center, device documentation, the secrets vault with its values still encrypted, ...), command signing key, remote access key, Nginx Proxy Manager data and certificates |
 | `/var/lib/hxsentinel` | The agents' SSH keys and the enrollment registry |
 | `/etc/ssh/ssh_host_*` | The server's SSH host keys, which every agent has pinned |
+
+Because the archive holds the vault and its key, anyone with an archive and the backup key can read the secrets
+vault; a restore checks that the vault and its key belong together (see [VAULT.md](VAULT.md)).
 
 Databases are copied with SQLite's online backup API, so nothing is stopped while a backup runs. Program files are not
 in the archive (they come from the release), and neither are release downloads, Update Center rollback copies or
