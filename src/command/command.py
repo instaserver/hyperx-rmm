@@ -147,6 +147,7 @@ def poll(host,kind):
 # HX WINDOWS AGENT DESKTOP 2.5.0: the same relay also carries agent remote desktop streams (desktop_open tickets).
 import windows_shell, windows_desktop
 import patch_center  # HX PATCH CENTER 1.0.0
+import api_access  # HX API ACCESS 1.0.0: API tokens, approval requests, webhooks
 import node_maintenance  # HX NODE MAINTENANCE 1.0.0
 import integrations  # HX INTEGRATIONS 1.0.0
 SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
@@ -353,6 +354,7 @@ class Web(http.server.BaseHTTPRequestHandler):
                 f,m={PREFIX:('index.html','text/html; charset=utf-8'),PREFIX+'app.js':('app.js','application/javascript'),PREFIX+'style.css':('style.css','text/css')}[p];self.reply(200,(APP/f).read_bytes(),m);return
             if p.startswith(PREFIX+'patches/'):patch_center.web(self,post,p,actor);return  # HX PATCH CENTER 1.0.0
             if p.startswith(PREFIX+'maintenance/'):node_maintenance.web(self,post,p,actor);return  # HX NODE MAINTENANCE 1.0.0
+            if p.startswith(PREFIX+'api-access/'):api_access.web(self,post,p,actor);return  # HX API ACCESS 1.0.0
             if p.startswith(PREFIX+'integrations/'):integrations.web(self,post,p,actor,sys.modules[__name__],patch_center.broker_call,patch_center.in_use,patch_center.log_event);return  # HX INTEGRATIONS 1.0.0
             need(self.headers.get('X-HX-Command')=='1','Request guard missing')
             if post:need(self.headers.get('Origin')=='https://'+HOST,'Invalid origin')
@@ -408,5 +410,5 @@ class Server(http.server.ThreadingHTTPServer):
 def main():
     os.umask(0o077);setup();pathlib.Path(SOCKET).unlink(missing_ok=True)
     with AgentServer(SOCKET,Agent) as agent:
-        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);node_maintenance.start(sys.modules[__name__]);integrations.ups_integration.start(sys.modules[__name__],patch_center.broker_call,patch_center.log_event);Server((BIND,PORT),Web).serve_forever()
+        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);node_maintenance.start(sys.modules[__name__]);api_access.start(sys.modules[__name__],patch_center);integrations.ups_integration.start(sys.modules[__name__],patch_center.broker_call,patch_center.log_event);Server((BIND,PORT),Web).serve_forever()
 if __name__=='__main__':main()

@@ -195,6 +195,15 @@ def notify(changes):
     severity='critical' if 'critical' in levels else 'warning' if levels-{'healthy'} else 'info'
     return hxnotify.send(subject,body,severity=severity)
 
+def webhooks(changes,now):
+    # HX API ACCESS 1.0.0: incident.opened / incident.changed / incident.resolved for outbound webhooks (hxwebhooks).
+    try:
+        import hxwebhooks
+        for key,subject,lev,message in changes[:200]:
+            host=hxwebhooks.incident_host(key)
+            hxwebhooks.emit(hxwebhooks.incident_event(message),dict(key=key,device=host,subject=subject,level=lev,message=message,at=now,url=HXS.OPS_URL+'/#sentinel'),[host] if host else [],now)
+    except Exception as e:print('Incident webhooks not queued:',type(e).__name__)
+
 def main():
     import ops4
     cfg=settings(); legacy=load(pathlib.Path('/etc/hyperx-rmm/ops/compliance.json'))
@@ -214,6 +223,7 @@ def main():
             import hxbackup; backup=hxbackup.health(hxbackup.read_status(),now)
         except Exception: backup=('unknown','Self-backup status unavailable')
         result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes,backup)
+    webhooks(changes,now)
     prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
     if changes and cfg.get('notify') is True:
         try:result['notification']=notify(changes)

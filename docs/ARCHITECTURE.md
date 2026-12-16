@@ -12,7 +12,7 @@ This is the short version.
                   |  ops.example.com
    +--------------+---------------------------------------------+
    | 127.0.0.1                                                   |
-   |  Ops API 61211   Identity 8449   Command 8447               |
+   |  Ops API 61211   Identity 8449   Command 8447   API 8450      |
    |  Remote 8448     Update Center 8446   Agent release 8445    |
    |  Proxmox (optional)                                         |
    +-------------------------------------------------------------+
@@ -24,6 +24,9 @@ This is the short version.
 - Administrator pages are limited to `admin_networks`; agent endpoints follow their own allow list.
 - Every administrator action goes to the tamper-evident audit log: services send records to `hxaudit.service`, the
   only writer of its SHA-256 hash-chained database. See [AUDIT.md](AUDIT.md).
+- The REST API (`/api/v1`, API 8450) takes scoped, expiring tokens instead of the session. It reads and asks;
+  actions it asks for wait for an administrator. Signed webhooks push incidents, findings and patch runs. See
+  [API.md](API.md).
 
 ## Agents
 

@@ -256,7 +256,17 @@ def new_run(c, kind, host, ring, actor, trigger, reboot, updates, expires, windo
               (rid, kind, host, ring, now, actor, trigger, 'queued', now, expires, reboot, json.dumps(updates), window))
     what = f'{len(updates)} update(s), restart {"if required" if reboot == "if_required" else "never"}' if kind == 'install' else 'restart'
     event(c, actor, host, f'{trigger.capitalize()} {kind} queued: {what} (run {rid[:8]})')
+    webhook('patch_run.queued', c, rid, what)
     kick(); return rid
+
+
+def webhook(name, c, rid, message):
+    """Outbound webhooks (hxwebhooks): patch_run.queued and patch_run.finished. Never raises."""
+    try:
+        import api_access
+        r = c.execute('SELECT * FROM runs WHERE id=?', (rid,)).fetchone()
+        if r: api_access.run_event(name, r, message)
+    except Exception: pass
 
 
 def set_run(c, rid, **kw):
@@ -281,6 +291,7 @@ def _finish(c, run, state, message, **kw):
     snapshot_taken = bool(r and r['snapshot'] and not (r['error'] or '').startswith('Snapshot failed'))
     set_run(c, run['id'], state=state, **kw)
     event(c, ACTOR, run['host'], f'{run["kind"].capitalize()} run {run["id"][:8]} {state.replace("_", " ")}: {message}')
+    webhook('patch_run.finished', c, run['id'], message)
     if run['kind'] == 'install':
         c.execute('INSERT INTO hoststate(host,fetch_due) VALUES(?,?) ON CONFLICT(host) DO UPDATE SET fetch_due=excluded.fetch_due', (run['host'], time.time() + 900))
     if snapshot_taken and hook_ok(POST_HOOK): threading.Thread(target=run_post_hook, args=(run['host'], state), daemon=True).start()

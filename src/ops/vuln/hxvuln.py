@@ -673,6 +673,28 @@ def notify(con, rows, cfg, now, send=None):
     con.commit(); return outcome
 
 
+def webhooks(con, rows, now, emit=None):
+    """finding.opened for findings first seen in this run, finding.resolved for those closed in it (hxwebhooks).
+    Independent of the notification setting; never raises."""
+    try:
+        if emit is None:
+            import hxwebhooks
+            emit = hxwebhooks.emit
+        n = 0
+        for c in rows:
+            for h in c['hosts']:
+                if h.get('first_seen') != now or n >= 500: continue
+                n += 1
+                emit('finding.opened', dict(cve=c['cve'], level=c['level'], cvss=c.get('cvss'), kev=bool(c.get('kev')), exploited=bool(c.get('exploited')),
+                                            epss=c.get('epss'), summary=(c.get('summary') or '')[:500], device=h['host'], package=h['package'],
+                                            installed=h.get('installed'), fixed=h.get('fixed'), fix=(h.get('fix') or {}).get('text'), due=h.get('due'),
+                                            accepted=bool(h.get('accepted'))), [h['host']], now)
+        for host, cve, package in con.execute('SELECT host,cve,package FROM findings WHERE resolved_at=? LIMIT 500', (now,)).fetchall():
+            emit('finding.resolved', dict(cve=cve, device=host, package=package, resolved_at=now), [host], now)
+    except Exception as e:
+        log('Finding webhooks not queued:', type(e).__name__)
+
+
 def overdue_reminder(data, cfg, now, send=None, path=None):
     """At most once a day: one message listing findings past their fix-by date, so they do not go quiet after the first alert."""
     if cfg['notify'] == 'off': return None
@@ -785,6 +807,7 @@ def run(now=None):
         con = vuln_db(); record(con, results, set(results), now)
         data = snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now)
         outcome = notify(con, data['cves'], cfg, now)
+        webhooks(con, data['cves'], now)
         try: reminder = overdue_reminder(data, cfg, now)
         except Exception as e: reminder = 'failed: ' + str(e)[:200]
         if reminder: outcome = (outcome + '; ' if outcome else '') + 'overdue reminder: ' + str(reminder)

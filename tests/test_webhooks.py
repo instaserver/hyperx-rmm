@@ -1,0 +1,148 @@
+"""Outbound webhooks (src/common/hxwebhooks.py) and the events the collectors send."""
+import ipaddress, json, pathlib, sys, tempfile, time, unittest
+import helpers
+from helpers import ROOT
+import hxapi, hxgroups, hxnotify, hxwebhooks
+
+FLEET = {'agents': [{'name': 'FS01', 'kind': 'windows'}, {'name': 'DC01', 'kind': 'windows'}]}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        hxwebhooks.DB = self.dir / 'hooks' / 'webhooks.sqlite3'
+        hxgroups.DB = self.dir / 'groups.sqlite3'
+        hxgroups.FLEET = self.dir / 'agent-fleet.json'
+        hxgroups.FLEET.write_text(json.dumps(FLEET))
+        self.gid = hxgroups.apply('group_save', {'name': 'File servers', 'kind': 'static', 'members': ['FS01']}, 'admin')['id']
+
+    def hook(self, name='SIEM', events=None, scope=None, url='https://hooks.example.com/hx'):
+        return hxwebhooks.save_hook({'name': name, 'url': url, 'events': events or ['incident.opened', 'patch_run.finished'],
+                                     'scope': scope or {'all': True}}, 'admin')
+
+
+class Addresses(unittest.TestCase):
+    def test_clean_url(self):
+        self.assertEqual(hxwebhooks.clean_url(' https://hooks.example.com/a?b=1 '), 'https://hooks.example.com/a?b=1')
+        for bad in ('http://hooks.example.com', 'https://user:pw@hooks.example.com', 'https://127.0.0.1/x', 'https://[::1]/x',
+                    'https://169.254.169.254/latest', 'ftp://x', '', 'https://hooks.example.com/a#frag'):
+            with self.assertRaises(hxwebhooks.Error, msg=bad):
+                hxwebhooks.clean_url(bad)
+
+    def test_blocked(self):
+        for a in ('127.0.0.1', '::1', '169.254.169.254', 'fe80::1', '0.0.0.0', '224.0.0.1', '::ffff:127.0.0.1', 'fd00:ec2::254'):
+            self.assertTrue(hxwebhooks.blocked(ipaddress.ip_address(a)), a)
+        for a in ('192.0.2.10', '198.51.100.7', '2001:db8::1'):
+            self.assertFalse(hxwebhooks.blocked(ipaddress.ip_address(a)), a)
+
+    def test_resolve_refuses_loopback(self):
+        with self.assertRaises(OSError):
+            hxwebhooks.resolve_safe('localhost', 443)
+
+    def test_signature_matches_the_notification_webhook(self):
+        body = b'{"a":1}'
+        self.assertEqual(hxwebhooks.sign('s3cret', 1700000000, body), hxnotify.sign('s3cret', 1700000000, body))
+
+    def test_incident_host(self):
+        self.assertEqual(hxwebhooks.incident_host('agent:FS01'), 'FS01')
+        self.assertEqual(hxwebhooks.incident_host('FS01:disk:/var'), 'FS01')
+        self.assertEqual(hxwebhooks.incident_host('patch:DC01'), 'DC01')
+        self.assertIsNone(hxwebhooks.incident_host('cluster:quorum'))
+        self.assertIsNone(hxwebhooks.incident_host('probe:abc'))
+        self.assertEqual(hxwebhooks.incident_event('Opened: x'), 'incident.opened')
+        self.assertEqual(hxwebhooks.incident_event('Resolved: x'), 'incident.resolved')
+
+
+class Receivers(Base):
+    def test_secret_shown_once_and_address_kept(self):
+        h, secret = self.hook()
+        self.assertTrue(secret.startswith('whsec_'))
+        self.assertNotIn('url', h); self.assertNotIn('secret', h)
+        self.assertEqual(h['host'], 'hooks.example.com')
+        h2, again = hxwebhooks.save_hook({'id': h['id'], 'name': 'SIEM', 'url': '', 'events': ['incident.opened'], 'scope': {'all': True}}, 'admin')
+        self.assertIsNone(again)
+        self.assertEqual(h2['host'], 'hooks.example.com')
+        _, rotated = hxwebhooks.save_hook({'id': h['id'], 'name': 'SIEM', 'events': ['incident.opened'], 'scope': {'all': True}, 'rotate': True}, 'admin')
+        self.assertNotEqual(rotated, secret)
+
+    def test_emit_respects_events_and_scope(self):
+        a, _ = self.hook('All')
+        b, _ = self.hook('Files', scope={'groups': [self.gid]})
+        c, _ = self.hook('Findings', events=['finding.opened'])
+        self.assertEqual(hxwebhooks.emit('incident.opened', {'k': 1}, ['DC01']), 1)       # only "All"
+        self.assertEqual(hxwebhooks.emit('incident.opened', {'k': 2}, ['FS01']), 2)       # "All" and "Files"
+        self.assertEqual(hxwebhooks.emit('incident.opened', {'k': 3}, []), 1)             # no device: every-device receivers only
+        self.assertEqual(hxwebhooks.emit('nonsense', {}, []), 0)
+        with hxwebhooks.db() as con:
+            rows = con.execute('SELECT hook, body FROM outbox').fetchall()
+        self.assertEqual(sorted(r['hook'] for r in rows), sorted([a['id'], a['id'], b['id'], a['id']]))
+        body = json.loads(rows[0]['body'])
+        self.assertEqual(set(body), {'id', 'event', 'created', 'server', 'data'})
+
+    def test_emit_without_receivers_never_fails(self):
+        self.assertEqual(hxwebhooks.emit('incident.opened', {}, ['FS01']), 0)
+        self.assertFalse(hxwebhooks.DB.exists())
+
+    def test_deliver_and_retry(self):
+        h, secret = self.hook()
+        hxwebhooks.emit('incident.opened', {'k': 1}, ['FS01'])
+        seen = []
+
+        def down(url, sec, event, did, body):
+            seen.append((url, sec, event, did)); return False, 'HTTP 502'
+        self.assertEqual(hxwebhooks.deliver(post_fn=down), (0, 1))
+        self.assertEqual(seen[0][:3], ('https://hooks.example.com/hx', secret, 'incident.opened'))
+        self.assertEqual(hxwebhooks.deliver(post_fn=down), (0, 0))            # waits for the back-off
+        self.assertEqual(hxwebhooks.deliver(now=time.time() + 60, post_fn=lambda *a: (True, 'HTTP 204')), (1, 0))
+        self.assertEqual(hxwebhooks.hooks()[0]['last_status'], 'HTTP 204')
+        self.assertEqual(hxwebhooks.hooks()[0]['waiting'], 0)
+
+    def test_gives_up(self):
+        self.hook()
+        hxwebhooks.emit('incident.opened', {}, [], now=time.time() - 2 * 86400)
+        hxwebhooks.deliver(post_fn=lambda *a: (False, 'timed out'))
+        self.assertEqual(hxwebhooks.recent()[0]['state'], 'failed')
+
+    def test_post_signs_and_does_not_follow_redirects(self):
+        sent = {}
+
+        class Conn:
+            def request(self, method, path, body, headers): sent.update(method=method, path=path, body=body, headers=headers)
+            def getresponse(self):
+                class R:
+                    status = 302
+                    def read(self, n): return b'secret body'
+                return R()
+            def close(self): pass
+        ok, status = hxwebhooks.post('https://hooks.example.com/a?x=1', 'k', 'ping', 'd1', b'{}', now=100, connect=lambda h, p: Conn())
+        self.assertFalse(ok)
+        self.assertIn('redirects are not followed', status)
+        self.assertNotIn('secret body', status)
+        self.assertEqual(sent['path'], '/a?x=1')
+        self.assertEqual(sent['headers']['X-HyperX-Signature'], hxwebhooks.sign('k', 100, b'{}'))
+        self.assertEqual(sent['headers']['X-HyperX-Timestamp'], '100')
+
+
+class Events(Base):
+    def test_vulnerability_findings(self):
+        sys.path.insert(0, str(ROOT / 'src' / 'ops' / 'vuln'))
+        import hxvuln, sqlite3
+        con = sqlite3.connect(':memory:')
+        con.execute('CREATE TABLE findings(host,cve,package,resolved_at)')
+        now = 1000.0
+        con.execute('INSERT INTO findings VALUES(?,?,?,?)', ('DC01', 'CVE-2026-0009', 'openssl', now))
+        rows = [{'cve': 'CVE-2026-0001', 'level': 'high', 'hosts': [{'host': 'FS01', 'package': 'curl', 'first_seen': now, 'fix': {'text': 'Update curl'}},
+                                                                     {'host': 'DC01', 'package': 'curl', 'first_seen': now - 10}]}]
+        got = []
+        hxvuln.webhooks(con, rows, now, emit=lambda e, d, h, n: got.append((e, d.get('cve'), h)))
+        self.assertEqual(got, [('finding.opened', 'CVE-2026-0001', ['FS01']), ('finding.resolved', 'CVE-2026-0009', ['DC01'])])
+
+    def test_wiring(self):
+        self.assertIn('webhooks(changes,now)', (ROOT / 'src/ops/sentinel/collector.py').read_text())
+        pc = (ROOT / 'src/command/patch_center.py').read_text()
+        self.assertIn("webhook('patch_run.queued'", pc)
+        self.assertIn("webhook('patch_run.finished'", pc)
+
+
+if __name__ == '__main__':
+    unittest.main()

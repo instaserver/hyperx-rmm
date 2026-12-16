@@ -483,6 +483,9 @@ FILES['/groups.css']=('groups.css','text/css; charset=utf-8')
 def groups_meta():
     import hxgroups
     return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}
+# HX API ACCESS 1.0.0: Administration > API & webhooks (served data comes from HyperX Command).
+FILES['/api.js']=('api.js','application/javascript; charset=utf-8')
+FILES['/api.css']=('api.css','text/css; charset=utf-8')
 # HX POSTURE 1.0: security posture page.
 FILES['/posture.js']=('posture.js','application/javascript; charset=utf-8')
 FILES['/posture.css']=('posture.css','text/css; charset=utf-8')
