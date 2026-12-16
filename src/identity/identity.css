@@ -41,3 +41,13 @@ button.small{font-size:12px;padding:6px 10px}button.secondary{background:#173447
 #oc-groups .map{grid-template-columns:1fr 1fr 160px auto}
 .grid2 label.check{display:flex;align-items:flex-start;gap:10px;font-weight:400}.grid2 label.check input{margin-top:3px}
 @media(max-width:720px){#oc-groups .map{grid-template-columns:1fr}}
+
+/* HX RMM ROLES 1.0.0: roles and four-eyes approvals */
+fieldset.perms{border:1px solid #304b63;border-radius:10px;padding:10px 14px;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+fieldset.perms legend{padding:0 6px;color:#c5d8e7;font-weight:650}
+fieldset.perms label.check,.perms-list label.check{display:flex;align-items:flex-start;gap:8px;font-weight:600}
+.perms-list{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));grid-column:1/-1}
+label.check small{display:block;font-weight:400;color:#8aa6bb;letter-spacing:0;font-size:11px}
+td .chips{display:flex;flex-wrap:wrap;gap:4px}td .chip{padding:2px 8px;border-radius:999px;background:#1c3346;font-size:11px;color:#c5d8e7}
+td .chip.warn{background:#3a2c14;color:#f2d29a}
+#appr-count{margin-left:6px;padding:1px 7px;background:#7a5a2a;color:#fff}

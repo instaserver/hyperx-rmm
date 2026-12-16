@@ -287,7 +287,7 @@ class Wiring(unittest.TestCase):
     def test_changes_only_by_administrators(self):
         ops = (ROOT / 'src/ops/ops4.py').read_text()
         post = ops[ops.index('    def do_POST(self):'):ops.index('    def do_GET(self):')]
-        self.assertLess(post.index('ops_read_only(actor)'), post.index("'/api/automation'"))
+        self.assertLess(post.index('hxrbac.gate(actor'), post.index("'/api/automation'"))
         self.assertIn('X-HX-Automation', ops)
         js = (ROOT / 'src/ops/web/automation.js').read_text()
         self.assertIn('data-hx-change', js)

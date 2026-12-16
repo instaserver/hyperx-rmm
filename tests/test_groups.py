@@ -178,8 +178,9 @@ class Wiring(unittest.TestCase):
     def test_changes_only_by_administrators(self):
         ops = (ROOT / 'src/ops/ops4.py').read_text()
         post = ops[ops.index('    def do_POST(self):'):ops.index('    def do_GET(self):')]
-        # The Read-only refusal comes before any route, including /api/groups.
-        self.assertLess(post.index('ops_read_only(actor)'), post.index("'/api/groups'"))
+        # The permission check (HX RMM ROLES: Read-only and roles without Device groups are refused) comes before any
+        # route, including /api/groups.
+        self.assertLess(post.index('hxrbac.gate(actor'), post.index("'/api/groups'"))
         self.assertIn("X-HX-Groups", ops)
 
     def test_dashboard_may_write_the_store(self):
