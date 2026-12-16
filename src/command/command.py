@@ -92,6 +92,7 @@ def mutation_allowed(host,kind,action):
     if action.startswith('desktop_open:'):return kind=='windows' and bool(windows_desktop.WIRE.fullmatch(action)) and windows_desktop.allowed(host)
     if action.startswith(('patch_install:','patch_reboot:')):return patch_center.allowed(host,kind,action)  # HX PATCH CENTER 1.0.0
     if action.startswith('pve_'):return node_maintenance.allowed(host,kind,action)  # HX NODE MAINTENANCE 1.0.0
+    if action.startswith('net_scan:'):return network_discovery.allowed(host,kind,action)  # HX NETWORK DISCOVERY 1.0
     if ':' not in action:return True
     if action.startswith('process_stop:'):
         m=PROCESS_WIRE.fullmatch(action)
@@ -150,6 +151,7 @@ import windows_shell, windows_desktop
 import patch_center  # HX PATCH CENTER 1.0.0
 import node_maintenance  # HX NODE MAINTENANCE 1.0.0
 import integrations  # HX INTEGRATIONS 1.0.0
+import network_discovery  # HX NETWORK DISCOVERY 1.0
 SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
 SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; HANDED=set(); SHELL_WAIT=60
 def shell_request(conn,broker_uid):
@@ -268,6 +270,9 @@ def result(host,kind,r):
             need(row['state']==state and row['result']==raw,'Conflicting duplicate result');return {'ok':True}
         need(row['state'] in ('dispatched','running','unknown','acknowledged'),'Job not dispatched');c.execute('UPDATE jobs SET state=?,finished=?,result=? WHERE id=?',(state,time.time(),raw,j))
         if row['actor'].startswith(patch_center.ACTOR):patch_center.kick()  # follow Patch Center's own jobs right away
+        if row['action'].startswith('net_scan:'):  # HX NETWORK DISCOVERY 1.0: keep the hosts the scan found
+            try:network_discovery.finished(row,state,data)
+            except Exception as e:print('Network scan not recorded:',type(e).__name__,flush=True)
         return {'ok':True}
 def acknowledge(j,confirm):
     need(isinstance(j,str) and ID.fullmatch(j) and confirm=='INSPECTED','Invalid acknowledgement')
@@ -356,6 +361,7 @@ class Web(http.server.BaseHTTPRequestHandler):
                 f,m={PREFIX:('index.html','text/html; charset=utf-8'),PREFIX+'app.js':('app.js','application/javascript'),PREFIX+'style.css':('style.css','text/css')}[p];self.reply(200,(APP/f).read_bytes(),m);return
             if p.startswith(PREFIX+'patches/'):patch_center.web(self,post,p,actor);return  # HX PATCH CENTER 1.0.0
             if p.startswith(PREFIX+'maintenance/'):node_maintenance.web(self,post,p,actor);return  # HX NODE MAINTENANCE 1.0.0
+            if p.startswith(PREFIX+'network/'):network_discovery.web(self,post,p,actor,sys.modules[__name__]);return  # HX NETWORK DISCOVERY 1.0
             if p.startswith(PREFIX+'integrations/'):integrations.web(self,post,p,actor,sys.modules[__name__],patch_center.broker_call,patch_center.in_use,patch_center.log_event);return  # HX INTEGRATIONS 1.0.0
             need(self.headers.get('X-HX-Command')=='1','Request guard missing')
             if post:need(self.headers.get('Origin')=='https://'+HOST,'Invalid origin')
