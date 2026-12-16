@@ -7,7 +7,7 @@ import json, pathlib, secrets, urllib.error, urllib.request
 
 BASE = 'http://127.0.0.1:81/api'
 # Order matters only for readability; nginx picks the longest matching prefix.
-TEMPLATES = ('ops', 'identity', 'update-center', 'command', 'remote', 'agent-release')
+TEMPLATES = ('ops', 'identity', 'update-center', 'command', 'remote', 'agent-release', 'api')
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 

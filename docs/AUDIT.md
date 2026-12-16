@@ -14,6 +14,7 @@ as CSV. Read-only users can look at it; nobody can change it.
 | Remote | every remote session opened and closed (the same events as the Remote session audit), Script Library changes and runs |
 | Update Center | release installs, roll backs, uploads, GitHub access, network changes, CSV exports of this log |
 | Dashboard | Proxmox snapshots, backups and connector settings |
+| API | every REST API call, allowed or refused, with the token's name and id (tokens and decisions made in the console are recorded by Command) |
 
 Passwords, tokens, keys, codes and recovery codes are never recorded. Script bodies and other long text are kept as a
 SHA-256 fingerprint only. A failed sign-in keeps the name typed only when it is an existing account or a directory
