@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.1.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.0.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.2.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
 <header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
@@ -23,13 +23,23 @@
 <article class="card" id="card-sso"><div class="card-head"><span class="card-logo" data-logo="sso"></span><div><h2>Single sign-on (OpenID Connect)</h2><p class="muted small">Sign in to HyperX RMM with authentik, Keycloak, Okta, Microsoft Entra ID or another OpenID Connect provider. A group claim gives the role (Administrator or Read-only); local accounts stay as the break-glass way in.</p></div><span class="tag">Optional</span></div>
 <p class="muted small">The wizard is in <b>User Management › OpenID Connect</b>, next to Active Directory and Entra ID, with a GUI and a CLI way to do each step at the provider.</p>
 <div class="row end"><a class="button" href="/#users" target="_top">Open User Management</a></div></article><!-- HX RMM OIDC 1.0.0 -->
-<article class="card" id="card-vuln"><div class="card-head"><span class="card-logo" data-logo="shield"></span><div><h2>Vulnerability feeds</h2><p class="muted small">Compare the software your agents report with public CVE feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS), and alert on new vulnerabilities with the proposed fix. Feeds are downloaded whole: device names and package lists stay on this server.</p></div><span class="tag" id="vuln-tag">Off</span></div>
+<article class="card" id="card-vuln"><div class="card-head"><span class="card-logo" data-logo="shield"></span><div><h2>Vulnerability feeds</h2><p class="muted small">Compare the software your agents report with public CVE feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS, Proxmox and Synology advisories), including the images your Docker hosts run, and alert on new vulnerabilities with the proposed fix. Feeds are downloaded whole: device names and package lists stay on this server.</p></div><span class="tag" id="vuln-tag">Off</span></div>
 <div id="vuln-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="vuln-off" hidden>Turn off</button><button type="button" class="secondary small" id="vuln-run" hidden>Check now</button><a class="button secondary" href="/#vulnerabilities" target="_top" id="vuln-page" hidden>Open Vulnerabilities</a><button type="button" id="vuln-open">Turn on</button></div></article>
 <article class="card" id="card-ups"><div class="card-head"><span class="card-logo" data-logo="ups"></span><div><h2>UPS (Network UPS Tools)</h2><p class="muted small">Battery and power status of your UPS from a NUT server, alerts when one goes on battery, and an ordered shutdown plan that runs only once an administrator approved it.</p></div><span class="tag" id="ups-tag">None</span></div>
 <div id="ups-summary"></div>
 <div id="ups-plan-summary"></div>
 <div class="row end"><button type="button" class="secondary" id="ups-plan-open" hidden>Shutdown plan</button><button type="button" id="ups-open">Add a UPS</button></div></article>
+<!-- Enterprise integrations 1.0.0: SIEM export, ticketing, Intune and Entra ID device sync -->
+<article class="card" id="card-siem"><div class="card-head"><span class="card-logo" data-logo="siem"></span><div><h2>SIEM export (syslog, CEF)</h2><p class="muted small">Send the audit log, Sentinel incidents and vulnerability findings to Wazuh, Splunk, Graylog, Elastic or another SIEM, as CEF or JSON over syslog (TLS, TCP or UDP). Read only.</p></div><span class="tag" id="siem-tag">Off</span></div>
+<div id="siem-summary"></div>
+<div class="row end"><button type="button" class="secondary small" id="siem-off" hidden>Turn off</button><button type="button" id="siem-open">Set up SIEM export</button></div></article>
+<article class="card" id="card-tickets"><div class="card-head"><span class="card-logo" data-logo="ticket"></span><div><h2>Ticketing (Jira, ServiceNow, Zendesk, webhook)</h2><p class="muted small">Open a ticket from a Sentinel incident or a vulnerability, by hand or automatically for new ones at a level you choose. One ticket each; nothing changes on a device.</p></div><span class="tag" id="tickets-tag">Not connected</span></div>
+<div id="tickets-summary"></div>
+<div class="row end"><button type="button" class="secondary small" id="tickets-remove" hidden>Disconnect</button><button type="button" id="tickets-open">Connect ticketing</button></div></article>
+<article class="card" id="card-intune"><div class="card-head"><span class="card-logo" data-logo="intune"></span><div><h2>Intune and Entra ID device sync</h2><p class="muted small">Compare your devices with Microsoft Intune and Entra ID and flag the ones that are not enrolled, not compliant or stale there. Read only, through Microsoft Graph.</p></div><span class="tag" id="intune-tag">Not connected</span></div>
+<div id="intune-summary"></div>
+<div class="row end"><button type="button" class="secondary small" id="intune-remove" hidden>Disconnect</button><button type="button" class="secondary small" id="intune-sync" hidden>Sync now</button><button type="button" id="intune-open">Connect Intune</button></div></article>
 </section>
 
 <!-- Portainer wizard -->
@@ -292,7 +302,13 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <li><b>Microsoft</b> (<code>api.msrc.microsoft.com</code>): the monthly security update documents. Windows is compared by build number, so any later cumulative update counts as fixed.</li>
 <li><b>CISA KEV</b> (<code>www.cisa.gov</code>, with the copy on <code>raw.githubusercontent.com</code> as fallback): CVEs known to be exploited, with CISA's due date. These are always critical.</li>
 <li><b>FIRST EPSS</b> (<code>epss.empiricalsecurity.com</code>): the daily probability that a CVE is exploited in the next 30 days.</li>
+<li><b>Proxmox advisories</b> (<code>forum.proxmox.com</code>): the official Proxmox VE and Backup Server security advisories, for hosts whose agent reports a Proxmox product. Read at most every 12 hours.</li>
+<li><b>Synology advisories</b> (<code>www.synology.com</code>): Synology's Product Security Advisories, compared with the DSM version of each NAS under Integrations &gt; Synology. Read at most every 12 hours.</li>
 </ul>
+<h3>Container images</h3>
+<p>On each Docker host (Integrations &gt; Docker hosts), HyperX RMM reads the operating system packages inside the images your containers use, through the same audited Script Library path as the Docker host check, and checks them with OSV.dev (Debian, Ubuntu and Alpine images). It creates a stopped container from each new image, copies out the package list and removes it again. Nothing inside a running container is touched, and no image is pulled or changed. Each image is read once; new images are read at the next scan (every 6 hours).</p>
+<h3>No internet access?</h3>
+<p>Turn on <b>offline mode</b> in the next step: the server then downloads nothing, and the feeds come from a <b>signed bundle</b> made on a computer with internet access and copied over. See <code>hyperx-rmm-vuln bundle help</code> on the server.</p>
 <p class="muted small">The server needs outbound HTTPS to these addresses. Nothing is ever installed or changed on a device by this feature: fixes are proposed, and you approve and run them in Patch management.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
@@ -303,6 +319,15 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <label class="check-label"><input type="checkbox" id="vw-kev" checked> CISA KEV: known exploited vulnerabilities</label>
 <label class="check-label"><input type="checkbox" id="vw-epss" checked> FIRST EPSS: probability of exploitation</label>
 <label class="check-label"><input type="checkbox" id="vw-hide" checked> Leave out CVEs the distribution marks as unimportant or negligible</label>
+<label class="check-label"><input type="checkbox" id="vw-proxmox" checked> Proxmox advisories: Proxmox VE and Backup Server hosts</label>
+<label class="check-label"><input type="checkbox" id="vw-synology" checked> Synology advisories: DSM on each NAS under Integrations &gt; Synology</label>
+<label class="check-label"><input type="checkbox" id="vw-docker" checked> Container images on Docker hosts (checked with OSV.dev)</label>
+<details id="vw-offline-box"><summary>Offline mode: sites without internet access</summary>
+<p class="small">The server downloads nothing. Make a signed bundle on a computer with internet access and import it on this server. The NVD lookup is off in offline mode.</p>
+<label class="check-label"><input type="checkbox" id="vw-offline"> Use only imported signed bundles (offline mode)</label>
+<p class="muted small" id="vw-bundle-note"></p>
+<div class="code"><pre id="vw-bundle-cli"></pre></div>
+</details>
 <details><summary>Optional: NVD scores for CVEs that have none</summary>
 <p class="small">Most CVEs already carry a score from the distribution or Microsoft. For the rest, HyperX RMM can ask the NVD, one CVE at a time. Without an API key the NVD allows about 5 requests every 30 seconds, so the first check can take a while. A free key from <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener noreferrer">nvd.nist.gov</a> raises that limit.</p>
 <label class="check-label"><input type="checkbox" id="vw-nvd"> Look up missing scores at the NVD</label>
@@ -321,7 +346,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <label class="field">Low<input id="vw-sla-low" type="number" min="1" max="365" value="180"></label>
 </fieldset>
 <p class="muted small">A known exploited CVE uses the CISA due date when that is sooner. Past the target, the Vulnerabilities page marks it overdue. Nothing is installed automatically.</p>
-<p class="muted small">Attribution: vulnerability data from OSV.dev, the Microsoft Security Response Center, the CISA Known Exploited Vulnerabilities catalog and FIRST EPSS (first.org/epss). This product uses the NVD API but is not endorsed or certified by the NVD.</p>
+<p class="muted small">Attribution: vulnerability data from OSV.dev, the Microsoft Security Response Center, the CISA Known Exploited Vulnerabilities catalog, FIRST EPSS (first.org/epss), the Proxmox security advisories (forum.proxmox.com) and Synology Product Security Advisories (synology.com). This product uses the NVD API but is not endorsed or certified by the NVD.</p>
 <div id="vw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="vw-save">Save and turn on</button></div>
 </div>
@@ -423,5 +448,222 @@ upsc ups ups.status</pre><button type="button" class="secondary small" data-copy
 <div class="row"><button type="button" class="secondary small" id="up-add">Add a step</button></div>
 <div class="row end"><button type="button" class="secondary" id="up-delete" hidden>Delete the plan</button><button type="button" id="up-save">Save the plan</button></div>
 <div id="up-state"></div>
+</section>
+<!-- SIEM export wizard -->
+<section class="wizard panel" id="xw" hidden aria-labelledby="xw-title">
+<div class="wiz-head"><h2 id="xw-title">Set up SIEM export</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Prepare the SIEM</li><li data-n="3">Where and how</li><li data-n="4">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>HyperX RMM sends a copy of its security records to your SIEM as standard <b>syslog</b> lines (RFC 5424) carrying a <b>CEF</b> or <b>JSON</b> event. Wazuh, Splunk, Graylog, Elastic, QRadar and Microsoft Sentinel (through its syslog collector) all read them.</p>
+<h3>What is sent</h3>
+<ul class="check-list">
+<li><b>Audit log</b>: every record of Administration › Audit log: sign-ins (also failed and refused ones), account changes, commands, patching, remote sessions and settings. Each event carries the record number and its chain hash, so the SIEM copy can be checked against the log. Passwords, tokens and keys are never in the audit log, so they are never sent.</li>
+<li><b>Sentinel incidents</b>: an incident opening or resolving, with its severity.</li>
+<li><b>Vulnerabilities</b>: a vulnerability found on a device, and the same finding fixed.</li>
+</ul>
+<h3>How it works</h3>
+<ul class="check-list">
+<li>HyperX RMM only <b>sends</b>. It never reads from the SIEM and never changes a device.</li>
+<li>Nothing is lost while the SIEM is down: events are kept and sent when it answers again (with TCP or TLS; UDP cannot confirm delivery).</li>
+<li>It starts with new events. You can also send up to 30 days of audit history once, in step 4.</li>
+</ul>
+<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/siem.json</code> (root only): the SIEM address, port, protocol and format. Nothing secret.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<p>Your SIEM needs a syslog input that accepts the RMM server. Skip this step if it already has one.</p>
+<div class="tabs mini" role="tablist" aria-label="Which SIEM"><button type="button" role="tab" aria-selected="true" data-pane="xw-wazuh">Wazuh</button><button type="button" role="tab" aria-selected="false" data-pane="xw-splunk">Splunk</button><button type="button" role="tab" aria-selected="false" data-pane="xw-other">Other</button></div>
+<div class="pane" id="xw-wazuh">
+<p>On the <b>Wazuh manager</b>, as root, add a syslog input that allows the RMM server (replace <code>192.0.2.10</code> with the RMM server's address), then restart the manager:</p>
+<div class="code"><pre id="xw-wazuh-cmd">cat >> /var/ossec/etc/ossec.conf <<'HX'
+<ossec_config>
+  <remote>
+    <connection>syslog</connection>
+    <port>514</port>
+    <protocol>tcp</protocol>
+    <allowed-ips>192.0.2.10/32</allowed-ips>
+  </remote>
+</ossec_config>
+HX
+systemctl restart wazuh-manager</pre><button type="button" class="secondary small" data-copy="xw-wazuh-cmd">Copy</button></div>
+<p class="muted small">Wazuh decodes CEF and JSON. Choose <b>TCP</b>, port <code>514</code> in step 3. Wazuh's syslog input does not take TLS; to encrypt, put a syslog relay with TLS (rsyslog or syslog-ng) in front of it.</p>
+</div>
+<div class="pane" id="xw-splunk" hidden>
+<p><b>GUI:</b> <b>Settings → Data inputs → TCP → New Local TCP</b>, port <code>5514</code>, <b>Only accept connection from</b> the RMM server's address, source type <code>cef</code> (with the Splunk Add-on for CEF) or <code>_json</code>, then <b>Review → Submit</b>.</p>
+<p><b>CLI</b> on the Splunk server (replace the address):</p>
+<div class="code"><pre id="xw-splunk-cmd">cat >> /opt/splunk/etc/system/local/inputs.conf <<'HX'
+[tcp://5514]
+acceptFrom = 192.0.2.10
+sourcetype = cef
+index = main
+HX
+/opt/splunk/bin/splunk restart</pre><button type="button" class="secondary small" data-copy="xw-splunk-cmd">Copy</button></div>
+<p class="muted small">For TLS use a <code>[tcp-ssl://6514]</code> input with your Splunk certificate, and choose <b>TLS</b> in step 3.</p>
+</div>
+<div class="pane" id="xw-other" hidden>
+<p><b>Graylog</b>: System → Inputs → <b>Syslog TCP</b> (or CEF TCP), port 5514, optionally with TLS. <b>Elastic</b>: the Filebeat or Elastic Agent <b>CEF</b> or <b>syslog</b> input. <b>QRadar</b>: a log source of type "Universal CEF". <b>Microsoft Sentinel</b>: the Azure Monitor Agent's CEF collector (a Linux syslog relay).</p>
+<p><b>Check from the RMM server</b> that the port is open (replace host and port):</p>
+<div class="code"><pre id="xw-check"></pre><button type="button" class="secondary small" data-copy="xw-check">Copy</button></div>
+</div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">SIEM host name or IP address<input id="xw-host" type="text" placeholder="siem.example.com" autocomplete="off" spellcheck="false" maxlength="253"></label>
+<label class="field">Protocol<select id="xw-transport"><option value="tls">TLS (encrypted, recommended)</option><option value="tcp">TCP</option><option value="udp">UDP (no delivery check)</option></select></label>
+<label class="field">Port<input id="xw-port" type="number" min="1" max="65535" value="6514"></label>
+<label class="field">Format<select id="xw-format"><option value="cef">CEF (Wazuh, Splunk, QRadar, Sentinel, ArcSight)</option><option value="json">JSON (Graylog, Elastic, Splunk _json)</option></select></label>
+<h3>Send</h3>
+<label class="check-label"><input type="checkbox" id="xw-s-audit" checked> Audit log (sign-ins and every administrator action)</label>
+<label class="check-label"><input type="checkbox" id="xw-s-incidents" checked> Sentinel incidents</label>
+<label class="check-label"><input type="checkbox" id="xw-s-vulnerabilities" checked> Vulnerability findings</label>
+<details><summary>More options</summary>
+<label class="field">Syslog facility<select id="xw-facility"><option value="16">local0 (16)</option><option value="17">local1</option><option value="18">local2</option><option value="19">local3</option><option value="20">local4</option><option value="21">local5</option><option value="22">local6</option><option value="23">local7</option><option value="13">log audit (13)</option><option value="10">authpriv (10)</option><option value="4">auth (4)</option></select></label>
+<label class="field">Only events of severity at least (CEF 0 to 10)<select id="xw-sev"><option value="0">0: everything</option><option value="3">3: skip informational</option><option value="5">5: failures, warnings and worse</option><option value="7">7: refused sign-ins, high and critical</option></select></label>
+</details>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="xw-addr-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<p>HyperX RMM sends one <b>test event</b> ("HyperX RMM test event") to the SIEM. Search for it there before you save.</p>
+<div class="row"><button type="button" id="xw-test">Send a test event</button></div>
+<div id="xw-result"></div>
+<div id="xw-cert" hidden></div>
+<label class="field">Also send audit history, once<select id="xw-backfill"><option value="0">No, only new events</option><option value="1">The last day</option><option value="7">The last 7 days</option><option value="30">The last 30 days</option></select></label>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="xw-save" disabled>Save and start sending</button></div>
+</div>
+</section>
+
+<!-- Ticketing wizard -->
+<section class="wizard panel" id="tw" hidden aria-labelledby="tw-title">
+<div class="wiz-head"><h2 id="tw-title">Connect ticketing</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Choose the system</li><li data-n="2">Create the credential</li><li data-n="3">Address and credential</li><li data-n="4">Automatic tickets</li><li data-n="5">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>HyperX RMM opens tickets for <b>Sentinel incidents</b> (a device offline, a failed backup, a full disk) and <b>vulnerabilities</b> (one ticket per CVE, listing the affected devices and the proposed fix). You open them with <b>Create ticket</b> on this page, or HyperX RMM opens them for new incidents and findings at a level you choose in step 4. Each incident or vulnerability gets one ticket; its number is shown next to it.</p>
+<p>Creating a ticket only writes to the ticketing system. Nothing changes on a device.</p>
+<label class="field">Ticketing system<select id="tw-provider"><option value="jira">Jira (Cloud or Data Center)</option><option value="servicenow">ServiceNow</option><option value="zendesk">Zendesk</option><option value="webhook">Generic webhook (signed JSON)</option></select></label>
+<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/ticketing.json</code> (root only, mode 0600). The token or password never goes back to the browser.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<div class="pane tw-help" data-provider="jira">
+<p><b>Jira Cloud:</b> use a Jira account that can create issues in the project (a dedicated account such as <code>rmm@example.com</code> is best).</p>
+<ol class="howto"><li>Signed in as that account, open <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noopener noreferrer">id.atlassian.com → Security → API tokens</a>.</li><li>Click <b>Create API token</b>, name it <code>HyperX RMM</code>, and copy the token.</li><li>Note the <b>project key</b> (the letters before issue numbers, for example <code>OPS</code> in OPS-12).</li></ol>
+<p><b>Jira Data Center / Server:</b> signed in as the account, open <b>Profile → Personal Access Tokens → Create token</b>. Leave the user name empty in step 3; the token alone signs in.</p>
+</div>
+<div class="pane tw-help" data-provider="servicenow" hidden>
+<p>Create a ServiceNow user for HyperX RMM that can create incidents:</p>
+<ol class="howto"><li><b>All → User Administration → Users → New</b>: User ID <code>hx-rmm</code>, tick <b>Web service access only</b>, <b>Submit</b>.</li><li>Open the user, <b>Set Password</b>, copy it.</li><li>On the <b>Roles</b> tab add <code>itil</code> (lets it create incidents).</li></ol>
+<p class="muted small">Tickets go to the <code>incident</code> table with a correlation ID <code>hyperx-rmm:…</code>, so you can filter or route them. An optional assignment group is asked in step 3.</p>
+</div>
+<div class="pane tw-help" data-provider="zendesk" hidden>
+<ol class="howto"><li>In Zendesk open <b>Admin Center → Apps and integrations → APIs → Zendesk API</b>.</li><li>Turn on <b>Token access</b>, click <b>Add API token</b>, name it <code>HyperX RMM</code>, copy it.</li><li>Note the <b>e-mail address of an agent</b>; tickets are created as that agent.</li></ol>
+<p class="muted small">Tickets are created as internal notes with the tags <code>hyperx-rmm</code> and <code>incident</code> or <code>vulnerability</code>.</p>
+</div>
+<div class="pane tw-help" data-provider="webhook" hidden>
+<p>HyperX RMM POSTs JSON to your address and signs it like its notification webhook: <code>X-HyperX-Signature: sha256=HMAC-SHA256(secret, timestamp + "." + body)</code>, with <code>X-HyperX-Timestamp</code> and <code>X-HyperX-Event</code> (<code>ticket.create</code> or <code>ticket.test</code>).</p>
+<div class="code"><pre id="tw-webhook-sample">{"source": "hyperx-rmm", "event": "ticket.create", "time": 1765900000, "ref": "vuln:CVE-2026-0001",
+ "kind": "vulnerability", "title": "[HyperX RMM] CVE-2026-0001 (high) on 2 devices", "severity": "high",
+ "device": "", "body": "…"}</pre><button type="button" class="secondary small" data-copy="tw-webhook-sample">Copy</button></div>
+<p class="muted small">Answer 2xx. If the answer is JSON with <code>id</code> and <code>url</code>, HyperX RMM shows them as the ticket. Generate a secret on the RMM server with <code>openssl rand -hex 32</code>.</p>
+</div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">Address<input id="tw-url" type="url" placeholder="https://example.atlassian.net" autocomplete="off" spellcheck="false"></label>
+<label class="field" id="tw-user-field"><span id="tw-user-label">User</span><input id="tw-user" type="text" autocomplete="off" spellcheck="false"></label>
+<label class="field"><span id="tw-secret-label">API token</span><span class="token-row"><input id="tw-secret" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="tw-show">Show</button></span></label>
+<p class="muted small" id="tw-secret-note" hidden>Leave it empty to keep the one already stored.</p>
+<div id="tw-jira"><label class="field">Project key<input id="tw-project" type="text" placeholder="OPS" autocomplete="off" spellcheck="false" maxlength="20"></label>
+<label class="field">Issue type<input id="tw-issue-type" type="text" value="Task" autocomplete="off" spellcheck="false" maxlength="40"></label></div>
+<div id="tw-snow" hidden><label class="field">Assignment group (optional)<input id="tw-group" type="text" placeholder="Service Desk" autocomplete="off" spellcheck="false" maxlength="100"></label></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="tw-addr-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<p>Open tickets automatically for <b>new</b> incidents and findings. Those already open when you turn a rule on are left to you (use <b>Create ticket</b>). At most 10 tickets a minute are opened, so a storm of incidents cannot flood the queue.</p>
+<label class="field">Sentinel incidents<select id="tw-auto-inc"><option value="off">Off: only by hand</option><option value="critical">Critical incidents</option><option value="warning">Critical and warning incidents</option></select></label>
+<label class="field">Vulnerabilities<select id="tw-auto-vuln"><option value="off">Off: only by hand</option><option value="kev">Known exploited only (CISA KEV)</option><option value="critical">Critical, and known exploited</option><option value="high">High and critical, and known exploited</option></select></label>
+<p class="muted small">Incidents muted by planned maintenance never get an automatic ticket.</p>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="5" hidden>
+<p id="tw-test-what">HyperX RMM signs in and reads the project. It does not create a ticket.</p>
+<div class="row"><button type="button" id="tw-test">Test the connection</button></div>
+<div id="tw-result"></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="tw-save" disabled>Save</button></div>
+</div>
+</section>
+
+<!-- Intune and Entra ID wizard -->
+<section class="wizard panel" id="iw" hidden aria-labelledby="iw-title">
+<div class="wiz-head"><h2 id="iw-title">Connect Intune and Entra ID</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Before you start</li><li data-n="2">App registration</li><li data-n="3">IDs and secret</li><li data-n="4">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>HyperX RMM reads the device lists of <b>Microsoft Intune</b> and <b>Entra ID</b> through Microsoft Graph and compares them with the devices that run the HyperX agent. Each device is marked:</p>
+<ul class="check-list">
+<li><b>Managed</b>: enrolled in Intune and compliant. <b>Not compliant</b> or <b>Stale</b> (no Intune check-in for a while) are flagged.</li>
+<li><b>Entra ID only</b>: joined or registered in Entra ID but not enrolled in Intune.</li>
+<li><b>Unmanaged</b>: neither in Intune nor in Entra ID.</li>
+</ul>
+<p>It also lists Intune devices that have no HyperX agent. Devices are matched by name.</p>
+<h3>Read only</h3>
+<ul class="check-list"><li>The app registration gets only the <b>read</b> permissions <code>DeviceManagementManagedDevices.Read.All</code> and <code>Device.Read.All</code>. HyperX RMM never writes to Intune or Entra ID and never changes a device.</li>
+<li>Without an Intune licence the sync still works and compares with Entra ID only.</li></ul>
+<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/intune.json</code> (root only, mode 0600). The client secret never goes back to the browser. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<div class="tabs mini" role="tablist" aria-label="How to create the app registration"><button type="button" role="tab" aria-selected="true" data-pane="iw-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="iw-cli">Azure CLI</button></div>
+<div class="pane" id="iw-gui">
+<ol class="howto">
+<li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Entra admin center → App registrations</a> and click <b>New registration</b>. Name <code>HyperX RMM device sync</code>, <b>Accounts in this organizational directory only</b>, no redirect URI. <b>Register</b>.</li>
+<li>On <b>Overview</b>, copy the <b>Application (client) ID</b> and the <b>Directory (tenant) ID</b>.</li>
+<li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b>: tick <code>DeviceManagementManagedDevices.Read.All</code> and <code>Device.Read.All</code>. <b>Add permissions</b>.</li>
+<li>Click <b>Grant admin consent for …</b> and confirm (needs a Privileged Role Administrator or Global Administrator).</li>
+<li><b>Certificates &amp; secrets → New client secret</b>, description <code>HyperX RMM</code>, expiry 12 or 24 months. Copy the secret's <b>Value</b> right away (it is shown once).</li>
+</ol>
+</div>
+<div class="pane" id="iw-cli" hidden>
+<p>With the <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">Azure CLI</a>, signed in as an administrator (<code>az login --allow-no-subscriptions</code>):</p>
+<div class="code"><pre id="iw-cli-cmd">APP=$(az ad app create --display-name 'HyperX RMM device sync' --sign-in-audience AzureADMyOrg --query appId -o tsv)
+az ad sp create --id "$APP" >/dev/null
+# Microsoft Graph application permissions: DeviceManagementManagedDevices.Read.All, Device.Read.All
+az ad app permission add --id "$APP" --api 00000003-0000-0000-c000-000000000000 \
+  --api-permissions 2f51be20-0bb4-4fed-bf7b-db946066c75e=Role 7438b122-aefc-4978-80ed-43db9fcc7715=Role
+az ad app permission admin-consent --id "$APP"
+echo "Tenant ID: $(az account show --query tenantId -o tsv)"
+echo "Client ID: $APP"
+echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="iw-cli-cmd">Copy</button></div>
+<p class="muted small">The last lines print the three values for step 3. Admin consent can take a minute to apply; if the test in step 4 says HTTP 403, wait and test again.</p>
+</div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">Directory (tenant) ID<input id="iw-tenant" type="text" placeholder="00000000-0000-0000-0000-000000000000 or example.onmicrosoft.com" autocomplete="off" spellcheck="false" maxlength="253"></label>
+<label class="field">Application (client) ID<input id="iw-client" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false" maxlength="36"></label>
+<label class="field">Client secret (Value)<span class="token-row"><input id="iw-secret" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="iw-show">Show</button></span></label>
+<p class="muted small" id="iw-secret-note" hidden>Leave it empty to keep the one already stored.</p>
+<label class="field">Sync every<select id="iw-hours"><option value="1">hour</option><option value="6" selected>6 hours</option><option value="12">12 hours</option><option value="24">24 hours</option></select></label>
+<label class="field">Stale after no Intune check-in for (days)<input id="iw-stale" type="number" min="7" max="365" value="30"></label>
+<label class="check-label"><input type="checkbox" id="iw-notify"> Send a notification when a Windows device newly shows up without Intune management</label>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="iw-ids-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<p>HyperX RMM signs in to Microsoft with the app registration and reads the device lists. Nothing is changed.</p>
+<div class="row"><button type="button" id="iw-test">Test the connection</button></div>
+<div id="iw-result"></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="iw-save" disabled>Save and sync</button></div>
+</div>
 </section>
 </main></body></html>

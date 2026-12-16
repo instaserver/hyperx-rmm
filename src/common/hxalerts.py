@@ -56,6 +56,13 @@ RULES = (
     ('synology.drive_warning', 'Synology', 'A NAS drive reports a warning', 'DSM marks the drive as abnormal or warning.', 'warning', None),
     ('synology.drive_failing', 'Synology', 'A NAS drive is failing or crashed', '', 'critical', None),
     ('cluster.ha_transitional', 'Cluster', 'High availability is in maintenance or a transitional state', '', 'warning', None),
+    ('netdev.unreachable', 'Network devices', 'A network device does not answer', 'No SNMP or ping answer, two checks in a row.', 'critical', None),
+    ('netdev.port_down', 'Network devices', 'A watched switch port goes down', 'Only the ports listed on the device. A port an administrator turned off is not a fault.', 'warning', None),
+    ('netdev.printer_error', 'Network devices', 'A printer reports a fault', 'Paper jam, no paper, door open, offline, no toner or service requested.', 'warning', None),
+    ('netdev.printer_supply', 'Network devices', 'A printer supply is down to', 'Toner, ink, drums and other supplies the printer reports.', 'warning', ('percent', 10, 1, 99)),
+    ('netdev.ups_on_battery', 'Network devices', 'A UPS runs on battery', 'UPS read over SNMP (UPS-MIB). UPS read through Network UPS Tools follow Integrations > UPS.', 'warning', None),
+    ('netdev.ups_battery_low', 'Network devices', 'A UPS battery charge is down to', 'Also when the UPS itself reports a low or depleted battery.', 'critical', ('percent', 30, 1, 99)),
+    ('netdev.ups_load', 'Network devices', 'A UPS load reaches', '', 'warning', ('percent', 90, 1, 100)),
 )
 BY_KEY = {r[0]: r for r in RULES}
 UNITS = {'minutes': 60, 'hours': 3600, 'days': 86400, 'percent': 1}

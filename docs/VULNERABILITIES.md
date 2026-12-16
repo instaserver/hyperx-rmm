@@ -36,7 +36,8 @@ is downloaded and lets you choose the feeds and when to send alerts. The setting
 
 Nothing about your devices. Every feed is downloaded whole from its public address and the comparison runs on the
 HyperX RMM server. Device names, package lists and findings are never sent anywhere. The only exception is the
-optional NVD feed, which looks up CVE numbers that have no score yet.
+optional NVD feed, which looks up CVE numbers that have no score yet. A server without internet access can use
+[signed offline bundles](#offline-sites-signed-feed-bundles) instead.
 
 The server needs outbound HTTPS to the addresses below.
 
@@ -47,6 +48,11 @@ The server needs outbound HTTPS to the addresses below.
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | `www.cisa.gov`, fallback `raw.githubusercontent.com/cisagov/kev-data` | CVEs known to be exploited, with CISA's due date | Every 3 hours |
 | [FIRST EPSS](https://www.first.org/epss/) | `epss.empiricalsecurity.com` | Probability that a CVE is exploited in the next 30 days | Every 12 hours |
 | [NVD](https://nvd.nist.gov) (optional, off by default) | `services.nvd.nist.gov` | CVSS score and description for CVEs that have neither | Cached 30 days; 5 requests per 30 seconds without an API key |
+| [Proxmox security advisories](https://forum.proxmox.com/threads/general-faq-about-proxmox-security-announcements.149328/) | `forum.proxmox.com` | The official Proxmox VE and Proxmox Backup Server advisories (PSA-…): packages, fixed versions per release, CVEs. Read only when a device reports a Proxmox product | Every 12 hours; the first time every page of the two advisory threads, then the last two pages |
+| [Synology Product Security Advisories](https://www.synology.com/security/advisory) | `www.synology.com` | The advisory list (RSS) and each advisory's *Affected Products* table. Read only when a NAS is added under Integrations › Synology | Every 12 hours; at most 25 new or changed advisory pages per check, so the first fill takes a few checks |
+
+OSV.dev also provides the Alpine advisories (`Alpine/all.zip`, about 10 MB) when a container image is based on
+Alpine.
 
 ### How a device is checked
 
@@ -56,8 +62,87 @@ The server needs outbound HTTPS to the addresses below.
   *unimportant* (Debian) or *negligible* (Ubuntu) are left out unless you turn that filter off.
 - **Windows:** the device's build and update level (for example `10.0.20348.2966`) is compared with the fixed build
   Microsoft lists for each CVE and product. Any later cumulative update counts as fixed.
-- Devices whose operating system no feed covers yet (for example Alpine or Arch Linux) are listed under
-  *Devices not checked*, with the reason.
+- **Proxmox VE and Proxmox Backup Server:** the host's Debian packages are checked with OSV.dev as above. On top of
+  that, every package named in a Proxmox advisory (`pve-manager`, `pve-qemu-kvm`, `proxmox-backup-server`,
+  `corosync` and so on) is compared with the advisory's fixed version, using the fix for the host's release when the
+  advisory lists one per release ("PVE 8.x", "PVE 9.x"). An advisory without CVE numbers shows under its PSA number.
+- **Synology NAS** (Integrations › Synology): the DSM version the integration reads every 5 minutes (for example
+  `DSM 7.2.2-72806 Update 3`) is compared with the *Affected Products* row for that DSM release. A row that says
+  *Not affected* is skipped; *Ongoing* or *Pending* means affected with no fix yet. Only DSM itself is checked, not
+  the packages installed on the NAS.
+- **Container images** on Docker hosts: see below.
+- Devices whose operating system no feed covers yet (for example Arch Linux) are listed under *Devices not checked*,
+  with the reason.
+
+## Container images on Docker hosts
+
+With **Container images on Docker hosts** on (step 2 of the wizard, on by default) and at least one host under
+Integrations › Docker hosts, HyperX RMM reads the operating system packages inside the images that the containers
+on that host use, and checks them with OSV.dev like a Linux device.
+
+- **How an image is read.** Through the Script Library's audited path (root SSH with the managed trust), the same as
+  the Docker host check: no Docker API port is opened and nothing is installed on the device. For each image not read
+  before, the scan creates a stopped container from it (`docker create --network none`, never started), copies out
+  `/etc/os-release` and the package database (`docker cp`), and removes the container with its anonymous volumes
+  (`docker rm -v`). Running containers are not touched, and no image is pulled, built or changed. Each scan shows up in
+  the Script Library run history as *Vulnerability Intelligence: read container images*.
+- **How often.** Every 6 hours per Docker host, and sooner when images were left for the next scan. An image never
+  changes under one image id, so each image is read once; a pulled or rebuilt image has a new id and is read at the
+  next scan. `hyperx-rmm-vuln images` reads every Docker host now.
+- **What is covered.** Debian and Ubuntu images (including distroless images), and Alpine images. Images with an rpm
+  database (Rocky Linux, AlmaLinux, Red Hat UBI and so on) and images without a package database (`scratch`, static
+  binaries) are listed with the reason. Packages installed outside the package manager (a `pip`, `npm` or Go binary
+  copied into the image) are not seen.
+- **What you see.** The Vulnerabilities page lists image findings on the Docker host as *package in image* (for
+  example `openssl in nginx:1.27-alpine`), with the containers that use the image. **Container images** on the same
+  page lists every image, whether it was checked and why not.
+- **Proposed fix.** Use a newer image (a new tag, or rebuild yours on an updated base image) and recreate the
+  containers. HyperX RMM never pulls images or restarts containers on its own; the next scan after the new image is
+  in use closes the finding.
+
+## Offline sites: signed feed bundles
+
+A HyperX RMM server without internet access can still check for vulnerabilities. Turn on **Offline mode** in step 2
+of **Integrations › Vulnerability feeds**: the server then downloads nothing (the NVD lookup is off), and the feeds come
+from a bundle that you make on a computer with internet access and copy over (USB drive, file transfer).
+
+A bundle holds the feed files the server needs and a manifest with the SHA-256 of every file, signed with an
+Ed25519 key that you create. The offline server trusts that one public key. An import checks the signature, every
+file's size and checksum, refuses files the manifest does not list, links and unsafe names, and refuses a bundle
+older than the one already imported. Only then are the files used. The request file and the bundle hold no device
+names, package lists or findings: only the list of operating system releases in use (for example `Debian:12`,
+`Alpine:v3.20`) and which feeds are on.
+
+**1. On the offline HyperX RMM server**, write down what the bundle must hold:
+
+```
+sudo hyperx-rmm-vuln bundle request > request.json
+```
+
+**2. On a computer with internet access** (any Linux or macOS computer with `git`, `python3` and `openssl` 3), copy
+`request.json` over and run:
+
+```
+git clone --depth 1 https://github.com/instaserver/hyperx-rmm.git
+python3 hyperx-rmm/src/ops/vuln/hxvuln.py bundle create --request request.json --out feeds.hxvuln --key signing.key
+```
+
+The first run creates `signing.key` (keep it private) and `signing.pub`, and prints the key's fingerprint. Later runs
+reuse the key. Without a request file, name the releases yourself: `--ecosystem Debian:12 --ecosystem
+'Ubuntu:24.04:LTS'`. A bundle for Debian and one Ubuntu release is about 250 MB.
+
+**3. Back on the offline server**, trust the key once, then import each new bundle:
+
+```
+sudo hyperx-rmm-vuln bundle trust signing.pub       # once; compare the fingerprint it prints
+sudo hyperx-rmm-vuln bundle import feeds.hxvuln
+sudo hyperx-rmm-vuln run
+sudo hyperx-rmm-vuln bundle status
+```
+
+Make a new bundle as often as you want the findings to be current (weekly is a good start). The Vulnerabilities page
+shows the date of the bundle in use. Signed bundles also work on a server that is online: the next online download
+simply replaces the imported files, unless offline mode is on.
 
 ### Risk level
 
@@ -113,7 +198,9 @@ Accepted risks are left out of every alert.
 
 ```
 hyperx-rmm-vuln run       # collect the inventory and check now (as the timer does)
+hyperx-rmm-vuln images    # the same, and read the container images on every Docker host now
 hyperx-rmm-vuln status    # the state of each feed at the last check
+hyperx-rmm-vuln bundle help   # offline feed bundles
 journalctl -u hyperx-rmm-vuln.service
 ```
 
@@ -125,6 +212,11 @@ journalctl -u hyperx-rmm-vuln.service
 | `/etc/hyperx-rmm/integrations/vulnerability-exceptions.json` | Accepted risks (root only, 0600) |
 | `/var/lib/hyperx-rmm/vuln/feeds/` | Downloaded feeds and their cache headers |
 | `/var/lib/hyperx-rmm/vuln/osv.db` | Index of the distribution advisories for the releases in use |
+| `/var/lib/hyperx-rmm/vuln/feeds/proxmox/`, `feeds/synology/` | Proxmox and Synology advisories, parsed |
+| `/var/lib/hyperx-rmm/vuln/containers.json` | Containers on each Docker host and the packages of each image read |
+| `/var/lib/hyperx-rmm/vuln/feeds/bundle.json` | The imported offline bundle: created, imported, key fingerprint |
+| `/etc/hyperx-rmm/integrations/vulnerability-bundle.pub` | The trusted bundle signing key (public key only) |
+| `/var/lib/hyperx-rmm/ops/synology-systems.json` | Model and DSM version of each NAS from the last read |
 | `/var/lib/hyperx-rmm/vuln/vuln.db` | Findings with first seen, last seen and resolved times |
 | `/var/lib/hyperx-rmm/ops/inventory.db`, `inventory.json` | Software inventory for the dashboard |
 | `/var/lib/hyperx-rmm/ops/vulnerabilities.json` | The dashboard's view of the last check |
@@ -132,5 +224,12 @@ journalctl -u hyperx-rmm-vuln.service
 ### Attribution
 
 Vulnerability data from OSV.dev, the Microsoft Security Response Center, the CISA Known Exploited Vulnerabilities
-catalog and FIRST EPSS (first.org/epss). This product uses the NVD API but is not endorsed or certified by the NVD.
-The same text is shown on the Vulnerabilities page and in the wizard.
+catalog, FIRST EPSS (first.org/epss), the Proxmox security advisories (forum.proxmox.com) and Synology Product Security
+Advisories (synology.com). This product uses the NVD API but is not endorsed or certified by the NVD. The same text is
+shown on the Vulnerabilities page and in the wizard.
+
+Each feed is used under its provider's terms: downloaded from the provider's public address with a `User-Agent` that
+names HyperX RMM, refreshed no more often than the table above, with conditional requests so unchanged files are not
+sent again. The Proxmox and Synology pages are read at most every 12 hours and a few pages at a time. An offline bundle
+is made by you, for your own servers, from the same public sources, and carries the attribution above; it is not a
+redistribution of the feeds.
