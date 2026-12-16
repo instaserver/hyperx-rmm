@@ -72,6 +72,34 @@ is optional: the core never needs it.
 <sub>Proxmox is a trademark of Proxmox Server Solutions GmbH. HyperX RMM is an independent project, not affiliated
 with or endorsed by Proxmox Server Solutions GmbH. The Proxmox logo comes from [Simple Icons](https://simpleicons.org) (CC0).</sub>
 
+<p align="center">
+  <img src="docs/assets/hyperx-rmm-directory.png" alt="HyperX RMM sign-in with Active Directory and Microsoft Entra ID accounts" width="100%">
+</p>
+
+## Sign in with Active Directory and Entra ID
+
+People sign in to HyperX RMM with the account they already have: their on-premises Active Directory account, their
+Microsoft Entra ID account, or a local account. Their role comes from their directory groups at every sign-in, so
+access follows the directory. Set it up on the **Active Directory** and **Entra ID** tabs of the **Users** page: each is a
+step-by-step wizard with a GUI and a CLI way to do every step on the Microsoft side.
+
+| | |
+| --- | --- |
+| 🏢 **Active Directory** | LDAPS or StartTLS only, one read-only service account, nested groups; `name`, `DOMAIN\name` or `name@domain`, then the HyperX RMM authenticator code |
+| ☁️ **Entra ID** | *Sign in with Microsoft* through OpenID Connect with PKCE; roles from groups or app roles; multifactor stays with Entra ID Conditional Access |
+| 👥 **Two roles** | **Administrator** can do everything; **Read-only** sees every page but cannot run commands, open remote sessions, install updates or change settings |
+| 🧯 **Break-glass** | Local accounts always keep working, and the last local administrator can be neither disabled nor demoted |
+
+<p align="center">
+  <img src="docs/assets/directory-users.png" alt="The Users page with a local administrator and two Active Directory accounts, one Administrator and one Read-only" width="100%">
+</p>
+
+See [docs/DIRECTORY.md](docs/DIRECTORY.md) for both wizards, the group mapping and the break-glass commands.
+
+<sub>Microsoft, Active Directory and Microsoft Entra are trademarks of the Microsoft group of companies. HyperX RMM is
+an independent project, not affiliated with or endorsed by Microsoft. HyperX RMM works with these products; no
+Microsoft logos are used.</sub>
+
 ## Layout
 
 ```
