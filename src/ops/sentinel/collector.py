@@ -76,7 +76,7 @@ def advance(con,observations,now):
     for key,subject,lev,msg in changes:con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,key,subject,lev,msg))
     return changes
 
-def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backup=None):
+def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backup=None,netdev=None):
     obs={};hosts=[]; suppress=active_maintenance(lc,now)
     def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s)
     expected={**cfg['expected'],**registered}
@@ -122,10 +122,12 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backu
         muted=False
         r['maintenance']=muted; add('https:'+r['name'],r['name'],r['level'],r['status'],muted)
     record_probes(con,probes,add,now)
+    record_netdev(con,netdev,add)
     # HyperX RMM's own backup (hxbackup): critical when the last run failed or the newest backup is too old.
     if backup:add('rmm:self-backup','HyperX RMM self-backup',backup[0],backup[1])
     changes=advance(con,obs,now)
     close_removed_probes(con,probes,now)
+    close_removed_netdev(con,netdev,now)
     # Hourly and daily rollups for long history (and probe uptime); raw retention follows Settings -> Metric history.
     import hxhistory; hxhistory.rollup(con,now,'metrics','host')
     con.execute('DELETE FROM events WHERE ts<?',(now-90*86400,))
@@ -186,6 +188,62 @@ def probe_rows(con,probes,now):
         out.append(row)
     return out
 
+# Network devices (hxnetdev, Monitoring -> Network devices). Like the probes: each run polls the devices that are due,
+# and a device that fails or has an open incident is polled on every run, so incidents open and resolve after two
+# checks in a row. A device that does not answer keeps its other checks (ports, supplies, battery) open as unknown.
+NETDEV_STATE=STATE/'network-devices.json'
+def run_netdev(con,now):
+    import hxnetdev
+    cfg=hxnetdev.load()
+    try:last=json.loads(NETDEV_STATE.read_text())
+    except (OSError,ValueError):last={}
+    prev=last if isinstance(last,dict) else {}
+    sig=lambda d:json.dumps(d,sort_keys=True)
+    last={k:v for k,v in prev.items() if isinstance(v,dict) and any(d['id']==k and v.get('sig')==sig(d) for d in cfg['devices'])}
+    failing={r[0].split(':')[1] for r in con.execute("SELECT key FROM incidents WHERE key LIKE 'netdev:%' AND state='open'")}
+    due=[d for d in cfg['devices'] if hxnetdev.due(d,last.get(d['id']),now,d['id'] in failing)]
+    with cf.ThreadPoolExecutor(max_workers=16) as pool:polled=list(pool.map(lambda d:hxnetdev.poll(d,now),due))
+    fresh={}
+    for d,r in zip(due,polled):
+        checks=hxnetdev.evaluate(d,r); old=prev.get(d['id']) if isinstance(prev.get(d['id']),dict) and prev[d['id']].get('kind')==d['kind'] else {}
+        if not r.get('up'):
+            # Keep the facts and checks of the last answer, the checks as unknown, so their incidents stay open.
+            keep=[dict(c,level='unknown',message='Device not answering') for c in old.get('checks',[])[1:]]
+            r={**{k:v for k,v in old.items() if k in ('system','interfaces','printer','ups')},**r}; checks=checks+keep
+        fresh[d['id']]=dict(r,checks=checks,sig=sig(d),kind=d['kind'])
+    state={**last,**fresh}
+    p.atomic(NETDEV_STATE,json.dumps(state,allow_nan=False))
+    rows=[]
+    for d in cfg['devices']:
+        r=state.get(d['id'])
+        if not d['enabled']:row=dict(hxnetdev.summary(d,{},[]),level='disabled',status='Paused')
+        elif not r:row=hxnetdev.summary(d,{},[])
+        else:row=hxnetdev.summary(d,r,r['checks'])
+        row['interval']=d['interval'];rows.append(row)
+    out=dict(schema=1,sampled=now,devices=rows,error=cfg.get('error'))
+    p.atomic(ROOT/'network-devices.json',json.dumps(out,allow_nan=False),0o644)
+    return dict(items=[dict(device=d,result=state.get(d['id']),fresh=d['id'] in fresh) for d in cfg['devices']],error=cfg.get('error'))
+
+def record_netdev(con,netdev,add):
+    for item in (netdev or {}).get('items',[]):
+        d,r=item['device'],item['result']
+        if not (d['enabled'] and r and item['fresh']):continue
+        for c in r['checks']:add(c['key'],c['subject'],c['level'],c['message'])
+        if r.get('up') is not None:con.execute('INSERT OR REPLACE INTO metrics VALUES(?,?,?,?)',(int(r['checked'])//60*60,'netdev:'+d['id'],'up',100 if r['up'] else 0))
+
+def close_removed_netdev(con,netdev,now):
+    # A deleted or paused device, or a check that no longer exists (a port taken off the watch list), cannot resolve
+    # its own incident: close it with a note, without a notification.
+    if netdev is None or netdev.get('error'):return
+    keep=set()
+    for i in netdev.get('items',[]):
+        if i['device']['enabled'] and i['result']:keep|={c['key'] for c in i['result'].get('checks',[])}
+        elif i['device']['enabled']:keep|={k for k in ('netdev:'+i['device']['id'],)}
+    for r in con.execute("SELECT key,subject FROM incidents WHERE key LIKE 'netdev:%' AND state='open'").fetchall():
+        if r['key'] in keep:continue
+        con.execute("UPDATE incidents SET state='clear',bad=0,good=0,last=? WHERE key=?",(now,r['key']))
+        con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,r['key'],r['subject'],'healthy','Closed: device or check removed or paused'))
+
 def notify(changes):
     # Optional notification channels (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
     # The notice is as severe as its worst change: a recovery alone is info.
@@ -209,11 +267,13 @@ def main():
     with open_db(STATE/'history.sqlite3') as con:
         try:probes=run_probes(con,time.time())
         except Exception as e:probes={'items':[],'error':'Uptime probes failed ('+type(e).__name__+')'}
+        try:netdev=run_netdev(con,time.time())
+        except Exception as e:netdev=None;print('Network devices not polled:',type(e).__name__)
         now=time.time()
         try:
             import hxbackup; backup=hxbackup.health(hxbackup.read_status(),now)
         except Exception: backup=('unknown','Self-backup status unavailable')
-        result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes,backup)
+        result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes,backup,netdev)
     prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
     if changes and cfg.get('notify') is True:
         try:result['notification']=notify(changes)

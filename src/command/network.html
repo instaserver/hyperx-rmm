@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Network devices</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="network.css?v=1.0.0"><script defer src="network.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="network"></script></head>
+<body><!-- HX NETWORK DISCOVERY 1.0 --><main>
+<header><div><div class="eyebrow">HYPERX RMM / MONITORING</div><h1>Network devices <small>1.0</small></h1><p>Switches, printers, UPS and other devices without an agent. HyperX RMM reads them over SNMP (v2c or v3) or pings them, and raises Sentinel incidents and notifications by the rules in Settings › Warnings &amp; thresholds. Find devices with a read-only scan from one of your Linux agents.</p></div>
+<div class="head-right"><span id="chip-devices" class="chip">Loading…</span><span id="chip-poll" class="chip">Sentinel</span></div></header>
+<p id="message" role="status"></p>
+<div id="kpis" class="kpis"></div>
+
+<section class="panel">
+<div class="nd-head"><h2>Monitored devices</h2><button type="button" id="add" data-hx-change hidden>Add a device</button></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Status</th><th>Name</th><th>Type</th><th>Address</th><th>Read by</th><th>Detail</th><th>Checked</th><th></th></tr></thead><tbody id="devices"></tbody></table></div>
+<p class="muted small" id="devices-note"></p>
+</section>
+
+<section class="panel" id="scan-panel">
+<h2>Scan a network</h2>
+<p class="muted small">The agent you choose pings every address of the network once or twice, tries a TCP connection to each listed port and closes it at once, reads its own ARP table for MAC addresses, and looks up the DNS names. It sends nothing else and tries no passwords. Choose an agent that is on the network you scan, so that MAC addresses are found too. Private networks only, at most 256 addresses (/24).</p>
+<div class="row" data-hx-change id="scan-form"><label>Linux agent<select id="scan-agent"></select></label><label>Network<input id="scan-net" placeholder="172.16.10.0/24" size="18" spellcheck="false"></label><label>TCP ports<input id="scan-ports" size="30" spellcheck="false"></label><button type="button" id="scan-go">Scan</button><button type="button" class="link" id="ports-save">Save these ports as the default</button></div>
+<p class="muted small" id="scan-note"></p>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Started</th><th>Agent</th><th>Network</th><th>Result</th><th>Hosts</th><th>By</th></tr></thead><tbody id="scans"></tbody></table></div>
+</section>
+
+<section class="panel">
+<div class="nd-head"><h2>Discovered hosts</h2><input type="search" id="host-filter" placeholder="Filter by address, name, MAC or port" aria-label="Filter discovered hosts"></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th><input type="checkbox" id="host-all" aria-label="Select all shown hosts" data-hx-change></th><th>Address</th><th>Name</th><th>MAC address</th><th>Open ports</th><th>Ping</th><th>Last seen</th><th>Found by</th><th></th></tr></thead><tbody id="hosts"></tbody></table></div>
+<div class="row" data-hx-change><button type="button" class="secondary" id="forget">Forget selected</button><span class="muted small" id="hosts-note"></span></div>
+</section>
+
+<dialog id="dlg"><form id="dev-form" method="dialog" class="form nd-form">
+<h2 id="dlg-title">Add a device</h2>
+<div class="nd-grid">
+<label>Name<input id="f-name" maxlength="80" required></label>
+<label>Address<input id="f-address" placeholder="192.0.2.20 or printer01.example.com" spellcheck="false" required></label>
+<label>Type<select id="f-kind"></select></label>
+<label>Check every<select id="f-interval"></select></label>
+<label>Read with<select id="f-version"><option value="2c">SNMP v2c</option><option value="3">SNMP v3</option><option value="none">Ping only (no SNMP)</option></select></label>
+<label class="snmp">SNMP port<input id="f-port" type="number" min="1" max="65535" value="161"></label>
+<label class="v2c">Community<input id="f-community" type="password" autocomplete="off" spellcheck="false"></label>
+<label class="v3">User<input id="f-user" autocomplete="off" spellcheck="false"></label>
+<label class="v3">Authentication<select id="f-auth"></select></label>
+<label class="v3 auth">Authentication password<input id="f-auth-key" type="password" autocomplete="new-password"></label>
+<label class="v3">Privacy<select id="f-priv"><option value="aes">AES-128</option><option value="none">None</option></select></label>
+<label class="v3 priv">Privacy password<input id="f-priv-key" type="password" autocomplete="new-password"></label>
+</div>
+<p class="muted small secret-note" id="f-secret-note" hidden>Passwords and communities are stored on the server only and never shown again. Leave a field empty to keep the stored one.</p>
+<label class="watch">Watched ports (one per line, interface name as the switch reports it)<textarea id="f-watch" rows="3" spellcheck="false" placeholder="Gi1/0/1&#10;Gi1/0/48"></textarea><small class="muted">A watched port that goes down raises an incident. Leave empty to only list the ports.</small></label>
+<label class="inline"><input type="checkbox" id="f-enabled" checked> Monitoring on</label>
+<p class="muted small">Use a read-only community or user: HyperX RMM only reads. DES privacy is not supported; use AES. UPS are read through the standard UPS-MIB (RFC 1628), which most UPS network cards can turn on.</p>
+<div id="f-result" class="nd-test" hidden></div>
+<div class="row end"><button type="button" class="secondary" id="f-cancel">Cancel</button><button type="button" class="secondary" id="f-test">Test now</button><button type="button" id="f-save">Save</button></div>
+</form></dialog>
+</main></body></html>

@@ -1,0 +1,33 @@
+/* HX NETWORK DISCOVERY 1.0 */
+.panel{border-radius:10px;margin:0 0 12px}
+.nd-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.nd-head h2{margin:0}
+#host-filter{width:min(320px,100%)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:8px 0}.row.end{justify-content:flex-end}
+.row label{display:flex;flex-direction:column;gap:4px}
+label.inline{display:flex;align-items:center;gap:6px;margin:6px 0}
+.mono{font-family:ui-monospace,monospace;font-size:12px}
+.small{font-size:12px}
+tr.nd-row{cursor:pointer}
+td.nd-acts{white-space:nowrap;text-align:right}td.nd-acts>*{margin-left:6px}
+td.pass{color:var(--ok)}td.fail,p.fail{color:#f87171}
+.tag.warn{color:#fbbf24;border-color:#a16207}.tag.bad{color:#f87171;border-color:#b91c1c}
+.chip.warn::before{background:#fbbf24}.chip.bad::before{background:#f87171}
+.kpi.warn strong{color:#fbbf24}.kpi.bad strong{color:#f87171}
+.nd-detail{padding:6px 4px 10px}
+.nd-detail h3{font-size:13px;margin:10px 0 4px}
+.nd-facts{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
+.nd-facts dt{color:var(--muted)}.nd-facts dd{margin:0;word-break:break-word}
+.nd-supplies{display:grid;gap:4px;max-width:560px}
+.nd-supply{display:grid;grid-template-columns:minmax(120px,1fr) 160px 70px;gap:8px;align-items:center}
+.nd-bar{display:block;height:8px;border-radius:4px;background:#1f3a4b;overflow:hidden}
+.nd-bar i{display:block;height:100%;width:0;background:var(--ok)}.nd-bar i.low{background:#fbbf24}
+dialog{max-width:760px;width:calc(100% - 24px)}
+.nd-form h2{margin-top:0}
+.nd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 14px}
+.nd-form label{display:block;margin:6px 0}
+.nd-form label input:not([type=checkbox]),.nd-form select,.nd-form textarea{display:block;width:100%;margin-top:4px}
+.nd-form textarea{font-family:ui-monospace,monospace;font-size:12px}
+.nd-test{border:1px solid #1f3a4b;border-radius:8px;padding:8px 10px;margin:8px 0;max-height:300px;overflow:auto}
+[hidden]{display:none !important}
+@media(max-width:760px){.nd-supply{grid-template-columns:1fr 90px 50px}}
