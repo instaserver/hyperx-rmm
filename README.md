@@ -159,6 +159,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Install](docs/INSTALL.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Device groups, tags and custom fields](docs/GROUPS.md)
+- [Roles, permissions and four-eyes approval](docs/ROLES.md)
 - [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Uptime probes and metric history](docs/UPTIME-PROBES.md)

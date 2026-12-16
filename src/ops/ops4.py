@@ -566,7 +566,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403); return
         actor=ops_identity(self.headers)
         if not actor:self.send_error(401);return
-        if ops_read_only(actor): self.lifecycle_reply({'error':'Read-only access: ask a HyperX RMM administrator to make this change'},403); return # HX RMM DIRECTORY 1.0.0
+        import hxrbac # HX RMM ROLES 1.0.0: the role's permissions decide every change (groups: Device groups; Proxmox: Proxmox)
+        refusal=hxrbac.gate(actor,'ops',self.path,hxrbac.peek_json(self),client=self.headers.get('X-HX-Client',''))
+        if refusal: self.lifecycle_reply(refusal.json(),refusal.status); return
         if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
         if self.path=='/api/groups': self.groups_post(actor); return # HX DEVICE GROUPS 1.0.0
         self.send_error(404)
@@ -589,7 +591,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path in ('/api/groups','/api/groups/preview'): # HX DEVICE GROUPS 1.0.0
                 import hxgroups
                 try:
-                    if u.path=='/api/groups': out={**hxgroups.snapshot(),**groups_meta(),'read_only':local or ops_read_only(ops_identity(self.headers))}
+                    if u.path=='/api/groups': out={**hxgroups.snapshot(),**groups_meta(),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'devices')}
                     else: out={'members':hxgroups.preview(json.loads(urllib.parse.parse_qs(u.query).get('rules',['null'])[0][:16384]))}
                 except ValueError as e: self.lifecycle_reply({'error':str(e)[:300] if isinstance(e,hxgroups.Error) else 'Invalid rules'},400); return
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'

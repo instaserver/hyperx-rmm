@@ -1,0 +1,77 @@
+# Roles, permissions and four-eyes approval
+
+Every person in HyperX RMM has one role. Two are built in, and Administrators can add custom roles at
+**Administration › User Management › Roles**.
+
+| Role | Can |
+| --- | --- |
+| Administrator | Everything, on every device. Only Administrators manage users, roles and sign-in (Active Directory, Entra ID, OpenID Connect). |
+| Read-only | See every page. Changes nothing. |
+| Custom | The permissions you tick, on all devices or only on the devices in chosen device groups, optionally with four-eyes approval. |
+
+Local accounts get their role on the **Users** tab. Directory accounts get it from the group mapping on the Active
+Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
+
+## Permissions
+
+| Permission | Kind | Allows |
+| --- | --- | --- |
+| Remote access | device | Remote desktop, PowerShell and SSH sessions, file transfer |
+| Run scripts | device | Script Library runs, and patching steps tested or retried from Patch Center |
+| Device commands | device | Command actions (diagnostics, inventories, service and process control, agent updates), patch scans |
+| Install patches | device | Start and cancel patch installations |
+| Restart devices | device | Restart from Patch Center |
+| Approve patches | server-wide | Approve or decline updates, rings, ring membership, patching actions |
+| Edit scripts | server-wide | Add, change and delete Script Library scripts and device lists |
+| Device groups | server-wide | Device groups, tags and custom fields |
+| Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
+| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, HyperX RMM updates |
+
+Seeing pages needs no permission: every role sees every page.
+
+## Device scope
+
+A custom role can be limited to one or more device groups (see [GROUPS.md](GROUPS.md)). Its people can then act only
+on devices that are in those groups at that moment (dynamic groups are evaluated on every check), and every device of
+a request must be in scope: a script run on `FS01` and `DC01` is refused when `DC01` is outside. A scoped role holds
+device permissions only, because a server-wide permission such as Settings or Device groups would reach past its scope
+(adding a device to its own group, for example). Cancelling a run that is already going needs the permission only.
+
+## Four-eyes approval
+
+Tick **Four-eyes approval** for Run scripts, Device commands, Install patches or Restart devices on a role, and those
+actions wait for a second person. For Administrators the same choice is on the Roles tab (keep at least two
+Administrators if you turn it on).
+
+1. The person starts the action as usual. Instead of running it, HyperX RMM files an approval request and says so:
+   *Needs a second person's approval: request #12 was sent.*
+2. Someone else whose role holds the same permission on the same devices opens **User Management › Approvals**, checks
+   what the request does (devices, script, options) and approves or declines it. Nobody can decide their own request.
+3. The person repeats the action within 4 hours. It runs once. A different device, script or option is a different
+   request and needs its own approval.
+
+Requests nobody decides expire after 24 hours. Nothing runs by itself when it is approved. Every request, decision and
+use is in the audit log (`approval.request`, `approval.approve`, `approval.decline`, `approval.use`), next to the action.
+
+## How it is enforced
+
+- Every service checks every change on the server with `hxrbac.gate()` (`src/common/hxrbac.py`): the dashboard,
+  Command and Patch Center, Remote (including remote sessions and the Script Library) and Update Center. The browser
+  pages only hide buttons; the servers decide.
+- Role definitions live in `/var/lib/hyperx-rmm/identity/roles.json` and are read on every check, so a change takes
+  effect at once. Changing what a role allows also ends its people's sessions. An unknown or deleted role, an
+  unreadable roles file, an unknown permission and an unknown route all fail closed.
+- Approval requests are in `/var/lib/hyperx-rmm/approvals/approvals.sqlite3` (group `hxapprovals`). Each is bound to the
+  requester, the route and the SHA-256 of the exact request body.
+- Role changes are in the audit log as `role.create`, `role.update` and `role.delete` (with the permissions, device
+  groups and four-eyes settings); a person's role change stays `user.role`.
+
+For other features, one call checks a permission:
+
+```python
+import hxrbac
+hxrbac.can(session, 'scripts', ['FS01'])                      # True or False, no approval involved
+refusal = hxrbac.gate(session, 'command', path, body)          # None, or Refusal(status, message)
+```
+
+On the server, `hxapprovals list` prints the newest approval requests.

@@ -3,7 +3,7 @@ Description=HyperX Native Remote SSH broker
 After=network-online.target
 Wants=network-online.target
 [Service]
-SupplementaryGroups=hxops-session hxaudit
+SupplementaryGroups=hxops-session hxaudit hxapprovals hxops-groups
 ReadWritePaths=-/var/lib/hyperx-rmm/remote/audit
 Type=simple
 User=hxremote-native
@@ -20,7 +20,7 @@ ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-ReadWritePaths=/var/lib/hyperx-rmm/remote
+ReadWritePaths=/var/lib/hyperx-rmm/remote /var/lib/hyperx-rmm/approvals
 RuntimeDirectory=hyperx-remote
 RuntimeDirectoryMode=0750
 CapabilityBoundingSet=
