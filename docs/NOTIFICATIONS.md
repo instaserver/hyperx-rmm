@@ -1,7 +1,7 @@
 # Notifications
 
 HyperX RMM sends a notice when something needs a person: a Sentinel incident opens, changes or clears, a patching
-action fails, or node maintenance starts, finishes or stops. Notices go to any of seven channels. Each channel decides
+action fails, or node maintenance starts, finishes or stops. Notices go to any of eight channels. Each channel decides
 for itself which severities it sends, whether it stays quiet at night and whether it waits for one daily digest.
 
 Set it up under **Administration → Notifications** (administrators only, from an administrator network). The page
@@ -24,6 +24,7 @@ service answered HTTP 401" or "Certificate not trusted"). A channel can be teste
 | Discord | A channel webhook address | Mentions such as @everyone in a notice never ping anyone |
 | Slack | An incoming webhook address | |
 | Signed webhook | Your own HTTPS address and a signing secret (16–256 characters; **Generate** makes one) | JSON, signed with HMAC-SHA256; see below |
+| Browser push | Nothing here: each person turns push on in their own browser or phone | Encrypted for each device; see [Browser push and approvals](#browser-push-and-approvals) |
 
 Every address must be `https://` and may not carry a user name or password. Redirects are not followed.
 
@@ -103,10 +104,53 @@ unchanged: a channel without routing settings sends everything at once.
   "discord": {"enabled": true, "url": "https://discord.com/api/webhooks/...", "digest": true},
   "slack":   {"enabled": false, "url": "https://hooks.slack.com/services/..."},
   "webhook": {"enabled": true, "url": "https://hooks.example.com/hyperx", "secret": "..."},
+  "webpush": {"enabled": true, "min_severity": "warning"},
   "digest_time": "08:00",
   "timezone": "Europe/London"
 }
 ```
+
+## Browser push and approvals
+
+HyperX RMM sends push notifications to phones and computers through the browser's own push service (Google for
+Chrome, Edge and Android, Mozilla for Firefox, Apple for Safari, iPhone and iPad, Microsoft for Edge on Windows). There
+is no app store app and no account to create.
+
+**Turn it on for a device.** Open HyperX RMM on the device, go to **Administration → Notifications** (or the
+**Approvals** page) and tap **Turn on push on this device**, then **Send a test**. Every signed-in person can do this
+for their own devices, Read-only users included. On iPhone and iPad, push works only in the installed app (iOS 16.4 or
+later): in Safari tap **Share → Add to Home Screen**, open HyperX RMM from the Home Screen, and turn push on there.
+Administrators see every device with push on and can remove any of them.
+
+**What arrives.**
+
+| Notice | Who gets it | Routing |
+| --- | --- | --- |
+| Alerts (Sentinel, patching actions, node maintenance, ...) | Every device of an enabled account | The **Browser push** channel on this page: switch it on, then severity, quiet hours and digest apply as for any channel |
+| Something waits for approval | Administrators' devices only | Sent at once, whether or not the Browser push channel is on |
+
+**Approvals.** The **Approvals** page (Workspace → Approvals) lists everything waiting for an administrator, newest
+first: today, Patch Center updates that a device needs and that nobody approved or declined (updates the
+auto-approval rule covers never wait). A push notification opens it. **Approve** or **Decline** asks for the newest
+6-digit code from your authenticator app the first time; the code confirms it is you for the next five minutes, so
+further decisions take one tap. An account that signs in through Entra ID or OpenID Connect has no code here: a
+sign-in in the last ten minutes counts instead. Read-only users see the list but cannot decide. Each decision is
+written to the audit log (`approvals.decide`, with what was decided and that it was confirmed), and each code check
+too (`step-up`).
+
+The notification itself never approves anything: approving needs the code, and the code is entered in HyperX RMM.
+The device must reach HyperX RMM as usual to approve (an administrator network, for example over your VPN); the
+notification itself arrives anywhere.
+
+**How it is protected.**
+
+- The server's push key (VAPID, RFC 8292) is made on first use in `/etc/hyperx-rmm/webpush/vapid.json` (root only,
+  mode 0600). Its public half identifies HyperX RMM to the push services; the private half never leaves the server.
+- Each message is encrypted for one device (RFC 8291): the push service carries it but cannot read it.
+- The devices are kept in `/var/lib/hyperx-rmm/notify/webpush.json` (root only). The server only ever posts to the
+  push services listed above, and drops a device when its push service says it is gone.
+- Browser push needs the Debian package `python3-cryptography`. A new install gets it; an upgrade adds it, and if
+  that is not possible the Notifications page says so (`sudo apt install python3-cryptography`).
 
 ## On the server
 
@@ -114,6 +158,9 @@ unchanged: a channel without routing settings sends everything at once.
 sudo python3 /opt/hyperx-rmm/common/hxnotify.py status          # channels on, notices held
 sudo python3 /opt/hyperx-rmm/common/hxnotify.py test ntfy       # a test notice on one channel
 sudo python3 /opt/hyperx-rmm/common/hxnotify.py flush           # send what is due now
+sudo hyperx-rmm-push status                                     # browser push: key and devices
+sudo hyperx-rmm-push test [USER]                                # a test push to every device (or one account's)
+sudo hyperx-rmm-push rotate-keys --confirm                      # new push key; every device turns push on again
 journalctl -u hyperx-rmm-notify.service -n 50                   # what the timer sent
 journalctl -u hxupdate-center -g Notifications                  # who saved or tested the channels
 ```

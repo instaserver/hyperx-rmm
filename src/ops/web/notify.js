@@ -21,6 +21,7 @@ const CH={
     ['url','Webhook address','secret','https://hooks.slack.com/services/…']]},
   webhook:{title:'Signed webhook',help:'Posts JSON to your own service. Each request carries X-HyperX-Timestamp and X-HyperX-Signature (sha256= HMAC-SHA256 of "timestamp.body" with the signing secret).',fields:[
     ['url','Address','secret','https://hooks.example.com/hyperx'],['secret','Signing secret (16–256 characters)','secret','','generate']]},
+  webpush:{title:'Browser push',help:'Notices on the phones and computers where someone turned on push (Push on this device, above). Each person turns it on in their own browser; nothing to fill in here. On iPhone and iPad it works in the app added to the Home Screen.',fields:[]},
 };
 const SEV=[['info','Everything (info and above)'],['warning','Warnings and critical'],['critical','Critical only']];
 let state=null,dirty=false,busy=false,root=null,msg=null,saveBtn=null;

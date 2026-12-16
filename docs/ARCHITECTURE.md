@@ -39,7 +39,7 @@ This is the short version.
 ## Settings
 
 `/etc/hyperx-rmm/rmm.json`, read only through `src/common/hxsettings.py`. Module settings sit next to it, for example
-`notify.json` for notification channels and routing (see [NOTIFICATIONS.md](NOTIFICATIONS.md)) and `integrations/` (Portainer and Docker hosts, see
+`notify.json` for notification channels and routing and `webpush/vapid.json` for the browser push key (see [NOTIFICATIONS.md](NOTIFICATIONS.md)) and `integrations/` (Portainer and Docker hosts, see
 [INTEGRATIONS.md](INTEGRATIONS.md)).
 
 ## Optional Proxmox

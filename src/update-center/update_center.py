@@ -19,6 +19,7 @@ import backup_api as BK
 import hxnotify
 import hxprobes, hxhistory
 import hxalerts
+import hxwebpush  # HX RMM PUSH 1.0.0: browser push devices
 
 ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
 VAR = pathlib.Path('/var/lib/hyperx-rmm'); APP = pathlib.Path(__file__).resolve().parent
@@ -136,9 +137,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         actor = ops_identity(self.headers)
         if not actor:
             self.reply(401, {'error': 'Sign in to HyperX RMM'}); return
-        if post and ops_read_only(actor):
-            self.reply(403, {'error': 'Read-only access: ask a HyperX RMM administrator to install updates'}); return
         u = urllib.parse.urlsplit(self.path); path = u.path
+        # Turning push on or off for your own browser is not a change to HyperX RMM: Read-only users may do it too.
+        if post and ops_read_only(actor) and path not in self.PUSH_SELF:
+            self.reply(403, {'error': 'Read-only access: ask a HyperX RMM administrator to install updates'}); return
         try:
             if not post and path in STATIC:
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
@@ -152,6 +154,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.notifications(post, path, actor); return
             if path in ('/updates/api/probes', '/updates/api/history'):
                 self.monitoring(post, actor, path); return
+            if path == '/updates/api/push' or path in self.PUSH_SELF:
+                self.push(post, path, actor); return
             if path == '/updates/api/alerts':
                 self.alerts(post, actor); return
             if RL.route(self, post, path, u, actor):
@@ -204,6 +208,49 @@ class Handler(http.server.BaseHTTPRequestHandler):
         cfg = hxnotify.load()
         self.reply(200, dict(hxnotify.public(cfg), held=hxnotify.held_counts(), channels_order=list(hxnotify.CHANNELS)))
 
+
+    PUSH_SELF = ('/updates/api/push/subscribe', '/updates/api/push/unsubscribe', '/updates/api/push/test')
+    PUSH_TESTED = {}
+
+    def push(self, post, path, actor):
+        """HX RMM PUSH 1.0.0: browser push on this device. Everyone manages their own devices; administrators see and
+        can remove every device. The server's public key is made on first use (/etc/hyperx-rmm/webpush/vapid.json)."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        user = actor.get('user', ''); admin = not ops_read_only(actor); why = hxwebpush.available()
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            d = self.data()
+            try:
+                if path.endswith('/subscribe'):
+                    need(not why, why)
+                    hxwebpush.public_key()  # the key the browser subscribed with must exist
+                    label = hxwebpush.label_of(self.headers.get('User-Agent', ''))
+                    self.hx_body = {'name': label}  # the audit log keeps the device name, not the push address or keys
+                    hxwebpush.subscribe(user, d.get('subscription'), label)
+                    print(f'Browser push: {user} turned push on for a device', flush=True)
+                elif path.endswith('/unsubscribe'):
+                    dev = d.get('device') if isinstance(d.get('device'), str) else None
+                    self.hx_body = {'id': dev or 'this device'}
+                    hxwebpush.unsubscribe(user, endpoint=d.get('endpoint'), device=dev, admin=admin)
+                    print(f'Browser push: {user} removed a device', flush=True)
+                else:
+                    with Handler.NOTIFY_LOCK:
+                        need(time.monotonic() - Handler.PUSH_TESTED.get(user, -60) >= 10, 'Wait a few seconds before the next test')
+                        Handler.PUSH_TESTED[user] = time.monotonic()
+                    sent, failed, err = hxwebpush.send('test', 'HyperX RMM test notice', f'Browser push works. Sent by {user} from the dashboard.', who=user)
+                    self.reply(200, {'ok': sent > 0, 'sent': sent, 'failed': failed, 'error': err}); return
+            except hxwebpush.Invalid as e:
+                raise Error(str(e)) from None
+        key = None
+        if not why:
+            try:
+                key = hxwebpush.public_key()
+            except (hxwebpush.Invalid, OSError) as e:
+                why = str(e) or 'The browser push key cannot be made'
+        devs = [hxwebpush.public_device(i, d) for i, d in hxwebpush.devices().items() if admin or d.get('user') == user]
+        self.reply(200, {'available': not why, 'problem': why, 'public_key': key, 'user': user, 'admin': admin,
+                         'devices': sorted(devs, key=lambda x: (x['user'] != user, x['user'] or '', -(x['created'] or 0))),
+                         'channel_on': hxnotify.channel(hxnotify.load(), 'webpush').get('enabled') is True})
 
     def audit(self, post, path, u, actor):
         """HX RMM AUDIT 1.0.0: Administration > Audit log. Read only, for every signed-in user (Read-only included)."""
