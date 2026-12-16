@@ -8,6 +8,7 @@ HOST=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report ([A-Z0-9][A-Z0-9-]*) (linux|windows)" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-agent\Z')
 BOOT=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' enroll" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-bootstrap\Z')
 MAX_AGENTS=500
+INBOX_MAX=2*1048576 # stored reports; inventories are the largest
 
 def need(ok,msg):
     if not ok: raise ValueError(msg)
@@ -127,11 +128,47 @@ def validate_os(raw):
         except (KeyError,ValueError,TypeError):pass
     return out
 
+# HX INVENTORY 1.0: installed software, kernel, Windows update level and hardware. Sent after each patch scan.
+INVENTORY_LIMITS={'packages':8000,'programs':4000,'hotfixes':1000}
+INVENTORY_OS=('id','version_id','name','pretty','product','product_version','version_codename','id_like','caption','version','build','ubr','display_version','edition','installation','arch')
+INVENTORY_HW=('vendor','model','serial','bios','cpu')
+KB=re.compile(r'KB[0-9]{1,9}\Z')
+def field(v,n=120,empty=True):
+    need(isinstance(v,str) and len(v)<=n and (empty or v) and all(ord(c)>=32 and ord(c)!=127 for c in v),'Invalid inventory text'); return v
+def validate_inventory(r,d,kind):
+    manager=r.get('manager'); need(manager in (('windows',) if kind=='windows' else ('dpkg','rpm','none')),'Invalid package manager')
+    d.update(manager=manager,truncated=r.get('truncated') is True,packages=[],programs=[],hotfixes=[],kernel='',os={},hardware={})
+    if kind=='linux':
+        rows=r.get('packages'); need(isinstance(rows,list) and len(rows)<=INVENTORY_LIMITS['packages'],'Invalid package list')
+        for row in rows:
+            need(isinstance(row,list) and len(row) in (3,5),'Invalid package row')
+            d['packages'].append([field(row[0],120,False),field(row[1],120,False)]+[field(x,120) for x in row[2:]])
+        d['kernel']=field(r.get('kernel',''),120)
+    else:
+        rows=r.get('programs'); need(isinstance(rows,list) and len(rows)<=INVENTORY_LIMITS['programs'],'Invalid program list')
+        for row in rows:
+            need(isinstance(row,list) and len(row)==4,'Invalid program row')
+            d['programs'].append([field(row[0],160,False),field(row[1],60),field(row[2],120),field(row[3],8)])
+        kbs=r.get('hotfixes',[]); need(isinstance(kbs,list) and len(kbs)<=INVENTORY_LIMITS['hotfixes'] and all(isinstance(x,str) and KB.fullmatch(x) for x in kbs),'Invalid hotfix list')
+        d['hotfixes']=sorted(set(kbs))
+    o=r.get('os') if isinstance(r.get('os'),dict) else {}
+    for k in INVENTORY_OS:
+        try: d['os'][k]=field(o[k],120,False)
+        except (KeyError,ValueError,TypeError): pass
+    hw=r.get('hardware') if isinstance(r.get('hardware'),dict) else {}
+    for k in INVENTORY_HW:
+        try: d['hardware'][k]=field(hw[k],120,False)
+        except (KeyError,ValueError,TypeError): pass
+    for k,hi in (('cores',4096),('memory_mb',2**31)):
+        if type(hw.get(k)) is int and 0<hw[k]<=hi: d['hardware'][k]=hw[k]
+    return d
+
 def validate(r,host,kind,now):
     need(isinstance(r,dict) and r.get('host')==host and r.get('kind')==kind,'Agent identity mismatch')
     stamp=num(r.get('sampled'),now-3600,now+300)
-    mode=r.get('mode'); need(mode in ('heartbeat','patch'),'Invalid report mode')
+    mode=r.get('mode'); need(mode in ('heartbeat','patch','inventory'),'Invalid report mode')
     d=dict(host=host,kind=kind,mode=mode,sampled=stamp,received=now)
+    if mode=='inventory': return validate_inventory(r,d,kind)
     if mode=='patch':
         need(type(r.get('ok')) is bool,'Invalid scan state'); d.update(ok=r['ok'],pending=None,reboot=None,items=[])
         if r['ok']:
@@ -154,12 +191,12 @@ def receive(r,host,kind,now=None):
         need(registry()[1].get(host,{}).get('kind')==kind,'Agent no longer enrolled')
         path=INBOX/(host+'.'+d['mode']+'.json')
         if path.exists():
-            old=read_json(path); need(d['sampled']>=old['sampled'],'Out-of-order report')
+            old=read_json(path,INBOX_MAX); need(d['sampled']>=old['sampled'],'Out-of-order report')
         atomic(path,json.dumps(d,allow_nan=False))
     return host
 
 def report(host,mode):
-    try: return read_json(INBOX/(host+'.'+mode+'.json'))
+    try: return read_json(INBOX/(host+'.'+mode+'.json'),INBOX_MAX)
     except (OSError,ValueError,TypeError): return None
 
 def patch_level(pending,reboot):

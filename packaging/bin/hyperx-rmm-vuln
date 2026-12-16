@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# HyperX RMM software inventory and Vulnerability Intelligence.
+#   hyperx-rmm-vuln run        collect the inventory and check for vulnerabilities now (as the timer does)
+#   hyperx-rmm-vuln status     show the state of each feed from the last check
+case "${1:-}" in
+  run) exec systemctl start hyperx-rmm-vuln.service ;;
+  status) exec /usr/bin/python3 /opt/hyperx-rmm/ops/vuln/hxvuln.py status ;;
+  *) echo "Usage: hyperx-rmm-vuln run|status" >&2; exit 2 ;;
+esac
