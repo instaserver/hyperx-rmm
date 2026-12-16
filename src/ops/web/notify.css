@@ -1,0 +1,26 @@
+/* Administration → Notifications: delivery channels */
+#hx-notify .hx-nf-card{border:1px solid var(--border);border-radius:10px;margin:10px 0;background:#0b1c2c}
+#hx-notify .hx-nf-card>summary{cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 14px;list-style:none}
+#hx-notify .hx-nf-card>summary::-webkit-details-marker{display:none}
+#hx-notify .hx-nf-card>summary::before{content:'›';color:var(--muted);transition:transform .15s}
+#hx-notify .hx-nf-card[open]>summary::before{transform:rotate(90deg)}
+#hx-notify .hx-nf-body{padding:0 14px 14px}
+#hx-notify .hx-nf-help{color:var(--muted);font-size:13px}
+#hx-notify h4{margin:16px 0 4px;font-size:13px;color:#cfe3f1}
+#hx-notify .hx-nf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 18px;margin:8px 0}
+#hx-notify .hx-nf-field>label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+#hx-notify .hx-nf-field input:not([type=checkbox]),#hx-notify .hx-nf-field select,#hx-notify .hx-nf-field textarea{width:100%;max-width:none;margin-left:0}
+#hx-notify .hx-nf-field textarea{font-family:ui-monospace,monospace;resize:vertical}
+#hx-notify .hx-nf-field .button{margin-top:6px}
+#hx-notify .hx-nf-check{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px}
+#hx-notify .hx-nf-check input{width:17px;height:17px;flex:none;accent-color:#57d5e8}
+#hx-notify .hx-nf-times{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+#hx-notify .hx-nf-times input{flex:1 1 0;min-width:0}
+#hx-notify .hx-nf-chip{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
+#hx-notify .hx-nf-chip[data-on="1"]{border-color:#2d6656;color:#83e1b9;background:#12332e}
+#hx-notify .hx-nf-chip[data-on=held]{border-color:#76623a;color:#f1d28e;background:#2e291e}
+#hx-notify .hx-nf-result{font-size:13px;color:var(--muted);align-self:center}
+#hx-notify .hx-nf-result[data-state=good]{color:var(--healthy)}
+#hx-notify .hx-nf-result[data-state=warn]{color:var(--warning)}
+#hx-notify .hx-enroll-status:empty{display:none}
+#hx-notify .hx-nf-field>label.hx-nf-check{display:flex;color:var(--text);font-size:13px;margin:0 0 6px}

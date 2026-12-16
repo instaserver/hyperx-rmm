@@ -1,19 +1,69 @@
-"""HyperX RMM notifications: e-mail (SMTP over TLS) and Microsoft Teams (workflow webhook).
+#!/usr/bin/env python3
+"""HyperX RMM notifications: e-mail, Microsoft Teams, ntfy, Gotify, Discord, Slack and a signed JSON webhook.
 
-One settings file for every sender, /etc/hyperx-rmm/notify.json (root-only, 0600):
+One settings file for every sender, /etc/hyperx-rmm/notify.json (root-only, 0600). Administration → Notifications
+edits it (through Update Center); it can also be written by hand:
 
 {
-  "smtp":  {"enabled": true, "host": "smtp.example.com", "port": 587, "security": "starttls",
-            "username": "rmm@example.com", "password": "...", "from": "rmm@example.com", "to": ["ops@example.com"]},
-  "teams": {"enabled": true, "url": "https://example.webhook.office.com/..."}
+  "smtp":    {"enabled": true, "host": "smtp.example.com", "port": 587, "security": "starttls",
+              "username": "rmm@example.com", "password": "...", "from": "rmm@example.com", "to": ["ops@example.com"]},
+  "teams":   {"enabled": true, "url": "https://example.webhook.office.com/..."},
+  "ntfy":    {"enabled": true, "url": "https://ntfy.example.com", "topic": "hyperx", "token": "..."},
+  "gotify":  {"enabled": true, "url": "https://gotify.example.com", "token": "..."},
+  "discord": {"enabled": true, "url": "https://discord.com/api/webhooks/..."},
+  "slack":   {"enabled": true, "url": "https://hooks.slack.com/services/..."},
+  "webhook": {"enabled": true, "url": "https://hooks.example.com/hyperx", "secret": "..."},
+  "digest_time": "08:00", "timezone": "Europe/London"
 }
 
-Used by Sentinel (incident changes) and Patch Center (failed patching action runs). send() never raises: it returns a
-short outcome such as "SMTP sent; Teams failed" for the caller's own log.
+Every channel also takes routing settings, all optional (left out, a channel delivers everything at once):
+
+  "min_severity": "warning"                         info, warning or critical: drop anything below it
+  "quiet_hours": {"start": "22:00", "end": "07:00"}  hold notices until the quiet hours end, then send one summary
+  "critical_in_quiet_hours": true                    critical notices still go out during quiet hours (default)
+  "digest": true                                     notices below critical wait for the daily digest
+
+Times are in "timezone" (an IANA name), or the server's own time zone when it is not set. Held notices are kept in
+/var/lib/hyperx-rmm/notify/ (root only) and sent by hyperx-rmm-notify.timer, which runs "hxnotify.py flush" every
+minute. If a notice cannot be held, it is sent at once.
+
+send(subject, body, severity='warning') is used by Sentinel, Patch Center and node maintenance. severity is one of
+SEVERITIES; an unknown value counts as warning. send() never raises: it returns a short outcome such as
+"SMTP sent; Teams failed; ntfy held for quiet hours" for the caller's own log.
+
+The webhook posts JSON and signs it: X-HyperX-Signature is "sha256=" + hex HMAC-SHA256(secret, timestamp + "." +
+body), where timestamp is the X-HyperX-Timestamp header and body the raw request body. Receivers should reject a
+timestamp more than five minutes old. See docs/NOTIFICATIONS.md.
+
+  hxnotify.py flush              send held notices that are due (run by hyperx-rmm-notify.timer)
+  hxnotify.py test CHANNEL       send a test notice on one channel now
+  hxnotify.py status             channels and held notices
 """
-import json, pathlib, ssl, urllib.parse, urllib.request
+import datetime, fcntl, hashlib, hmac, json, os, pathlib, re, secrets, ssl, sys, time, urllib.error, urllib.parse, urllib.request
 
 FILE = pathlib.Path('/etc/hyperx-rmm/notify.json')
+STATE = pathlib.Path('/var/lib/hyperx-rmm/notify')
+SEVERITIES = ('info', 'warning', 'critical')
+CHANNELS = ('smtp', 'teams', 'ntfy', 'gotify', 'discord', 'slack', 'webhook')
+LABEL = {'smtp': 'SMTP', 'teams': 'Teams', 'ntfy': 'ntfy', 'gotify': 'Gotify', 'discord': 'Discord', 'slack': 'Slack',
+         'webhook': 'Webhook'}
+DONE = {'smtp': 'sent'}  # outcome word per channel; the rest say "accepted" (the service took it)
+# Fields that are secret: never sent back to the browser, kept when the browser leaves them blank.
+SECRET = {'smtp': ('password',), 'teams': ('url',), 'ntfy': ('token',), 'gotify': ('token',), 'discord': ('url',),
+          'slack': ('url',), 'webhook': ('url', 'secret')}
+ROUTING = ('enabled', 'min_severity', 'quiet_hours', 'critical_in_quiet_hours', 'digest')
+FIELDS = {'smtp': ('host', 'port', 'security', 'username', 'password', 'from', 'to'), 'teams': ('url',),
+          'ntfy': ('url', 'topic', 'token'), 'gotify': ('url', 'token'), 'discord': ('url',), 'slack': ('url',),
+          'webhook': ('url', 'secret')}
+HELD_LIMIT = 500          # per channel; the oldest go first
+HELD_DAYS = 7             # a notice not delivered within a week is dropped
+RETRY = 300               # seconds before a failed summary is tried again
+TIMEOUT = 10
+USER_AGENT = 'HyperX-RMM-Notify/1.0'
+
+
+class Invalid(ValueError):
+    pass
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -23,6 +73,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
 
 
+# ---------------------------------------------------------------------------------------------- settings
+
 def load(path=None):
     try:
         d = json.loads((path or FILE).read_text())
@@ -31,37 +83,488 @@ def load(path=None):
         return {}
 
 
+def channel(cfg, name):
+    c = cfg.get(name)
+    return c if isinstance(c, dict) else {}
+
+
+def enabled(cfg):
+    return [n for n in CHANNELS if channel(cfg, n).get('enabled') is True]
+
+
 def configured(cfg=None):
-    cfg = load() if cfg is None else cfg
-    return any(isinstance(cfg.get(k), dict) and cfg[k].get('enabled') is True for k in ('smtp', 'teams'))
+    return bool(enabled(load() if cfg is None else cfg))
+
+
+def rank(severity):
+    return SEVERITIES.index(severity) if severity in SEVERITIES else 1
 
 
 def _need(ok, msg):
-    if not ok: raise ValueError(msg)
+    if not ok: raise Invalid(msg)
 
 
-def send(subject, body, cfg=None, opener=None):
+HHMM = re.compile(r'^([01]\d|2[0-3]):([0-5]\d)$')
+EMAIL = re.compile(r'^[^@\s<>,;"]{1,64}@[A-Za-z0-9.-]{1,253}$')
+HOSTNAME = re.compile(r'^[A-Za-z0-9.-]{1,253}$')
+TOPIC = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+
+
+def _url(value, what):
+    _need(isinstance(value, str) and len(value) <= 2048, what + ': enter an address')
+    u = urllib.parse.urlsplit(value.strip())
+    _need(u.scheme == 'https' and u.hostname, what + ': the address must start with https://')
+    _need(not u.username and not u.password, what + ': put credentials in their own field, not in the address')
+    return value.strip()
+
+
+def _minutes(hhmm):
+    m = HHMM.match(hhmm or '')
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def _routing(src, out, label):
+    sev = src.get('min_severity', 'info')
+    _need(sev in SEVERITIES, label + ': minimum severity must be info, warning or critical')
+    out['min_severity'] = sev
+    q = src.get('quiet_hours')
+    if q:
+        _need(isinstance(q, dict) and _minutes(q.get('start')) is not None and _minutes(q.get('end')) is not None,
+              label + ': quiet hours need a start and an end such as 22:00 and 07:00')
+        _need(q['start'] != q['end'], label + ': quiet hours start and end must differ')
+        out['quiet_hours'] = {'start': q['start'], 'end': q['end']}
+    else:
+        out.pop('quiet_hours', None)
+    out['critical_in_quiet_hours'] = src.get('critical_in_quiet_hours', True) is not False
+    out['digest'] = src.get('digest') is True
+
+
+def validate_channel(name, c, complete):
+    """Clean one channel's settings. complete: every field the channel needs to send must be there (enabled or tested)."""
+    _need(name in CHANNELS, 'Unknown channel')
+    _need(isinstance(c, dict), 'Expected settings')
+    label = LABEL[name]; out = dict(c); out['enabled'] = c.get('enabled') is True
+    have = lambda k: isinstance(c.get(k), str) and c[k].strip() != ''
+    if name == 'smtp':
+        if complete or have('host'):
+            _need(have('host') and HOSTNAME.match(c['host'].strip()), 'E-mail: enter the mail server name')
+            out['host'] = c['host'].strip()
+        port = c.get('port', 587)
+        if isinstance(port, str) and port.strip().isdigit(): port = int(port.strip())
+        _need(isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535, 'E-mail: the port must be 1–65535')
+        out['port'] = port
+        _need(c.get('security', 'starttls') in ('starttls', 'ssl'), 'E-mail: security must be STARTTLS or SSL/TLS')
+        out['security'] = c.get('security', 'starttls')
+        if have('username'): out['username'] = c['username'].strip()[:256]
+        else: out.pop('username', None)
+        if complete and out.get('username'): _need(have('password'), 'E-mail: enter the password for the user name')
+        if complete or have('from'):
+            _need(have('from') and EMAIL.match(c['from'].strip()), 'E-mail: enter the sender address')
+            out['from'] = c['from'].strip()
+        to = c.get('to', [])
+        if isinstance(to, str): to = [t for t in re.split(r'[\s,;]+', to) if t]
+        _need(isinstance(to, list) and len(to) <= 20 and all(isinstance(t, str) and EMAIL.match(t) for t in to),
+              'E-mail: enter up to 20 recipient addresses')
+        _need(to or not complete, 'E-mail: enter at least one recipient')
+        out['to'] = to
+    elif name == 'ntfy':
+        out['url'] = _url(c.get('url') or 'https://ntfy.sh', 'ntfy server')
+        if complete or have('topic'):
+            _need(have('topic') and TOPIC.match(c['topic'].strip()), 'ntfy: the topic may use letters, digits, - and _ (up to 64)')
+            out['topic'] = c['topic'].strip()
+    elif name == 'gotify':
+        if complete or have('url'): out['url'] = _url(c.get('url'), 'Gotify server')
+        if complete: _need(have('token'), 'Gotify: enter the application token')
+    elif name == 'webhook':
+        if complete or have('url'): out['url'] = _url(c.get('url'), 'Webhook')
+        if complete or have('secret'):
+            _need(have('secret') and 16 <= len(c['secret']) <= 256, 'Webhook: the signing secret must be 16–256 characters')
+    else:  # teams, discord, slack: the address is the credential
+        if complete or have('url'): out['url'] = _url(c.get('url'), label + ' webhook')
+    for k in SECRET[name]:
+        if k in out and not have(k): out.pop(k)
+    _routing(c, out, label if name != 'smtp' else 'E-mail')
+    return out
+
+
+def validate(cfg):
+    """Clean a whole settings file. Unknown top-level keys are kept."""
+    _need(isinstance(cfg, dict), 'Expected settings')
+    out = dict(cfg)
+    for name in CHANNELS:
+        if name in cfg:
+            c = cfg[name]
+            out[name] = validate_channel(name, c, isinstance(c, dict) and c.get('enabled') is True)
+    t = cfg.get('digest_time', '08:00')
+    _need(_minutes(t) is not None, 'The digest time must look like 08:00')
+    out['digest_time'] = t
+    tz = cfg.get('timezone') or ''
+    _need(isinstance(tz, str) and (tz == '' or _zone(tz) is not None), 'Unknown time zone')
+    out['timezone'] = tz
+    return out
+
+
+def merge(current, incoming):
+    """Settings from the browser over the saved ones: a secret left blank keeps its saved value."""
+    _need(isinstance(incoming, dict), 'Expected settings')
+    out = dict(current)
+    for name in CHANNELS:
+        if name not in incoming: continue
+        new = incoming[name]; _need(isinstance(new, dict), 'Expected settings')
+        old = channel(current, name); c = dict(old)
+        c.update({k: v for k, v in new.items() if k in ROUTING + FIELDS[name] and k not in SECRET[name]})
+        for k in SECRET[name]:
+            v = new.get(k)
+            if isinstance(v, str) and v.strip(): c[k] = v.strip()
+            elif new.get(k + '_clear') is True: c.pop(k, None)
+        if 'quiet_hours' in new and not new['quiet_hours']: c.pop('quiet_hours', None)
+        out[name] = c
+    for k in ('digest_time', 'timezone'):
+        if k in incoming: out[k] = incoming[k]
+    return validate(out)
+
+
+def _hint(url):
+    try:
+        u = urllib.parse.urlsplit(url); return f'{u.scheme}://{u.hostname}/…'
+    except (ValueError, TypeError):
+        return ''
+
+
+def public(cfg):
+    """The settings without secrets, for the browser: a secret shows only whether it is set (and a URL's host)."""
+    out = {'channels': {}, 'digest_time': cfg.get('digest_time', '08:00'), 'timezone': cfg.get('timezone', '')}
+    for name in CHANNELS:
+        c = channel(cfg, name); p = {k: v for k, v in c.items() if k not in SECRET[name]}
+        p['enabled'] = c.get('enabled') is True
+        for k in SECRET[name]:
+            p[k + '_set'] = bool(c.get(k))
+            if k == 'url' and c.get(k): p['url_hint'] = _hint(c[k])
+        out['channels'][name] = p
+    return out
+
+
+# ---------------------------------------------------------------------------------------------- time
+
+def _zone(name):
+    try:
+        import zoneinfo
+        return zoneinfo.ZoneInfo(name)
+    except Exception:
+        return None
+
+
+def local(now, cfg):
+    tz = _zone(cfg.get('timezone')) if cfg.get('timezone') else None
+    return datetime.datetime.fromtimestamp(now, tz) if tz else datetime.datetime.fromtimestamp(now)
+
+
+def quiet(c, when):
+    """Is datetime when inside the channel's quiet hours?"""
+    q = c.get('quiet_hours') or {}
+    s, e = _minutes(q.get('start')), _minutes(q.get('end'))
+    if s is None or e is None or s == e: return False
+    m = when.hour * 60 + when.minute
+    return s <= m < e if s < e else (m >= s or m < e)
+
+
+def decide(c, severity, when):
+    """What a channel does with a notice now: send, skip (below its minimum), quiet (hold) or digest (hold)."""
+    if rank(severity) < rank(c.get('min_severity', 'info')): return 'skip'
+    in_quiet = quiet(c, when)
+    if severity == 'critical':
+        return 'quiet' if in_quiet and c.get('critical_in_quiet_hours', True) is False else 'send'
+    if c.get('digest') is True: return 'digest'
+    return 'quiet' if in_quiet else 'send'
+
+
+# ---------------------------------------------------------------------------------------------- senders
+
+def _clip(text, n):
+    return text if len(text) <= n else text[:n - 1] + '…'
+
+
+def _post(url, payload, opener, headers=None, data=None):
+    _url(url, 'Address')
+    h = {'Content-Type': 'application/json', 'User-Agent': USER_AGENT}; h.update(headers or {})
+    req = urllib.request.Request(url, data=data if data is not None else json.dumps(payload).encode(), headers=h, method='POST')
+    with (opener or OPENER).open(req, timeout=TIMEOUT) as response:
+        _need(200 <= response.status < 300, f'HTTP {response.status}')
+
+
+def _smtp(c, m, opener):
     import smtplib
     from email.message import EmailMessage
-    cfg = load() if cfg is None else cfg; smtp = cfg.get('smtp') or {}; teams = cfg.get('teams') or {}; outcomes = []
-    if smtp.get('enabled') is True:
+    msg = EmailMessage(); msg['Subject'] = m['subject']; msg['From'] = c['from']; msg['To'] = ', '.join(c['to'])
+    msg['X-HyperX-Severity'] = m['severity']
+    if m['severity'] == 'critical': msg['Importance'] = 'high'; msg['X-Priority'] = '1'
+    msg.set_content(m['body'])
+    ctx = ssl.create_default_context(); mode = c.get('security', 'starttls'); _need(mode in ('ssl', 'starttls'), 'TLS required')
+    with (smtplib.SMTP_SSL(c['host'], int(c.get('port', 465)), timeout=TIMEOUT, context=ctx) if mode == 'ssl'
+          else smtplib.SMTP(c['host'], int(c.get('port', 587)), timeout=TIMEOUT)) as s:
+        if mode == 'starttls': s.ehlo(); s.starttls(context=ctx); s.ehlo()
+        if c.get('username'): s.login(c['username'], c['password'])
+        _need(not s.send_message(msg), 'A recipient was rejected')
+
+
+def _teams(c, m, opener):
+    color = {'critical': 'Attention', 'warning': 'Warning'}.get(m['severity'], 'Default')
+    _post(c['url'], {'type': 'message', 'attachments': [{'contentType': 'application/vnd.microsoft.card.adaptive', 'contentUrl': None, 'content': {
+        '$schema': 'http://adaptivecards.io/schemas/adaptive-card.json', 'type': 'AdaptiveCard', 'version': '1.2',
+        'body': [{'type': 'TextBlock', 'weight': 'Bolder', 'text': m['subject'], 'wrap': True, 'color': color},
+                 {'type': 'TextBlock', 'text': _clip(m['body'], 20000), 'wrap': True}]}}]}, opener)
+
+
+def _ntfy(c, m, opener):
+    headers = {'Authorization': 'Bearer ' + c['token']} if c.get('token') else {}
+    _post(c.get('url') or 'https://ntfy.sh', {
+        'topic': c['topic'], 'title': _clip(m['subject'], 250), 'message': _clip(m['body'], 3800),
+        'priority': {'info': 3, 'warning': 4, 'critical': 5}[m['severity']],
+        'tags': [{'info': 'information_source', 'warning': 'warning', 'critical': 'rotating_light'}[m['severity']]]}, opener, headers)
+
+
+def _gotify(c, m, opener):
+    _post(c['url'].rstrip('/') + '/message', {'title': _clip(m['subject'], 250), 'message': _clip(m['body'], 20000),
+          'priority': {'info': 2, 'warning': 5, 'critical': 8}[m['severity']]}, opener, {'X-Gotify-Key': c['token']})
+
+
+def _discord(c, m, opener):
+    _post(c['url'], {'username': 'HyperX RMM', 'allowed_mentions': {'parse': []}, 'embeds': [{
+        'title': _clip(m['subject'], 256), 'description': _clip(m['body'], 4000), 'footer': {'text': m['severity'].upper()},
+        'color': {'info': 0x3B82F6, 'warning': 0xF59E0B, 'critical': 0xEF4444}[m['severity']]}]}, opener)
+
+
+def _slack_escape(t):
+    return t.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def _slack(c, m, opener):
+    icon = {'info': ':information_source:', 'warning': ':warning:', 'critical': ':rotating_light:'}[m['severity']]
+    _post(c['url'], {'text': f"{icon} *{_slack_escape(m['subject'])}*\n{_slack_escape(_clip(m['body'], 3500))}"}, opener)
+
+
+def sign(secret, timestamp, body):
+    """The webhook signature: hex HMAC-SHA256 of "<timestamp>.<raw body>" with the shared secret."""
+    return 'sha256=' + hmac.new(secret.encode(), str(timestamp).encode() + b'.' + body, hashlib.sha256).hexdigest()
+
+
+def _webhook(c, m, opener):
+    ts = str(int(m['time']))
+    body = json.dumps({'source': 'hyperx-rmm', 'id': m['id'], 'event': m['event'], 'time': int(m['time']),
+                       'severity': m['severity'], 'subject': m['subject'], 'body': m['body'], 'count': m.get('count', 1)},
+                      separators=(',', ':')).encode()
+    _post(c['url'], None, opener, {'X-HyperX-Event': m['event'], 'X-HyperX-Timestamp': ts,
+                                   'X-HyperX-Signature': sign(c['secret'], ts, body)}, data=body)
+
+
+SENDERS = {'smtp': _smtp, 'teams': _teams, 'ntfy': _ntfy, 'gotify': _gotify, 'discord': _discord, 'slack': _slack,
+           'webhook': _webhook}
+
+
+def reason(e):
+    """A short, safe description of a delivery failure. Never includes an address (a webhook address is a secret)."""
+    import smtplib, socket
+    if isinstance(e, urllib.error.HTTPError): return f'The service answered HTTP {e.code}'
+    if isinstance(e, urllib.error.URLError):
+        r = e.reason
+        if isinstance(r, ssl.SSLCertVerificationError): return 'Certificate not trusted'
+        if isinstance(r, socket.gaierror): return 'Server name not found'
+        if isinstance(r, (TimeoutError, socket.timeout)): return 'Timed out'
+        if isinstance(r, ConnectionRefusedError): return 'Connection refused'
+        return 'Could not connect'
+    if isinstance(e, smtplib.SMTPAuthenticationError): return 'The mail server refused the user name or password'
+    if isinstance(e, smtplib.SMTPRecipientsRefused): return 'The mail server refused the recipients'
+    if isinstance(e, smtplib.SMTPNotSupportedError): return 'The mail server does not offer STARTTLS'
+    if isinstance(e, smtplib.SMTPException): return 'The mail server refused the message'
+    if isinstance(e, (TimeoutError, socket.timeout)): return 'Timed out'
+    if isinstance(e, ssl.SSLError): return 'TLS failed'
+    if isinstance(e, ConnectionRefusedError): return 'Connection refused'
+    if isinstance(e, OSError): return 'Could not connect'
+    if isinstance(e, Invalid): return str(e)
+    if isinstance(e, KeyError): return 'Missing setting: ' + str(e.args[0] if e.args else '')
+    return 'Failed (' + type(e).__name__ + ')'
+
+
+def deliver(name, c, m, opener=None):
+    """Send one message on one channel now. Returns (ok, reason)."""
+    try:
+        SENDERS[name](c, m, opener); return True, ''
+    except Exception as e:
+        return False, reason(e)
+
+
+def _message(subject, body, severity, event='notification', now=None, count=1):
+    return {'subject': str(subject), 'body': str(body), 'severity': severity if severity in SEVERITIES else 'warning',
+            'event': event, 'time': time.time() if now is None else now, 'id': secrets.token_hex(8), 'count': count}
+
+
+# ---------------------------------------------------------------------------------------------- held notices
+
+class Held:
+    """Notices held for quiet hours or the digest: STATE/held.json, under STATE/lock."""
+
+    def __init__(self, state=None):
+        self.dir = pathlib.Path(state or STATE); self.file = self.dir / 'held.json'
+
+    def __enter__(self):
+        self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.fd = os.open(self.dir / 'lock', os.O_RDWR | os.O_CREAT, 0o600); fcntl.flock(self.fd, fcntl.LOCK_EX)
         try:
-            msg = EmailMessage(); msg['Subject'] = subject; msg['From'] = smtp['from']; msg['To'] = ', '.join(smtp['to']); msg.set_content(body)
-            ctx = ssl.create_default_context(); mode = smtp.get('security', 'starttls'); _need(mode in ('ssl', 'starttls'), 'TLS required')
-            with (smtplib.SMTP_SSL(smtp['host'], int(smtp.get('port', 465)), timeout=10, context=ctx) if mode == 'ssl' else smtplib.SMTP(smtp['host'], int(smtp.get('port', 587)), timeout=10)) as s:
-                if mode == 'starttls': s.ehlo(); s.starttls(context=ctx); s.ehlo()
-                if smtp.get('username'): s.login(smtp['username'], smtp['password'])
-                _need(not s.send_message(msg), 'Recipient rejected')
-            outcomes.append('SMTP sent')
-        except Exception: outcomes.append('SMTP failed')
-    if teams.get('enabled') is True:
-        try:
-            u = urllib.parse.urlsplit(teams['url']); _need(u.scheme == 'https' and u.hostname and not u.username and not u.password, 'Invalid Teams URL')
-            payload = {'type': 'message', 'attachments': [{'contentType': 'application/vnd.microsoft.card.adaptive', 'contentUrl': None, 'content': {
-                '$schema': 'http://adaptivecards.io/schemas/adaptive-card.json', 'type': 'AdaptiveCard', 'version': '1.2',
-                'body': [{'type': 'TextBlock', 'weight': 'Bolder', 'text': subject, 'wrap': True}, {'type': 'TextBlock', 'text': body, 'wrap': True}]}}]}
-            req = urllib.request.Request(teams['url'], data=json.dumps(payload).encode(), headers={'Content-Type': 'application/json'})
-            with (opener or OPENER).open(req, timeout=10) as response: _need(200 <= response.status < 300, 'Teams rejected')
-            outcomes.append('Teams accepted')
-        except Exception: outcomes.append('Teams failed')
-    return '; '.join(outcomes) or 'No notification channels configured'
+            d = json.loads(self.file.read_text()); self.data = d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            self.data = {}
+        self.data.setdefault('channels', {}); self.data.setdefault('digest_sent', {}); self.data.setdefault('retry', {})
+        return self
+
+    def save(self):
+        t = self.file.with_name('.held.' + secrets.token_hex(4))
+        with open(os.open(t, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
+            json.dump(self.data, f); f.flush(); os.fsync(f.fileno())
+        t.replace(self.file)
+
+    def __exit__(self, *a):
+        os.close(self.fd); return False
+
+    def add(self, name, kind, m):
+        items = self.data['channels'].setdefault(name, [])
+        items.append({'kind': kind, 'time': m['time'], 'severity': m['severity'], 'subject': m['subject'],
+                      'body': _clip(m['body'], 2000)})
+        del items[:-HELD_LIMIT]
+
+
+def summary(items, kind, cfg, now):
+    """One message for a list of held notices."""
+    n = len(items); top = max((i['severity'] for i in items), key=rank)
+    if kind == 'digest':
+        subject = f'HyperX RMM daily digest: {n} notice' + ('s' if n != 1 else '')
+    else:
+        subject = f'HyperX RMM: {n} notice' + ('s' if n != 1 else '') + ' held during quiet hours'
+    lines = []
+    for sev in reversed(SEVERITIES):
+        for i in (i for i in items if i['severity'] == sev):
+            stamp = local(i['time'], cfg).strftime('%a %H:%M')
+            lines.append(f"[{sev.upper()}] {stamp}  {i['subject']}")
+            first = '\n'.join(('    ' + x) for x in i['body'].splitlines()[:6])
+            if first.strip(): lines.append(first)
+    m = _message(subject, '\n'.join(lines), top, event=kind, now=now, count=n)
+    return m
+
+
+def _digest_due(cfg, when, sent):
+    t = _minutes(cfg.get('digest_time', '08:00')) or 0
+    return when.hour * 60 + when.minute >= t and sent != when.date().isoformat()
+
+
+def flush(cfg=None, now=None, opener=None, state=None):
+    """Send what is due: notices held for quiet hours once they end, and the daily digest. Returns a list of outcomes."""
+    cfg = load() if cfg is None else cfg; now = time.time() if now is None else now
+    when = local(now, cfg); out = []
+    with Held(state) as h:
+        for name in list(h.data['channels']):
+            c = channel(cfg, name); items = h.data['channels'][name]
+            items[:] = [i for i in items if now - i.get('time', 0) < HELD_DAYS * 86400]
+            if c.get('enabled') is not True or name not in CHANNELS:
+                if items: out.append(f'{LABEL.get(name, name)}: dropped {len(items)} held (channel off)')
+                del h.data['channels'][name]; continue
+            if h.data['retry'].get(name, 0) > now: continue
+            in_quiet = quiet(c, when)
+            due = []
+            q = [i for i in items if i['kind'] == 'quiet']
+            if q and not in_quiet: due.append(('quiet', q))
+            if c.get('digest') is True and not in_quiet and _digest_due(cfg, when, h.data['digest_sent'].get(name)):
+                d = [i for i in items if i['kind'] == 'digest']
+                if d: due.append(('digest', d))
+                else: h.data['digest_sent'][name] = when.date().isoformat()
+            for kind, batch in due:
+                ok, why = deliver(name, c, summary(batch, kind, cfg, now), opener)
+                if ok:
+                    items[:] = [i for i in items if i not in batch]
+                    if kind == 'digest': h.data['digest_sent'][name] = when.date().isoformat()
+                    out.append(f'{LABEL[name]}: sent {kind} of {len(batch)}')
+                else:
+                    h.data['retry'][name] = now + RETRY; out.append(f'{LABEL[name]}: {kind} failed ({why})'); break
+            if not items: del h.data['channels'][name]
+        h.save()
+    return out
+
+
+def held_counts(state=None):
+    try:
+        d = json.loads((pathlib.Path(state or STATE) / 'held.json').read_text())
+        return {k: len(v) for k, v in d.get('channels', {}).items() if v}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+# ---------------------------------------------------------------------------------------------- send
+
+def send(subject, body, cfg=None, opener=None, severity='warning', now=None, state=None):
+    """Send a notice on every enabled channel, following each channel's routing. Never raises."""
+    try:
+        cfg = load() if cfg is None else cfg; names = enabled(cfg)
+        if not names: return 'No notification channels configured'
+        m = _message(subject, body, severity, now=now); when = local(m['time'], cfg); outcomes = []; hold = []
+        for name in names:
+            c = channel(cfg, name); what = decide(c, m['severity'], when)
+            if what == 'skip': outcomes.append(f'{LABEL[name]} skipped ({m["severity"]} is below its minimum)')
+            elif what in ('quiet', 'digest'): hold.append((name, what))
+            else:
+                ok, _ = deliver(name, c, m, opener)
+                outcomes.append(f'{LABEL[name]} {DONE.get(name, "accepted")}' if ok else f'{LABEL[name]} failed')
+        if hold:
+            try:
+                with Held(state) as h:
+                    for name, what in hold: h.add(name, what, m)
+                    h.save()
+                for name, what in hold:
+                    outcomes.append(f'{LABEL[name]} held for quiet hours' if what == 'quiet' else f'{LABEL[name]} added to the digest')
+            except OSError:  # cannot hold it: better early than never
+                for name, _ in hold:
+                    ok, _ = deliver(name, channel(cfg, name), m, opener)
+                    outcomes.append(f'{LABEL[name]} {DONE.get(name, "accepted")} (could not hold)' if ok else f'{LABEL[name]} failed')
+        return '; '.join(outcomes)
+    except Exception as e:
+        return 'Notification error: ' + type(e).__name__
+
+
+def test(name, cfg=None, opener=None, actor=''):
+    """Send a test notice on one channel now, whatever its routing and even while it is off. Returns (ok, reason)."""
+    cfg = load() if cfg is None else cfg
+    try:
+        c = validate_channel(name, channel(cfg, name), True)
+    except Invalid as e:
+        return False, str(e)
+    by = f' by {actor}' if actor else ''
+    m = _message('HyperX RMM test notice', f'This is a test from HyperX RMM{by}. The {LABEL[name]} channel works.',
+                 'info', event='test')
+    return deliver(name, c, m, opener)
+
+
+def save(cfg, path=None):
+    p = pathlib.Path(path or FILE); p.parent.mkdir(parents=True, exist_ok=True)
+    t = p.with_name('.' + p.name + '.' + secrets.token_hex(4))
+    with open(os.open(t, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
+        json.dump(cfg, f, indent=2); f.write('\n'); f.flush(); os.fsync(f.fileno())
+    t.replace(p)
+
+
+def main(argv):
+    if argv == ['flush']:
+        for line in flush(): print(line, flush=True)
+    elif len(argv) == 2 and argv[0] == 'test':
+        _need(argv[1] in CHANNELS, 'Channels: ' + ', '.join(CHANNELS))
+        ok, why = test(argv[1], actor='the console'); print('Sent' if ok else 'Failed: ' + why); return 0 if ok else 1
+    elif argv == ['status']:
+        cfg = load(); print(json.dumps({'enabled': enabled(cfg), 'held': held_counts(), 'digest_time': cfg.get('digest_time', '08:00'),
+                                        'timezone': cfg.get('timezone') or 'server'}, indent=2))
+    else:
+        print('Use: flush | test CHANNEL | status', file=sys.stderr); return 2
+    return 0
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Invalid as e:
+        print(e, file=sys.stderr); sys.exit(2)

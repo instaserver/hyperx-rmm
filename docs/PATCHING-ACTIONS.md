@@ -24,8 +24,8 @@ that is restarting.
 | Before restart | The remaining before steps are skipped and the device is **not restarted**. If at least one before step had passed (something may have been stopped), the after steps run anyway, so it is started again. |
 | After restart | The run is marked failed, but every remaining after step still runs. The next restart of that device with an action waits until you choose **Run the failed steps again** or **Mark resolved**. |
 
-A failed run, or a restart that the device refused or did not report back from, sends a notice by e-mail and Teams
-when `/etc/hyperx-rmm/notify.json` is set up (the same file Sentinel uses; see below). Every run is kept under
+A failed run, or a restart that the device refused or did not report back from, sends a notice
+when a notification channel is set up (see [Notifications](#notifications) below). Every run is kept under
 **Run history** with each step's state (passed, failed, skipped), duration, message and output.
 
 ## Steps
@@ -61,16 +61,9 @@ off (`/etc/hyperx-rmm/remote/script-library.disabled`), these steps fail.
 
 ## Notifications
 
-`/etc/hyperx-rmm/notify.json` (root only, mode 0600) holds the e-mail and Teams settings for Sentinel and Patch
-Center:
-
-```json
-{
-  "smtp":  {"enabled": true, "host": "smtp.example.com", "port": 587, "security": "starttls",
-            "username": "rmm@example.com", "password": "...", "from": "rmm@example.com", "to": ["ops@example.com"]},
-  "teams": {"enabled": true, "url": "https://example.webhook.office.com/..."}
-}
-```
+A failed run sends a **warning** notice on the channels set up under **Administration → Notifications** (e-mail,
+Teams, ntfy, Gotify, Discord, Slack or a signed webhook), following each channel's routing. See
+[NOTIFICATIONS.md](NOTIFICATIONS.md).
 
 ## The old file-server sequence
 
