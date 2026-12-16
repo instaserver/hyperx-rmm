@@ -28,6 +28,7 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release.
 | E1 | Sign-in with any OpenID Connect provider (authentik, Keycloak, Okta, Entra ID) | #13 |
 | S1 | Security posture: antivirus, firewall, disk encryption, Secure Boot and administrator checks | #14 |
 | I1 (part) | UPS monitoring through Network UPS Tools, with an approved shutdown plan | #15 |
+| I1 | Read-only Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS integrations, with alerts | #35 |
 | I2 | Enterprise integrations: SIEM export (syslog CEF/JSON), ticketing (Jira, ServiceNow, Zendesk, webhook), read-only Intune and Entra ID device sync | #21 |
 | O6 | Network discovery (read-only scans from a Linux agent) and SNMP v2c/v3 monitoring of switches, printers and UPS | #25 |
 | F6 | REST API (/api/v1) with scoped tokens and approval requests; signed outbound webhooks | #23 |
