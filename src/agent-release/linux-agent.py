@@ -43,6 +43,18 @@ def network():
         if name.strip()!='lo': rx+=int(a[0]); tx+=int(a[8])
     return dict(rx=rx,tx=tx)
 
+# HX REMOTE EXTRAS 1.0.0: wired and wireless adapters with their MAC and IPv4 networks, so HyperX RMM can wake a
+# sleeping device through another agent on the same network. No other address or neighbour data is sent.
+def nics():
+    out=[]
+    for a in json.loads(run(['ip','-j','addr','show'],5)):
+        if not isinstance(a,dict) or a.get('ifname')=='lo' or a.get('link_type')!='ether':continue
+        mac=str(a.get('address','')).lower()
+        if len(mac)!=17 or mac=='00:00:00:00:00:00':continue
+        ipv4=[f"{x['local']}/{x['prefixlen']}" for x in a.get('addr_info',[]) if isinstance(x,dict) and x.get('family')=='inet' and x.get('scope')=='global'][:4]
+        out.append(dict(name=str(a.get('ifname',''))[:32],mac=mac,ipv4=ipv4))
+        if len(out)>=8:break
+    return out
 def services():
     # HyperX RMM: report the well-known infrastructure services that are installed here (HyperX Ops listed them per
     # lab host name).
@@ -322,7 +334,7 @@ def heartbeat():
                     args=['smartctl','-H','-j']+(['-n','standby'] if '/sd' in dev else [])+[dev]
                     x=subprocess.run(args,capture_output=True,text=True,timeout=4); return json.loads(x.stdout).get('smart_status',{}).get('passed')
                 v=safe(smart); checks['SMART '+dev]='healthy' if v is True else 'critical' if v is False else 'unknown'
-    return dict(mode='heartbeat',version=VERSION,cpu=safe(cpu),memory=safe(memory),disks=safe(disks,{}),uptime=safe(lambda:float(pathlib.Path('/proc/uptime').read_text().split()[0])),services=services(),checks=checks,network=safe(network,{}),advanced=safe(advanced,{}),os=safe(os_info,{}))
+    return dict(mode='heartbeat',version=VERSION,cpu=safe(cpu),memory=safe(memory),disks=safe(disks,{}),uptime=safe(lambda:float(pathlib.Path('/proc/uptime').read_text().split()[0])),services=services(),checks=checks,network=safe(network,{}),advanced=safe(advanced,{}),os=safe(os_info,{}),nics=safe(nics,[]))
 
 def patch():
     r=dict(mode='patch',ok=False)
@@ -411,10 +423,17 @@ FIXED_ACTIONS={'diagnostics','services','patch_scan','patch_inventory','patch_st
 # Hosts marked as infrastructure in HyperX RMM Settings (protected_hosts), rendered into the payload when published.
 PROTECTED_HOST=r'__HX_PROTECTED_RE__'
 PROTECTED_SERVICE=r'(?i)(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)'
+# HX REMOTE EXTRAS 1.0.0: ask the person at the graphical desktop to allow a remote terminal; wake a device on this
+# computer's own network. Both are fixed-format: no text from the server reaches a shell.
+CONSENT_RE=r'consent_ask:([1-9][0-9]):([01]):([a-z][a-z0-9_.-]{1,31})'
+WAKE_RE=r'wake_on_lan:([0-9a-f]{12}):((?:[0-9]{1,3}\.){3}[0-9]{1,3})'
 def valid_action(action):
     import re
     if not isinstance(action,str):return False
     if action in FIXED_ACTIONS:return True
+    if action.startswith('consent_ask:'):
+        m=re.fullmatch(CONSENT_RE,action);return bool(m and 10<=int(m[1])<=90)
+    if action.startswith('wake_on_lan:'):return bool(re.fullmatch(WAKE_RE,action))
     if action.startswith(('patch_install:','patch_reboot:')):return bool((re.fullmatch(PATCH_INSTALL_RE,action) or re.fullmatch(PATCH_REBOOT_RE,action)) and not re.match(PATCH_LIFECYCLE_HOST,HOST) and not IS_PVE)
     if action.startswith('pve_'):return IS_PVE and pve_wire(action) is not None
     if action.startswith('net_scan:'):return net_scan_wire(action) is not None
@@ -561,6 +580,56 @@ def pve_op_run(name,run_id):
             st.update(state='failed',ended=int(time.time()),error=str(e)[:600])
         atomic_json(BASE/'pve-op.json',st)
 
+def consent_sessions():
+    import re
+    rows=[]
+    for line in run(['/usr/bin/loginctl','list-sessions','--no-legend'],5).splitlines():
+        sid=(line.split() or [''])[0]
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,32}',sid):continue
+        p=dict(l.split('=',1) for l in run(['/usr/bin/loginctl','show-session',sid,'-p','Type','-p','Active','-p','Name','-p','User','-p','Display','-p','Remote','-p','LockedHint','-p','Class'],5).splitlines() if '=' in l)
+        if p.get('Type') in ('x11','wayland') and p.get('Active')=='yes' and p.get('Remote')!='yes' and p.get('Class','user')=='user' and re.fullmatch(r'[a-z_][a-z0-9_.-]{0,31}',p.get('Name','')) and p.get('User','').isdigit():rows.append(p)
+    return rows
+def consent_ask(action):
+    import re,signal
+    m=re.fullmatch(CONSENT_RE,action);seconds=int(m[1]);recorded=m[2]=='1';who=m[3]
+    rows=safe(consent_sessions,[])
+    if not rows:return {'answer':'nobody'}
+    p=rows[0]
+    if p.get('LockedHint')=='yes':return {'answer':'nobody','user':p['Name']}
+    tool=next((t for t in ('/usr/bin/zenity','/usr/bin/kdialog') if os.path.exists(t)),None)
+    if not tool:return {'answer':'unavailable','user':p['Name']}
+    uid=int(p['User']);runtime=f'/run/user/{uid}'
+    import pwd
+    env={'PATH':'/usr/bin:/bin','HOME':pwd.getpwuid(uid).pw_dir,'XDG_RUNTIME_DIR':runtime,'DBUS_SESSION_BUS_ADDRESS':f'unix:path={runtime}/bus','DISPLAY':p.get('Display') or ':0','LANG':os.environ.get('LANG','C.UTF-8')}
+    if p['Type']=='wayland':
+        sock=sorted(x.name for x in pathlib.Path(runtime).glob('wayland-*') if not x.name.endswith('.lock'))
+        if sock:env['WAYLAND_DISPLAY']=sock[0]
+    text=who+' (HyperX RMM) wants to open a root terminal on this computer.'+(' The session will be recorded.' if recorded else '')+'\n\nAllow the remote session?'
+    title='HyperX remote session request'
+    args=[tool,'--question','--title='+title,'--text='+text,'--ok-label=Allow','--cancel-label=Deny','--default-cancel','--timeout='+str(seconds)] if tool.endswith('zenity') else [tool,'--title',title,'--yes-label','Allow','--no-label','Deny','--yesno',text]
+    proc=subprocess.Popen(['/usr/sbin/runuser','-u',p['Name'],'--','/usr/bin/env','-i',*[k+'='+v for k,v in env.items()],*args],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,start_new_session=True)
+    try:_,err=proc.communicate(timeout=seconds+3)
+    except subprocess.TimeoutExpired:
+        try:os.killpg(proc.pid,signal.SIGTERM)
+        except ProcessLookupError:pass
+        proc.wait(5);return {'answer':'timeout','user':p['Name']}
+    err=(err or b'').decode(errors='replace').lower()
+    if proc.returncode==0:return {'answer':'allowed','user':p['Name']}
+    if proc.returncode==5:return {'answer':'timeout','user':p['Name']}
+    # Deny, closing the window, and a dialog that could not open all refuse: never start a session on a doubt.
+    if proc.returncode==1:return {'answer':'declined','user':p['Name']}
+    return {'answer':'unavailable','user':p['Name'],'error':err.strip()[:160]}
+def wake_on_lan(action):
+    import ipaddress,re
+    m=re.fullmatch(WAKE_RE,action);mac=bytes.fromhex(m[1]);target=ipaddress.IPv4Address(m[2])
+    # Only the broadcast address of a network this computer is on: never a unicast or a foreign network.
+    nets=[ipaddress.IPv4Interface(c).network for n in nics() for c in n['ipv4']]
+    if not any(target==net.broadcast_address and 8<=net.prefixlen<=30 for net in nets):raise ValueError('Broadcast address is not on a local network')
+    packet=b'\xff'*6+mac*16
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1)
+        for port in (9,7):s.sendto(packet,(str(target),port))
+    return {'sent':True,'mac':':'.join(m[1][i:i+2] for i in range(0,12,2)),'broadcast':str(target),'packets':2}
 # HX NETWORK DISCOVERY 1.0: read-only scan of one private IPv4 network (at most 256 addresses) for HyperX RMM's
 # Network devices page. One ICMP echo per address (two rounds), TCP connections to the listed ports (closed again at
 # once, nothing is sent), the kernel's ARP table for MAC addresses, and reverse DNS names. Nothing is changed and no
@@ -674,6 +743,8 @@ def net_scan(action):
     return net_scan_pack(rows,{'network':str(net),'ports':ports,'scanned':len(targets),'own':own,'seconds':round(time.monotonic()-begin,1),'columns':['address','mac','name','ms','ports']})
 
 def command_action(action,r):
+    if action.startswith('consent_ask:'):return consent_ask(action)
+    if action.startswith('wake_on_lan:'):return wake_on_lan(action)
     if action=='pve_node_status' or action.startswith('pve_'):return pve_action(action)
     if action.startswith('net_scan:'):return net_scan(action)
     if action=='patch_inventory':return patch_inventory()

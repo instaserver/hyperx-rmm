@@ -317,7 +317,7 @@ def classify(service, path, body=None, query=None):
             return 'settings', []
         if sub.startswith('api-access/'):   # HX API ACCESS 1.0.0
             return api_access_permission(sub[len('api-access/'):], body)
-        if sub in ('api/run', 'api/bulk'):
+        if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body
             return 'commands', _hosts(body, 'host', 'hosts')
         if sub == 'api/ack':
             return 'commands', STOP
@@ -325,6 +325,8 @@ def classify(service, path, body=None, query=None):
     if service == 'remote':
         if path.endswith('/ws'):
             return 'remote', _hosts(query or {}, 'host')
+        if '/recordings/' in path:   # session recordings show screens and terminal output: Administrator-only
+            return 'admin', []
         if '/scripts/api/' in path:
             op = path.split('/scripts/api/', 1)[1]
             if op in ('vault', 'vault/delete'):   # the secrets vault is Administrator-only

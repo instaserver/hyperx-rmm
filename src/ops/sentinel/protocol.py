@@ -208,6 +208,22 @@ def validate_os(raw):
         except (KeyError,ValueError,TypeError):pass
     return out
 
+# HX REMOTE EXTRAS 1.0.0: network adapters (MAC and IPv4 networks) for Wake-on-LAN. Optional; a bad entry is dropped
+# and never blocks the heartbeat.
+MAC=re.compile(r'[0-9a-f]{2}(?::[0-9a-f]{2}){5}\Z')
+def validate_nics(raw):
+    import ipaddress
+    out=[]
+    if not isinstance(raw,list):return out
+    for n in raw[:8]:
+        try:
+            mac=n['mac'].lower()
+            if not MAC.fullmatch(mac) or mac in ('00:00:00:00:00:00','ff:ff:ff:ff:ff:ff') or int(mac[:2],16)&1:continue
+            nets=[str(ipaddress.IPv4Interface(c)) for c in n.get('ipv4',[])[:4] if isinstance(c,str) and len(c)<=18 and '/' in c]
+            out.append({'name':string(n.get('name') or mac,64),'mac':mac,'ipv4':nets})
+        except (KeyError,ValueError,TypeError,AttributeError):continue
+    return out
+
 # HX INVENTORY 1.0: installed software, kernel, Windows update level and hardware. Sent after each patch scan.
 INVENTORY_LIMITS={'packages':8000,'programs':4000,'hotfixes':1000}
 INVENTORY_OS=('id','version_id','name','pretty','product','product_version','version_codename','id_like','caption','version','build','ubr','display_version','edition','installation','arch')
@@ -264,6 +280,7 @@ def validate(r,host,kind,now):
         net=r.get('network',{}); need(isinstance(net,dict) and set(net)<= {'rx','tx'},'Invalid network counters'); d['network']={k:num(v,0,2**64-1) for k,v in net.items()}
         d['advanced']=validate_advanced(r.get('advanced'))
         d['os']=validate_os(r.get('os'))
+        d['nics']=validate_nics(r.get('nics'))
     return d
 
 def receive(r,host,kind,now=None):

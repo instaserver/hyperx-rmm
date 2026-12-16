@@ -22,8 +22,25 @@ const send=o=>{if(open())ws.send(JSON.stringify(o));};
 const viewOnly=()=>$('viewonly').checked;
 
 async function api(path){const r=await fetch(path,{credentials:'same-origin',cache:'no-store'});if(r.status===401){window.top.location.href='/auth/';throw Error('Session expired');}if(!r.ok)throw Error(await r.text());return r.json();}
-function controls(on){for(const id of ['cad','win','taskmgr','clip','type','monitor','quality','session','refresh'])$(id).disabled=!on;$('disconnect').disabled=!on;$('connect').disabled=on;if(window.hxXfer)hxXfer.controls(on);}
-function config(){const p=PRESETS[$('quality').value]||PRESETS.balanced;send({t:'cfg',q:p.q,f:p.f,m:Number($('monitor').value),s:p.s});}
+function controls(on){for(const id of ['cad','win','taskmgr','clip','type','monitor','quality','session','refresh'])$(id).disabled=!on;for(const b of $('monmap').querySelectorAll('button'))b.disabled=!on;$('disconnect').disabled=!on;$('connect').disabled=on;if(window.hxXfer)hxXfer.controls(on);}
+// HX REMOTE EXTRAS 1.0.0: the screen you picked for this device is remembered in this browser and used on the next connect.
+const MON_KEY='hx-rd-monitor:'+host;
+function savedMonitor(){try{const v=Number(localStorage.getItem(MON_KEY));return Number.isInteger(v)&&(v>=0&&v<=15||v===255)?v:0;}catch{return 0;}}
+function saveMonitor(v){try{if(v)localStorage.setItem(MON_KEY,String(v));else localStorage.removeItem(MON_KEY);}catch{}}
+function config(){const p=PRESETS[$('quality').value]||PRESETS.balanced;send({t:'cfg',q:p.q,f:p.f,m:info?Number($('monitor').value):savedMonitor(),s:p.s});}
+function pickMonitor(v){$('monitor').value=String(v);saveMonitor(v);config();canvas.focus({preventScroll:true});}
+// A small map of the monitors as Windows arranges them; click one to show it, or the frame around them for all.
+function monitorMap(d){
+ const box=$('monmap'),mons=d.monitors||[];box.replaceChildren();box.hidden=mons.length<2;if(mons.length<2)return;
+ const x0=Math.min(...mons.map(m=>m.x)),y0=Math.min(...mons.map(m=>m.y)),x1=Math.max(...mons.map(m=>m.x+m.w)),y1=Math.max(...mons.map(m=>m.y+m.h));
+ const k=24/Math.max(1,y1-y0),W=Math.max(24,Math.round((x1-x0)*k));box.style.width=(W+6)+'px';
+ const all=document.createElement('button');all.type='button';all.className='mm-all'+(d.monitor===255?' on':'');all.title='All monitors';all.setAttribute('aria-label','All monitors');all.onclick=()=>pickMonitor(255);box.append(all);
+ mons.forEach((m,i)=>{const b=document.createElement('button');b.type='button';const sel=d.monitor===i+1||(d.monitor===0&&i===d.primary);b.className='mm'+(sel?' on':'');b.textContent=String(i+1);
+  Object.assign(b.style,{left:(3+Math.round((m.x-x0)*k))+'px',top:(3+Math.round((m.y-y0)*k))+'px',width:Math.max(8,Math.round(m.w*k)-2)+'px',height:Math.max(8,Math.round(m.h*k)-2)+'px'});
+  b.title='Monitor '+(i+1)+' · '+m.w+'×'+m.h+(i===d.primary?' · primary':'');b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(sel));b.onclick=e=>{e.stopPropagation();pickMonitor(i+1);};box.append(b);});
+}
+// Notice from the broker: recording and consent for this session.
+function notice(d){const el=$('recnote');el.hidden=!d.recording;if(d.consent)overlay('Waiting for the person signed in on '+host+' to allow the session'+(d.timeout?' (up to '+d.timeout+' s)':'')+'…');}
 
 function layout(){
  if(!info)return;const stage=$('stage');const fit=$('fit').checked;stage.classList.toggle('actual',!fit);
@@ -33,7 +50,7 @@ function layout(){
 function applyInfo(d){
  info=d;if(canvas.width!==d.w||canvas.height!==d.h){canvas.width=d.w;canvas.height=d.h;ctx.fillStyle='#000';ctx.fillRect(0,0,d.w,d.h);}
  const sel=$('monitor'),opts=[['0','Primary']];(d.monitors||[]).forEach((m,i)=>opts.push([String(i+1),'Monitor '+(i+1)+' · '+m.w+'×'+m.h]));if((d.monitors||[]).length>1)opts.push(['255','All monitors']);
- const want=String(d.monitor);sel.replaceChildren(...opts.map(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;return o;}));sel.value=opts.some(o=>o[0]===want)?want:'0';
+ const want=String(d.monitor);sel.replaceChildren(...opts.map(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;return o;}));sel.value=opts.some(o=>o[0]===want)?want:'0';monitorMap(d);
  const desk=d.desktop==='Default'?'':d.desktop==='Winlogon'?' · sign-in / UAC secure desktop':d.desktop?' · '+d.desktop+' desktop':'';
  status('Connected · session '+d.session+desk+' · '+d.sw+'×'+d.sh+(d.scale<100?' scaled '+d.scale+'%':''));overlay('');layout();
 }
@@ -56,6 +73,7 @@ function onMessage(e){
  else if(t===3&&b.length===5){const s=new DataView(e.data).getUint32(1);chain=chain.then(()=>{frames++;send({t:'a',s});});}
  else if(t===4){const text=decoder.decode(b.subarray(1));status(text);if(!info)overlay(text);}
  else if(t===5){try{applySessions(JSON.parse(decoder.decode(b.subarray(1))));}catch{}}
+ else if(t===17){try{notice(JSON.parse(decoder.decode(b.subarray(1))));}catch{}}
  else if((t>=6&&t<=8||t===16)&&window.hxXfer)hxXfer.message(t,b);
 }
 
@@ -82,7 +100,7 @@ $('taskmgr').onclick=()=>combo('ControlLeft','ShiftLeft','Escape');
 $('clip').onclick=async()=>{try{typeText(await navigator.clipboard.readText());}catch{status('Clipboard blocked by the browser; use Type text…');}};
 $('type').onclick=()=>{$('typetext').value='';$('typebox').showModal();};
 $('typebox').addEventListener('close',()=>{if($('typebox').returnValue==='send')typeText($('typetext').value);});
-$('monitor').onchange=config;$('quality').onchange=config;
+$('monitor').onchange=()=>pickMonitor(Number($('monitor').value));$('quality').onchange=config;
 $('session').onchange=()=>send({t:'s',id:Number($('session').value)});
 $('refresh').onclick=()=>send({t:'r'});
 $('fit').onchange=layout;
