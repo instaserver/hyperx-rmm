@@ -65,6 +65,101 @@ function Get-HxAdvanced {
     return $a
 }
 
+# HX POSTURE 1.0: read-only security posture (Microsoft Defender, firewall profiles, BitLocker, Secure Boot and the
+# local Administrators group). Sent from the heartbeat at most once an hour and after an agent update. Nothing here
+# changes the device: every call below only reads state.
+function ConvertTo-HxPostureText($v,[int]$max){$t=([string]$v) -replace '[\x00-\x1f\x7f]',' ';$t=$t.Trim();if($t.Length -gt $max){$t=$t.Substring(0,$max)};return $t}
+function Get-HxPostureDefender {
+    $d=@{present=$false;others=@()}
+    try{
+        $s=Get-MpComputerStatus -ErrorAction Stop
+        $d.present=$true;$d.antivirus=[bool]$s.AntivirusEnabled;$d.realtime=[bool]$s.RealTimeProtectionEnabled;$d.tamper=[bool]$s.IsTamperProtected
+        $d.mode=ConvertTo-HxPostureText $s.AMRunningMode 40;$d.signature_version=ConvertTo-HxPostureText $s.AntivirusSignatureVersion 40
+        if($s.AntivirusSignatureLastUpdated){$d.signature_age_hours=[int][Math]::Min(876000,[Math]::Max(0,((Get-Date)-[datetime]$s.AntivirusSignatureLastUpdated).TotalHours))}
+        elseif($null -ne $s.AntivirusSignatureAge -and [int]$s.AntivirusSignatureAge -lt 36500){$d.signature_age_hours=[int]$s.AntivirusSignatureAge*24}
+    }catch{}
+    # Other antivirus products registered with Windows Security Center (desktop editions only; servers have none).
+    $others=New-Object System.Collections.ArrayList
+    try{
+        foreach($p in @(Get-CimInstance -Namespace 'root/SecurityCenter2' -ClassName AntiVirusProduct -OperationTimeoutSec 10 -ErrorAction Stop)){
+            $name=ConvertTo-HxPostureText $p.displayName 80
+            if(-not $name -or $name -match 'Windows Defender|Microsoft Defender' -or $others.Count -ge 10){continue}
+            $st=[int]$p.productState
+            [void]$others.Add(@{name=$name;enabled=(($st -band 0x1000) -ne 0);current=(($st -band 0x10) -eq 0)})
+        }
+    }catch{}
+    $d.others=@($others)
+    return $d
+}
+function Get-HxPostureFirewall {
+    $f=@{profiles=@{};active=@()}
+    foreach($p in @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)){
+        $name=[string]$p.Name
+        if($name -in @('Domain','Private','Public')){$f.profiles[$name]=@{enabled=([string]$p.Enabled -eq 'True');inbound=(ConvertTo-HxPostureText $p.DefaultInboundAction 20)}}
+    }
+    $active=@()
+    try{foreach($c in @(Get-NetConnectionProfile -ErrorAction Stop)){$n=switch([string]$c.NetworkCategory){'DomainAuthenticated'{'Domain'}'Private'{'Private'}'Public'{'Public'}default{''}};if($n -and $n -notin $active){$active+=$n}}}catch{}
+    $f.active=@($active)
+    return $f
+}
+function Get-HxPostureBitLocker {
+    # BitLocker through its CIM provider, which works without the BitLocker PowerShell module. Without the BitLocker
+    # feature (common on Windows Server) the namespace is missing and the check reports that.
+    try{$vols=@(Get-CimInstance -Namespace 'root/CIMV2/Security/MicrosoftVolumeEncryption' -ClassName Win32_EncryptableVolume -OperationTimeoutSec 15 -ErrorAction Stop)}catch{return @{available=$false;volumes=@()}}
+    $out=New-Object System.Collections.ArrayList
+    foreach($x in $vols){
+        if(($null -ne $x.VolumeType -and [int]$x.VolumeType -notin @(0,1)) -or -not $x.DriveLetter){continue}
+        $conv=$null;try{$conv=[int](Invoke-CimMethod -InputObject $x -MethodName GetConversionStatus -ErrorAction Stop).ConversionStatus}catch{}
+        [void]$out.Add(@{mount=(ConvertTo-HxPostureText $x.DriveLetter 4);os=($x.VolumeType -eq 0 -or $x.DriveLetter -eq $env:SystemDrive);protection=[int]$x.ProtectionStatus;conversion=$conv})
+        if($out.Count -ge 26){break}
+    }
+    return @{available=$true;volumes=@($out)}
+}
+function Get-HxPostureSecureBoot {
+    try{if(Confirm-SecureBootUEFI -ErrorAction Stop){return 'on'};return 'off'}
+    catch [System.PlatformNotSupportedException]{return 'bios'}
+    catch{if($_.Exception.Message -match 'not supported'){return 'bios'};return 'unknown'}
+}
+function Get-HxPostureAdmins {
+    $out=New-Object System.Collections.ArrayList;$dc=$false
+    try{$dc=[int](Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 10).DomainRole -ge 4}catch{}
+    try{
+        foreach($m in @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop)){
+            if($out.Count -ge 100){break}
+            [void]$out.Add(@{name=(ConvertTo-HxPostureText $m.Name 120);type=(ConvertTo-HxPostureText $m.ObjectClass 20);source=(ConvertTo-HxPostureText $m.PrincipalSource 20);sid=(ConvertTo-HxPostureText $m.SID.Value 100)})
+        }
+    }catch{
+        # Get-LocalGroupMember stops at a member it cannot resolve (an orphaned SID) and is missing on domain
+        # controllers. ADSI lists the same group anyway.
+        $out.Clear()
+        $group=(New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-544').Translate([System.Security.Principal.NTAccount]).Value.Split('\')[-1]
+        foreach($m in @(([ADSI]('WinNT://./'+$group+',group')).psbase.Invoke('Members'))){
+            if($out.Count -ge 100){break}
+            $t=$m.GetType();$path=[string]$t.InvokeMember('ADsPath','GetProperty',$null,$m,$null);$class=[string]$t.InvokeMember('Class','GetProperty',$null,$m,$null)
+            $sid='';try{$sid=(New-Object System.Security.Principal.SecurityIdentifier(([byte[]]$t.InvokeMember('objectSid','GetProperty',$null,$m,$null)),0)).Value}catch{}
+            $parts=@(($path -replace '^WinNT://','').Split('/'));$name=($parts | Select-Object -Last 2) -join '\'
+            $source=if($sid -like 'S-1-12-1-*'){'AzureAD'}elseif($parts.Count -ge 3){'Local'}else{'ActiveDirectory'}
+            [void]$out.Add(@{name=(ConvertTo-HxPostureText $name 120);type=(ConvertTo-HxPostureText $class 20);source=$source;sid=(ConvertTo-HxPostureText $sid 100)})
+        }
+    }
+    return @{members=@($out);domain_controller=$dc}
+}
+function Get-HxPosture([string]$version) {
+    $p=@{mode='posture';version=$version;defender=$null;firewall=$null;bitlocker=$null;secure_boot='unknown';admins=$null}
+    try{$p.defender=Get-HxPostureDefender}catch{}
+    try{$p.firewall=Get-HxPostureFirewall}catch{}
+    try{$p.bitlocker=Get-HxPostureBitLocker}catch{}
+    try{$p.secure_boot=Get-HxPostureSecureBoot}catch{}
+    try{$p.admins=Get-HxPostureAdmins}catch{}
+    return $p
+}
+function Send-HxPosture([string]$version) {
+    $stamp=Join-Path $base 'posture.sent';$now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    try{$s=([IO.File]::ReadAllText($stamp)).Split(' ');$age=$now-[double]$s[1];if($s[0] -ceq $version -and $age -ge 0 -and $age -lt 3600){return}}catch{}
+    $p=Get-HxPosture $version;$p.host=$hostName;$p.kind='windows';$p.sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    Send-Report $key $p
+    [IO.File]::WriteAllText($stamp,$version+' '+[string]$p.sampled)
+}
 # HX Command. Fixed actions; never execute command text from the server.
 $commandPublic='__HX_COMMAND_XML_B64__'
 function Invoke-HxCommandTransport($body) {
@@ -1970,6 +2065,9 @@ if($Mode -eq 'heartbeat'){[IO.File]::WriteAllText((Join-Path $base 'heartbeat.ok
 
 if($Mode -eq 'heartbeat' -and $PSCommandPath -eq (Join-Path $base 'agent.ps1')){
     try {Initialize-HxCommandWorker $r}catch{Write-Warning ('Command channel setup failed: '+$_.Exception.GetType().Name)}
+}
+if($Mode -eq 'heartbeat'){
+    try{Send-HxPosture ([string]$r.version)}catch{Write-Warning ('Posture not sent: '+$_.Exception.GetType().Name)}
 }
 
 # HyperX Ops ran a native-OpenSSH password pilot on one named Windows Server host. HyperX RMM uses the agent shell on

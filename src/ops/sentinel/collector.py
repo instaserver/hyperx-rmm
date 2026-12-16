@@ -142,5 +142,8 @@ def main():
         try:result['notification']=notify(changes)
         except Exception:result['notification']='Notification failed'
     p.atomic(ROOT/'sentinel.json',json.dumps(result,allow_nan=False),0o644)
+    try:  # HX POSTURE 1.0: the Posture page (read-only)
+        import posture; posture.write(registered,now,ROOT/'posture.json')
+    except Exception as e:print('Posture not written:',type(e).__name__)
     print(f'Sentinel: {len(registered)} enrolled, {len(result["incidents"])} open incidents')
 if __name__=='__main__':main()

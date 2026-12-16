@@ -117,6 +117,86 @@ def validate_advanced(raw):
         if rejected:out[group+'_rejected']=rejected
     return out
 
+# HX POSTURE 1.0: read-only security posture, sent by agents at most once an hour. A section that does not validate is
+# stored as None (shown as "No data") and never rejects the rest of the report.
+POSTURE_SECTIONS={'windows':('defender','firewall','bitlocker','secure_boot','admins'),'linux':('firewall','encryption','secure_boot','admins','updates')}
+POSTURE_MOUNTS=('/','/home','/var','/srv','swap')
+SID=re.compile(r'(S-1-[0-9]{1,14}(-[0-9]{1,10}){1,15})?\Z')
+UNIX_NAME=re.compile(r'%?[A-Za-z0-9_.@\\ $+-]{1,64}\Z')
+def text(v,n,empty=True):
+    need(isinstance(v,str) and len(v)<=n and (empty or v) and all(ord(c)>=32 and ord(c)!=127 for c in v),'Invalid posture text'); return v
+def flag(v,none=False):
+    need(type(v) is bool or (none and v is None),'Invalid posture flag'); return v
+def whole(v,lo,hi,none=False):
+    if none and v is None: return None
+    need(type(v) is int and lo<=v<=hi,'Invalid posture number'); return v
+def rows(v,limit):
+    need(isinstance(v,list) and len(v)<=limit,'Invalid posture list'); return v
+def posture_defender(v):
+    need(isinstance(v,dict),'Invalid Defender data'); d={'present':flag(v.get('present'))}
+    for k in ('antivirus','realtime','tamper'):
+        if k in v: d[k]=flag(v[k],True)
+    for k in ('mode','signature_version'):
+        if v.get(k) is not None: d[k]=text(v[k],40)
+    d['signature_age_hours']=whole(v.get('signature_age_hours'),0,876000,True)
+    d['others']=[]
+    for o in rows(v.get('others',[]),10):
+        need(isinstance(o,dict),'Invalid antivirus product'); d['others'].append(dict(name=text(o.get('name'),80,False),enabled=flag(o.get('enabled')),current=flag(o.get('current'))))
+    return d
+def posture_firewall(v,kind):
+    need(isinstance(v,dict),'Invalid firewall data')
+    if kind=='linux':
+        need(v.get('ufw') in ('active','inactive','absent','unknown') and v.get('firewalld') in ('running','stopped','absent') and v.get('input') in ('drop','accept','none','unknown'),'Invalid firewall state')
+        return dict(ufw=v['ufw'],firewalld=v['firewalld'],input=v['input'],rules=whole(v.get('rules'),0,10**6))
+    p=v.get('profiles'); need(isinstance(p,dict) and set(p)<={'Domain','Private','Public'},'Invalid firewall profiles')
+    active=rows(v.get('active',[]),3); need(all(x in ('Domain','Private','Public') for x in active),'Invalid network profile')
+    out={}
+    for name,x in p.items():
+        need(isinstance(x,dict),'Invalid firewall profile'); out[name]=dict(enabled=flag(x.get('enabled')),inbound=text(x.get('inbound',''),20))
+    return dict(profiles=out,active=sorted(set(active)))
+def posture_bitlocker(v):
+    need(isinstance(v,dict),'Invalid BitLocker data'); out=dict(available=flag(v.get('available')),volumes=[])
+    for x in rows(v.get('volumes',[]),26):
+        need(isinstance(x,dict) and isinstance(x.get('mount'),str) and re.fullmatch(r'[A-Z]:',x['mount']),'Invalid BitLocker volume')
+        out['volumes'].append(dict(mount=x['mount'],os=flag(x.get('os')),protection=whole(x.get('protection'),0,2),conversion=whole(x.get('conversion'),0,5,True)))
+    return out
+def posture_encryption(v):
+    out=[]
+    for x in rows(v,16):
+        need(isinstance(x,list) and len(x)==2 and x[0] in POSTURE_MOUNTS and x[1] in ('luks','dm-crypt','zfs','none','unknown'),'Invalid encryption row'); out.append(list(x))
+    return out
+def posture_admins(v,kind):
+    need(isinstance(v,dict),'Invalid administrator data')
+    if kind=='windows':
+        members=[]
+        for m in rows(v.get('members'),100):
+            need(isinstance(m,dict),'Invalid member')
+            members.append(dict(name=text(m.get('name'),120,False),type=text(m.get('type',''),20),source=text(m.get('source',''),20),sid=text(m.get('sid',''),100)))
+            need(SID.fullmatch(members[-1]['sid']) is not None,'Invalid SID')
+        return dict(members=members,domain_controller=flag(v.get('domain_controller',False)))
+    g=v.get('groups'); need(isinstance(g,dict) and set(g)<={'sudo','wheel','admin'},'Invalid administrator groups')
+    def name(x):
+        need(isinstance(x,str) and UNIX_NAME.fullmatch(x) is not None,'Invalid account name'); return x
+    sudoers=[]
+    for x in rows(v.get('sudoers',[]),100):
+        need(isinstance(x,list) and len(x)==2,'Invalid sudoers row'); sudoers.append([name(x[0]),flag(x[1])])
+    return dict(groups={k:[name(x) for x in rows(m,100)] for k,m in g.items()},uid0=[name(x) for x in rows(v.get('uid0',[]),20)],sudoers=sudoers)
+def posture_updates(v):
+    need(isinstance(v,dict) and v.get('manager') in ('apt','dnf','other'),'Invalid update data')
+    return dict(manager=v['manager'],installed=flag(v.get('installed')),enabled=flag(v.get('enabled'),True),detail=text(v.get('detail',''),200))
+def secure_boot(v,kind):
+    need(v in ('on','off','bios','unknown')+(('container',) if kind=='linux' else ()),'Invalid Secure Boot state'); return v
+def validate_posture(r,host,kind,now):
+    d=dict(host=host,kind=kind,mode='posture',sampled=num(r.get('sampled'),now-3600,now+300),received=now,version=string(r.get('version'),32))
+    check={'defender':posture_defender,'bitlocker':posture_bitlocker,'encryption':posture_encryption,'updates':posture_updates,
+           'firewall':lambda v:posture_firewall(v,kind),'admins':lambda v:posture_admins(v,kind),
+           'secure_boot':lambda v:secure_boot(v,kind)}
+    for k in POSTURE_SECTIONS[kind]:
+        try: d[k]=None if r.get(k) is None else check[k](r[k])
+        except (ValueError,TypeError,AttributeError): d[k]=None
+    if kind=='linux': d['container']=r.get('container') is True
+    return d
+
 # HX OS REPORT: optional operating system description. Text only; a bad field is dropped and never blocks the heartbeat.
 OS_FIELDS=('id','name','version_id','pretty','product','product_version','caption','version','build','display_version')
 def validate_os(raw):
@@ -129,6 +209,7 @@ def validate_os(raw):
 
 def validate(r,host,kind,now):
     need(isinstance(r,dict) and r.get('host')==host and r.get('kind')==kind,'Agent identity mismatch')
+    if r.get('mode')=='posture': return validate_posture(r,host,kind,now)  # HX POSTURE 1.0
     stamp=num(r.get('sampled'),now-3600,now+300)
     mode=r.get('mode'); need(mode in ('heartbeat','patch'),'Invalid report mode')
     d=dict(host=host,kind=kind,mode=mode,sampled=stamp,received=now)
