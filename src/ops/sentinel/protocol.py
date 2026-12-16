@@ -162,6 +162,11 @@ def report(host,mode):
     try: return read_json(INBOX/(host+'.'+mode+'.json'))
     except (OSError,ValueError,TypeError): return None
 
+def patch_level(pending,reboot):
+    # Settings -> Warnings & thresholds: what pending updates and a required restart raise.
+    import hxalerts as A
+    levels=([A.level('patch.reboot')] if reboot else [])+([A.level('patch.pending')] if pending else [])
+    return 'critical' if 'critical' in levels else 'warning' if 'warning' in levels else 'healthy'
 def compliance_rows(old,now=None):
     now=time.time() if now is None else now; rows={x['name']:x for x in old}
     # Registry drives discovery; no manual hostname list or credential issuance.
@@ -175,7 +180,7 @@ def compliance_rows(old,now=None):
             row['sampled']=r.get('sampled')
             if not 0<=now-r['received']<=9*3600 or not -300<=now-r['sampled']<=9*3600: row['status']='Report stale'
             elif not r['ok']: row['status']='Scan unsuccessful'
-            else: row.update(pending=r['pending'],reboot=r['reboot'],items=r['items'],level='warning' if r['pending'] or r['reboot'] else 'healthy',status='Reboot required' if r['reboot'] else 'Updates available' if r['pending'] else 'No pending updates')
+            else: row.update(pending=r['pending'],reboot=r['reboot'],items=r['items'],level=patch_level(r['pending'],r['reboot']),status='Reboot required' if r['reboot'] else 'Updates available' if r['pending'] else 'No pending updates')
         # During migration preserve a fresh legacy scan until the new first scan arrives.
         if not r and host in rows and rows[host]['level'] in ('healthy','warning'): continue
         rows[host]=row
