@@ -3,7 +3,7 @@ Description=HyperX RMM web dashboard
 After=network-online.target
 Wants=network-online.target
 [Service]
-SupplementaryGroups=hxops-session hxops-proxmox hxaudit hxops-groups hxops-reports hxops-docs
+SupplementaryGroups=hxops-session hxops-proxmox hxaudit hxops-groups hxops-reports hxops-automation hxops-docs
 # Address, proxy and Ops host name come from /etc/hyperx-rmm/rmm.json (hxsettings).
 ExecStart=/usr/bin/python3 /opt/hyperx-rmm/ops/ops4.py serve --port 61211
 DynamicUser=yes
@@ -13,9 +13,9 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 InaccessiblePaths=-/etc/hyperx-rmm/ops
-# Device groups, tags and custom fields, and report schedules: the only places the dashboard writes (group-shared,
-# setgid folders).
-ReadWritePaths=/var/lib/hyperx-rmm/groups /var/lib/hyperx-rmm/reports
+# Device groups, tags, custom fields, report schedules and automation workflows: the only places the dashboard
+# writes (group-shared, setgid folders).
+ReadWritePaths=/var/lib/hyperx-rmm/groups /var/lib/hyperx-rmm/reports /var/lib/hyperx-rmm/automation
 # Device documentation (notes, runbooks, links, attachments): group-shared, setgid folder.
 ReadWritePaths=/var/lib/hyperx-rmm/docs
 UMask=0007
