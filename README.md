@@ -39,7 +39,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
-| 🔌 **Remote access** | Browser remote desktop, PowerShell, SSH terminal and file transfer; Script Library; session audit |
+| 🔌 **Remote access** | Browser remote desktop (multi-monitor), PowerShell, SSH terminal and file transfer; Script Library; session audit; optional session recording and user consent; Wake-on-LAN |
 | 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack and a signed webhook; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
 | 🔒 **Security posture** | Read-only checks on every device: antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
@@ -159,7 +159,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Install](docs/INSTALL.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Device groups, tags and custom fields](docs/GROUPS.md)
-- [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
+- [Remote access: terminal, desktop, files, scripts, recording, consent and Wake-on-LAN](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Uptime probes and metric history](docs/UPTIME-PROBES.md)
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)

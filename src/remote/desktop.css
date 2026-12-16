@@ -43,3 +43,11 @@ footer{padding:4px 10px;font-size:10px}
 #drop{position:fixed;left:0;right:0;bottom:0;top:var(--xf-top,96px);display:flex;align-items:center;justify-content:center;background:#0b3a4ccc;border:2px dashed #3fb6c9;color:#e5f1ff;font-size:16px;z-index:19;pointer-events:none;padding:20px;text-align:center}
 #files[aria-expanded="true"]{background:#205267;border-color:#3fb6c9}
 .hx-embed .xf{bottom:6px;right:6px}
+
+/* HX REMOTE EXTRAS 1.0.0: monitor map and recording notice */
+.monmap{position:relative;display:inline-block;height:30px;min-width:30px;vertical-align:middle}
+.monmap button{position:absolute;padding:0;border-radius:3px;font:600 9px system-ui;line-height:1;display:grid;place-items:center;background:#16384b;border:1px solid #4a7389;color:#bfe6f3}
+.monmap button.on{background:#2a8aa4;border-color:#8be8f5;color:#fff}
+.monmap .mm-all{inset:0;border-style:dashed;background:transparent;border-color:#2f4f62}
+.monmap .mm-all.on{border-color:#8be8f5;background:rgba(42,138,164,.18)}
+.recnote{color:#ff8c8c;font-size:12px;font-weight:650;margin-left:6px}

@@ -13,6 +13,8 @@ import session_audit
 import hxaudit # HX RMM AUDIT 1.0.0
 # HX SCRIPT LIBRARY 1.0.0
 import script_library
+# HX REMOTE EXTRAS 1.0.0: opt-in recording, end-user consent
+import session_policy, session_record
 # HX REMOTE WINDOWS 2.3.0
 # HX REMOTE WINDOWS 2.2.2
 from identity_session import identity as ops_identity, token as ops_token, read_only as ops_read_only
@@ -94,8 +96,33 @@ def request_agent_shell(host,actor,op='open'):
   if isinstance(e,AgentShellError):raise
   raise AgentShellError('Command shell relay unavailable')
  finally:s.close()
+def request_consent(host,actor,consent,recorded):
+ """HX REMOTE EXTRAS 1.0.0: ask the Linux agent to show Allow / Deny to the person signed in at the graphical desktop.
+ Returns the agent's answer: allowed, declined, timeout, nobody or unavailable (no dialog tool on the device)."""
+ s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+ try:
+  s.settimeout(consent['timeout']+75);s.connect(SHELL_SOCKET)
+  s.sendall(json.dumps({'op':'consent','host':host,'actor':actor,'timeout':consent['timeout'],'recorded':bool(recorded)}).encode()+b'\n')
+  raw=b''
+  while not raw.endswith(b'\n'):
+   b=s.recv(4096)
+   if not b or len(raw)+len(b)>8192:raise AgentShellError('Invalid Command response')
+   raw+=b
+  obj=json.loads(raw)
+  if 'error' in obj:raise AgentShellError(str(obj['error'])[:200])
+  if obj.get('answer') not in CONSENT_TEXT:raise AgentShellError('The agent could not ask for consent')
+  return obj['answer']
+ except socket.timeout:raise AgentShellError('Timed out waiting for the consent answer')
+ except (OSError,ValueError) as e:
+  if isinstance(e,AgentShellError):raise
+  raise AgentShellError('Command relay unavailable')
+ finally:s.close()
+CONSENT_TEXT={'allowed':'Allowed by the signed-in user','declined':'The signed-in user declined the session','timeout':'Nobody answered the consent prompt in time','nobody':'Nobody is signed in to answer the consent prompt','unavailable':'The device cannot show a consent prompt (install zenity or kdialog)','nobody-allowed':'Nobody signed in; started without a prompt (policy allows unattended sessions)','nobody-refused':'Nobody is signed in to allow the session, and the policy refuses unattended sessions'}
+def consent_allows(answer,consent):
+ """Allowed, or nobody there to ask (also no dialog tool) while the policy allows unattended sessions."""
+ return answer in ('allowed','nobody-allowed') or (answer in ('nobody','unavailable') and consent['unattended']=='allow')
 def frame(kind,payload=b''):return struct.pack('>BH',kind,len(payload))+payload
-DESKTOP_TYPES=(1,2,3,4,5,6,7,8); DESKTOP_MAX=8*1024*1024
+DESKTOP_TYPES=(1,2,3,4,5,6,7,8,9); DESKTOP_MAX=8*1024*1024
 
 # HX WINDOWS AGENT FILES 2.6.0: file transfer and clipboard sync inside an open agent desktop session.
 # Agent -> browser: 6 remote clipboard (UTF-8), 7 file event (JSON), 8 download data; broker -> browser: 16 features (JSON).
@@ -276,7 +303,7 @@ class Broker:
  async def status(self,r):
   auth=bool(self.session(r)[0]);host=r.query.get('host','');route=connection(host,time.time()) if auth else None;return web.json_response({'authenticated':auth,'managed_ready':bool(route),'protocol':'powershell' if route and route[0] in ('windows','windows-password','windows-agent') else 'ssh' if route else None,'authentication':'password' if route and route[0]=='windows-password' else 'agent' if route and route[0]=='windows-agent' else 'key' if route else None,'desktop':bool(auth) and desktop_route(host,time.time())})
  async def asset(self,r):
-  name=r.match_info.get('name','terminal.html');paths={'terminal.html':APP/'terminal.html','terminal.js':APP/'terminal.js','terminal.css':APP/'terminal.css','xterm.js':APP/'vendor/xterm.js','xterm.css':APP/'vendor/xterm.css','fit.js':APP/'vendor/fit.js','desktop.html':APP/'desktop.html','desktop.js':APP/'desktop.js','desktop.css':APP/'desktop.css','transfer.js':APP/'transfer.js','audit.html':APP/'audit.html','audit.js':APP/'audit.js','audit.css':APP/'audit.css','scripts.html':APP/'scripts.html','scripts.js':APP/'scripts.js','scripts.css':APP/'scripts.css'}
+  name=r.match_info.get('name','terminal.html');paths={'terminal.html':APP/'terminal.html','terminal.js':APP/'terminal.js','terminal.css':APP/'terminal.css','xterm.js':APP/'vendor/xterm.js','xterm.css':APP/'vendor/xterm.css','fit.js':APP/'vendor/fit.js','desktop.html':APP/'desktop.html','desktop.js':APP/'desktop.js','desktop.css':APP/'desktop.css','transfer.js':APP/'transfer.js','audit.html':APP/'audit.html','audit.js':APP/'audit.js','audit.css':APP/'audit.css','scripts.html':APP/'scripts.html','scripts.js':APP/'scripts.js','scripts.css':APP/'scripts.css','player.html':APP/'player.html','player.js':APP/'player.js','player.css':APP/'player.css'}
   if name not in paths:raise web.HTTPNotFound()
   return web.FileResponse(paths[name])
  async def ws(self,r):
@@ -292,10 +319,31 @@ class Broker:
   if self.active>=MAX_CONNECTIONS:raise web.HTTPTooManyRequests()
   if route[0]=='windows-agent':return await self.agent_ws(r,host,route,sess)
   ws=web.WebSocketResponse(heartbeat=20,max_msg_size=65536,compress=False);self.active+=1;fd=None;proc=None;tasks=[];started=time.monotonic();last=started;sid=secrets.token_hex(8)
+  kind='ssh' if route[0]=='linux' else 'powershell-ssh';rec=None;extra={};result=None
   try:
-   await ws.prepare(r);fd,proc=spawn(host,route,login);LOG.info('SSH opened id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,'ssh' if route[0]=='linux' else 'powershell-ssh',host,sess[1],r)
+   await ws.prepare(r);policy=session_policy.safe()
+   # HX REMOTE EXTRAS 1.0.0: the person at the Linux desktop allows the session first, when the policy asks for it.
+   consent=session_policy.consent('linux_terminal') if route[0]=='linux' else None
+   if consent:
+    await ws.send_bytes(b'\x1b[90m[Asking the person signed in on '+host.encode()+b' to allow this session...]\x1b[0m\r\n')
+    try:answer=await asyncio.to_thread(request_consent,host,sess[1],consent,session_policy.recording('terminal'))
+    except AgentShellError as e:answer='error';await ws.send_bytes(('\r\n['+str(e)+']\r\n').encode())
+    extra['consent']=answer
+    if not consent_allows(answer,consent):
+     result='refused';session_audit.start(sid,kind,host,sess[1],r,**extra);LOG.warning('SSH consent refused id=%s host=%s answer=%s',sid,host,answer)
+     if answer in CONSENT_TEXT:await ws.send_bytes(('\r\n['+CONSENT_TEXT['nobody-refused' if answer=='nobody' else answer]+']\r\n').encode())
+     return ws
+    await ws.send_bytes(('\x1b[90m['+CONSENT_TEXT[answer if answer=='allowed' else 'nobody-allowed']+']\x1b[0m\r\n').encode())
+   try:rec=session_record.start(sid,'terminal',host,sess[1],policy)
+   except OSError as e:
+    result='refused';session_audit.start(sid,kind,host,sess[1],r,**extra);LOG.error('Recording unavailable id=%s host=%s: %s',sid,host,e)
+    await ws.send_bytes(b'\r\n[Session recording is required but the recording could not be started; ask an administrator to check free disk space on the RMM server]\r\n');return ws
+   if rec:extra['recorded']=True;rec.add(session_record.SIZE,b'{"cols":100,"rows":28}');await ws.send_bytes(b'\x1b[90m[This session is recorded]\x1b[0m\r\n')
+   fd,proc=spawn(host,route,login);LOG.info('SSH opened id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,kind,host,sess[1],r,**extra)
    async def output():
-    while b:=await pty_read(fd):await ws.send_bytes(b)
+    while b:=await pty_read(fd):
+     if rec:rec.add(session_record.OUTPUT,b)
+     await ws.send_bytes(b)
    async def input_():
     nonlocal last
     async for m in ws:
@@ -306,6 +354,7 @@ class Broker:
        d=json.loads(m.data)
        if set(d)!={'cols','rows'}:raise ValueError()
        resize(fd,d['cols'],d['rows'])
+       if rec:rec.add(session_record.SIZE,json.dumps({'cols':d['cols'],'rows':d['rows']}).encode())
       except (TypeError,ValueError,KeyError):await ws.close(code=1008,message=b'invalid resize');return
      else:return
    async def monitor():
@@ -322,12 +371,21 @@ class Broker:
    if tasks:await asyncio.gather(*tasks,return_exceptions=True)
    if fd is not None:os.close(fd)
    if proc is not None:await stop(proc)
-   self.active-=1;LOG.info('SSH closed id=%s host=%s duration=%ss',sid,host,round(time.monotonic()-started));session_audit.end(sid,'ssh' if route[0]=='linux' else 'powershell-ssh',host,sess[1],r,time.monotonic()-started);await ws.close()
+   self.active-=1;LOG.info('SSH closed id=%s host=%s duration=%ss',sid,host,round(time.monotonic()-started))
+   if rec:rec.close(result or 'ended')
+   session_audit.end(sid,kind,host,sess[1],r,time.monotonic()-started,result,**extra);await ws.close()
   return ws
  async def agent_ws(self,r,host,route,sess):
-  ws=web.WebSocketResponse(heartbeat=20,max_msg_size=65536,compress=False);self.active+=1;sock=None;writer=None;tasks=[];started=time.monotonic();last=started;sid=secrets.token_hex(8);reason='ended'
+  ws=web.WebSocketResponse(heartbeat=20,max_msg_size=65536,compress=False);self.active+=1;sock=None;writer=None;tasks=[];started=time.monotonic();last=started;sid=secrets.token_hex(8);reason='ended';rec=None;extra={}
   try:
-   await ws.prepare(r);LOG.info('Agent shell requested id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,'powershell',host,sess[1],r)
+   await ws.prepare(r)
+   try:rec=session_record.start(sid,'terminal',host,sess[1],session_policy.safe()) # HX REMOTE EXTRAS 1.0.0
+   except OSError as e:
+    reason='refused';session_audit.start(sid,'powershell',host,sess[1],r);LOG.error('Recording unavailable id=%s host=%s: %s',sid,host,e)
+    await ws.send_bytes(b'\r\n[Session recording is required but the recording could not be started; ask an administrator to check free disk space on the RMM server]\r\n');return ws
+   if rec:extra['recorded']=True;rec.add(session_record.SIZE,b'{"cols":100,"rows":28}')
+   LOG.info('Agent shell requested id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,'powershell',host,sess[1],r,**extra)
+   if rec:await ws.send_bytes(b'\x1b[90m[This session is recorded]\x1b[0m\r\n')
    await ws.send_bytes(b'\x1b[90m[Requesting PowerShell from the HyperX agent on '+host.encode()+b'...]\x1b[0m\r\n')
    try:sock=await asyncio.to_thread(request_agent_shell,host,sess[1])
    except AgentShellError as e:
@@ -335,7 +393,9 @@ class Broker:
    sock.setblocking(False);reader,writer=await asyncio.open_connection(sock=sock);sock=None
    writer.write(b'HXSHELL1\n');await writer.drain();LOG.info('Agent shell opened id=%s host=%s operator=%s',sid,host,sess[1])
    async def output():
-    while b:=await reader.read(16384):await ws.send_bytes(b)
+    while b:=await reader.read(16384):
+     if rec:rec.add(session_record.OUTPUT,b)
+     await ws.send_bytes(b)
    async def input_():
     nonlocal last
     async for m in ws:
@@ -349,6 +409,7 @@ class Broker:
        d=json.loads(m.data)
        if set(d)!={'cols','rows'} or type(d['cols'])!=int or type(d['rows'])!=int or not 20<=d['cols']<=400 or not 5<=d['rows']<=160:raise ValueError()
        writer.write(frame(1,struct.pack('>HH',d['cols'],d['rows'])));await writer.drain()
+       if rec:rec.add(session_record.SIZE,json.dumps({'cols':d['cols'],'rows':d['rows']}).encode())
       except (TypeError,ValueError,KeyError):await ws.close(code=1008,message=b'invalid resize');return
      else:return
    async def monitor():
@@ -369,7 +430,9 @@ class Broker:
     except Exception:pass
     writer.close()
    if sock is not None:sock.close()
-   self.active-=1;LOG.info('Agent shell closed id=%s host=%s operator=%s result=%s duration=%ss',sid,host,sess[1],reason,round(time.monotonic()-started));session_audit.end(sid,'powershell',host,sess[1],r,time.monotonic()-started,reason);await ws.close()
+   self.active-=1;LOG.info('Agent shell closed id=%s host=%s operator=%s result=%s duration=%ss',sid,host,sess[1],reason,round(time.monotonic()-started))
+   if rec:rec.close(reason)
+   session_audit.end(sid,'powershell',host,sess[1],r,time.monotonic()-started,reason,**extra);await ws.close()
   return ws
  async def desktop_ws(self,r):
   token,sess=self.session(r)
@@ -378,15 +441,27 @@ class Broker:
   if not desktop_route(host,time.time()):raise web.HTTPForbidden(text='Remote desktop not enabled for this device, or the agent is not online')
   if self.active>=MAX_CONNECTIONS:raise web.HTTPTooManyRequests()
   if host in self.desktops:raise web.HTTPConflict(text='A remote desktop session to this device is already open')
-  ws=web.WebSocketResponse(heartbeat=20,max_msg_size=65536,compress=False);self.active+=1;self.desktops.add(host);sock=None;writer=None;tasks=[];started=time.monotonic();last=started;sid=secrets.token_hex(8);reason='ended';sent=[0];xs={'feats':None,'up':{},'n_up':0,'n_dl':0,'clip_in':0,'clip_out':0}
+  ws=web.WebSocketResponse(heartbeat=20,max_msg_size=65536,compress=False);self.active+=1;self.desktops.add(host);sock=None;writer=None;tasks=[];started=time.monotonic();last=started;sid=secrets.token_hex(8);reason='ended';sent=[0];xs={'feats':None,'up':{},'n_up':0,'n_dl':0,'clip_in':0,'clip_out':0};rec=None;extra={}
+  # HX REMOTE EXTRAS 1.0.0: with consent on, nothing from the screen reaches the browser (or the recording) and no
+  # input reaches the device until the agent reports that the signed-in user allowed the session.
+  policy=session_policy.safe();consent=session_policy.consent('windows_desktop');xs['ok']=consent is None
   try:
-   await ws.prepare(r);LOG.info('Agent desktop requested id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,'desktop',host,sess[1],r)
+   await ws.prepare(r)
+   try:rec=session_record.start(sid,'desktop',host,sess[1],policy)
+   except OSError as e:
+    reason='refused';session_audit.start(sid,'desktop',host,sess[1],r);LOG.error('Recording unavailable id=%s host=%s: %s',sid,host,e)
+    await ws.send_bytes(b'\x04Session recording is required but the recording could not be started; ask an administrator to check free disk space on the RMM server');return ws
+   if rec:extra['recorded']=True
+   LOG.info('Agent desktop requested id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,'desktop',host,sess[1],r,**extra)
+   await ws.send_bytes(b'\x11'+json.dumps({'recording':bool(rec),'consent':consent is not None,'timeout':consent['timeout'] if consent else None}).encode())
    await ws.send_bytes(b'\x04'+('Requesting remote desktop from the HyperX agent on '+host+'...').encode())
    try:sock=await asyncio.to_thread(request_agent_shell,host,sess[1],'desktop')
    except AgentShellError as e:
     reason='refused';LOG.warning('Agent desktop refused id=%s host=%s reason=%s',sid,host,e);await ws.send_bytes(b'\x04'+str(e).encode());return ws
    sock.setblocking(False);reader,writer=await asyncio.open_connection(sock=sock,limit=1<<20);sock=None
-   writer.write(b'HXDESK1\n'+frame(19,bytes([1 if windows_desktop.banner() else 0])+sess[1].encode('utf-8','replace')[:64]));await writer.drain()
+   flags=(1 if windows_desktop.banner() else 0)|(2 if consent else 0)|(4 if consent and consent['unattended']=='allow' else 0)|(8 if rec else 0)
+   writer.write(b'HXDESK1\n'+frame(19,bytes([flags]+([consent['timeout']] if consent else []))+sess[1].encode('utf-8','replace')[:64]));await writer.drain()
+   if consent:await ws.send_bytes(b'\x04'+('Waiting for the person signed in on '+host+' to allow the session...').encode())
    LOG.info('Agent desktop opened id=%s host=%s operator=%s',sid,host,sess[1])
    async def features(force=False):
     f=desktop_features(host)
@@ -396,11 +471,20 @@ class Broker:
     await ws.send_bytes(b'\x10'+json.dumps(f if f is not None else {'files':False,'clipboard':False,'agent':'1.6.0 required'}).encode())
    await features(True)
    async def output():
+    nonlocal reason
     try:
      while True:
       h=await reader.readexactly(5);n=int.from_bytes(h[1:],'big')
       if h[0] not in DESKTOP_TYPES or n>DESKTOP_MAX:LOG.warning('Agent desktop protocol error id=%s host=%s',sid,host);return
       body=await reader.readexactly(n);f=xs['feats']
+      if h[0]==9:
+       answer={1:'allowed',2:'declined',3:'timeout',4:'nobody-allowed',5:'nobody-refused'}.get(body[0] if body else 0,'declined')
+       extra['consent']=answer;LOG.info('Agent desktop consent id=%s host=%s operator=%s answer=%s',sid,host,sess[1],answer)
+       await ws.send_bytes(b'\x04'+CONSENT_TEXT[answer].encode())
+       if answer in ('allowed','nobody-allowed'):xs['ok']=True;continue
+       reason='refused';return
+      if not xs['ok'] and h[0]!=4:continue
+      if rec and h[0] in session_record.DESKTOP_TYPES:rec.add(h[0],body)
       if h[0]>=6 and (not f or not f['clipboard' if h[0]==6 else 'files']):continue
       if h[0]==6:xs['clip_out']+=1
       if h[0]==7 and n<65536:file_event(body)
@@ -411,6 +495,7 @@ class Broker:
     async for m in ws:
      if m.type not in (WSMsgType.TEXT,WSMsgType.BINARY):return
      info={}
+     if not xs['ok']:continue  # HX REMOTE EXTRAS 1.0.0: no input before the user allowed the session
      try:
       if m.type==WSMsgType.BINARY:data,active=desktop_chunk(m.data,xs['feats'],xs['up']),True
       else:data,active=desktop_input(m.data,xs['feats'],info)
@@ -432,6 +517,8 @@ class Broker:
      await asyncio.sleep(2);now=time.monotonic()
      if not self.session(r)[0] or now>=sess[0] or now-last>=IDLE or now-started>=7200 or not private(PROXY,r.headers):return
      if not desktop_route(host,time.time()):return
+     if not xs['ok'] and now-started>consent['timeout']+75:
+      await ws.send_bytes(b'\x04No consent answer from the agent on '+host.encode()+b'; update the agent on this device');return
      await features()
    def file_event(body):
     try:e=json.loads(body)
@@ -455,14 +542,45 @@ class Broker:
    finally:
     if writer is not None:writer.close()
     if sock is not None:sock.close()
+    if rec:rec.close(reason)
     self.active-=1;self.desktops.discard(host);LOG.info('Agent desktop closed id=%s host=%s operator=%s result=%s duration=%ss bytes=%s uploads=%s downloads=%s clipboard_in=%s clipboard_out=%s',sid,host,sess[1],reason,round(time.monotonic()-started),sent[0],xs['n_up'],xs['n_dl'],xs['clip_in'],xs['clip_out'])
-    session_audit.end(sid,'desktop',host,sess[1],r,time.monotonic()-started,reason,sent[0]);
+    session_audit.end(sid,'desktop',host,sess[1],r,time.monotonic()-started,reason,sent[0],**extra);
    await ws.close()
   return ws
  async def audit_sessions(self,r):
   # HX OPS SECURITY 3.1.0: read-only audit list for administrators (same guard as every Remote route).
   return web.json_response({'sessions':await asyncio.to_thread(session_audit.sessions)})
+ # HX REMOTE EXTRAS 1.0.0: recordings show screens and terminal output, so Read-only users never see them.
+ def admin_only(self,r):
+  if ops_read_only(ops_identity(r.headers)):raise web.HTTPForbidden(text='Recordings are for HyperX RMM administrators')
+ async def session_settings(self,r):
+  return web.json_response(await asyncio.to_thread(session_policy.summary))
+ async def recordings(self,r):
+  self.admin_only(r);return web.json_response({'recordings':await asyncio.to_thread(session_record.listing)})
+ async def recording(self,r):
+  self.admin_only(r);sid=r.match_info.get('sid','');p=session_record.path(sid);meta=session_record.info(sid)
+  if not p or not meta:raise web.HTTPNotFound(text='Recording not found (it may have been deleted by the retention setting)')
+  v=ops_identity(r.headers) or {}
+  hxaudit.record('remote','recording.view',v.get('user',''),r.headers.get('X-HX-Client','')[:45],meta.get('host',''),'ok',{'id':sid,'session':meta.get('kind'),'operator':meta.get('operator')})
+  return web.FileResponse(p,headers={'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+sid+'.hxrec"'})
+ async def recording_meta(self,r):
+  self.admin_only(r);meta=session_record.info(r.match_info.get('sid',''))
+  if not meta:raise web.HTTPNotFound(text='Recording not found (it may have been deleted by the retention setting)')
+  return web.json_response(meta)
+ async def recording_delete(self,r):
+  self.admin_only(r);sid=r.match_info.get('sid','')
+  if not await asyncio.to_thread(session_record.delete,sid):raise web.HTTPNotFound(text='Recording not found or still being recorded')
+  return web.json_response({'deleted':sid})
+ async def retention(self,app):
+  async def loop():
+   while True:
+    try:
+     gone=await asyncio.to_thread(session_record.prune,session_policy.safe())
+     if gone:LOG.info('Recording retention deleted %s recording(s)',len(gone));hxaudit.record('remote','recording.retention','system','','','ok',{'deleted':len(gone)})
+    except Exception as e:LOG.error('Recording retention failed: %s',e)
+    await asyncio.sleep(3600)
+  self.retention_task=asyncio.create_task(loop())
  def app(self):
-  a=web.Application(middlewares=[self.guard],client_max_size=4096);a.router.add_get(PREFIX,self.asset);a.router.add_get(PREFIX+'status',self.status);a.router.add_get(PREFIX+'ws',self.ws);a.router.add_get(PREFIX+'desktop/ws',self.desktop_ws);a.router.add_get(PREFIX+'audit/sessions',self.audit_sessions);script_library.routes(a,PREFIX,self,globals());a.router.add_get(PREFIX+'{name}',self.asset);return a
+  a=web.Application(middlewares=[self.guard],client_max_size=4096);a.router.add_get(PREFIX,self.asset);a.router.add_get(PREFIX+'status',self.status);a.router.add_get(PREFIX+'ws',self.ws);a.router.add_get(PREFIX+'desktop/ws',self.desktop_ws);a.router.add_get(PREFIX+'audit/sessions',self.audit_sessions);a.router.add_get(PREFIX+'sessions/policy',self.session_settings);a.router.add_get(PREFIX+'recordings',self.recordings);a.router.add_get(PREFIX+'recordings/{sid}/meta',self.recording_meta);a.router.add_get(PREFIX+'recordings/{sid}',self.recording);a.router.add_post(PREFIX+'recordings/{sid}/delete',self.recording_delete);a.on_startup.append(self.retention);script_library.routes(a,PREFIX,self,globals());a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':
  logging.basicConfig(level=logging.INFO,format='%(message)s');web.run_app(Broker().app(),host=BIND,port=PORT,access_log=None)
