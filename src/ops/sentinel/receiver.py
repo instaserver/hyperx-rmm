@@ -2,6 +2,8 @@
 import json,os,select,signal,socket,sys
 # HX WINDOWS AGENT SHELL 2.4.0
 import protocol as p
+# HX INVENTORY 1.0: software inventories are larger than heartbeats; every mode is still validated field by field.
+REPORT_MAX=1048576
 def shell_stream(head,host,kind):
     # Windows agent PowerShell stream. Identity comes from the forced command, never from the agent's claim.
     r=json.loads(head.decode('utf-8'));p.need(isinstance(r,dict) and r.get('mode')=='shell_attach' and r.get('host')==host and r.get('kind')==kind=='windows' and p.enrolled().get(host)==kind,'Agent identity mismatch')
@@ -21,18 +23,18 @@ def shell_stream(head,host,kind):
 signal.alarm(20)
 try:
     raw=b''
-    while b'\n' not in raw and len(raw)<=262144:
+    while b'\n' not in raw and len(raw)<=REPORT_MAX:
         b=os.read(0,65536)
         if not b:break
         raw+=b
     head,sep,rest=raw.partition(b'\n')
     if len(sys.argv)==4 and sys.argv[1]=='report' and sep and not rest and b'"shell_attach"' in head:
         shell_stream(head,sys.argv[2],sys.argv[3]);sys.exit(0)
-    while len(raw)<=262144:
+    while len(raw)<=REPORT_MAX:
         b=os.read(0,65536)
         if not b:break
         raw+=b
-    p.need(len(raw)<=262144,'Report too large');r=json.loads(raw.decode('utf-8-sig'));p.need(isinstance(r,dict),'Invalid request')
+    p.need(len(raw)<=REPORT_MAX,'Report too large');r=json.loads(raw.decode('utf-8-sig'));p.need(isinstance(r,dict),'Invalid request')
     if sys.argv[1:]==['enroll']:
         if r=={'probe':True}:
             p.need(bool(p.registry()[2]),'Enrollment disabled');print('Sentinel enrollment available')
