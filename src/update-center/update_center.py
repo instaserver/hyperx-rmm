@@ -15,6 +15,7 @@ import releases as RL
 import hxsettings as HXS
 import hxnetworks
 import backup_api as BK
+import hxalerts
 
 ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
 VAR = pathlib.Path('/var/lib/hyperx-rmm'); APP = pathlib.Path(__file__).resolve().parent
@@ -131,6 +132,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.networks(post, actor); return
             if path == '/updates/api/backup':
                 self.backup(post, actor); return
+            if path == '/updates/api/alerts':
+                self.alerts(post, actor); return
             if RL.route(self, post, path, u, actor):
                 return
             self.reply(404, {'error': 'Unknown route'})
@@ -168,6 +171,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (BK.B.Problem, BK.T.Problem) as e:
             raise Error(str(e)) from None
         self.reply(status, body)
+
+    def alerts(self, post, actor):
+        """Settings -> Warnings & thresholds and a VM's expected replication interval (/etc/hyperx-rmm/alerts.json).
+        Every signed-in user may read it; Read-only users are refused a change before this runs."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            d = self.data()
+            try:
+                cfg = hxalerts.apply(d)
+            except ValueError as e:
+                raise Error(str(e)) from None
+            what = 'VM %s replication interval' % d['vm'].get('vmid') if isinstance(d.get('vm'), dict) else 'warning settings'
+            print('Warning settings: %s changed by %s' % (what, actor.get('user', '?')), flush=True)
+            self.reply(200, hxalerts.public(cfg)); return
+        self.reply(200, hxalerts.public())
 
 
 class Server(http.server.ThreadingHTTPServer):
