@@ -26,7 +26,7 @@ MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity',
 
 # System accounts: name -> (primary group, home, shell, supplementary groups)
 GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel', 'hxaudit',
-          'hxops-groups', 'hxops-reports', 'hxops-automation', 'hxops-docs', 'hxapprovals', 'hxapi')
+          'hxops-groups', 'hxops-reports', 'hxops-automation', 'hxops-docs', 'hxapprovals', 'hxapi', 'hxstandby')
 USERS = {
     # hxapprovals: four-eyes approval requests; hxops-groups: read device groups for role scopes (HX RMM ROLES 1.0.0)
     'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ('hxaudit', 'hxapprovals', 'hxops-groups')),
@@ -37,6 +37,9 @@ USERS = {
     'hxsentinel': ('hxsentinel', '/var/lib/hxsentinel', '/bin/sh', ()),
     # The only account that can write the audit log; services in group hxaudit may add records through its socket.
     'hxaudit': ('hxaudit', '/nonexistent', '/usr/sbin/nologin', ()),
+    # A paired warm standby logs in as hxstandby over SSH to fetch the newest (encrypted) self-backup; its key carries a
+    # forced command (hxstandby.py serve) and the account can read only the outbox. See docs/HIGH-AVAILABILITY.md.
+    'hxstandby': ('hxstandby', '/var/lib/hxstandby', '/bin/sh', ()),
 }
 
 # Directories: path -> (owner, group, mode)
@@ -91,6 +94,12 @@ DIRS = {
     ETC / 'webpush': ('root', 'root', 0o700),                      # browser push (VAPID) key
     VAR / 'self-backup': ('root', 'root', 0o755),                  # self-backup status (no secrets)
     pathlib.Path('/var/backups/hyperx-rmm'): ('root', 'root', 0o700),  # self-backup archives
+    ETC / 'ha': ('root', 'root', 0o755),                           # high availability: fallback servers (ha.json, no secrets)
+    VAR / 'ha': ('root', 'root', 0o700),                           # agent relays (ha.db)
+    pathlib.Path('/var/lib/hxstandby'): ('root', 'hxstandby', 0o755),
+    pathlib.Path('/var/lib/hxstandby/.ssh'): ('root', 'hxstandby', 0o755),     # root-owned keys: the account cannot add any
+    pathlib.Path('/var/lib/hxstandby/outbox'): ('root', 'hxstandby', 0o750),   # the newest archive, for the standby
+    pathlib.Path('/var/lib/hxstandby/report'): ('hxstandby', 'hxstandby', 0o755),  # what the standby last restored
 }
 
 # Services that run once setup has finished, in start order. hyperx-rmm-setup runs only until then.
@@ -98,7 +107,8 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.tim
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
-            'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer')
+            'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
+            'hxrelay.service')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 
@@ -354,6 +364,14 @@ def ensure_packages():
               'sudo apt install ' + ' '.join(missing), flush=True)
 
 
+def standby():
+    """True on a warm standby that has not been promoted (see src/common/hxstandby.py)."""
+    try:
+        return json.loads(pathlib.Path('/etc/hyperx-rmm-standby/standby.json').read_text()).get('role') == 'standby'
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def install(src):
     need(os.geteuid() == 0, 'run as root')
     ensure_packages()
@@ -367,6 +385,10 @@ def install(src):
     # The browser push (VAPID) key, once. Update Center also makes it on first use, so a missing package is no error here.
     subprocess.run(['/usr/bin/python3', '-I', '-c', 'import sys; sys.path.insert(0, %r); import hxwebpush; hxwebpush.available() or hxwebpush.public_key()'
                     % str(OPT / 'common')], capture_output=True)
+    if standby():
+        # A warm standby keeps HyperX RMM stopped until a person promotes it (hxstandby.py); an upgrade leaves it so.
+        print('This server is a warm standby: HyperX RMM stays stopped. Promote it with: sudo hyperx-rmm-standby promote', flush=True)
+        return
     ensure_npm()
     if (SETUP / 'complete').exists():
         # An upgrade: restart what was running so new program files take effect, and start services that are new in

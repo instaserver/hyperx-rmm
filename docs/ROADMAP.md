@@ -9,7 +9,7 @@ their own, but every patch, script or change on a device needs a person's approv
 
 ## Done
 
-Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release.
+Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, unless marked *(next release)*.
 
 | ID | Feature | Pull request |
 | --- | --- | --- |
@@ -38,6 +38,7 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release.
 | O7 | Device documentation, runbooks and a secrets vault for scripts | #18 |
 | O8 | Remote access extras: session recording, user consent prompt, Wake-on-LAN, multi-monitor | #28 |
 | V3 | Proxmox, Synology and Docker image advisories, offline feed bundle | #27 |
+| E4 | High availability: warm standby restored hourly from the self-backup with lag alerts and a human-approved promote, fallback server addresses for agents, agent relays for remote sites *(next release)* | #PR |
 | | Security review of the 1.3.0 wave: vault, role and stored-credential fixes | #29 |
 | | Read-only users no longer see change controls | #4 |
 | | Cluster & replication: clickable VMs, per-VM replication interval, warning thresholds in Settings | #9 |
@@ -49,5 +50,4 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release.
 | ID | Feature |
 | --- | --- |
 | E3 | Multi-tenancy: clients and sites with data isolation (after custom roles and the API) |
-| E4 | High availability: standby server restored from the self-backup, agent relays for remote sites |
 | | A documentation site built from `docs/` |

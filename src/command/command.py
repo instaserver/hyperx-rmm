@@ -95,6 +95,7 @@ def mutation_allowed(host,kind,action):
     if action.startswith('consent_ask:'):return kind=='linux' and bool(CONSENT_WIRE.fullmatch(action))  # HX REMOTE EXTRAS 1.0.0
     if action.startswith('wake_on_lan:'):return bool(hxwake.WIRE.fullmatch(action)) and hxwake.enabled()
     if action.startswith('net_scan:'):return network_discovery.allowed(host,kind,action)  # HX NETWORK DISCOVERY 1.0
+    if action.startswith('relay_on:') or action=='relay_off':return high_availability.allowed(host,kind,action)  # HX HIGH AVAILABILITY 1.0
     if ':' not in action:return True
     if action.startswith('process_stop:'):
         m=PROCESS_WIRE.fullmatch(action)
@@ -156,6 +157,7 @@ import node_maintenance  # HX NODE MAINTENANCE 1.0.0
 import integrations  # HX INTEGRATIONS 1.0.0
 import approvals  # HX RMM PUSH 1.0.0: Approvals page (Patch Center and any other source that registers)
 import network_discovery  # HX NETWORK DISCOVERY 1.0
+import high_availability, hxha  # HX HIGH AVAILABILITY 1.0: fallback servers, agent relays, warm standby status
 SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
 SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; HANDED=set(); SHELL_WAIT=60
 def shell_request(conn,broker_uid):
@@ -327,6 +329,9 @@ def result(host,kind,r):
         if row['action'].startswith('net_scan:'):  # HX NETWORK DISCOVERY 1.0: keep the hosts the scan found
             try:network_discovery.finished(row,state,data)
             except Exception as e:print('Network scan not recorded:',type(e).__name__,flush=True)
+        if row['action'].startswith('relay_on:') or row['action']=='relay_off':  # HX HIGH AVAILABILITY 1.0
+            try:high_availability.finished(row,state,data)
+            except Exception as e:print('Relay state not recorded:',type(e).__name__,flush=True)
         return {'ok':True}
 def acknowledge(j,confirm):
     need(isinstance(j,str) and ID.fullmatch(j) and confirm=='INSPECTED','Invalid acknowledgement')
@@ -352,6 +357,10 @@ def tls_hint():
         r=hxtls.load()
         return {'pem':r['pem'] if r else '','sha256':r['sha256'] if r else ''}
     except Exception:return None
+def servers_hint(host):
+    # The ordered addresses this agent may use. Older agents ignore it; None leaves an agent's list as it is.
+    try:return hxha.servers_for(host)
+    except Exception:return None
 class Agent(socketserver.StreamRequestHandler):
     def handle(self):
         self.request.settimeout(8)
@@ -364,6 +373,7 @@ class Agent(socketserver.StreamRequestHandler):
                 if kind=='windows':SHELL_CAPS[(host,kind)]=r.get('shell_capable') is True;DESKTOP_CAPS[(host,kind)]=r.get('desktop_capable') is True
                 out=wait_job(host,kind,r.get('agent_version'),r.get('watch_updates',True) is True)
                 out['tls']=tls_hint()  # the HyperX RMM URL's certificate, delivered over the authenticated SSH channel
+                out['servers']=servers_hint(host)  # HX HIGH AVAILABILITY 1.0: site relay, primary, fallback servers
             elif r.get('mode')=='remote_trust':
                 import remote_trust
                 sys.path.insert(0,'/opt/hyperx-rmm/ops/sentinel') if '/opt/hyperx-rmm/ops/sentinel' not in sys.path else None
@@ -419,6 +429,7 @@ class Web(http.server.BaseHTTPRequestHandler):
             if p.startswith(PREFIX+'maintenance/'):node_maintenance.web(self,post,p,actor);return  # HX NODE MAINTENANCE 1.0.0
             if p.startswith(PREFIX+'api-access/'):api_access.web(self,post,p,actor);return  # HX API ACCESS 1.0.0
             if p.startswith(PREFIX+'network/'):network_discovery.web(self,post,p,actor,sys.modules[__name__]);return  # HX NETWORK DISCOVERY 1.0
+            if p.startswith(PREFIX+'ha/'):high_availability.web(self,post,p,actor,sys.modules[__name__]);return  # HX HIGH AVAILABILITY 1.0
             if p.startswith(PREFIX+'integrations/'):integrations.web(self,post,p,actor,sys.modules[__name__],patch_center.broker_call,patch_center.in_use,patch_center.log_event);return  # HX INTEGRATIONS 1.0.0
             need(self.headers.get('X-HX-Command')=='1','Request guard missing')
             if post:need(self.headers.get('Origin')=='https://'+HOST,'Invalid origin')

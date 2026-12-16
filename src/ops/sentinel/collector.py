@@ -125,6 +125,13 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backu
     record_netdev(con,netdev,add)
     # HyperX RMM's own backup (hxbackup): critical when the last run failed or the newest backup is too old.
     if backup:add('rmm:self-backup','HyperX RMM self-backup',backup[0],backup[1])
+    # HX HIGH AVAILABILITY 1.0: the warm standby's lag and agent relays that lost their link (warnings only).
+    try:
+        import hxha
+        sb=hxha.standby_health(now=now)
+        if sb:add('rmm:standby','HyperX RMM warm standby',sb[0],sb[1])
+        for key,subject,lev,msg in hxha.relay_health(now=now):add(key,subject,lev,msg)
+    except Exception as e:print('High availability status not read:',type(e).__name__)
     # Incidents opened by automation workflows (hxautomation), until an administrator closes them on the Automation page.
     try:
         import hxautomation

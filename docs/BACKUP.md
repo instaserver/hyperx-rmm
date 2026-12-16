@@ -70,6 +70,10 @@ sudo hyperx-rmm-backup target remove s3
 
 ## Restoring onto a new server
 
+To keep a second server restored and ready all the time instead, use a warm standby: see
+[HIGH-AVAILABILITY.md](HIGH-AVAILABILITY.md).
+
+
 Restores run on the server console only, never from the browser.
 
 1. Give the new Debian 13 server the old server's IP address and name if you can (agents and Nginx Proxy Manager

@@ -612,6 +612,11 @@ def run(cfg=None, scheduled=False, copy=True, log=print, root='/', now=None):
             def done(s):
                 s.pop('running', None); s['last_attempt'] = info; s['last_success'] = info
             update_status(done)
+            try:                              # a paired warm standby pulls the newest archive (hxstandby.py)
+                import hxstandby
+                hxstandby.publish(info['path'], log=log)
+            except Exception as e:
+                log(f'Standby copy not prepared: {type(e).__name__}: {e}')
             return info
         except Exception as e:
             msg = str(e) if isinstance(e, Problem) else f'{type(e).__name__}: {e}'
@@ -676,10 +681,13 @@ def extract(path, key, root):
     return count
 
 
-def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False):
+def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, standby=False):
     """Put an archive back: stop HyperX RMM, keep the current files aside, unpack, start everything again.
 
-    The current folders are kept as <folder>.pre-restore-<time> so a restore can be undone by hand."""
+    The current folders are kept as <folder>.pre-restore-<time> so a restore can be undone by hand.
+
+    standby=True is the warm standby's scheduled restore (hxstandby.py): HyperX RMM stays stopped and disabled, Nginx
+    Proxy Manager is not started, and the previous folders are removed once the new ones are in place."""
     run_cmd = run_cmd or (lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=300))
     root = pathlib.Path(root)
     path = str(pathlib.Path(path).resolve())
@@ -724,17 +732,20 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False):
             aside.rename(p)
         for old in sorted(ssh_aside.glob('ssh_host_*')) if ssh_aside.is_dir() else []:
             shutil.copy2(old, root / 'etc/ssh' / old.name)
-        run_cmd('docker', 'start', 'hyperx-rmm-npm')
-        run_cmd('systemctl', 'start', *units)
+        if not standby:
+            run_cmd('docker', 'start', 'hyperx-rmm-npm')
+            run_cmd('systemctl', 'start', *units)
         raise
-    log(f'Restored {n} files. Starting HyperX RMM...')
+    log(f'Restored {n} files. ' + ('HyperX RMM stays stopped (standby).' if standby else 'Starting HyperX RMM...'))
     # Accounts, folders and Nginx Proxy Manager as the installed release lays them out (its compose file and image).
     prov = 'import sys; sys.path.insert(0, "/opt/hyperx-rmm/installer"); import provision; '
     steps = [('/usr/bin/python3', '-I', '-c', prov + 'provision.ensure_accounts(); provision.ensure_dirs()'),
              ('/usr/bin/python3', '-I', '-c', prov + 'provision.ensure_npm()'),
              ('systemctl', 'daemon-reload'),
              ('systemctl', 'restart', 'ssh.service')]
-    if (root / 'etc/hyperx-rmm/setup/complete').exists():
+    if standby:
+        steps = [steps[0], steps[2], steps[3], ('systemctl', 'disable', *units, 'hyperx-rmm-setup.service')]
+    elif (root / 'etc/hyperx-rmm/setup/complete').exists():
         steps += [('systemctl', 'disable', '--now', 'hyperx-rmm-setup.service'), ('systemctl', 'enable', '--now', *units)]
     else:
         steps += [('systemctl', 'enable', '--now', 'hyperx-rmm-setup.service')]
@@ -761,7 +772,7 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False):
             s.connect(('192.0.2.1', 9)); this_ip = s.getsockname()[0]       # no packet is sent
     except (OSError, ValueError, AttributeError):
         pass
-    if old_ip and this_ip and old_ip != this_ip:
+    if old_ip and this_ip and old_ip != this_ip and not standby:
         problems.append(f'The backup comes from a server at {old_ip}; this one is {this_ip}. Agents trust the old address: '
                         f'give this server {old_ip}, or change the address with the setup and Settings pages and update the agents.')
     if problems:
@@ -771,6 +782,12 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False):
         update_status(lambda s: s.update(restored={'at': time.time(), 'from': info['name'], 'version': info['version']}))
     except OSError:
         pass
+    if standby:                       # the standby restores every night: keep only the newest copy
+        for _, aside in moved:
+            shutil.rmtree(aside, ignore_errors=True)
+        shutil.rmtree(ssh_aside, ignore_errors=True)
+        log('Done.')
+        return dict(info, restored_files=n, kept=[], problems=problems)
     log('Done. The previous files are kept in ' + ', '.join(str(a) for _, a in moved) +
         (f' and {ssh_aside}' if ssh_aside.exists() else '') + '; delete them once everything works.')
     return dict(info, restored_files=n, kept=[str(a) for _, a in moved], problems=problems)
