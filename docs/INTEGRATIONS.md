@@ -1,8 +1,8 @@
-# Integrations: Portainer, Docker hosts, Synology and the package mirror
+# Integrations: Portainer, Docker hosts, Synology, the package mirror and UPS
 
 Integrations are optional. HyperX RMM installs and runs without them. The **Integrations** menu (below
 Administration) has one page per integration (Proxmox VE & Backup Server, Portainer, Docker hosts, Synology, Package
-mirror) and **All integrations**, which shows them together. Open the page of the one to add. Each one has a wizard that explains every step, with a **GUI** tab (do it in a web page) and a **CLI** tab (do it
+mirror, UPS) and **All integrations**, which shows them together. Open the page of the one to add. Each one has a wizard that explains every step, with a **GUI** tab (do it in a web page) and a **CLI** tab (do it
 from a terminal) wherever both are possible.
 
 Patching actions use them for four extra steps:
@@ -176,6 +176,100 @@ command on the RMM server, or on the mirror host); 2. name and status
 address, with a **GUI** tab (open it in a browser) and a **CLI** tab (a `curl` command to run on the RMM server, to rule
 out a firewall); 3. test and save. From a terminal: `sudo hxmirror add`, `hxmirror show`, `sudo hxmirror remove`.
 Settings: `/etc/hyperx-rmm/integrations/mirror.json` (root only, 0600).
+
+## UPS (Network UPS Tools)
+
+Shows the power and battery status of one or more UPS (on battery or on line power, battery charge, remaining
+runtime, load), sends a notification when something changes, and can shut devices down in order when the power is out
+for too long. HyperX RMM is a **NUT client**: it reads the UPS from a NUT server (`upsd`, TCP 3493) that already talks to
+the UPS. It only sends `LIST UPS` and `LIST VAR`: it never signs in to the NUT server, never sends a command to the UPS
+and never changes a setting, so no NUT password is needed or stored.
+
+**What you need:** a NUT server for the UPS, reachable from the RMM server on TCP 3493, that allows the RMM server.
+Synology and QNAP NAS have one built in (the UPS plugged into the NAS by USB), firewalls offer a NUT package, and any
+Debian or Ubuntu computer with the UPS on USB can run one.
+
+**What is stored:** the NUT server's address and port and the UPS name, in `/etc/hyperx-rmm/integrations/ups.json`
+(root only, 0600), together with the shutdown plan. Nothing secret.
+
+The wizard (**Integrations › UPS › Add a UPS**) has four steps:
+
+1. **Before you start**: what HyperX RMM reads and what it never does.
+2. **Set up the NUT server**, in either tab:
+   - **GUI (NAS):** Synology DSM → Control Panel → Hardware & Power → UPS: *Enable UPS support* (USB UPS), *Enable
+     network UPS server*, *Permitted DiskStation devices* → add the RMM server's IP address. DSM's UPS name is `ups`.
+     QNAP: Control Panel → System → External Device → UPS → *Enable network UPS master* and allow the RMM server.
+   - **CLI (Linux):** on a Debian or Ubuntu computer with the UPS on USB, as root:
+     ```
+     apt-get update && apt-get install -y nut-server nut-client
+     nut-scanner -U -q
+     cat >> /etc/nut/ups.conf <<'HX'
+     [ups]
+       driver = usbhid-ups
+       port = auto
+       desc = "UPS"
+     HX
+     sed -i 's/^MODE=.*/MODE=netserver/' /etc/nut/nut.conf
+     grep -q '^LISTEN 0.0.0.0' /etc/nut/upsd.conf || echo 'LISTEN 0.0.0.0 3493' >> /etc/nut/upsd.conf
+     systemctl restart nut-driver-enumerator.service nut-server.service
+     upsc ups ups.status
+     ```
+     and allow TCP 3493 from the RMM server in its firewall. From the RMM server, this lists the UPS names without
+     installing anything:
+     `timeout 5 bash -c 'exec 3<>/dev/tcp/192.0.2.40/3493; printf "LIST UPS\nLOGOUT\n" >&3; cat <&3'`
+3. **Name and address**: a short name (`UPS01`), the NUT server's host name or IP address, the port (3493) and the UPS
+   name on the NUT server. Leave the UPS name empty: a NUT server with one UPS uses it, one with several lists them.
+4. **Test and save**: the RMM server reads the UPS and shows its status, model and the other UPS the NUT server has.
+
+The same from a terminal on the RMM server:
+
+| Command | What it does |
+| --- | --- |
+| `sudo hxups add [UPS01]` | Asks for the NUT server and UPS name, reads it, saves |
+| `sudo hxups list` | Lists the UPS and whether the shutdown plan is armed |
+| `sudo hxups status [UPS01]` | Live status from the UPS monitor |
+| `sudo hxups check UPS01` | Reads the UPS now, directly from its NUT server |
+| `sudo hxups remove UPS01` | Removes the UPS (refused while the shutdown plan watches it) |
+| `sudo hxups plan` | Shows the shutdown plan and whether it is armed |
+| `sudo hxups arm` / `sudo hxups disarm` | Arms the plan after showing it and asking you to type `ARM`, or disarms it |
+
+### Status and alerts
+
+A UPS monitor inside `hxcommand` reads every UPS every five seconds and keeps the live state in
+`/var/lib/hyperx-rmm/command/ups-state.json`. Each UPS gets a card on the overview and its own row on
+**Integrations › UPS**; its status changes are listed under **Activity & events** and in the Activity log. On battery,
+forced shutdown and output off are critical; overloaded, replace battery and bypass are warnings.
+
+A notification (e-mail and Teams, from **Administration › Notifications**) is sent when a UPS goes on battery, reports
+a low battery, orders a forced shutdown, gets mains power back, asks for a new battery, is overloaded, or cannot be read
+three times in a row (about 15 seconds), and when it can be read again.
+
+### Shutdown plan
+
+**Integrations › UPS › Create a shutdown plan** shuts devices down step by step: every device of a step at once, then
+the plan waits until they are off (or the step's wait time is over) before the next step. For example *Virtual
+machines* (wait 180 seconds) and then *Proxmox nodes*. Devices need the HyperX agent; Linux devices power off through
+`systemctl poweroff` and Windows devices through `shutdown.exe /s /f` with the "power failure" reason, both through the
+Script Library's audited path, so each one is in its run history. A Proxmox VE node stops its own guests before it powers
+off, so VMs without the agent are shut down cleanly too. When the RMM server itself is a VM on one of those nodes, it
+goes down with the node, so put the nodes in the last step.
+
+The plan starts, **only while the UPS is on battery**, when any ticked condition is met: on battery for a number of
+seconds, battery charge at or below a percentage, remaining runtime at or below a number of seconds, or the UPS reports a
+low battery. A forced shutdown signal (FSD) always counts. A UPS that cannot be read never starts the plan.
+
+**Approval.** Nothing is shut down without a person's approval:
+
+- A plan that is **not armed** only sends a notification ("shutdown plan needs approval") when its conditions are met,
+  once per power cut. An administrator can then click **Run the plan now** and type `SHUT DOWN`.
+- An administrator can **arm** the plan (type `ARM`). Arming approves exactly the plan shown: it records a digest of the
+  UPS, the conditions and the steps, and saving any change disarms it. An armed plan runs on its own, once per power cut.
+- Read-only users can see the plan but not change, arm or run it.
+- If mains power comes back while the plan runs, the steps not started yet are not run. Nothing is ever started again
+  automatically: devices that were shut down stay off until someone starts them. **Cancel the run** stops the steps not
+  started yet.
+
+The NUT server's own shutdown of its host (`upsmon`, or a NAS's safe mode) is separate; keep it.
 
 ## Portainer container counts on the dashboard
 

@@ -42,7 +42,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
-| 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors |
+| 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT) |
 
 <p align="center">
   <img src="docs/assets/hyperx-rmm-proxmox.png" alt="An RMM with deep integrations to Proxmox" width="100%">
@@ -154,7 +154,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
-- [Integrations: Portainer, Docker hosts, Synology and package mirror wizards, templates](docs/INTEGRATIONS.md)
+- [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Use a trusted certificate (Let's Encrypt with HTTP or Cloudflare DNS, or your own)](docs/CERTIFICATES.md)
 - [Architecture](docs/ARCHITECTURE.md)

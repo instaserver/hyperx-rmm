@@ -20,6 +20,7 @@ Docker hosts (/etc/hyperx-rmm/integrations/docker.json, root only, 0600)
 import hashlib, http.client, json, os, pathlib, re, ssl, subprocess, time, urllib.parse
 import storage_integrations  # Phase 5: Synology and the package mirror
 import hxappdir  # RMM 1.0: Application directory editor
+import ups_integration  # UPS (Network UPS Tools): status, alerts, shutdown plan
 
 VERSION = '1.0.0'
 DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
@@ -318,7 +319,7 @@ def web(h, post, path, actor, C, broker, in_use, log):
     broker(req, timeout): the Remote broker's action socket. in_use(kind, name): actions that use a connection."""
     prefix = C.PREFIX + 'integrations/'; sub = path[len(prefix):]
     files = {'': ('integrations.html', 'text/html; charset=utf-8'), 'integrations.js': ('integrations.js', 'application/javascript'), 'integrations.css': ('integrations.css', 'text/css'),
-             'integrations-storage.js': ('integrations-storage.js', 'application/javascript')}
+             'integrations-storage.js': ('integrations-storage.js', 'application/javascript'), 'integrations-ups.js': ('integrations-ups.js', 'application/javascript')}
     if not post and sub in files:
         f, mime = files[sub]; h.reply(200, (C.APP / f).read_bytes(), mime); return
     if h.headers.get('X-HX-Integrations') != '1': raise ValueError('Request guard missing')
@@ -327,7 +328,7 @@ def web(h, post, path, actor, C, broker, in_use, log):
         if not post and sub == 'api/state':
             kinds = C.registered()
             agents = [dict(name=n, kind=k) for n, k in sorted(kinds.items()) if k == 'linux']
-            h.reply(200, dict(version=VERSION, portainer=portainer_public(), docker=docker_public(), agents=agents, **storage_integrations.state())); return
+            h.reply(200, dict(version=VERSION, portainer=portainer_public(), docker=docker_public(), agents=agents, ups=ups_integration.state(kinds), **storage_integrations.state())); return
         if not post and sub == 'api/apps': h.reply(200, hxappdir.load()); return  # Application directory (editor and page)
         if not (post and sub.startswith('api/')): raise ValueError('Unknown route')
         if h.headers.get('Origin') != 'https://' + C.HOST: raise ValueError('Invalid origin')
@@ -337,6 +338,7 @@ def web(h, post, path, actor, C, broker, in_use, log):
             except hxappdir.Invalid as e: raise Problem(str(e))
             log(who, f'Application directory saved: {len(out["links"])} applications'); h.reply(200, out); return
         if r.startswith(('synology/', 'mirror/')): storage_integrations.web(h, r, d, who, log); return  # Phase 5: Synology, package mirror
+        if r.startswith('ups/'): ups_integration.web(h, r[4:], d, who, C.registered()); return  # UPS (NUT)
         if r == 'portainer/test': out = portainer_test(d)
         elif r == 'portainer/save':
             out = portainer_save(d, who); log(who, 'Portainer connected: ' + out['url'])

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.1.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.1.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
 <header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
@@ -20,6 +20,10 @@
 <article class="card" id="card-mirror"><div class="card-head"><span class="card-logo" data-logo="mirror"></span><div><h2>Package mirror</h2><p class="muted small">Health, synchronization and capacity of an offline package mirror (for example Proxmox Offline Mirror), read from its status address.</p></div><span class="tag" id="mirror-tag">Not connected</span></div>
 <div id="mirror-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="mirror-remove" hidden>Remove</button><button type="button" id="mirror-open">Connect a package mirror</button></div></article>
+<article class="card" id="card-ups"><div class="card-head"><span class="card-logo" data-logo="ups"></span><div><h2>UPS (Network UPS Tools)</h2><p class="muted small">Battery and power status of your UPS from a NUT server, alerts when one goes on battery, and an ordered shutdown plan that runs only once an administrator approved it.</p></div><span class="tag" id="ups-tag">None</span></div>
+<div id="ups-summary"></div>
+<div id="ups-plan-summary"></div>
+<div class="row end"><button type="button" class="secondary" id="ups-plan-open" hidden>Shutdown plan</button><button type="button" id="ups-open">Add a UPS</button></div></article>
 </section>
 
 <!-- Portainer wizard -->
@@ -264,5 +268,103 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <div id="mw-cert" hidden></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="mw-save" disabled>Save and connect</button></div>
 </div>
+</section>
+
+<!-- UPS wizard (Network UPS Tools) -->
+<section class="wizard panel" id="uw" hidden aria-labelledby="uw-title">
+<div class="wiz-head"><h2 id="uw-title">Add a UPS</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Set up the NUT server</li><li data-n="3">Name and address</li><li data-n="4">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>HyperX RMM reads your UPS through <b>Network UPS Tools (NUT)</b>, the standard open-source UPS software. A <b>NUT server</b> (<code>upsd</code>) talks to the UPS over USB or the network and answers on TCP port <code>3493</code>. HyperX RMM connects to it every five seconds and reads the status, battery charge, remaining runtime and load. It shows them on this page and the overview, writes every change to the Activity log and sends a notification (e-mail or Teams, see <b>Administration → Notifications</b>) when a UPS goes on battery, reports a low battery, gets power back, needs a new battery or cannot be read.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>A NUT server for the UPS.</b> Many devices already have one: a <b>Synology</b> or <b>QNAP</b> NAS with the UPS on USB, a firewall with the NUT package, or any Linux computer with the UPS on USB (step 2 shows both ways).</li>
+<li><b>The RMM server allowed on the NUT server</b> and TCP port <code>3493</code> open from the RMM server to it.</li>
+</ul>
+<h3>What HyperX RMM does and does not do</h3>
+<ul class="check-list">
+<li>It only <b>reads</b> (the NUT commands <code>LIST UPS</code> and <code>LIST VAR</code>). It never signs in to the NUT server, never sends a command to the UPS and never changes a setting, so no NUT password is needed or stored.</li>
+<li>It does not replace the NUT server's own shutdown of its host (<code>upsmon</code>, or the NAS's "safe mode"). Keep that as it is.</li>
+<li>An optional <b>shutdown plan</b> (after you add the UPS) shuts your devices down in order, for example virtual machines first and the Proxmox nodes last. It only runs on its own once an administrator <b>armed</b> it; until then it only tells you that its conditions are met.</li>
+</ul>
+<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/ups.json</code> (root only): the NUT server's address and port and the UPS name. Nothing secret.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<p>Skip this step if your NUT server already runs and allows the RMM server. Otherwise set it up in either of these ways:</p>
+<div class="tabs mini" role="tablist" aria-label="How to set up the NUT server"><button type="button" role="tab" aria-selected="true" data-pane="uw-gui">On a NAS (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="uw-cli">On a Linux computer (CLI)</button></div>
+<div class="pane" id="uw-gui">
+<p><b>Synology DSM</b> (the UPS is plugged into the NAS by USB):</p>
+<ol class="howto">
+<li>Open <b>Control Panel → Hardware &amp; Power → UPS</b>.</li>
+<li>Tick <b>Enable UPS support</b> and choose <b>USB UPS</b> as the UPS type.</li>
+<li>Tick <b>Enable network UPS server</b>, click <b>Permitted DiskStation devices</b> and add the <b>HyperX RMM server's IP address</b>. Click <b>OK</b>, then <b>Apply</b>.</li>
+<li>In step 3 use the NAS's address, port <code>3493</code> and the UPS name <code>ups</code> (DSM always uses this name).</li>
+</ol>
+<p><b>QNAP QTS</b>: <b>Control Panel → System → External Device → UPS</b>, tick <b>Enable network UPS master</b> (QTS 5: <i>Network UPS support</i>), add the RMM server's IP address to the allowed addresses and click <b>Apply</b>. The UPS name is usually <code>qnapups</code>; leave the name empty in step 3 and HyperX RMM lists what the NAS offers.</p>
+<p><b>Other devices</b> (OPNsense or pfSense with the NUT package, an appliance with a NUT server): allow the RMM server's address in its NUT settings. Leave the UPS name empty in step 3 to list the UPS it serves.</p>
+</div>
+<div class="pane" id="uw-cli" hidden>
+<p>On a Debian or Ubuntu computer with the UPS plugged in by USB, as root. This installs NUT, finds the UPS and lets other computers read it (replace <code>192.0.2.10</code> with the RMM server's address):</p>
+<div class="code"><pre id="uw-install">apt-get update && apt-get install -y nut-server nut-client
+nut-scanner -U -q
+cat >> /etc/nut/ups.conf <<'HX'
+[ups]
+  driver = usbhid-ups
+  port = auto
+  desc = "UPS"
+HX
+sed -i 's/^MODE=.*/MODE=netserver/' /etc/nut/nut.conf
+grep -q '^LISTEN 0.0.0.0' /etc/nut/upsd.conf || echo 'LISTEN 0.0.0.0 3493' >> /etc/nut/upsd.conf
+systemctl restart nut-driver-enumerator.service nut-server.service
+upsc ups ups.status</pre><button type="button" class="secondary small" data-copy="uw-install">Copy</button></div>
+<p class="muted small"><code>nut-scanner -U</code> prints the UPS it finds. If it names another driver than <code>usbhid-ups</code> (older APC or Eaton models, serial UPS), use that driver in <code>ups.conf</code>. The last command prints <code>OL</code> (on line power) when it works. Allow TCP 3493 from the RMM server in the computer's firewall, for example <code>nft add rule inet filter input ip saddr 192.0.2.10 tcp dport 3493 accept</code>.</p>
+<p><b>Check from the RMM server</b> that it reaches the NUT server (replace the address). It prints the UPS names:</p>
+<div class="code"><pre id="uw-check"></pre><button type="button" class="secondary small" data-copy="uw-check">Copy</button></div>
+<p><b>Prefer the terminal for the rest?</b> Instead of steps 3 and 4, run <code>sudo hxups add</code> on the RMM server. <code>sudo hxups list</code>, <code>sudo hxups status</code>, <code>sudo hxups check UPS01</code> and <code>sudo hxups remove UPS01</code> do the rest.</p>
+</div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">Name in HyperX RMM<input id="uw-name" type="text" placeholder="UPS01" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">NUT server (host name or IP address)<input id="uw-host" type="text" placeholder="192.0.2.40" autocomplete="off" spellcheck="false" maxlength="253"></label>
+<label class="field">Port<input id="uw-port" type="number" min="1" max="65535" value="3493"></label>
+<label class="field">UPS name on the NUT server<input id="uw-ups" type="text" placeholder="ups (leave empty to list them)" autocomplete="off" spellcheck="false" maxlength="64"></label>
+<ul class="hints">
+<li>The name is how the UPS appears in HyperX RMM, for example <code>UPS01</code>: letters, digits and dashes.</li>
+<li>The NUT server is the NAS or computer the UPS is plugged into, not the UPS itself (unless the UPS has its own network card with a NUT server).</li>
+<li>Leave the UPS name empty: if the NUT server has only one UPS it is used, otherwise the test lists them.</li>
+</ul>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="uw-addr-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<p>HyperX RMM now connects from the server to the NUT server and reads the UPS. Nothing is changed.</p>
+<div class="row"><button type="button" id="uw-test">Test the connection</button></div>
+<div id="uw-result"></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="uw-save" disabled>Save</button></div>
+</div>
+</section>
+
+<!-- UPS shutdown plan -->
+<section class="wizard panel" id="up" hidden aria-labelledby="up-title">
+<div class="wiz-head"><h2 id="up-title">UPS shutdown plan</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<p>When the power is out for long enough, HyperX RMM shuts your devices down <b>step by step</b>: every device of a step at once, then it waits until they are off (or the wait time is over) before the next step. For example <b>virtual machines</b> first, then the <b>Proxmox nodes</b>. Devices are shut down through the Script Library's audited path, so each one appears in its run history. Devices need the HyperX agent. A Proxmox node shuts down its own remaining guests before it powers off, so VMs without the agent are shut down cleanly too.</p>
+<div class="result"><h3>Approval</h3><p class="small">The plan <b>never runs on its own</b> until an administrator <b>arms</b> it. Arming approves exactly the plan shown here; saving any change disarms it again. A plan that is not armed only sends a notification when its conditions are met, and an administrator can run it with <b>Run the plan now</b>. If the power comes back while the plan runs, the steps not started yet are not run. Nothing is started again automatically: devices that were shut down stay off until someone starts them.</p></div>
+<label class="field">UPS that decides<select id="up-ups"></select></label>
+<h3>Start the plan, while the UPS is on battery, when</h3>
+<div class="up-cond"><label class="check-label"><input type="checkbox" id="up-c-time"> it has been on battery for <input id="up-time" type="number" min="0" max="7200" value="300"> seconds</label>
+<label class="check-label"><input type="checkbox" id="up-c-charge" checked> the battery charge is at or below <input id="up-charge" type="number" min="5" max="95" value="40"> %</label>
+<label class="check-label"><input type="checkbox" id="up-c-runtime" checked> the remaining runtime is at or below <input id="up-runtime" type="number" min="60" max="7200" value="600"> seconds</label>
+<label class="check-label"><input type="checkbox" id="up-c-low" checked> the UPS reports a low battery (its own threshold)</label></div>
+<p class="muted small">Any ticked condition is enough. A forced shutdown signal from the UPS (FSD) always counts. A UPS that cannot be read never starts the plan.</p>
+<h3>Steps</h3>
+<div id="up-steps"></div>
+<div class="row"><button type="button" class="secondary small" id="up-add">Add a step</button></div>
+<div class="row end"><button type="button" class="secondary" id="up-delete" hidden>Delete the plan</button><button type="button" id="up-save">Save the plan</button></div>
+<div id="up-state"></div>
 </section>
 </main></body></html>
