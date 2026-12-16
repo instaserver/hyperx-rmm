@@ -402,5 +402,5 @@ class Server(http.server.ThreadingHTTPServer):
 def main():
     os.umask(0o077);setup();pathlib.Path(SOCKET).unlink(missing_ok=True)
     with AgentServer(SOCKET,Agent) as agent:
-        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);node_maintenance.start(sys.modules[__name__]);Server((BIND,PORT),Web).serve_forever()
+        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);node_maintenance.start(sys.modules[__name__]);integrations.ups_integration.start(sys.modules[__name__],patch_center.broker_call,patch_center.log_event);Server((BIND,PORT),Web).serve_forever()
 if __name__=='__main__':main()

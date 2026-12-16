@@ -652,11 +652,11 @@ def restore(node, host, run_id, changed, baseline, ctx):
 
 
 # ---------------------------------------------------------------------------------------------- runs
-def notify(subject, body):
+def notify(subject, body, severity='info'):
     try:
         if not settings().get('notify'): return
         import hxnotify
-        if hxnotify.configured(): hxnotify.send('HyperX RMM node maintenance: ' + subject, body)
+        if hxnotify.configured(): hxnotify.send('HyperX RMM node maintenance: ' + subject, body, severity=severity)
     except Exception as e:
         print('Node maintenance: notice not sent: ' + type(e).__name__, flush=True)
 
@@ -688,7 +688,7 @@ def worker(mode, scope, force):
             event('Readiness failed: ' + msg, status='failed', phase='done')
         else:
             event('STOPPED: %s. Inspect the cluster (HA maintenance mode, guest placement, packages), then acknowledge.' % msg, status='aborted', phase='aborted')
-            notify('stopped', 'Rolling maintenance stopped: %s\n\nInspect the cluster in Proxmox, then acknowledge in HyperX RMM.' % msg)
+            notify('stopped', 'Rolling maintenance stopped: %s\n\nInspect the cluster in Proxmox, then acknowledge in HyperX RMM.' % msg, 'critical')
         if not isinstance(e, (Error, RuntimeError)): traceback.print_exc()
 
 
@@ -788,7 +788,7 @@ def scheduler():
                     with LOCK: atomic(STATE, dict(read(), last_slot=slot))
                     launch('start', s.get('scope'), cfg['force_reboot'], 'schedule', 'schedule')
                 else:
-                    notify('not started', 'The scheduled maintenance did not start: the readiness checks failed. Review them in HyperX RMM.')
+                    notify('not started', 'The scheduled maintenance did not start: the readiness checks failed. Review them in HyperX RMM.', 'warning')
         except Exception as e:
             print('Node maintenance scheduler: ' + str(e)[:200], flush=True)
         time.sleep(30)

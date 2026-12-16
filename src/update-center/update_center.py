@@ -9,11 +9,12 @@ release logic is in releases.py; the install itself runs installer/upgrade.py in
   hxupdate-center disable                     stop new installs from the web page
   hxupdate-center status                      installed version, the last upgrades
 """
-import getpass, hashlib, hmac, http.server, ipaddress, json, os, pathlib, secrets, sys, threading, urllib.parse
+import getpass, hashlib, hmac, http.server, ipaddress, json, os, pathlib, secrets, sys, threading, time, urllib.parse
 from identity_session import identity as ops_identity, read_only as ops_read_only
 import releases as RL
 import hxsettings as HXS
 import hxnetworks
+import hxnotify
 import hxprobes, hxhistory
 import hxalerts
 
@@ -130,6 +131,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
             if path == '/updates/api/networks':
                 self.networks(post, actor); return
+            if path in ('/updates/api/notifications', '/updates/api/notifications/test'):
+                self.notifications(post, path, actor); return
             if path in ('/updates/api/probes', '/updates/api/history'):
                 self.monitoring(post, actor, path); return
             if path == '/updates/api/alerts':
@@ -157,6 +160,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(202, {'job': job}); return
         self.reply(200, {'current': hxnetworks.current(), 'job': hxnetworks.latest_job(), 'client': client,
                          'limits': {'admin': hxnetworks.ADMIN_LIMIT, 'agents': hxnetworks.AGENT_LIMIT}})
+
+    TESTED = {}; NOTIFY_LOCK = threading.Lock()
+
+    def notifications(self, post, path, actor):
+        """Administration → Notifications: show the channels (no secrets), save them, or send a test notice."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            d = self.data(); user = actor.get('user', '')
+            if path.endswith('/test'):
+                name = d.get('channel'); need(name in hxnotify.CHANNELS, 'Unknown channel')
+                with Handler.NOTIFY_LOCK:
+                    need(time.monotonic() - Handler.TESTED.get(name, -60) >= 10, 'Wait a few seconds before the next test')
+                    Handler.TESTED[name] = time.monotonic()
+                ok, why = hxnotify.test(name, actor=user)
+                print(f'Notifications: {user} sent a test on {name}: ' + ('accepted' if ok else why), flush=True)
+                self.reply(200, {'ok': ok, 'error': why}); return
+            with Handler.NOTIFY_LOCK:
+                try:
+                    cfg = hxnotify.merge(hxnotify.load(), d)
+                except hxnotify.Invalid as e:
+                    raise Error(str(e)) from None
+                hxnotify.save(cfg)
+            print(f'Notifications: {user} saved the channels; enabled: ' + (', '.join(hxnotify.enabled(cfg)) or 'none'), flush=True)
+        cfg = hxnotify.load()
+        self.reply(200, dict(hxnotify.public(cfg), held=hxnotify.held_counts(), channels_order=list(hxnotify.CHANNELS)))
 
 
     def monitoring(self, post, actor, path):
