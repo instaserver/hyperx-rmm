@@ -151,6 +151,157 @@ def os_info(path='/etc/os-release'):
         if found.get(pkg):out.update(product=name,product_version=found[pkg]);break
     return out
 
+# HX POSTURE 1.0: read-only security posture (firewall, disk encryption, Secure Boot, administrator accounts and
+# automatic updates). Sent from the heartbeat at most once an hour and after an agent update. Nothing here changes
+# the host: every command below only reads state.
+POSTURE_EVERY=3600
+POSTURE_MOUNTS=('/','/home','/var','/srv')
+def pt(v,n=120): return ''.join(c for c in str(v) if c.isprintable()).strip()[:n]
+def ptool(name):
+    for d in ('/usr/sbin','/usr/bin','/sbin','/bin'):
+        f=pathlib.Path(d)/name
+        if f.is_file() and os.access(f,os.X_OK): return str(f)
+    return None
+def pcmd(args,timeout=10):
+    x=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=ENV,stdin=subprocess.DEVNULL); return x.returncode,x.stdout
+def posture_container():
+    t=ptool('systemd-detect-virt')
+    if t:
+        rc,out=pcmd([t,'--container'],5); return rc==0 and out.strip() not in ('','none')
+    return pathlib.Path('/run/.containerenv').exists() or pathlib.Path('/.dockerenv').exists()
+def nft_input(data):
+    # Whether traffic to this host that matches no rule is dropped: an input chain with policy drop, or one that ends
+    # in an unconditional drop or reject (counter and log may come before it).
+    chains={};rules={}
+    for x in data:
+        c=x.get('chain') if isinstance(x,dict) else None
+        if isinstance(c,dict) and c.get('hook')=='input' and c.get('type','filter')=='filter':chains[(c.get('family'),c.get('table'),c.get('name'))]=c
+        r=x.get('rule') if isinstance(x,dict) else None
+        if isinstance(r,dict):rules.setdefault((r.get('family'),r.get('table'),r.get('chain')),[]).append(r)
+    if not chains:return 'none',sum(len(v) for v in rules.values())
+    drop=False
+    for k,c in chains.items():
+        if c.get('policy')=='drop':drop=True;continue
+        last=(rules.get(k) or [{}])[-1].get('expr') or []
+        names=[next(iter(e)) for e in last if isinstance(e,dict) and e]
+        if names and names[-1] in ('drop','reject') and all(n in ('counter','log','drop','reject','limit') for n in names):drop=True
+    return ('drop' if drop else 'accept'),sum(len(v) for v in rules.values())
+def posture_firewall():
+    fw=dict(ufw='absent',firewalld='absent',input='unknown',rules=0)
+    t=ptool('ufw')
+    if t:
+        rc,out=pcmd([t,'status'])
+        fw['ufw']='active' if 'Status: active' in out else 'inactive' if 'Status: inactive' in out else 'unknown'
+    t=ptool('firewall-cmd')
+    if t:
+        rc,out=pcmd([t,'--state'])
+        fw['firewalld']='running' if out.strip()=='running' else 'stopped'
+    t=ptool('nft')
+    if t:
+        rc,out=pcmd([t,'-j','list','ruleset'],15)
+        if rc==0:fw['input'],fw['rules']=nft_input(json.loads(out or '{}').get('nftables',[]))
+    elif ptool('iptables'):
+        rc,out=pcmd([ptool('iptables'),'-S','INPUT'])
+        if rc==0:
+            lines=out.splitlines();fw['rules']=sum(1 for l in lines if l.startswith('-A '))
+            fw['input']='drop' if '-P INPUT DROP' in lines or (lines and lines[-1].split()[-1:] in (['DROP'],['REJECT']) and len(lines[-1].split())<=4) else 'accept'
+    return fw
+def block_types(source):
+    rc,out=pcmd(['lsblk','-n','-s','-o','TYPE,FSTYPE',source])
+    if rc!=0:return None
+    return [l.split() for l in out.splitlines() if l.strip()]
+def posture_volume(source,fstype):
+    source=source.split('[')[0]
+    if fstype=='zfs':
+        t=ptool('zfs')
+        if not t:return 'unknown'
+        rc,out=pcmd([t,'get','-H','-o','value','encryption',source])
+        v=out.strip();return 'unknown' if rc!=0 or not v else 'none' if v=='off' else 'zfs'
+    if not source.startswith('/dev/'):return 'unknown'
+    rows=block_types(source)
+    if rows is None:return 'unknown'
+    if any(r[0]=='crypt' for r in rows):return 'luks' if any(len(r)>1 and r[1]=='crypto_LUKS' for r in rows) else 'dm-crypt'
+    return 'none'
+def posture_encryption():
+    out=[];seen=set()
+    for mp in POSTURE_MOUNTS:
+        rc,line=pcmd(['findmnt','-n','-o','SOURCE,FSTYPE','--mountpoint',mp])
+        p=line.split()
+        if rc!=0 or len(p)<2 or p[0] in seen:continue
+        seen.add(p[0]);out.append([mp,posture_volume(p[0],p[1])])
+    for line in safe(lambda:pathlib.Path('/proc/swaps').read_text().splitlines()[1:9],[]):
+        dev=line.split()[0] if line.split() else ''
+        if dev.startswith('/dev/zram'):continue
+        if dev.startswith('/dev/'):out.append(['swap',posture_volume(dev,'swap')])
+    return out
+SECURE_BOOT_VAR='SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c'
+def posture_secure_boot(efi='/sys/firmware/efi'):
+    efi=pathlib.Path(efi)
+    if not efi.is_dir():return 'bios'
+    v=efi/'efivars'/SECURE_BOOT_VAR
+    if not v.exists():return 'off'  # UEFI without the variable: Secure Boot is not available or not set up
+    b=v.read_bytes();return 'on' if len(b)>=5 and b[4]==1 else 'off'
+def sudoers_rules(paths):
+    # Who sudo grants rights to, by name only. Lines are read as sudo does: comments, Defaults and aliases skipped.
+    out={}
+    for path in paths:
+        text=safe(lambda:pathlib.Path(path).read_text(errors='replace'),'') or ''
+        for line in text.replace('\\\n',' ').splitlines():
+            line=line.strip()
+            if not line or line[0] in '#@' or line.split()[0] in ('Defaults','User_Alias','Runas_Alias','Host_Alias','Cmnd_Alias','Cmd_Alias') or line.startswith('Defaults') or '=' not in line:continue
+            who=line.split()[0]
+            if who=='root':continue
+            out[pt(who,64)]=out.get(pt(who,64),False) or 'NOPASSWD' in line
+    return [[k,v] for k,v in sorted(out.items())][:100]
+def posture_admins(etc='/etc'):
+    etc=pathlib.Path(etc)
+    passwd=[l.split(':') for l in (etc/'passwd').read_text(errors='replace').splitlines() if l.count(':')>=6]
+    group=[l.split(':') for l in (etc/'group').read_text(errors='replace').splitlines() if l.count(':')>=3]
+    groups={}
+    for g in group:
+        if g[0] in ('sudo','wheel','admin'):
+            m=[x for x in g[3].split(',') if x]+[p[0] for p in passwd if p[3]==g[2]]
+            groups[g[0]]=sorted({pt(x,64) for x in m})[:100]
+    d=etc/'sudoers.d'
+    files=[etc/'sudoers']+sorted(f for f in safe(lambda:list(d.iterdir()),[]) if f.is_file() and '.' not in f.name and not f.name.endswith('~'))
+    return dict(groups=groups,uid0=sorted(pt(p[0],64) for p in passwd if p[2]=='0' and p[0]!='root')[:20],sudoers=sudoers_rules(files))
+def posture_updates():
+    if ptool('apt-config'):
+        rc,st=pcmd(['dpkg-query','-W','-f','${db:Status-Abbrev}','unattended-upgrades'])
+        installed=rc==0 and st.startswith('ii')
+        rc,dump=pcmd(['apt-config','dump'])
+        val=lambda k:next((l.split(' ',1)[1].strip().strip(';').strip('"') for l in dump.splitlines() if l.split(' ',1)[0]==k),'')
+        uu,lists=val('APT::Periodic::Unattended-Upgrade'),val('APT::Periodic::Update-Package-Lists')
+        rc,timer=pcmd(['systemctl','is-enabled','apt-daily-upgrade.timer'])
+        timer=timer.strip()
+        on=installed and uu not in ('','0') and lists not in ('','0') and timer in ('enabled','static','enabled-runtime')
+        return dict(manager='apt',installed=installed,enabled=on,detail=pt('unattended-upgrades '+('installed' if installed else 'not installed')+', Unattended-Upgrade "'+(uu or 'unset')+'", Update-Package-Lists "'+(lists or 'unset')+'", apt-daily-upgrade.timer '+(timer or 'unknown'),200))
+    if ptool('dnf'):
+        state={}
+        for t in ('dnf-automatic-install.timer','dnf-automatic.timer','dnf5-automatic.timer'):
+            rc,out=pcmd(['systemctl','is-enabled',t]);state[t]=out.strip()
+        conf=safe(lambda:pathlib.Path('/etc/dnf/automatic.conf').read_text(errors='replace'),'') or ''
+        import re
+        apply=bool(re.search(r'(?m)^\s*apply_updates\s*=\s*(yes|true|1)\s*$',conf))
+        on=state['dnf-automatic-install.timer']=='enabled' or (apply and 'enabled' in (state['dnf-automatic.timer'],state['dnf5-automatic.timer']))
+        installed=any(v not in ('','not-found') for v in state.values())
+        return dict(manager='dnf',installed=installed,enabled=on,detail=pt(', '.join(k+' '+(v or 'unknown') for k,v in state.items())+', apply_updates '+('yes' if apply else 'no'),200))
+    return dict(manager='other',installed=False,enabled=None,detail='No supported automatic update tool (APT or DNF)')
+def posture():
+    c=safe(posture_container,False)
+    return dict(mode='posture',version=VERSION,container=bool(c),firewall=safe(posture_firewall),encryption=None if c else safe(posture_encryption),
+                secure_boot='container' if c else safe(posture_secure_boot,'unknown'),admins=safe(posture_admins),updates=safe(posture_updates))
+def posture_due(stamp):
+    try:
+        v,t=stamp.read_text().split()
+        return v!=VERSION or not 0<=time.time()-float(t)<POSTURE_EVERY
+    except Exception:return True
+def posture_send(key):
+    stamp=BASE/'posture.sent'
+    if not posture_due(stamp):return
+    r=posture();r.update(host=HOST,kind='linux',sampled=time.time());send(key,r)
+    stamp.write_text(VERSION+' '+str(int(r['sampled'])))
+
 def heartbeat():
     ntp=safe(lambda:run(['/usr/bin/timedatectl','show','-p','NTPSynchronized','--value'],3))
     checks={'Time synchronization':'healthy' if ntp=='yes' else 'warning' if ntp=='no' else 'unknown'}
@@ -970,6 +1121,8 @@ if __name__=='__main__':
         except Exception as e:print('Command channel setup failed:',type(e).__name__,file=sys.stderr)
         try:remote_provision(key)
         except Exception as e:print('Native SSH provisioning:',str(e)[:160],file=sys.stderr)
+        try:posture_send(key)
+        except Exception as e:print('Posture not sent:',type(e).__name__,file=sys.stderr)
     if mode=='patch':
         try:
             inv=inventory();inv.update(host=HOST,kind='linux',sampled=time.time());send(key,inv)
