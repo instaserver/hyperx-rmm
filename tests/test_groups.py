@@ -170,6 +170,10 @@ class Wiring(unittest.TestCase):
             self.assertRegex(index, r'/%s\?v=' % re.escape(f))
         self.assertIn('data-tab="groups"', index)
         self.assertIn('<section id="groups"', index)
+        # A merge must never leave conflict markers in the pages.
+        for f in (ROOT / 'src/ops/web').glob('*.*'):
+            if f.suffix in ('.html', '.js', '.css'):
+                self.assertNotRegex(f.read_text(), r'(?m)^(<<<<<<<|=======$|>>>>>>>)', f.name)
 
     def test_changes_only_by_administrators(self):
         ops = (ROOT / 'src/ops/ops4.py').read_text()
