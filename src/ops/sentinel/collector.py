@@ -76,7 +76,7 @@ def advance(con,observations,now):
     for key,subject,lev,msg in changes:con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,key,subject,lev,msg))
     return changes
 
-def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None):
+def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backup=None):
     obs={};hosts=[]; suppress=active_maintenance(lc,now)
     def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s)
     expected={**cfg['expected'],**registered}
@@ -122,6 +122,8 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None):
         muted=False
         r['maintenance']=muted; add('https:'+r['name'],r['name'],r['level'],r['status'],muted)
     record_probes(con,probes,add,now)
+    # HyperX RMM's own backup (hxbackup): critical when the last run failed or the newest backup is too old.
+    if backup:add('rmm:self-backup','HyperX RMM self-backup',backup[0],backup[1])
     changes=advance(con,obs,now)
     close_removed_probes(con,probes,now)
     # Hourly and daily rollups for long history (and probe uptime); raw retention follows Settings -> Metric history.
@@ -207,7 +209,11 @@ def main():
     with open_db(STATE/'history.sqlite3') as con:
         try:probes=run_probes(con,time.time())
         except Exception as e:probes={'items':[],'error':'Uptime probes failed ('+type(e).__name__+')'}
-        now=time.time(); result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes)
+        now=time.time()
+        try:
+            import hxbackup; backup=hxbackup.health(hxbackup.read_status(),now)
+        except Exception: backup=('unknown','Self-backup status unavailable')
+        result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes,backup)
     prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
     if changes and cfg.get('notify') is True:
         try:result['notification']=notify(changes)

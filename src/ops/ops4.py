@@ -399,6 +399,7 @@ FILES['/sentinel.css']=('sentinel.css','text/css; charset=utf-8')
 # HX Agent Fleet 1.0.0 — read-only sanitized snapshot
 FILES['/fleet.js']=('fleet.js','application/javascript; charset=utf-8')
 FILES['/networks.js']=('networks.js','application/javascript; charset=utf-8')
+FILES['/backups.js']=('backups.js','application/javascript; charset=utf-8'); FILES['/backups.css']=('backups.css','text/css; charset=utf-8')
 FILES['/notify.js']=('notify.js','application/javascript; charset=utf-8')
 FILES['/notify.css']=('notify.css','text/css; charset=utf-8')
 # Uptime probes page and Settings -> Metric history
