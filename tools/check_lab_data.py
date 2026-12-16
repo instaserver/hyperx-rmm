@@ -11,6 +11,8 @@ Rules
   3. A denylist of lab names (domain, stacks, shares, paths), stored only as SHA-256 prefixes so this file does not
      publish them. To add one: python3 tools/check_lab_data.py --hash "name"
   4. E-mail addresses other than example domains and commit trailers.
+
+Generated output (for example the documentation site) is checked with:  python3 tools/check_lab_data.py --dir _site
 """
 import hashlib, ipaddress, pathlib, re, subprocess, sys
 
@@ -36,7 +38,10 @@ def h(s):
     return hashlib.sha256(s.encode()).hexdigest()[:24]
 
 
-def files():
+def files(directory=None):
+    if directory is not None:
+        base = pathlib.Path(directory).resolve()
+        return [p for p in sorted(base.rglob('*')) if p.is_file() and not p.name.endswith(SKIP_SUFFIX)]
     out = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     return [ROOT / f for f in out.splitlines() if f and not f.endswith(SKIP_SUFFIX) and (ROOT / f).is_file()]
 
@@ -76,12 +81,16 @@ def scan(path):
 def main():
     if sys.argv[1:2] == ['--hash']:
         print(h(sys.argv[2].lower())); return 0
+    directory = sys.argv[2] if sys.argv[1:2] == ['--dir'] and len(sys.argv) > 2 else None
+    if directory is not None and not pathlib.Path(directory).is_dir():
+        print(f'{directory} is not a directory.'); return 2
     bad = 0
-    for f in files():
+    for f in files(directory):
         if f.resolve() == pathlib.Path(__file__).resolve():
             continue
+        shown = f.relative_to(ROOT) if f.is_relative_to(ROOT) else f
         for no, why in scan(f):
-            print(f'{f.relative_to(ROOT)}:{no}: {why}'); bad += 1
+            print(f'{shown}:{no}: {why}'); bad += 1
     if bad:
         print(f'\n{bad} lab-data finding(s). HyperX RMM must not contain the private lab\'s names, addresses or paths.')
         return 1
