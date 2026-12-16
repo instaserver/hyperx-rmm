@@ -247,12 +247,66 @@ function Save-HxPatchScanFailure([string]$reason){
     if($prior -and $prior.ok -eq $true){$value.scanned=[long]$prior.scanned;$value.total=[int]$prior.total;$value.truncated=[bool]$prior.truncated;$value.updates=@($prior.updates)}
     Write-HxCommandJson $path $value
 }
+# HX THIRD-PARTY APPS 1.0: winget application updates in Patch Center (classification "Applications").
+# Read through the Microsoft.WinGet.Client PowerShell module, Microsoft's supported way to use WinGet as SYSTEM (the
+# winget command line is not supported there). The agent never installs the module itself; an administrator does.
+# The patch scan only lists updates. An upgrade runs only from a signed patch_install ticket naming the update IDs an
+# administrator approved in Patch Center, and installs exactly the approved version from the winget source.
+$script:HxAppMax=60
+$script:HxWingetId='^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$';$script:HxWingetVersion='^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
+function Get-HxAppId([string]$src,[string]$key,[string]$target){
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try{$h=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($src+'|'+$key+'@'+$target))}finally{$sha.Dispose()}
+    return (-join ($h|ForEach-Object{$_.ToString('x2')})).Substring(0,32)
+}
+function Import-HxWinGet {
+    if(-not(Get-Module -ListAvailable -Name Microsoft.WinGet.Client)){return $false}
+    Import-Module Microsoft.WinGet.Client -ErrorAction Stop
+    return $true
+}
+function Get-HxAppRows {
+    $rows=@()
+    foreach($pkg in @(Get-WinGetPackage -Source winget -ErrorAction Stop)){
+        if(-not $pkg.IsUpdateAvailable){continue}
+        $id=[string]$pkg.Id;$new=[string]@($pkg.AvailableVersions)[0];$cur=[string]$pkg.InstalledVersion
+        if($id -cnotmatch $script:HxWingetId -or $new -cnotmatch $script:HxWingetVersion){continue}
+        $rows+=@{i=(Get-HxAppId 'winget' $id $new);k='';t=(ConvertTo-HxAscii (([string]$pkg.Name)+' '+$cur+' -> '+$new+' (winget)') 110);c='Applications';s='';m=0;r=0;d=0;p=0;src='winget';pkg=$id;version=$new;current=(ConvertTo-HxAscii $cur 60)}
+    }
+    return $rows
+}
+function Save-HxAppInventory {
+    $value=@{scanned=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();sources=@{winget=$false};error='';total=0;rows=@()}
+    try{
+        if(Import-HxWinGet){$all=@(Get-HxAppRows|Sort-Object {$_.t});$value.total=$all.Count;$value.rows=@($all|Select-Object -First $script:HxAppMax);$value.sources.winget=$true}
+        else{$value.error='winget: the Microsoft.WinGet.Client PowerShell module is not installed'}
+    }catch{$value.error=ConvertTo-HxAscii ('winget: '+$_.Exception.Message) 300}
+    Write-HxCommandJson (Join-Path $base 'app-inventory.json') $value
+}
+function Get-HxAppSaved {
+    $path=Join-Path $base 'app-inventory.json'
+    if(-not(Test-Path -LiteralPath $path)){return @()}
+    try{return @((Get-Content -LiteralPath $path -Raw|ConvertFrom-Json).rows|Where-Object{$_ -and [string]$_.src -ceq 'winget' -and [string]$_.i -cmatch '^[0-9a-f]{32}$'})}catch{return @()}
+}
+function Invoke-HxAppUpgrade($x){
+    $id=[string]$x.pkg;$ver=[string]$x.version
+    if($id -cnotmatch $script:HxWingetId -or $ver -cnotmatch $script:HxWingetVersion){return @{result='failed';message='invalid inventory row';reboot=$false}}
+    if(-not(Import-HxWinGet)){return @{result='failed';message='the Microsoft.WinGet.Client module is not installed';reboot=$false}}
+    $cur=@(Get-WinGetPackage -Id $id -MatchOption Equals -Source winget -ErrorAction Stop)|Select-Object -First 1
+    if(-not $cur){return @{result='not_applicable';message='no longer installed';reboot=$false}}
+    if([string]$cur.InstalledVersion -ceq $ver){return @{result='not_applicable';message='already at the approved version';reboot=$false}}
+    $res=Update-WinGetPackage -Id $id -MatchOption Equals -Source winget -Version $ver -Mode Silent -ErrorAction Stop
+    if($res -and $res.Succeeded()){return @{result='succeeded';message='';reboot=[bool]$res.RebootRequired}}
+    $why=if($res){[string]$res.Status+': '+[string]$res.ErrorMessage()}else{'no result'}
+    return @{result='failed';message=(ConvertTo-HxAscii ('winget '+$why) 150);reboot=$false}
+}
 function Get-HxPatchInventory {
     $path=Join-Path $base 'patch-inventory.json'
     $out=@{available=$false;agent_version='1.0.0';reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'))}
     if(-not(Test-Path -LiteralPath $path)){$out.reason='No detailed scan yet';return $out}
     $inv=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
     $out.available=$true;$out.ok=[bool]$inv.ok;$out.scanned=[long]$inv.scanned;$out.total=[int]$inv.total;$out.truncated=[bool]$inv.truncated;$out.error=[string]$inv.error;$out.updates=@($inv.updates|Select-Object -First $script:HxPatchMaxRows)
+    try{$a=Get-Content -LiteralPath (Join-Path $base 'app-inventory.json') -Raw -ErrorAction Stop|ConvertFrom-Json;$out.apps=@{scanned=[long]$a.scanned;sources=@{winget=[bool]$a.sources.winget};error=[string]$a.error;total=[int]$a.total}}catch{}
+    $out.updates+=@(Get-HxAppSaved|Select-Object -First $script:HxAppMax|ForEach-Object{@{i=[string]$_.i;k='';t=(ConvertTo-HxAscii ([string]$_.t) 110);c='Applications';s='';m=0;r=0;d=0;p=0;src='winget'}})
     return $out
 }
 function Get-HxPatchStatus {
@@ -297,10 +351,21 @@ function Invoke-HxPatchInstall {
         $rows=@{}
         $st=@{deployment=$dep;state='running';phase='searching';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();ended=$null;reboot_policy=[string]$plan.reboot;requested=$want.Count;results=@();reboot_required=$false;reboot='none';error=$null;agent_version='1.0.0'}
         $path=Join-Path $base 'patch-install.json'
+        # Approved winget upgrades (IDs from app-inventory.json) are installed by WinGet; the rest by Windows Update.
+        $apps=[ordered]@{};foreach($a in @(Get-HxAppSaved)){$k=[string]$a.i;if($want.ContainsKey($k) -and -not $apps.Contains($k)){$apps[$k]=$a;$want.Remove($k)}}
         Write-HxCommandJson $path $st
         Write-HxPatchLog ('start deployment='+$dep+' updates='+$want.Count+' reboot='+$st.reboot_policy)
         try{
             if(Test-Path (Join-Path $base 'patches.disabled')){throw 'Patching disabled on this endpoint'}
+            foreach($k in @($apps.Keys)){
+                $x=$apps[$k];$st.phase='installing'
+                $rows[$k]=@{id=$k;kb='';title=(ConvertTo-HxAscii ([string]$x.t) 110);result='pending';hresult=0;reboot=$false};$st.results=@($rows.Values);Write-HxCommandJson $path $st
+                try{$o=Invoke-HxAppUpgrade $x}catch{$o=@{result='failed';message=(ConvertTo-HxAscii ($_.Exception.GetType().Name+': '+$_.Exception.Message) 150);reboot=$false}}
+                $rows[$k].result=[string]$o.result;$rows[$k].reboot=[bool]$o.reboot;if($o.reboot){$st.reboot_required=$true}
+                if($o.result -ceq 'failed'){$st.error=ConvertTo-HxAscii ($(if($st.error){$st.error+'; '}else{''})+$rows[$k].title.Substring(0,[Math]::Min(60,$rows[$k].title.Length))+': '+$o.message) 600}
+                Write-HxPatchLog ('winget '+[string]$x.pkg+' '+[string]$x.version+' '+$o.result+' '+$o.message)
+            }
+            if($want.Count -gt 0){
             $session=New-Object -ComObject Microsoft.Update.Session;$session.ClientApplicationID='HyperX Agent Patch Center'
             $searcher=$session.CreateUpdateSearcher();$searcher.Online=$true
             $found=$searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
@@ -335,6 +400,7 @@ function Invoke-HxPatchInstall {
                     }
                     if($ires.RebootRequired){$st.reboot_required=$true}
                 }
+            }
             }
             $good=@($rows.Values|Where-Object{$_.result -in @('succeeded','succeeded_with_errors','not_applicable')}).Count
             $st.state=if($good -eq $rows.Count){'succeeded'}elseif($good -gt 0){'partial'}else{'failed'}
@@ -2044,6 +2110,7 @@ if ($Mode -eq 'heartbeat') {
     }
 } else {
     $r=@{mode='patch';ok=$false}
+    try{Save-HxAppInventory}catch{Write-Warning 'Application update list not saved'}
     try {
         $session=New-Object -ComObject Microsoft.Update.Session; $searcher=$session.CreateUpdateSearcher(); $searcher.Online=$true
         $result=$searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
