@@ -1,0 +1,32 @@
+/* HX DEVICE DOCS 1.0.0: the device page's Documentation tab. */
+.dx-add{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.dx-list{display:grid;gap:10px}
+.dx-card{border:1px solid #2b4358;border-radius:10px;padding:10px 12px;background:#ffffff06}
+.dx-card.dx-pinned{border-color:#3a8aa0}
+.dx-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.dx-head h3{margin:0;font-size:14px;flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.dx-kind{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:5px;background:#22384b;color:#cfe2f0}
+.dx-runbook{background:#1d4f8f;color:#d9ebff}.dx-link{background:#2d5a2f;color:#dcf7d4}
+.dx-pin{font-size:11px;color:#79e3f4;font-weight:650}
+.dx-tools{display:flex;gap:4px;flex-wrap:wrap}
+.dx-tools .button,.dx-files .button{padding:3px 9px;min-height:0;font-size:12px}
+.dx-danger{border-color:#9b3c48!important;color:#ffb3b3!important}
+.dx-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.dx-steps{margin:0;padding-left:22px;display:grid;gap:4px}
+.dx-steps label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.dx-steps input{margin-top:3px}
+.dx-steps input:checked+.dx-text{opacity:.55;text-decoration:line-through}
+.dx-url{overflow-wrap:anywhere}.dx-desc{color:var(--muted,#93abbf)}
+.dx-meta{display:block;margin-top:6px;color:var(--muted,#93abbf);font-size:11px}
+.dx-none{color:var(--muted,#93abbf)}
+.dx-msg{font-size:12px;color:#70e0b4;font-weight:600}.dx-msg.dx-bad{color:#ff9b9b}
+.dx-form{display:grid;gap:8px;border:1px solid #3a8aa0;border-radius:10px;padding:10px 12px}
+.dx-form h3{margin:0;font-size:14px}
+.dx-form label{display:grid;gap:4px;font-size:12px;font-weight:600}
+.dx-form label.dx-check{display:flex;align-items:center;gap:6px}
+.dx-form textarea{width:100%;resize:vertical;font:12.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.dx-actions{display:flex;gap:6px}
+.dx-files small{display:block;color:var(--muted,#93abbf);font-size:11px}
+.dx-sha{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted,#93abbf)}
+.dx-upload{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.dx-upload small{color:var(--muted,#93abbf);font-size:11px}
