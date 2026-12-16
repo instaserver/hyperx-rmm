@@ -480,6 +480,9 @@ for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=ut
 # HX DEVICE GROUPS 1.0.0: tags, static and dynamic device groups, custom fields (src/common/hxgroups.py).
 FILES['/groups.js']=('groups.js','application/javascript; charset=utf-8')
 FILES['/groups.css']=('groups.css','text/css; charset=utf-8')
+# HX DEVICE DOCS 1.0.0: notes, runbooks, links and attachments per device (src/common/hxdocs.py).
+FILES['/docs.js']=('docs.js','application/javascript; charset=utf-8')
+FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
 def groups_meta():
     import hxgroups
     return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}
@@ -583,6 +586,43 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxreports.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Report schedules unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def docs_post(self,actor):
+        # HX DEVICE DOCS 1.0.0. Same-origin only (the custom header cannot be sent cross-site). JSON changes, or one raw
+        # file (application/octet-stream, up to 10 MB) for /api/docs/upload?host=...&name=...
+        import hxdocs
+        u=urllib.parse.urlsplit(self.path); upload=u.path=='/api/docs/upload'
+        ctype=self.headers.get('Content-Type','').split(';')[0]
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('X-HX-Docs')!='1' or ctype!=('application/octet-stream' if upload else 'application/json'): self.send_error(403); return
+        who=actor['user']+' @ '+self.headers.get('X-HX-Client','?')
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if upload:
+                q=urllib.parse.parse_qs(u.query); host=q.get('host',[''])[0]; name=q.get('name',[''])[0]; note=q.get('note',[''])[0]
+                self.hx_body={'host':host,'file':name[:120],'size':length} # HX RMM AUDIT 1.0.0
+                if not 0<length<=hxdocs.MAX_FILE: self.lifecycle_reply({'error':'Attachments can be up to %d MB'%(hxdocs.MAX_FILE//1048576)},413); return
+                data=self.rfile.read(length)
+                if len(data)!=length: raise ValueError()
+            else:
+                if not 0<length<=262144: raise ValueError()
+                data=json.loads(self.rfile.read(length))
+                if not isinstance(data,dict) or not isinstance(data.get('action'),str): raise ValueError()
+                self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the docs action and device
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r={'id':hxdocs.upload(host,name,data,who,note)} if upload else hxdocs.apply(data['action'],data,who)
+        except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Device documentation store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
+    def docs_file(self,u):
+        # HX DEVICE DOCS 1.0.0: attachments are always downloaded as opaque bytes, never shown inside the console.
+        import hxdocs
+        q=urllib.parse.parse_qs(u.query)
+        try: name,raw=hxdocs.attachment(q.get('host',[''])[0],int(q.get('id',['0'])[0]))
+        except (ValueError,TypeError): self.send_error(404); return
+        ascii_name=re.sub(r'[^A-Za-z0-9._ -]+','_',name)[:120] or 'attachment'
+        self.send_response(200); self.send_header('Content-Type','application/octet-stream'); self.send_header('Content-Length',str(len(raw)))
+        self.send_header('Content-Disposition','attachment; filename="%s"; filename*=UTF-8\'\'%s'%(ascii_name,urllib.parse.quote(name,safe='')))
+        for k,v in (('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; sandbox")): self.send_header(k,v)
+        self.end_headers(); self.wfile.write(raw)
     def send_response(self,code,message=None): self.hx_status=code; super().send_response(code,message)
     def do_POST(self):
         self.hx_body=self.hx_status=None
@@ -598,6 +638,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
         if self.path=='/api/groups': self.groups_post(actor); return # HX DEVICE GROUPS 1.0.0
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
+        if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
         self.send_error(404)
     def do_GET(self):
         if self.client_address[0] not in self.server.allowed or self.headers.get('Host','').split(':')[0].lower() not in self.server.hosts: self.send_error(403); return
@@ -630,6 +671,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try: name,mime,raw=report_download(urllib.parse.parse_qs(u.query))
                 except ValueError as e: self.lifecycle_reply({'error':str(e)[:300] if isinstance(e,hxreports.Error) else 'Invalid report request'},400); return
                 self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw))); self.send_header('Content-Disposition','attachment; filename="%s"'%re.sub(r'[^A-Za-z0-9._-]','',name)); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Security-Policy',"default-src 'none'; sandbox"); self.end_headers(); self.wfile.write(raw); return
+            elif u.path=='/api/docs/file': # HX DEVICE DOCS 1.0.0
+                self.docs_file(u); return
+            elif u.path in ('/api/docs','/api/docs/counts'): # HX DEVICE DOCS 1.0.0: Read-only users read documentation too
+                import hxdocs
+                try: out=hxdocs.counts() if u.path.endswith('/counts') else {**hxdocs.device(urllib.parse.parse_qs(u.query).get('host',[''])[0]),'read_only':local or ops_read_only(ops_identity(self.headers))}
+                except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+                raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/agent-fleet':
                 raw=(ROOT/'agent-fleet.json').read_bytes(); mime='application/json; charset=utf-8'
             elif u.path=='/api/certificate':
