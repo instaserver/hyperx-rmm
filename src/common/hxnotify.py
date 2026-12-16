@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM notifications: e-mail, Microsoft Teams, ntfy, Gotify, Discord, Slack and a signed JSON webhook.
+"""HyperX RMM notifications: e-mail, Microsoft Teams, ntfy, Gotify, Discord, Slack, a signed JSON webhook and browser push.
 
 One settings file for every sender, /etc/hyperx-rmm/notify.json (root-only, 0600). Administration → Notifications
 edits it (through Update Center); it can also be written by hand:
@@ -13,8 +13,12 @@ edits it (through Update Center); it can also be written by hand:
   "discord": {"enabled": true, "url": "https://discord.com/api/webhooks/..."},
   "slack":   {"enabled": true, "url": "https://hooks.slack.com/services/..."},
   "webhook": {"enabled": true, "url": "https://hooks.example.com/hyperx", "secret": "..."},
+  "webpush": {"enabled": true},
   "digest_time": "08:00", "timezone": "Europe/London"
 }
+
+"webpush" (browser push) has no settings of its own: its key is /etc/hyperx-rmm/webpush/vapid.json and each person
+turns it on for their own browsers (hxwebpush.py).
 
 Every channel also takes routing settings, all optional (left out, a channel delivers everything at once):
 
@@ -44,17 +48,17 @@ import datetime, fcntl, hashlib, hmac, json, os, pathlib, re, secrets, ssl, sys,
 FILE = pathlib.Path('/etc/hyperx-rmm/notify.json')
 STATE = pathlib.Path('/var/lib/hyperx-rmm/notify')
 SEVERITIES = ('info', 'warning', 'critical')
-CHANNELS = ('smtp', 'teams', 'ntfy', 'gotify', 'discord', 'slack', 'webhook')
+CHANNELS = ('smtp', 'teams', 'ntfy', 'gotify', 'discord', 'slack', 'webhook', 'webpush')
 LABEL = {'smtp': 'SMTP', 'teams': 'Teams', 'ntfy': 'ntfy', 'gotify': 'Gotify', 'discord': 'Discord', 'slack': 'Slack',
-         'webhook': 'Webhook'}
+         'webhook': 'Webhook', 'webpush': 'Browser push'}
 DONE = {'smtp': 'sent'}  # outcome word per channel; the rest say "accepted" (the service took it)
 # Fields that are secret: never sent back to the browser, kept when the browser leaves them blank.
 SECRET = {'smtp': ('password',), 'teams': ('url',), 'ntfy': ('token',), 'gotify': ('token',), 'discord': ('url',),
-          'slack': ('url',), 'webhook': ('url', 'secret')}
+          'slack': ('url',), 'webhook': ('url', 'secret'), 'webpush': ()}
 ROUTING = ('enabled', 'min_severity', 'quiet_hours', 'critical_in_quiet_hours', 'digest')
 FIELDS = {'smtp': ('host', 'port', 'security', 'username', 'password', 'from', 'to'), 'teams': ('url',),
           'ntfy': ('url', 'topic', 'token'), 'gotify': ('url', 'token'), 'discord': ('url',), 'slack': ('url',),
-          'webhook': ('url', 'secret')}
+          'webhook': ('url', 'secret'), 'webpush': ()}
 HELD_LIMIT = 500          # per channel; the oldest go first
 HELD_DAYS = 7             # a notice not delivered within a week is dropped
 RETRY = 300               # seconds before a failed summary is tried again
@@ -175,6 +179,8 @@ def validate_channel(name, c, complete):
     elif name == 'gotify':
         if complete or have('url'): out['url'] = _url(c.get('url'), 'Gotify server')
         if complete: _need(have('token'), 'Gotify: enter the application token')
+    elif name == 'webpush':
+        pass  # nothing to set here: devices subscribe themselves
     elif name == 'webhook':
         if complete or have('url'): out['url'] = _url(c.get('url'), 'Webhook')
         if complete or have('secret'):
@@ -357,8 +363,18 @@ def _webhook(c, m, opener):
                                    'X-HyperX-Signature': sign(c['secret'], ts, body)}, data=body)
 
 
+def _webpush(c, m, opener):
+    import hxwebpush
+    try:
+        sent, failed, why = hxwebpush.send('test' if m['event'] == 'test' else 'alert', m['subject'], m['body'], m['severity'],
+                                           '/#events', 'hx-' + m['event'], opener=opener)
+    except hxwebpush.Invalid as e:
+        raise Invalid(str(e)) from None
+    _need(sent, why or 'No device took the notice')
+
+
 SENDERS = {'smtp': _smtp, 'teams': _teams, 'ntfy': _ntfy, 'gotify': _gotify, 'discord': _discord, 'slack': _slack,
-           'webhook': _webhook}
+           'webhook': _webhook, 'webpush': _webpush}
 
 
 def reason(e):

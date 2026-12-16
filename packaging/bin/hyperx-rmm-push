@@ -1,0 +1,3 @@
+#!/bin/sh
+# Browser push: status | test [USER] | rotate-keys --confirm. See docs/NOTIFICATIONS.md
+exec /usr/bin/python3 -I /opt/hyperx-rmm/common/hxwebpush.py "$@"

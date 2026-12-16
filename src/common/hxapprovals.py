@@ -211,7 +211,7 @@ def notify(req):
     try:
         import hxwebpush
         hxwebpush.notify_approval('Approval needed: request #%d' % req['id'], '%s asks: %s' % (req['requester'], req['summary']),
-                                  '/auth/users.html#approvals')
+                                  '/#approvals')  # the Approvals page lists these next to Patch Center's
     except Exception:
         pass
 

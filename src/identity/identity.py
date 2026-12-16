@@ -12,6 +12,7 @@ import hxrbac, hxapprovals # HX RMM ROLES 1.0.0: custom roles, device scope, fou
 P=pathlib.Path('/var/lib/hyperx-rmm/identity'); APP=pathlib.Path(__file__).resolve().parent
 PRIVATE=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
 CODE_LIMIT=5; CODE_LOCK=15*60
+STEPUP=5*60; FRESH=10*60 # HX RMM PUSH 1.0.0: a confirmed step-up lasts 5 minutes; a single sign-on account counts as confirmed for 10 minutes after signing in
 MAX_USERS=500; MAX_LOCAL=64; SSO_COOKIE='__Host-hxsso'
 CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
 LOG=logging.getLogger('hyperx-identity')
@@ -83,7 +84,7 @@ class Store:
         s=self.sessions();old=shared.token(r.headers)
         if old:s.pop(hashlib.sha256(old.encode()).hexdigest(),None)
         if len(s)>=128:raise web.HTTPTooManyRequests(text='Session limit reached')
-        t=secrets.token_urlsafe(32);s[hashlib.sha256(t.encode()).hexdigest()]={'user':name,'expires':time.time()+TTL,'mfa':True,**session_role(role(row)),'source':source(row)};self.save_sessions(s);return t
+        t=secrets.token_urlsafe(32);s[hashlib.sha256(t.encode()).hexdigest()]={'user':name,'expires':time.time()+TTL,'mfa':True,**session_role(role(row)),'source':source(row),'issued':time.time()};self.save_sessions(s);return t
     def revoke_external(self,src,external):
         for n,v in self.users().items():
             if external and source(v)==src and v.get('external')==external:self.revoke(n);LOG.info('Sessions ended user=%s reason=no longer in a HyperX RMM group',n);audit(None,'sessions.end','system',n,reason='no longer in a HyperX RMM group')
@@ -187,7 +188,38 @@ class Store:
     async def me(self,r):
         s=self.current(r)
         if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
-        return web.json_response({'user':s['user'],'role':s.get('role_id') or s.get('role','admin'),'read_only':shared.read_only(s),'admin':hxrbac.is_admin(s),'source':s.get('source','local'),**hxrbac.summary(s)})
+        return web.json_response({'user':s['user'],'role':s.get('role_id') or s.get('role','admin'),'read_only':shared.read_only(s),'admin':hxrbac.is_admin(s),'source':s.get('source','local'),**hxrbac.summary(s),'stepup_until':s.get('stepup') if isinstance(s.get('stepup'),(int,float)) and s['stepup']>time.time() else None})
+    async def stepup(self,r):
+        """HX RMM PUSH 1.0.0: confirm it is still you before an approval (Approvals page, phone or desktop). An account with
+        two-factor sign-in enters a fresh authenticator code (a code is used once; recovery codes are kept for sign-in).
+        A single sign-on account has no code here: its provider checked it at sign-in, so a recent sign-in counts.
+        Success marks this session "stepup" until STEPUP seconds from now; Command checks it before an approval."""
+        d=await self.data(r);code=d.get('code');now=time.time()
+        async with self.lock:
+            s=self.current(r)
+            if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            name=s['user']
+            if shared.read_only(s):audit(r,'step-up',name,result='refused',reason='read-only access');raise web.HTTPForbidden(text='Read-only access: only administrators approve requests')
+            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+            u=self.users();row=u.get(name)
+            if not row or row.get('enabled') is not True:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            mfa=row.get('totp')
+            if isinstance(mfa,dict):
+                if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
+                step=hx_totp.match(mfa['secret'],code,mfa.get('last',-1))
+                if step is None:
+                    self.code_failed(name);LOG.warning('Failed step-up code user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'step-up',name,result='failed',reason='wrong two-factor code')
+                    raise web.HTTPUnauthorized(text='That code did not work. Enter the newest 6-digit code from your authenticator app.')
+                mfa['last']=step;u[name]['totp']=mfa;atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None);used='two-factor code'
+            elif source(row) in ('entra','oidc'):
+                if now-float(s.get('issued') or 0)>FRESH:return web.json_response({'need':'signin','error':'Sign in again with your sign-in provider, then approve within 10 minutes.'},status=401)
+                used='recent single sign-on'
+            else:raise web.HTTPForbidden(text='Set up two-factor sign-in for this account first')
+            ss=self.sessions();k=hashlib.sha256(shared.token(r.headers).encode()).hexdigest()
+            if k not in ss:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            ss[k]['stepup']=now+STEPUP;self.save_sessions(ss)
+        LOG.info('Step-up user=%s client=%s method=%s',name,r.headers.get('X-HX-Client'),used);audit(r,'step-up',name,method=used)
+        return web.json_response({'ok':True,'until':now+STEPUP,'method':used})
     async def list_users(self,r):
         actor=self.require(r,admin=False);u=self.users();s=self.sessions();cfg=DIR.load()
         return web.json_response({'actor':actor,'read_only':not hxrbac.is_admin(self.current(r)),'roles':hxrbac.names(),'local_admins':local_admins(u),
@@ -426,7 +458,7 @@ class Store:
     def app(self):
         a=web.Application(middlewares=[self.guard],client_max_size=65536);a.router.add_get(PREFIX,self.asset)
         for n,f in [('me',self.me),('users',self.list_users),('directory',self.directory),('options',self.options),('roles',self.roles),('approvals',self.approvals)]:a.router.add_get(PREFIX+'api/'+n,f)
-        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide)]:a.router.add_post(PREFIX+'api/'+n,f)
+        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('stepup',self.stepup),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide)]:a.router.add_post(PREFIX+'api/'+n,f)
         a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/start',self.sso_start);a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/callback',self.sso_callback)
         a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':

@@ -88,6 +88,7 @@ DIRS = {
     pathlib.Path('/var/lib/hxsentinel/inbox'): ('hxsentinel', 'hxsentinel', 0o700),
     LIBEXEC: ('root', 'root', 0o755),
     ETC / 'backup': ('root', 'root', 0o700),                       # self-backup key and settings
+    ETC / 'webpush': ('root', 'root', 0o700),                      # browser push (VAPID) key
     VAR / 'self-backup': ('root', 'root', 0o755),                  # self-backup status (no secrets)
     pathlib.Path('/var/backups/hyperx-rmm'): ('root', 'root', 0o700),  # self-backup archives
 }
@@ -329,8 +330,33 @@ def setup_url():
     print('Show this again with:  hyperx-rmm-setup-url')
 
 
+def ensure_packages():
+    """Debian packages added after the first release. install.sh installs them on a new server; on an upgrade they are
+    added here. Never fatal: what needs a missing package says so on its own page."""
+    missing = [pkg for pkg, module in (('python3-cryptography', 'cryptography'),)
+               if subprocess.run(['/usr/bin/python3', '-I', '-c', 'import ' + module], capture_output=True).returncode]
+    if not missing:
+        return
+    env = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
+    ok = False
+    for refresh in (False, True):  # an old package list may not know the package yet: refresh it once
+        try:
+            if refresh:
+                subprocess.run(['apt-get', 'update', '-q'], capture_output=True, env=env, timeout=600)
+            ok = subprocess.run(['apt-get', 'install', '-y', '-q', '--no-install-recommends', *missing], capture_output=True,
+                                env=env, timeout=900).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            ok = False
+        if ok:
+            break
+    if not ok:
+        print('Could not install ' + ', '.join(missing) + ' (browser push needs it). Install it later with: '
+              'sudo apt install ' + ' '.join(missing), flush=True)
+
+
 def install(src):
     need(os.geteuid() == 0, 'run as root')
+    ensure_packages()
     ensure_accounts()
     ensure_dirs()
     copy_program(src)
@@ -338,6 +364,9 @@ def install(src):
     write(SBIN / 'hyperx-rmm-setup-url', f'#!/bin/sh\nexec /usr/bin/python3 {OPT}/installer/provision.py setup-url\n', mode=0o755)
     keygen()
     run('/usr/bin/python3', '-I', str(OPT / 'common' / 'hxbackup.py'), 'init')   # the self-backup key, once
+    # The browser push (VAPID) key, once. Update Center also makes it on first use, so a missing package is no error here.
+    subprocess.run(['/usr/bin/python3', '-I', '-c', 'import sys; sys.path.insert(0, %r); import hxwebpush; hxwebpush.available() or hxwebpush.public_key()'
+                    % str(OPT / 'common')], capture_output=True)
     ensure_npm()
     if (SETUP / 'complete').exists():
         # An upgrade: restart what was running so new program files take effect, and start services that are new in

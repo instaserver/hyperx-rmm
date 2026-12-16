@@ -207,13 +207,34 @@ def normalize_inventory(d):
 
 
 def store_inventory(c, host, inv, now):
-    auto = set(setting(c, 'auto_approve', [])) - set(MANUAL)
+    auto = set(setting(c, 'auto_approve', [])) - set(MANUAL); new = []
     for u in inv['updates']:
+        known = c.execute('SELECT 1 FROM catalog WHERE id=?', (u['id'],)).fetchone()
         c.execute('INSERT INTO catalog(id,kb,title,classification,severity,size,reboot,published,first_seen,last_seen,source) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kb=excluded.kb,title=excluded.title,classification=excluded.classification,severity=excluded.severity,size=excluded.size,reboot=excluded.reboot,published=excluded.published,last_seen=excluded.last_seen,source=excluded.source',
                   (u['id'], u['kb'], u['title'], u['classification'], u['severity'], u['size'], u['reboot'], u['published'], now, now, u['source']))
         if u['classification'] in auto and not u['source'] and not c.execute('SELECT 1 FROM approvals WHERE id=?', (u['id'],)).fetchone():
             c.execute('INSERT INTO approvals VALUES(?,?,?,?)', (u['id'], 'approved', now, 'auto-approval rule'))
+        elif not known and not c.execute('SELECT 1 FROM approvals WHERE id=?', (u['id'],)).fetchone():
+            new.append(u)
     c.execute('INSERT OR REPLACE INTO inventory VALUES(?,?,?)', (host, now, json.dumps(dict(inv, updates=[u['id'] for u in inv['updates']]))))
+    if new: announce_new(host, new)
+
+
+def announce_new(host, new):
+    """HX RMM PUSH 1.0.0: updates seen for the first time and not auto-approved wait for an administrator: tell their
+    phones (browser push), outside the database lock. Approvals page: /#approvals."""
+    n = len(new); first = new[0]['kb'] or new[0]['title']
+    title = f'{n} update' + ('s' if n != 1 else '') + ' waiting for approval'
+    body = f'{host}: {first}' + (f' and {n - 1} more' if n > 1 else '')
+
+    def go():
+        try:
+            import hxwebpush
+            if not hxwebpush.devices(): return  # nobody turned push on
+            log(hxwebpush.notify_approval(title, body, '/#approvals', 'patch-approvals'))
+        except Exception as e:
+            log('Browser push failed: ' + type(e).__name__)
+    threading.Thread(target=go, daemon=True, name='patch-push').start()
 
 
 def inventory(c, host):
