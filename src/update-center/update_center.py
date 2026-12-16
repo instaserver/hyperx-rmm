@@ -15,6 +15,7 @@ import releases as RL
 import hxsettings as HXS
 import hxnetworks
 import hxnotify
+import hxalerts
 
 ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
 VAR = pathlib.Path('/var/lib/hyperx-rmm'); APP = pathlib.Path(__file__).resolve().parent
@@ -131,6 +132,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.networks(post, actor); return
             if path in ('/updates/api/notifications', '/updates/api/notifications/test'):
                 self.notifications(post, path, actor); return
+            if path == '/updates/api/alerts':
+                self.alerts(post, actor); return
             if RL.route(self, post, path, u, actor):
                 return
             self.reply(404, {'error': 'Unknown route'})
@@ -180,6 +183,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             print(f'Notifications: {user} saved the channels; enabled: ' + (', '.join(hxnotify.enabled(cfg)) or 'none'), flush=True)
         cfg = hxnotify.load()
         self.reply(200, dict(hxnotify.public(cfg), held=hxnotify.held_counts(), channels_order=list(hxnotify.CHANNELS)))
+
+
+    def alerts(self, post, actor):
+        """Settings -> Warnings & thresholds and a VM's expected replication interval (/etc/hyperx-rmm/alerts.json).
+        Every signed-in user may read it; Read-only users are refused a change before this runs."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            d = self.data()
+            try:
+                cfg = hxalerts.apply(d)
+            except ValueError as e:
+                raise Error(str(e)) from None
+            what = 'VM %s replication interval' % d['vm'].get('vmid') if isinstance(d.get('vm'), dict) else 'warning settings'
+            print('Warning settings: %s changed by %s' % (what, actor.get('user', '?')), flush=True)
+            self.reply(200, hxalerts.public(cfg)); return
+        self.reply(200, hxalerts.public())
 
 
 class Server(http.server.ThreadingHTTPServer):

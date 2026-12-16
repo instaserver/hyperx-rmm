@@ -265,7 +265,8 @@ def rows(name, v, info, cap):
         st = drives_status(info)
         r = cap('Synology', f'{name} / drives', status=st,
                 detail=f'{len(disks)} drive(s)' + (f' · hottest {hot:.0f} °C' if hot is not None else '') + (' · ' + model if model else ''))
-        r['level'] = 'critical' if st.startswith('Critical') else 'warning' if st.startswith('Warning') else 'healthy'  # no capacity on this row
+        import hxalerts  # Settings -> Warnings & thresholds
+        r['level'] = hxalerts.level('synology.drive_failing') if st.startswith('Critical') else hxalerts.level('synology.drive_warning') if st.startswith('Warning') else 'healthy'  # no capacity on this row
         out.append(r)
     return out
 

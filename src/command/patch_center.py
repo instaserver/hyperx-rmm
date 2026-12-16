@@ -14,6 +14,11 @@ Custom Patching Actions (patching_actions.py): steps before and after the restar
 Patching actions tab, including Portainer and Docker steps (integrations.py). HyperX Ops' single file-server sequence
 (/etc/hyperx-rmm/patch-dependencies.json) is turned into a File server action once, when Patch Center starts. They use the same states (stopping_services runs the before steps, starting_services the after
 steps) and the same rule: if a before step fails, the device is not restarted.
+
+Third-party applications (classification "Applications"): Windows agents list winget updates (Microsoft.WinGet.Client
+module), Linux agents Flatpak (system installation) and Snap updates, next to the OS updates of the same scan. They use
+the same approvals, rings and install tickets, are never auto-approved, and the agent installs exactly the approved
+version, commit or revision.
 """
 import hxsettings as HXS, hxnotify
 import patching_actions as PA, integrations as INT
@@ -31,7 +36,9 @@ HOOK_ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}
 TICK = 15; STATUS_EVERY = 30; REBOOT_STATUS_EVERY = 10; STATUS_LOST = 30; SCAN_EVERY = 6 * 3600; FETCH_EVERY = 3 * 3600; FETCH_AFTER_SCAN = 600
 RUN_TIMEOUT = 6 * 3600; REBOOT_TIMEOUT = 45 * 60; START_TIMEOUT = 10 * 60; WINDOW_TAIL = 20 * 60
 ACTOR = 'Patch Center'
-CLASSES = ('Security Updates', 'Critical Updates', 'Definition Updates', 'Update Rollups', 'Updates', 'Service Packs', 'Feature Packs', 'Tools', 'Upgrades')
+CLASSES = ('Security Updates', 'Critical Updates', 'Definition Updates', 'Update Rollups', 'Updates', 'Service Packs', 'Feature Packs', 'Tools', 'Upgrades', 'Applications')
+MANUAL = ('Upgrades', 'Applications')  # never auto-approved: feature upgrades and third-party applications
+APP_SOURCES = ('winget', 'flatpak', 'snap'); MAX_ROWS = 250
 DEFAULT_RINGS = [  # Schedules start off: nothing installs until an administrator turns a ring's window on.
     dict(name='Pilot', position=1, delay_days=0, schedule=0, days=[2], start='20:00', hours=4, reboot='if_required', parallel=5),
     dict(name='Broad', position=2, delay_days=3, schedule=0, days=[5], start='22:00', hours=6, reboot='if_required', parallel=10),
@@ -90,6 +97,7 @@ CREATE TABLE IF NOT EXISTS action_runs(id TEXT PRIMARY KEY,action TEXT,name TEXT
   steps TEXT,vars TEXT,meta TEXT,error TEXT,attention INTEGER DEFAULT 0,notified TEXT);
 CREATE INDEX IF NOT EXISTS action_runs_host ON action_runs(host,created);''')
         if 'deps' not in [r['name'] for r in c.execute('PRAGMA table_info(runs)')]: c.execute('ALTER TABLE runs ADD COLUMN deps TEXT')
+        if 'source' not in [r['name'] for r in c.execute('PRAGMA table_info(catalog)')]: c.execute("ALTER TABLE catalog ADD COLUMN source TEXT DEFAULT ''")
         if not c.execute('SELECT 1 FROM rings').fetchone():
             for r in DEFAULT_RINGS: save_ring(c, r)
         if c.execute("SELECT 1 FROM settings WHERE key='auto_approve'").fetchone() is None:
@@ -181,25 +189,29 @@ def _num(v, lo, hi):
 def normalize_inventory(d):
     need(isinstance(d, dict) and d.get('available') is True, 'No detailed scan on the endpoint yet')
     ups = d.get('updates') or []
-    need(isinstance(ups, list) and len(ups) <= 150, 'Invalid update list')
+    need(isinstance(ups, list) and len(ups) <= MAX_ROWS, 'Invalid update list')
     rows = []
     for u in ups:
         need(isinstance(u, dict), 'Invalid update row'); i = u.get('i'); need(isinstance(i, str) and HEX.fullmatch(i), 'Invalid update id')
         k = u.get('k') or ''; need(isinstance(k, str) and KB.fullmatch(k), 'Invalid KB')
-        rows.append(dict(id=i, kb=k, title=_text(u.get('t') or '(untitled update)', 120), classification=_text(u.get('c') or 'Other', 40), severity=_text(u.get('s') or '', 16),
+        src = u.get('src') or ''; need(src == '' or src in APP_SOURCES, 'Invalid update source')
+        rows.append(dict(id=i, kb=k, title=_text(u.get('t') or '(untitled update)', 120), source=src,
+                         classification='Applications' if src else _text(u.get('c') or 'Other', 40), severity=_text(u.get('s') or '', 16),
                          size=float(_num(u.get('m') or 0, 0, 1e6)), reboot=int(_num(u.get('r') or 0, 0, 2)), downloaded=bool(u.get('d')), published=int(_num(u.get('p') or 0, 0, 2**40))))
-    boot = d.get('boot_epoch')
-    return dict(ok=d.get('ok') is True, scanned=int(_num(d.get('scanned') or 0, 0, 2**40)), total=int(_num(d.get('total') or 0, 0, 100000)), truncated=d.get('truncated') is True,
+    boot = d.get('boot_epoch'); apps = d.get('apps') if isinstance(d.get('apps'), dict) else {}
+    srcs = apps.get('sources') if isinstance(apps.get('sources'), dict) else {}
+    apps = dict(scanned=int(_num(apps.get('scanned') or 0, 0, 2**40)), error=_text(apps.get('error') or '', 300), sources={k: srcs[k] is True for k in APP_SOURCES if k in srcs})
+    return dict(apps=apps, ok=d.get('ok') is True, scanned=int(_num(d.get('scanned') or 0, 0, 2**40)), total=int(_num(d.get('total') or 0, 0, 100000)), truncated=d.get('truncated') is True,
                 error=_text(d.get('error') or '', 300), reboot_pending=d.get('reboot_pending') is True, boot_epoch=int(boot) if type(boot) is int else None,
                 disabled=d.get('disabled') is True, updates=rows)
 
 
 def store_inventory(c, host, inv, now):
-    auto = set(setting(c, 'auto_approve', []))
+    auto = set(setting(c, 'auto_approve', [])) - set(MANUAL)
     for u in inv['updates']:
-        c.execute('INSERT INTO catalog VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kb=excluded.kb,title=excluded.title,classification=excluded.classification,severity=excluded.severity,size=excluded.size,reboot=excluded.reboot,published=excluded.published,last_seen=excluded.last_seen',
-                  (u['id'], u['kb'], u['title'], u['classification'], u['severity'], u['size'], u['reboot'], u['published'], now, now))
-        if u['classification'] in auto and u['classification'] != 'Upgrades' and not c.execute('SELECT 1 FROM approvals WHERE id=?', (u['id'],)).fetchone():
+        c.execute('INSERT INTO catalog(id,kb,title,classification,severity,size,reboot,published,first_seen,last_seen,source) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kb=excluded.kb,title=excluded.title,classification=excluded.classification,severity=excluded.severity,size=excluded.size,reboot=excluded.reboot,published=excluded.published,last_seen=excluded.last_seen,source=excluded.source',
+                  (u['id'], u['kb'], u['title'], u['classification'], u['severity'], u['size'], u['reboot'], u['published'], now, now, u['source']))
+        if u['classification'] in auto and not u['source'] and not c.execute('SELECT 1 FROM approvals WHERE id=?', (u['id'],)).fetchone():
             c.execute('INSERT INTO approvals VALUES(?,?,?,?)', (u['id'], 'approved', now, 'auto-approval rule'))
     c.execute('INSERT OR REPLACE INTO inventory VALUES(?,?,?)', (host, now, json.dumps(dict(inv, updates=[u['id'] for u in inv['updates']]))))
 
@@ -863,7 +875,7 @@ def state_view(c, now, scripts=None):
         cat = {r['id']: r for r in c.execute('SELECT id,classification FROM catalog WHERE id IN (%s)' % ','.join('?' * len(pend)), pend)} if pend else {}
         active = c.execute(f"SELECT id,kind,state,created FROM runs WHERE host=? AND state IN ({','.join('?' * len(ACTIVE))}) ORDER BY created DESC LIMIT 1", (name, *ACTIVE)).fetchone()
         last = c.execute(f"SELECT id,kind,state,finished,reboot_needed,error FROM runs WHERE host=? AND state IN ({','.join('?' * len(FINAL))}) ORDER BY finished DESC LIMIT 1", (name, *FINAL)).fetchone()
-        host_rows.append(dict(h, ring=members.get(name), inventory=dict({k: inv[k] for k in ('ok', 'scanned', 'total', 'truncated', 'error', 'reboot_pending', 'boot_epoch', 'disabled')}, fetched=fetched, updates=pend,
+        host_rows.append(dict(h, ring=members.get(name), inventory=dict({k: inv.get(k) for k in ('ok', 'scanned', 'total', 'truncated', 'error', 'reboot_pending', 'boot_epoch', 'disabled', 'apps')}, fetched=fetched, updates=pend,
                               security=sum(1 for u in pend if cat.get(u) and cat[u]['classification'] in ('Security Updates', 'Critical Updates')),
                               approved=sum(1 for u in pend if approvals.get(u, {}).get('state') == 'approved'),
                               ready_now=len(eligible(c, name, ring, now)) if ring else 0) if inv else None,
@@ -880,7 +892,7 @@ def state_view(c, now, scripts=None):
     if ids: titles = {r['id']: dict(kb=r['kb'], title=r['title']) for r in c.execute('SELECT id,kb,title FROM catalog WHERE id IN (%s)' % ','.join('?' * len(ids)), list(ids))}
     with C.LOCK: available = C.available()
     return dict(version=VERSION, now=now, tz=time.strftime('%Z', time.localtime(now)), utc_offset=-time.altzone if time.localtime(now).tm_isdst > 0 else -time.timezone,
-                available=available, fleet_ok=fleet_ok, paused=setting(c, 'paused', False), auto_approve=setting(c, 'auto_approve', []), classes=CLASSES,
+                available=available, fleet_ok=fleet_ok, paused=setting(c, 'paused', False), auto_approve=[x for x in setting(c, 'auto_approve', []) if x not in MANUAL], classes=CLASSES, manual=MANUAL,
                 snapshot_hook=hook_ok(), scheduler=dict(LAST_TICK), rings=rl, hosts=host_rows, updates=ups, runs=runs, catalog=titles, patching=actions_view(c, now, scripts),
                 events=[dict(r) for r in c.execute('SELECT * FROM events ORDER BY id DESC LIMIT 60')])
 
@@ -914,7 +926,7 @@ def api(path, d, actor, now):
             event(c, actor, None, f'{st.capitalize()}: {", ".join(kbs[:12])}' + (f' (+{len(kbs) - 12} more)' if len(kbs) > 12 else ''))
         elif path == 'settings':
             if 'auto_approve' in d:
-                a = d['auto_approve']; need(isinstance(a, list) and all(x in CLASSES and x != 'Upgrades' for x in a), 'Invalid auto-approval classes')
+                a = d['auto_approve']; need(isinstance(a, list) and all(x in CLASSES and x not in MANUAL for x in a), 'Invalid auto-approval classes')
                 c.execute("INSERT OR REPLACE INTO settings VALUES('auto_approve',?)", (json.dumps(sorted(set(a))),)); event(c, actor, None, 'Auto-approval: ' + (', '.join(sorted(set(a))) or 'off'))
             if 'paused' in d:
                 need(type(d['paused']) is bool, 'Invalid pause'); c.execute("INSERT OR REPLACE INTO settings VALUES('paused',?)", (json.dumps(d['paused']),))
