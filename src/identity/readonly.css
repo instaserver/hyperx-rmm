@@ -22,6 +22,7 @@ html.hx-readonly[data-hx-app="ops"] :is(
   #hx-start, #hx-start-show,                       /* first-run guide: setup steps for administrators */
   #cert-watch,                                     /* Compliance: extra certificate endpoints */
   #hx-net-save,                                    /* Settings: Networks (shown read-only) */
+  .pr-history .hx-actions,                         /* Settings: Metric history (shown read-only) */
   #ad-edit, #ad-editor, .ad-empty button,          /* Application directory editor */
   #hd-remote-shortcut, #device [data-hd-tab="remote"], #device [data-hd-panel="remote"],
   #hxwin-console,                                  /* device page: remote sessions, agent operations */

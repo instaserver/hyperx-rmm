@@ -32,3 +32,12 @@ button.small{font-size:12px;padding:6px 10px}button.secondary{background:#173447
 .note{padding:12px 14px;border-radius:10px;border:1px solid #3b5e75;background:#10283a;margin:10px 0}.note.warn{border-color:#7a5a2a;background:#2a2112;color:#f2d29a}
 #ad-cert{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0 12px}#ad-cert dt{color:#91adc2}#ad-cert dd{margin:0;word-break:break-all;font:12px ui-monospace,monospace}
 @media(max-width:720px){.users form.grid2,.map,#en-groups .map,.users form.create{grid-template-columns:1fr}}
+
+/* HX RMM OIDC 1.0.0: generic OpenID Connect sign-in button and wizard */
+.sso .key{width:12px;height:12px;border:2px solid #8ce8f5;border-radius:50%;position:relative;margin-right:8px}.sso .key::after{content:'';position:absolute;left:9px;top:3px;width:9px;height:2px;background:#8ce8f5}
+.login-card .sso+.sso{margin-top:-4px}
+.providers{display:flex;flex-wrap:wrap;gap:8px}.providers label{display:flex;align-items:center;gap:8px;font-weight:600;padding:9px 14px;border:1px solid #395a70;border-radius:8px;background:#0a1a29;cursor:pointer}
+.providers label:has(input:checked){border-color:#79e3f4;background:#11283a}
+#oc-groups .map{grid-template-columns:1fr 1fr 160px auto}
+.grid2 label.check{display:flex;align-items:flex-start;gap:10px;font-weight:400}.grid2 label.check input{margin-top:3px}
+@media(max-width:720px){#oc-groups .map{grid-template-columns:1fr}}
