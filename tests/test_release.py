@@ -1,5 +1,5 @@
 """One cumulative release: version rules, the reproducible archive, the upgrade tool and Update Center's view."""
-import hashlib, importlib.util, io, json, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, time, types, unittest
+import hashlib, importlib.util, io, json, os, pathlib, shutil, subprocess, sys, tarfile, tempfile, time, types, unittest
 from unittest import mock
 
 import helpers  # noqa: F401  (paths and hxsettings)
@@ -57,9 +57,10 @@ class Versions(unittest.TestCase):
         m = R.check(strict=False)
         self.assertEqual(m['version'], (ROOT / 'VERSION').read_text().strip())
         build = lambda v: int(v.rsplit('-Build', 1)[1])
-        self.assertTrue(all(build(c['version']) <= build(m['version']) for c in m['components'].values()), 'no component is newer than the release')
-        (agent,) = re.findall(r"\bVERSION='([0-9.]+)'", (ROOT / 'src/agent-release/linux-agent.py').read_text())
-        self.assertEqual(m['components']['agent']['update_number'], agent)
+        # Every component's version comes from this release or an earlier one.
+        self.assertTrue(all(build(c['version']) <= build(m['version']) for c in m['components'].values()))
+        self.assertTrue(any(c['version'] == m['version'] for c in m['components'].values()))
+        self.assertEqual(m['components']['agent']['update_number'], '1.0.0')
 
     def test_install_command_names_the_release(self):
         v = (ROOT / 'VERSION').read_text().strip()

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "product": "HyperX RMM",
-  "version": "1.0.1-Build002",
+  "version": "1.1.0-Build002",
   "previous": {
     "version": "1.0.0-Build001",
     "components": {
@@ -20,22 +20,22 @@
   "components": {
     "platform": {
       "title": "Installer and platform",
-      "version": "1.0.0-Build001",
+      "version": "1.1.0-Build002",
       "paths": [
         "installer",
         "packaging",
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "a932b4a4678279f46c81de55537382abf3190b0ccdac1733cfb1718928d16774"
+      "fingerprint": "7d56d69bc22b55db086217ea6eccf739e994b2c3ea9de9d06500ff583bfdb23b"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
-      "version": "1.0.0-Build001",
+      "version": "1.1.0-Build002",
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "742dae7618f4598913831067eed588bc38a0bfa05f8884f30d8e431b22d23ef0"
+      "fingerprint": "15e7b00ac7fb61b8bce6d5af46d68943e0048e25664ca21670cd20ef4d83d5c2"
     },
     "identity": {
       "title": "Sign-in and users",
@@ -47,36 +47,36 @@
     },
     "command": {
       "title": "Command, Patch Center and patching actions",
-      "version": "1.0.1-Build002",
+      "version": "1.0.0-Build001",
       "paths": [
         "src/command"
       ],
-      "fingerprint": "998fe3182899997f089cfd08d8b6afea1680a889643d102df2c088854c872cc2"
+      "fingerprint": "712676764df8f297d68e066cb882de814054d4ecd178cfa6649d4efa999e7ab1"
     },
     "remote": {
       "title": "Remote access and Script Library",
-      "version": "1.0.1-Build002",
+      "version": "1.0.0-Build001",
       "paths": [
         "src/remote"
       ],
-      "fingerprint": "ddaeef6a49f3efa197a6db6c99aa805168bf63643ef4893a0fe8593e5806cf1c"
+      "fingerprint": "a0a8f0b678aad22aa8c4e2fe1f7242e8c5fcfdcf53d1f32a7b278bf474309c4b"
     },
     "update-center": {
       "title": "Update Center",
-      "version": "1.0.0-Build001",
+      "version": "1.1.0-Build002",
       "paths": [
         "src/update-center"
       ],
-      "fingerprint": "f36d95800283a9ff8ad8caa59b09f4cc530b73cbffc852f8e919cd0ab5ed0ccd"
+      "fingerprint": "ce9b3a2c47654b942d8eb387da6c58a4b61b67e6fe69f35292bdef2ea65df928"
     },
     "agent": {
       "title": "Windows and Linux agent",
-      "version": "1.0.1-Build002",
+      "version": "1.0.0-Build001",
       "paths": [
         "src/agent-release"
       ],
-      "fingerprint": "87ab56ae441ca4802382e4539611002461ca8c8673713da0d65fef80c29c1722",
-      "update_number": "1.0.1"
+      "fingerprint": "f17a11118458dfc69868214a90e9452b5c4e65687d5653899b203a8f2b42970e",
+      "update_number": "1.0.0"
     },
     "proxmox": {
       "title": "Proxmox integration",
@@ -96,7 +96,6 @@
     }
   },
   "agent_labels": {
-    "1.0.0": "1.0.0-Build001",
-    "1.0.1": "1.0.1-Build002"
+    "1.0.0": "1.0.0-Build001"
   }
 }

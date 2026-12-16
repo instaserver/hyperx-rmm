@@ -3,13 +3,14 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
-## 1.0.1-Build002 — 2026-12-16
+## 1.1.0-Build002 — 2026-12-16
 
-- Remote desktop no longer freezes when someone is already signed in to the Windows device over Remote Desktop.
-  The session picker's new **Automatic** choice shows the console, or the signed-in Remote Desktop session while
-  the console is only at the sign-in screen. A screen capture that loses the display (a session moving between the
-  console and Remote Desktop) or its frame acknowledgements now recovers by itself instead of waiting for Disconnect
-  and Connect. Windows agent update 1.0.1.
+- Settings → Networks: change the administrator and agent networks from the dashboard. Saving updates every
+  settings file and the Nginx Proxy Manager proxy rules together and restarts the services. A change that would lock
+  out the browser making it is refused.
+- `hyperx-rmm-networks show|set` on the server does the same from the console and fixes a lockout.
+- Setup wizard: the network of the computer running the wizard is filled in as an administrator network, and setup
+  refuses administrator networks that would shut that computer out.
 
 ## 1.0.0-Build001 — 2026-12-16
 

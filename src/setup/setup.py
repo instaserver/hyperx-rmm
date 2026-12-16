@@ -62,7 +62,7 @@ def password_record(p):
     return {'salt': salt, 'hash': hashlib.pbkdf2_hmac('sha256', p.encode(), bytes.fromhex(salt), 600000).hex(), 'enabled': True}
 
 
-def validate(form):
+def validate(form, client=None):
     """Turn the submitted form into a plan. Raises Invalid with a message for the person."""
     need(isinstance(form, dict), 'Invalid request')
     get = lambda k: str(form.get(k) or '').strip()
@@ -79,6 +79,9 @@ def validate(form):
     except ValueError:
         raise Invalid('Server IP address: enter this server\'s IPv4 address on your network') from None
     admin = networks(form.get('admin_networks'), 'Administrator networks')
+    if client and not in_networks(admin, client):
+        raise Invalid(f'Administrator networks: your computer ({client}) is not in them, so HyperX RMM would refuse '
+                      f'this browser after setup. Add its network, such as {client_network(client)}.')
     agents = networks(form.get('agent_networks') or form.get('admin_networks'), 'Agent networks', 32)
     domain = get('host_domain').strip('.').lower()
     need(not domain or DNS.fullmatch(domain), 'Agent DNS domain: enter a domain such as corp.example.com, or leave it empty')
@@ -274,8 +277,21 @@ def stop_later(seconds):
 
 # ---------------------------------------------------------------------------------------------------- defaults
 
-def detect():
-    """Suggestions for the form: this server's address, its network and its name."""
+def in_networks(nets, address):
+    try:
+        a = ipaddress.IPv4Address(address)
+    except ValueError:
+        return False
+    return any(a in ipaddress.IPv4Network(n) for n in nets)
+
+
+def client_network(address):
+    """The /24 around a browser's address, offered as an administrator network."""
+    return str(ipaddress.IPv4Network(f'{address}/24', strict=False))
+
+
+def detect(client=None):
+    """Suggestions for the form: this server's address, its network and its name, plus the browser's network."""
     ip, net = None, None
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as so:
@@ -288,7 +304,13 @@ def detect():
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         pass
     fqdn = socket.getfqdn()
-    return {'server_ip': ip or '', 'admin_networks': net or '', 'server_name': socket.gethostname(),
+    admin = [net] if net else []
+    try:
+        if client and any(ipaddress.IPv4Address(client) in p for p in PRIVATE) and not in_networks(admin, client):
+            admin.append(client_network(client))
+    except ValueError:
+        pass
+    return {'server_ip': ip or '', 'admin_networks': '\n'.join(admin), 'server_name': socket.gethostname(),
             'host_domain': fqdn.split('.', 1)[1] if '.' in fqdn else ''}
 
 
@@ -364,7 +386,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(403, {'error': 'Open the setup link printed by the installer'})
             return
         if u.path == '/api/defaults':
-            self.send(200, detect())
+            self.send(200, detect(self.client_address[0]))
         elif u.path == '/api/status':
             self.send(200, JOB.view())
         else:
@@ -384,7 +406,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             need(0 < n <= 16384, 'Invalid request')
             form = json.loads(self.rfile.read(n))
             if u.path == '/api/check':
-                validate(form)
+                validate(form, self.client_address[0])
                 self.send(200, {'ok': True})
             elif u.path == '/api/finish':
                 need(JOB.state == 'done', 'Setup has not finished')
@@ -392,7 +414,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send(200, {'ok': True})
             elif u.path == '/api/apply':
                 need(not (SETUP / 'complete').exists(), 'Setup has already finished')
-                need(JOB.start(validate(form)), 'Setup is already running')
+                need(JOB.start(validate(form, self.client_address[0])), 'Setup is already running')
                 self.send(202, {'ok': True})
             else:
                 self.send(404, {'error': 'Not found'})
