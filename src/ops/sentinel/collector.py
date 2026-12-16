@@ -76,7 +76,7 @@ def advance(con,observations,now):
     for key,subject,lev,msg in changes:con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,key,subject,lev,msg))
     return changes
 
-def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now):
+def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None):
     obs={};hosts=[]; suppress=active_maintenance(lc,now)
     def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s)
     expected={**cfg['expected'],**registered}
@@ -121,14 +121,68 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now):
     for r in endpoints:
         muted=False
         r['maintenance']=muted; add('https:'+r['name'],r['name'],r['level'],r['status'],muted)
+    record_probes(con,probes,add,now)
     changes=advance(con,obs,now)
-    con.execute('DELETE FROM metrics WHERE ts<?',(int(now-31*86400),));con.execute('DELETE FROM events WHERE ts<?',(now-90*86400,))
+    close_removed_probes(con,probes,now)
+    # Hourly and daily rollups for long history (and probe uptime); raw retention follows Settings -> Metric history.
+    import hxhistory; hxhistory.rollup(con,now,'metrics','host')
+    con.execute('DELETE FROM events WHERE ts<?',(now-90*86400,))
     con.execute("DELETE FROM incidents WHERE state='clear' AND last<?",(now-90*86400,))
     inc=[]
     for r in con.execute("SELECT * FROM incidents WHERE state='open' ORDER BY CASE level WHEN 'critical' THEN 0 ELSE 1 END, first"):
         item=dict(r);o=obs.get(r['key']);item['observation']='maintenance' if o and o[3] else 'unavailable' if not o or o[1]=='unknown' else 'current';inc.append(item)
     con.commit()
-    return dict(version='1.1.0',sampled=now,hosts=hosts,endpoints=endpoints,incidents=inc,events=[dict(r) for r in con.execute('SELECT * FROM events ORDER BY id DESC LIMIT 100')],suppressed=sorted(suppress),observations=len(obs),metric_samples=con.execute('SELECT count(*) FROM metrics').fetchone()[0]),changes
+    return dict(version='1.1.0',sampled=now,hosts=hosts,endpoints=endpoints,probes=probe_rows(con,probes,now),probe_error=(probes or {}).get('error'),incidents=inc,events=[dict(r) for r in con.execute('SELECT * FROM events ORDER BY id DESC LIMIT 100')],suppressed=sorted(suppress),observations=len(obs),metric_samples=con.execute('SELECT count(*) FROM metrics').fetchone()[0]),changes
+
+# Uptime probes (hxprobes, configured on the Uptime probes page). Each run checks the due probes; a failing probe, and
+# one whose incident is still open, is checked on every run, so an incident opens or resolves after two checks in a row.
+PROBE_STATE=STATE/'probes.json'
+def run_probes(con,now):
+    import hxprobes
+    cfg=hxprobes.load()
+    try:last=json.loads(PROBE_STATE.read_text())
+    except (OSError,ValueError):last={}
+    last=last if isinstance(last,dict) else {}
+    sig=lambda pr:json.dumps(pr,sort_keys=True)
+    last={k:v for k,v in last.items() if isinstance(v,dict) and any(pr['id']==k and v.get('sig')==sig(pr) for pr in cfg['probes'])}
+    confirming={r[0][len('probe:'):] for r in con.execute("SELECT key FROM incidents WHERE key LIKE 'probe:%' AND state='open'")}
+    due=[pr for pr in cfg['probes'] if hxprobes.due(pr,last.get(pr['id']),now,pr['id'] in confirming)]
+    with cf.ThreadPoolExecutor(max_workers=16) as pool:fresh={r['id']:dict(r,sig=sig(pr)) for pr,r in zip(due,pool.map(hxprobes.run,due))}
+    state={**last,**fresh}
+    p.atomic(PROBE_STATE,json.dumps(state,allow_nan=False))
+    return dict(items=[dict(probe=pr,result=state.get(pr['id']),fresh=pr['id'] in fresh) for pr in cfg['probes']],error=cfg.get('error'))
+
+def record_probes(con,probes,add,now):
+    for item in (probes or {}).get('items',[]):
+        pr,r=item['probe'],item['result']
+        if not (pr['enabled'] and r and item['fresh']):continue
+        add('probe:'+pr['id'],pr['name'],r['level'],r['status'])
+        stamp=int(r['checked'])//60*60
+        if r.get('up') is not None:con.execute('INSERT OR REPLACE INTO metrics VALUES(?,?,?,?)',(stamp,'probe:'+pr['id'],'up',100 if r['up'] else 0))
+        if r.get('ms') is not None:con.execute('INSERT OR REPLACE INTO metrics VALUES(?,?,?,?)',(stamp,'probe:'+pr['id'],'ms',r['ms']))
+
+def close_removed_probes(con,probes,now):
+    # A deleted or paused probe cannot resolve its own incident: close it with a note, without a notification.
+    keep={'probe:'+i['probe']['id'] for i in (probes or {}).get('items',[]) if i['probe']['enabled']}
+    for r in con.execute("SELECT key,subject FROM incidents WHERE key LIKE 'probe:%' AND state='open'").fetchall():
+        if r['key'] in keep:continue
+        con.execute("UPDATE incidents SET state='clear',bad=0,good=0,last=? WHERE key=?",(now,r['key']))
+        con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,r['key'],r['subject'],'healthy','Closed: probe removed or paused'))
+
+def probe_rows(con,probes,now):
+    import hxhistory
+    out=[]
+    for item in (probes or {}).get('items',[]):
+        pr,r=item['probe'],item['result'] or {}; key='probe:'+pr['id']
+        row={k:pr[k] for k in ('id','name','kind','target','port','enabled','interval','severity')}
+        row.update({k:r.get(k) for k in ('level','status','ms','up','checked','code','loss','cert_days','cert_expires')})
+        if not pr['enabled']:row.update(level='disabled',status='Paused')
+        elif not r:row.update(level='unknown',status='Waiting for the first check')
+        row['uptime']={str(d):hxhistory.average(con,key,'up',d*86400,now,'host') for d in (1,7,30,90)}
+        row['days']=[dict(ts=x[0],up=round(x[1],2)) for x in con.execute("SELECT ts,avg FROM metrics_day WHERE name=? AND metric='up' AND ts>=? ORDER BY ts",(key,int(now)//86400*86400-29*86400))]
+        row['trend']=[dict(ts=x[0],ms=x[1]) for x in con.execute("SELECT (ts/900)*900,round(avg(value),1) FROM metrics WHERE host=? AND metric='ms' AND ts>=? GROUP BY ts/900 ORDER BY 1",(key,int(now-86400)))]
+        out.append(row)
+    return out
 
 def notify(changes):
     # Optional e-mail and Teams notification settings (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
@@ -147,8 +201,10 @@ def main():
     except Exception:ops={}
     comp=load(ROOT/'compliance.json');lc={}
     with cf.ThreadPoolExecutor(max_workers=8) as pool:endpoints=list(pool.map(probe,cfg['endpoints'].items()))
-    now=time.time()
-    with open_db(STATE/'history.sqlite3') as con: result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now)
+    with open_db(STATE/'history.sqlite3') as con:
+        try:probes=run_probes(con,time.time())
+        except Exception as e:probes={'items':[],'error':'Uptime probes failed ('+type(e).__name__+')'}
+        now=time.time(); result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes)
     prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
     if changes and cfg.get('notify') is True:
         try:result['notification']=notify(changes)

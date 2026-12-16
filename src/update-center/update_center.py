@@ -15,6 +15,7 @@ import releases as RL
 import hxsettings as HXS
 import hxnetworks
 import hxaudit  # HX RMM AUDIT 1.0.0
+import hxprobes, hxhistory
 import hxalerts
 
 ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
@@ -143,6 +144,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.networks(post, actor); return
             if path.startswith('/updates/api/audit'):
                 self.audit(post, path, u, actor); return
+            if path in ('/updates/api/probes', '/updates/api/history'):
+                self.monitoring(post, actor, path); return
             if path == '/updates/api/alerts':
                 self.alerts(post, actor); return
             if RL.route(self, post, path, u, actor):
@@ -194,6 +197,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.reply(404, {'error': 'Unknown route'})
         finally:
             c.close()
+
+    def monitoring(self, post, actor, path):
+        """Uptime probes (/etc/hyperx-rmm/probes.json) and Settings -> Metric history (/etc/hyperx-rmm/history.json).
+        Every signed-in user may read them; Read-only users are refused a change (and a test run) before this runs."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            d = self.data(); who = actor.get('user', '?')
+        try:
+            if path == '/updates/api/history':
+                if post:
+                    cfg = hxhistory.save(d)
+                    print('Metric history retention changed by %s: %s' % (who, json.dumps(cfg)), flush=True)
+                self.reply(200, {'settings': hxhistory.load(), 'limits': hxhistory.LIMITS, 'can_edit': not ops_read_only(actor)}); return
+            if post and d.get('action') == 'test':
+                # Runs the probe once from this server, as Sentinel would; nothing is saved.
+                self.reply(200, {'result': hxprobes.run(hxprobes.normalize_probe(dict(d.get('probe') or {}, id=None)))}); return
+            if post:
+                cfg = hxprobes.apply(d)
+                print('Uptime probes: %s %s by %s' % (d.get('action'), (d.get('probe') or {}).get('name') or d.get('id'), who), flush=True)
+            else:
+                cfg = hxprobes.load()
+        except ValueError as e:
+            raise Error(str(e)) from None
+        self.reply(200, {'probes': cfg['probes'], 'error': cfg.get('error'), 'can_edit': not ops_read_only(actor),
+                         'limits': {'probes': hxprobes.MAX_PROBES, 'intervals': hxprobes.INTERVALS}, 'cert_rules': hxprobes.cert_rules({})})
 
     def alerts(self, post, actor):
         """Settings -> Warnings & thresholds and a VM's expected replication interval (/etc/hyperx-rmm/alerts.json).
