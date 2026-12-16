@@ -40,13 +40,14 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks and approval requests. Nothing changes a device until an administrator approves it ([details](docs/AUTOMATION.md)) |
 | 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
-| 🔌 **Remote access** | Browser remote desktop, PowerShell, SSH terminal and file transfer; Script Library; session audit |
+| 🔌 **Remote access** | Browser remote desktop (multi-monitor), PowerShell, SSH terminal and file transfer; Script Library; session audit; optional session recording and user consent; Wake-on-LAN |
 | 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack and a signed webhook; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
 | 🔒 **Security posture** | Read-only checks on every device: antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🌐 **Network devices** | Switches, printers and UPS without an agent, read over SNMP v2c/v3 or ping: port, toner, battery and reachability alerts; read-only network scans from a Linux agent ([details](docs/NETWORK-DEVICES.md)) |
 | 🧾 **Software inventory** | Installed packages and programs, OS update level and hardware of every device, with a fleet-wide "where is it installed?" search |
 | 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each. Also covers Proxmox VE/Backup Server and Synology DSM advisories, the images on Docker hosts, and air-gapped sites through signed offline bundles |
+| 📊 **Reports** | Weekly or monthly PDF and CSV reports e-mailed to you: patch compliance, vulnerabilities (open, overdue, accepted, mean time to fix), inventory, backups, security posture and uptime, for every device or one device group ([details](docs/REPORTS.md)) |
 | 🧩 **Enterprise integrations** | Optional: audit and security events to a SIEM (CEF or JSON over syslog), tickets in Jira, ServiceNow, Zendesk or a webhook from incidents and vulnerabilities, read-only Intune and Entra ID sync that flags unmanaged devices |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
@@ -167,7 +168,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
 - [Secrets vault for scripts](docs/VAULT.md)
 - [Roles, permissions and four-eyes approval](docs/ROLES.md)
-- [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
+- [Remote access: terminal, desktop, files, scripts, recording, consent and Wake-on-LAN](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Uptime probes and metric history](docs/UPTIME-PROBES.md)
 - [Network devices: SNMP monitoring and network scans](docs/NETWORK-DEVICES.md)
@@ -175,6 +176,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
 - [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
+- [Scheduled PDF and CSV reports](docs/REPORTS.md)
 - [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)

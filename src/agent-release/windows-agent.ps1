@@ -237,6 +237,36 @@ function Send-HxFacts([string]$version) {
     Send-Report $key $p
     [IO.File]::WriteAllText($stamp,$version+' '+[string]$p.sampled)
 }
+# HX REMOTE EXTRAS 1.0.0: network adapters (MAC and IPv4 networks) for Wake-on-LAN, and the magic packet itself.
+function Get-HxNics {
+    $rows=@()
+    foreach($a in @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 8)){
+        $mac=([string]$a.MacAddress).Replace('-',':').ToLowerInvariant()
+        if($mac -cnotmatch '^[0-9a-f]{2}(:[0-9a-f]{2}){5}$'){continue}
+        $ips=@(Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {$_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1'} | Select-Object -First 4 | ForEach-Object {[string]$_.IPAddress+'/'+[string]$_.PrefixLength})
+        $rows+=@{name=([string]$a.Name).Substring(0,[Math]::Min(32,([string]$a.Name).Length));mac=$mac;ipv4=$ips}
+    }
+    return ,$rows
+}
+function Get-HxBroadcast([string]$ip,[int]$prefix){
+    $b=[Net.IPAddress]::Parse($ip).GetAddressBytes();[Array]::Reverse($b);$n=[uint64][BitConverter]::ToUInt32($b,0)
+    $size=[uint64][Math]::Pow(2,32-$prefix);$bc=[uint32](($n-($n%$size))+$size-1)
+    $o=[BitConverter]::GetBytes($bc);[Array]::Reverse($o);return ([Net.IPAddress]::new($o)).ToString()
+}
+function Send-HxWakeOnLan([string]$action){
+    if($action -cnotmatch '^wake_on_lan:([0-9a-f]{12}):((?:[0-9]{1,3}\.){3}[0-9]{1,3})$'){throw 'Invalid wake request'}
+    $mac=$Matches[1];$target=$Matches[2]
+    # Only the broadcast address of a network this computer is on: never a unicast or a foreign network.
+    $local=@(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Where-Object {$_.PrefixLength -ge 8 -and $_.PrefixLength -le 30} | ForEach-Object {Get-HxBroadcast ([string]$_.IPAddress) ([int]$_.PrefixLength)})
+    if($local -notcontains $target){throw 'Broadcast address is not on a local network'}
+    $packet=New-Object 'System.Collections.Generic.List[byte]'
+    for($i=0;$i -lt 6;$i++){$packet.Add(255)}
+    $raw=[byte[]](0..5|ForEach-Object{[Convert]::ToByte($mac.Substring($_*2,2),16)})
+    for($i=0;$i -lt 16;$i++){$packet.AddRange($raw)}
+    $bytes=$packet.ToArray();$udp=New-Object Net.Sockets.UdpClient
+    try{$udp.EnableBroadcast=$true;foreach($port in 9,7){[void]$udp.Send($bytes,$bytes.Length,$target,$port)}}finally{$udp.Close()}
+    return @{sent=$true;mac=(($mac -split '(..)' | Where-Object {$_}) -join ':');broadcast=$target;packets=2}
+}
 # HX Command. Fixed actions; never execute command text from the server.
 $commandPublic='__HX_COMMAND_XML_B64__'
 function Invoke-HxCommandTransport($body) {
@@ -250,6 +280,7 @@ function Test-HxAction($action){
     if($action -isnot [string]){return $false}
     if($action -cmatch '^shell_open:[0-9a-f]{32}$'){return $true}
     if($action -cmatch '^desktop_open:[0-9a-f]{32}$'){return $true}
+    if($action -cmatch '^wake_on_lan:[0-9a-f]{12}:(?:[0-9]{1,3}\.){3}[0-9]{1,3}$'){return $true}  # HX REMOTE EXTRAS 1.0.0
     # HX PATCH CENTER 1.8.0
     if($action -cin @('patch_inventory','patch_status')){return $true}
     if($action -cmatch '^patch_install:[0-9a-f]{32}:r[01]:[0-9a-f]{32}(?:,[0-9a-f]{32}){0,39}$'){return $true}
@@ -690,6 +721,7 @@ function Invoke-HxCommandCycle([string]$expected) {
                     if($j.action -cmatch '^patch_reboot:([0-9a-f]{32})$'){$stage='patch_reboot';$out.data=Request-HxPatchReboot $Matches[1];break}
                     if($j.action -cmatch '^shell_open:([0-9a-f]{32})$'){$stage='shell_start';$out.data=Start-HxAgentShell $Matches[1] $j.id;break}
                     if($j.action -cmatch '^desktop_open:([0-9a-f]{32})$'){$stage='desktop_start';$out.data=Start-HxAgentDesktop $Matches[1] $j.id;break}
+                    if($j.action -cmatch '^wake_on_lan:'){$stage='wake_on_lan';$out.data=Send-HxWakeOnLan $j.action;break}
                     $verb,$name=$j.action.Split(':',2);$svc=Get-Service -Name $name -ErrorAction Stop
                     if($svc.Name -cne $name){throw 'Service name mismatch'}
                     switch -CaseSensitive ($verb){'service_start'{Start-Service -InputObject $svc -ErrorAction Stop};'service_stop'{Stop-Service -InputObject $svc -ErrorAction Stop};'service_restart'{Restart-Service -InputObject $svc -ErrorAction Stop};default{throw 'Unsupported action'}}
@@ -997,6 +1029,9 @@ namespace HyperX {
 // Wire format broker -> agent: [kind u8][length u16 big-endian][payload] (same framing as the agent shell).
 public static class DeskWire {
     public const byte Info = 1, Tile = 2, FrameEnd = 3, Status = 4, Sessions = 5;
+    // HX REMOTE EXTRAS 1.0.0: capture -> broker answer to the consent prompt (1 byte: 1 allowed, 2 declined,
+    // 3 no answer, 4 nobody signed in and unattended sessions allowed, 5 nobody signed in and refused).
+    public const byte Consent = 9;
     public const int MaxPayload = 8 * 1024 * 1024;
     public static byte[] Header(byte type, int length) {
         return new byte[] { type, (byte)(length >> 24), (byte)(length >> 16), (byte)(length >> 8), (byte)length };
@@ -1089,6 +1124,10 @@ public static class AgentDesktop {
     static volatile uint selected;                  // 0 = automatic (see AutoSession)
     static volatile bool restart;
     static byte[] lastConfig, operatorFrame, lastFeatures;
+    // HX REMOTE EXTRAS 1.0.0: sessions whose user already allowed this remote session (no second prompt after a
+    // capture restart), and whether the current capture is still waiting for an answer (no Ctrl+Alt+Del or files).
+    static HashSet<uint> consented = new HashSet<uint>(); static volatile bool awaitingConsent;
+    public const int Declined = 6;
     static volatile int features; static bool clipKill; static int clipToOperator, clipFromOperator;   // HX WINDOWS AGENT FILES 1.6.0
     static string why;
     static ManualResetEvent finished;
@@ -1205,9 +1244,15 @@ public static class AgentDesktop {
             while (true) {
                 DeskWire.ReadExactly(c.FromChild, h, 5);
                 int len = (h[1] << 24) | (h[2] << 16) | (h[3] << 8) | h[4];
-                if ((h[0] < DeskWire.Info || h[0] > DeskWire.Status) && h[0] != DeskClip.Text || len < 0 || len > DeskWire.MaxPayload) throw new InvalidDataException("capture frame");
+                if ((h[0] < DeskWire.Info || h[0] > DeskWire.Status) && h[0] != DeskClip.Text && h[0] != DeskWire.Consent || len < 0 || len > DeskWire.MaxPayload) throw new InvalidDataException("capture frame");
                 if (len > body.Length) body = new byte[len];
                 DeskWire.ReadExactly(c.FromChild, body, len);
+                if (h[0] == DeskWire.Consent) {
+                    if (len < 1) continue;
+                    awaitingConsent = false;
+                    if (body[0] == 1 || body[0] == 4) lock (consented) consented.Add(c.Session);
+                    Log("consent session=" + c.Session + " answer=" + body[0]);
+                }
                 if (h[0] == DeskClip.Text) { if ((features & 2) == 0 || clipKill) continue; clipToOperator++; }
                 // Whole frames only: a capture restart never leaves a partial frame on the broker stream.
                 try { DeskWire.Send(toServer, gate, h[0], body, len); } catch { Finish("transport closed"); break; }
@@ -1225,6 +1270,16 @@ public static class AgentDesktop {
         try { c.FromChild.Close(); } catch { }
         CloseHandle(c.Thread); CloseHandle(c.Process);
         return code;
+    }
+    // HX REMOTE EXTRAS 1.0.0: the operator frame without the consent request for a session that already allowed it.
+    // Layout: [flags: 1 banner, 2 consent, 4 unattended allowed, 8 recorded][timeout seconds if consent][operator UTF-8].
+    static byte[] OperatorFrameFor(uint session) {
+        byte[] f = operatorFrame;
+        if (f == null || f.Length < 2 || (f[0] & 2) == 0) return f ?? new byte[0];
+        bool done; lock (consented) done = consented.Contains(session);
+        if (!done) return f;
+        byte[] g = new byte[f.Length - 1]; g[0] = (byte)(f[0] & ~6); Array.Copy(f, 2, g, 1, f.Length - 2);
+        return g;
     }
     static void Forward(byte kind, byte[] body, int len) {
         Capture c = current;
@@ -1251,6 +1306,7 @@ public static class AgentDesktop {
                 if (len > 0) DeskWire.ReadExactly(fromServer, body, len);
                 byte k = head[0];
                 if (k == 2) { Finish("closed by broker"); return; }
+                else if ((k == 14 || k >= 21 && k <= 29) && awaitingConsent) { }   // HX REMOTE EXTRAS 1.0.0
                 else if (k == 14) ThreadPool.QueueUserWorkItem(delegate { SendCtrlAltDel(); });
                 else if (k == 18 && len == 4) {
                     uint id = ((uint)body[0] << 24) | ((uint)body[1] << 16) | ((uint)body[2] << 8) | body[3];
@@ -1266,7 +1322,12 @@ public static class AgentDesktop {
                 else if (k >= 22 && k <= 29) DeskFiles.Post(k, body, len);
                 else if (k >= 10 && k <= 19) {
                     if (k == 15) { byte[] c = new byte[len]; Array.Copy(body, c, len); lastConfig = c; }
-                    if (k == 19) { byte[] c = new byte[len]; Array.Copy(body, c, len); operatorFrame = c; }
+                    if (k == 19) {
+                        byte[] c = new byte[len]; Array.Copy(body, c, len); operatorFrame = c;
+                        Capture cur = current; byte[] f = OperatorFrameFor(cur == null ? 0 : cur.Session);
+                        if (cur != null) awaitingConsent = f.Length > 0 && (f[0] & 2) != 0;
+                        Forward(19, f, f.Length); continue;
+                    }
                     Forward(k, body, len);
                 }
                 else { Finish("protocol error"); return; }
@@ -1284,6 +1345,7 @@ public static class AgentDesktop {
     // Returns a one-line summary for the endpoint log. Throws on setup failure.
     public static string Run(string ssh, string[] sshArgs, string header, string psExe, string agentPath, int maxSeconds, string log) {
         logPath = log; why = null; finished = new ManualResetEvent(false); selected = 0; restart = false; lastConfig = null; operatorFrame = null; current = null; lastFeatures = null; features = 0; clipToOperator = 0; clipFromOperator = 0;
+        consented = new HashSet<uint>(); awaitingConsent = false;
         clipKill = File.Exists(Path.Combine(Path.GetDirectoryName(agentPath), "remote-clipboard.disabled"));
         StringBuilder argText = new StringBuilder();
         foreach (string a in sshArgs) { if (argText.Length > 0) argText.Append(' '); argText.Append(Quote(a)); }
@@ -1354,6 +1416,7 @@ public static class AgentDesktop {
                         current = null;
                         uint code = Stop(c);
                         if (code == ScreenLost && c.Session == want) { lost = true; Log("capture lost the screen session=" + want + "; starting it again"); }
+                        if (code == Declined) { Log("session refused on the device session=" + c.Session); Finish("declined on the device"); break; }
                     }
                     if (lost) { freeLaunch = true; notBefore = DateTime.UtcNow.AddSeconds(2); finished.WaitOne(400); continue; }
                     if ((DateTime.UtcNow - windowStart).TotalSeconds > 60) { windowStart = DateTime.UtcNow; launches = 0; }
@@ -1361,7 +1424,7 @@ public static class AgentDesktop {
                     if (++launches > 6) { Status("Screen capture keeps stopping; see remote-desktop.log on the endpoint"); Finish("capture failing"); break; }
                     try {
                         c = Start(want, psExe, agentPath, job); current = c; waitingFor = want;
-                        if (operatorFrame != null) Forward(19, operatorFrame, operatorFrame.Length);
+                        if (operatorFrame != null) { byte[] f = OperatorFrameFor(want); awaitingConsent = f.Length > 0 && (f[0] & 2) != 0; Forward(19, f, f.Length); }
                         if (lastConfig != null) Forward(15, lastConfig, lastConfig.Length);
                         if (lastFeatures != null) Forward(20, lastFeatures, 1);
                         Log("capture started session=" + want + " launch=" + launches);
@@ -1851,6 +1914,12 @@ public static class DesktopCapture {
     static readonly AutoResetEvent wake = new AutoResetEvent(false);
     static volatile bool stop;
     static string bannerText; static Thread bannerThread;
+    // HX REMOTE EXTRAS 1.0.0: what the operator frame (19) asked for. No picture leaves this process before it
+    // arrived, and none before the signed-in user allowed the session when consent is required.
+    static volatile bool operatorKnown; static bool consentNeeded, consentDone, unattendedAllow, recorded, bannerWanted;
+    static int consentTimeout = 30; static string operatorName = "";
+    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int info, out IntPtr buffer, out int bytes);
+    [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
 
     // Settings (worker thread only).
     static int fps = 12, quality = 60, scale = 100, monitor = 0;
@@ -2095,18 +2164,24 @@ public static class DesktopCapture {
             case 20: if (len == 1) DeskClip.Enable((m[1] & 2) != 0); break;
             case 21: DeskClip.Receive(m); break;
             case 19: {
-                if (len < 1) return;
-                bool banner = (m[1] & 1) != 0; string who = len > 1 ? Encoding.UTF8.GetString(m, 2, Math.Min(len - 1, 128)) : "";
-                if (banner && bannerThread == null) ShowBanner(who); break;
+                if (len < 1 || operatorKnown) return;
+                int flags = m[1], at = 2;
+                if ((flags & 2) != 0) { if (len < 2) return; consentTimeout = Math.Min(90, Math.Max(10, (int)m[2])); at = 3; }
+                operatorName = len + 1 > at ? Encoding.UTF8.GetString(m, at, Math.Min(len + 1 - at, 128)) : "";
+                bannerWanted = (flags & 1) != 0; consentNeeded = (flags & 2) != 0; unattendedAllow = (flags & 4) != 0; recorded = (flags & 8) != 0;
+                operatorKnown = true;
+                if (bannerWanted && !consentNeeded && bannerThread == null) ShowBanner(operatorName); break;
             }
         }
     }
     // HX WINDOWS AGENT DESKTOP 2.6.0: seconds without a usable screen before the capture process gives up so the
     // helper can start a fresh one, and seconds to wait for frame acknowledgements before sending a full frame again.
     const int LostSeconds = 10, StallSeconds = 5;
+    // HX REMOTE EXTRAS 1.0.0: seconds to wait for the operator frame before streaming without one (an older broker).
+    const int OperatorWaitSeconds = 5;
     static int Loop() {
         try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
-        DateTime nextFrame = DateTime.UtcNow, nextDesk = DateTime.MinValue, nextMon = DateTime.MinValue;
+        DateTime nextFrame = DateTime.UtcNow, nextDesk = DateTime.MinValue, nextMon = DateTime.MinValue, loopStart = DateTime.UtcNow;
         DateTime failingSince = DateTime.MinValue, stalledSince = DateTime.MinValue;
         while (!stop) {
             DateTime now = DateTime.UtcNow;
@@ -2114,6 +2189,12 @@ public static class DesktopCapture {
             while (true) {
                 byte[] m; lock (queue) { if (queue.Count == 0) break; m = queue.Dequeue(); }
                 try { Apply(m); } catch { }
+            }
+            if (!operatorKnown && (now - loopStart).TotalSeconds < OperatorWaitSeconds) { wake.WaitOne(50); continue; }
+            if (consentNeeded && !consentDone) {
+                int verdict = AskConsent();
+                if (verdict >= 0) return verdict;
+                full = true; infoDirty = true; nextFrame = DateTime.UtcNow; continue;
             }
             if (now >= nextMon || infoDirty) { Monitors(); nextMon = now.AddSeconds(2); }
             if (infoDirty) SendInfo();
@@ -2153,8 +2234,81 @@ public static class DesktopCapture {
         return 0;
     }
 
+    // HX REMOTE EXTRAS 1.0.0: ask the signed-in user. Returns -1 to go on streaming, else the process exit code.
+    static string SessionUser() {
+        IntPtr buf; int bytes; string user = "", domain = "";
+        if (WTSQuerySessionInformationW(IntPtr.Zero, -1, 5, out buf, out bytes)) { user = Marshal.PtrToStringUni(buf) ?? ""; WTSFreeMemory(buf); }
+        if (user.Length > 0 && WTSQuerySessionInformationW(IntPtr.Zero, -1, 7, out buf, out bytes)) { domain = Marshal.PtrToStringUni(buf) ?? ""; WTSFreeMemory(buf); }
+        return user.Length == 0 ? "" : domain.Length > 0 ? domain + "\\" + user : user;
+    }
+    static void SendConsent(byte answer) { byte[] b = { answer }; DeskWire.Send(output, gate, DeskWire.Consent, b, 1); }
+    static int AskConsent() {
+        SyncDesktop();
+        string user = SessionUser();
+        // Nobody signed in, or the screen is locked or at the sign-in screen: there is nobody to click Allow.
+        if (user.Length == 0 || desktopName != "Default") {
+            if (!unattendedAllow) {
+                SendConsent(5);
+                DeskWire.SendText(output, gate, DeskWire.Status, "Nobody is signed in to allow the session, and the policy refuses unattended sessions");
+                return AgentDesktop.Declined;
+            }
+            SendConsent(4); consentDone = true;
+            if (bannerWanted && bannerThread == null) ShowBanner(operatorName);
+            return -1;
+        }
+        DeskWire.SendText(output, gate, DeskWire.Status, "Waiting for " + user + " to allow the session (" + consentTimeout + " s)");
+        int answer = ShowConsent(operatorName, consentTimeout, recorded);
+        if (answer == 0) return 0;   // the operator left while the prompt was open
+        SendConsent((byte)answer);
+        if (answer != 1) {
+            DeskWire.SendText(output, gate, DeskWire.Status, answer == 2 ? user + " declined the session" : "No answer from " + user + " within " + consentTimeout + " s");
+            return AgentDesktop.Declined;
+        }
+        consentDone = true;
+        // Input the operator sent while the prompt was open is dropped, never replayed.
+        lock (queue) { byte[][] rest = queue.ToArray(); queue.Clear(); foreach (byte[] q in rest) if (q[0] < 10 || q[0] > 13) queue.Enqueue(q); }
+        if (bannerWanted && bannerThread == null) ShowBanner(operatorName);
+        return -1;
+    }
+    // 1 allowed, 2 declined, 3 no answer in time, 0 the session ended while asking.
+    static int ShowConsent(string who, int seconds, bool rec) {
+        ConsentForm form = null;
+        Thread t = new Thread(delegate () { try { form = new ConsentForm(who, seconds, rec); Application.Run(form); } catch { } });
+        t.IsBackground = true; t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+        return form == null ? 3 : form.Answer;
+    }
+    sealed class ConsentForm : Form {
+        public int Answer = 3;
+        readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        int left;
+        public ConsentForm(string who, int seconds, bool rec) {
+            left = seconds;
+            Text = "HyperX remote session request"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
+            TopMost = true; StartPosition = FormStartPosition.CenterScreen; ShowInTaskbar = true; ControlBox = false;
+            Font = new Font("Segoe UI", 10f); ClientSize = new Size(460, 190); BackColor = Color.White;
+            Label msg = new Label(); msg.Location = new Point(18, 16); msg.Size = new Size(424, 92);
+            msg.Text = (who.Length > 0 ? who : "An administrator") + " (HyperX RMM) wants to see and control this screen." + (rec ? "\n\nThis session will be recorded." : "") + "\n\nAllow the remote session?";
+            Label count = new Label(); count.Location = new Point(18, 112); count.Size = new Size(424, 22); count.ForeColor = Color.DimGray;
+            Button allow = new Button(); allow.Text = "Allow"; allow.Location = new Point(244, 142); allow.Size = new Size(96, 32);
+            Button deny = new Button(); deny.Text = "Deny"; deny.Location = new Point(346, 142); deny.Size = new Size(96, 32);
+            allow.Click += delegate { Answer = 1; Close(); };
+            deny.Click += delegate { Answer = 2; Close(); };
+            Controls.Add(msg); Controls.Add(count); Controls.Add(allow); Controls.Add(deny);
+            AcceptButton = deny; CancelButton = deny;   // Enter or Esc never allows by accident
+            count.Text = "Denied automatically in " + left + " s";
+            timer.Interval = 1000;
+            timer.Tick += delegate {
+                if (stop) { Answer = 0; Close(); return; }
+                if (--left <= 0) { Answer = 3; Close(); return; }
+                count.Text = "Denied automatically in " + left + " s";
+                SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+            };
+            timer.Start();
+        }
+        protected override void OnShown(EventArgs e) { base.OnShown(e); Activate(); }
+    }
     static void ShowBanner(string who) {
-        bannerText = "HyperX remote session" + (who.Length > 0 ? " · " + who : "") + " can see and control this screen";
+        bannerText = "HyperX remote session" + (who.Length > 0 ? " · " + who : "") + " can see and control this screen" + (recorded ? " · recorded" : "");
         bannerThread = new Thread(delegate () { try { Application.Run(new Banner(bannerText)); } catch { } });
         bannerThread.IsBackground = true; bannerThread.SetApartmentState(ApartmentState.STA); bannerThread.Start();
     }
@@ -2306,6 +2460,7 @@ if($Mode -eq 'heartbeat'){
     try{$ts=(& "$env:WINDIR\System32\w32tm.exe" /query /status|Out-String);if($LASTEXITCODE -eq 0){if($ts -match 'Free-running System Clock|Local CMOS Clock|(?m)^Stratum:\s+0\b|(?m)^Leap Indicator:\s+3\b'){$r.checks['Time synchronization']='warning'}elseif($ts -match '(?m)^Stratum:\s+(?:[1-9]|1[0-5])\b' -and $ts -match '(?m)^Leap Indicator:\s+0\b' -and $ts -match '(?m)^Source:\s+\S'){$r.checks['Time synchronization']='healthy'}}}catch{}
 }
 if($Mode -eq 'heartbeat'){try{$r.advanced=Get-HxAdvanced}catch{}}
+if($Mode -eq 'heartbeat'){try{$r.nics=@(Get-HxNics)}catch{}}  # HX REMOTE EXTRAS 1.0.0: Wake-on-LAN
 $r.host=$hostName;$r.kind='windows';$r.sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 Send-Report $key $r
 if($Mode -eq 'patch'){

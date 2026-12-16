@@ -1,0 +1,15 @@
+[Unit]
+Description=HyperX RMM scheduled reports: build and e-mail the PDF and CSV reports that are due
+After=network-online.target
+[Service]
+Type=oneshot
+# Root: reads the notification settings (/etc/hyperx-rmm/notify.json, root only) and the vulnerability store.
+ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/common/hxreports.py run
+TimeoutStartSec=600
+UMask=0007
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hyperx-rmm/reports /var/lib/hyperx-rmm/groups

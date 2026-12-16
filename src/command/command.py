@@ -92,6 +92,8 @@ def mutation_allowed(host,kind,action):
     if action.startswith('desktop_open:'):return kind=='windows' and bool(windows_desktop.WIRE.fullmatch(action)) and windows_desktop.allowed(host)
     if action.startswith(('patch_install:','patch_reboot:')):return patch_center.allowed(host,kind,action)  # HX PATCH CENTER 1.0.0
     if action.startswith('pve_'):return node_maintenance.allowed(host,kind,action)  # HX NODE MAINTENANCE 1.0.0
+    if action.startswith('consent_ask:'):return kind=='linux' and bool(CONSENT_WIRE.fullmatch(action))  # HX REMOTE EXTRAS 1.0.0
+    if action.startswith('wake_on_lan:'):return bool(hxwake.WIRE.fullmatch(action)) and hxwake.enabled()
     if action.startswith('net_scan:'):return network_discovery.allowed(host,kind,action)  # HX NETWORK DISCOVERY 1.0
     if ':' not in action:return True
     if action.startswith('process_stop:'):
@@ -161,7 +163,9 @@ def shell_request(conn,broker_uid):
         raw=b''
         while not raw.endswith(b'\n'):
             b=conn.recv(4096);need(b and len(raw)+len(b)<=4096,'Invalid request');raw+=b
-        d=json.loads(raw);need(isinstance(d,dict) and set(d)=={'op','host','actor'} and d['op'] in ('open','desktop'),'Invalid request')
+        d=json.loads(raw)
+        if isinstance(d,dict) and d.get('op')=='consent':consent_request(conn,d);return  # HX REMOTE EXTRAS 1.0.0
+        need(isinstance(d,dict) and set(d)=={'op','host','actor'} and d['op'] in ('open','desktop'),'Invalid request')
         host=d['host'];actor=d['actor'];need(isinstance(host,str) and NAME.fullmatch(host),'Invalid host');need(isinstance(actor,str) and 0<len(actor)<=64 and actor.isprintable(),'Invalid operator')
         ident=(host,'windows');desk=d['op']=='desktop';policy=windows_desktop if desk else windows_shell;wire=('desktop_open:' if desk else 'shell_open:')
         with LOCK,db() as c:
@@ -192,6 +196,54 @@ def shell_request(conn,broker_uid):
         try:conn.sendall(json.dumps({'error':str(e)[:200] if isinstance(e,Error) else 'Shell request rejected'}).encode()+b'\n')
         except OSError:pass
     finally:conn.close()
+# HX REMOTE EXTRAS 1.0.0: the broker asks a Linux agent to show Allow / Deny to the person at its graphical desktop
+# before a remote terminal starts. The answer comes back as the job result; the broker decides from it.
+import hxwake
+CONSENT_WIRE=re.compile(r'consent_ask:([1-9][0-9]):([01]):([a-z][a-z0-9_.-]{1,31})\Z')
+CONSENT_ANSWERS=('allowed','declined','timeout','nobody','unavailable')
+def consent_request(conn,d):
+    need(set(d)=={'op','host','actor','timeout','recorded'},'Invalid request')
+    host,actor,seconds,rec=d['host'],d['actor'],d['timeout'],d['recorded']
+    need(isinstance(host,str) and NAME.fullmatch(host),'Invalid host');need(type(seconds) is int and 10<=seconds<=90 and type(rec) is bool,'Invalid request')
+    wire=f'consent_ask:{seconds}:{int(rec)}:{actor}' if isinstance(actor,str) else '';need(CONSENT_WIRE.fullmatch(wire),'Invalid operator')
+    with LOCK,db() as c:
+        now=time.time();clean(c,now)
+        need(available(),'Command execution disabled or maintenance/update active')
+        need(registered().get(host)=='linux','Not an enrolled Linux agent')
+        need(channel_ready(host,'linux'),'Agent command channel not connected')
+        need(not c.execute("SELECT 1 FROM jobs WHERE host=? AND state IN ('queued','dispatched','running')",(host,)).fetchone(),'The agent on '+host+' is busy with another job; try again in a minute')
+        need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
+        j=secrets.token_hex(16);c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,'linux',wire,now,now+45,actor+' via Remote terminal (consent prompt)','queued',None,None,None))
+        WAKE.notify_all()
+    conn.settimeout(seconds+70);deadline=time.monotonic()+seconds+60
+    while time.monotonic()<deadline:
+        with LOCK,db() as c:row=c.execute('SELECT state,result FROM jobs WHERE id=?',(j,)).fetchone()
+        if row['state']=='completed':
+            answer=(json.loads(row['result'] or '{}') or {}).get('answer');need(answer in CONSENT_ANSWERS,'Invalid consent answer from the agent')
+            conn.sendall(json.dumps({'answer':answer}).encode()+b'\n');return
+        need(row['state'] not in ('failed','expired','canceled'),'The agent on '+host+' could not ask for consent; update the agent')
+        time.sleep(0.5)
+    raise Error('No consent answer from the agent on '+host)
+def wake_plan(host):
+    """HX REMOTE EXTRAS 1.0.0: can HOST be woken, and through which agent."""
+    need(isinstance(host,str) and NAME.fullmatch(host),'Invalid device')
+    need(hxwake.enabled(),'Wake-on-LAN is turned off on this server')
+    agents=fleet();target=next((a for a in agents if a['name']==host),None);need(target,'Not an enrolled device')
+    if target['online']:return {'host':host,'online':True,'possible':False,'reason':host+' is already online'}
+    p=hxwake.plan(host,[a for a in agents if a['ready']])
+    return dict(p,host=host,online=False,possible='peer' in p)
+def wake(host,confirm,actor,client):
+    need(confirm is True,'Confirm the wake request')
+    with LOCK,db() as c:
+        need(available(),'Command execution disabled or maintenance/update active')
+        p=wake_plan(host);need(p['possible'],p.get('reason','Cannot wake '+str(host)))
+        now=time.time();clean(c,now);peer=p['peer'];wire=hxwake.wire(p['mac'],p['broadcast'])
+        need(not c.execute("SELECT 1 FROM jobs WHERE host=? AND state IN ('queued','dispatched','running')",(peer,)).fetchone(),'The agent on '+peer+' is busy with another job; try again in a minute')
+        need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
+        j=secrets.token_hex(16);c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,peer,p['peer_kind'],wire,now,now+300,actor+' @ '+client+' via Wake-on-LAN for '+host,'queued',None,None,None))
+        WAKE.notify_all()
+    hxaudit.record('command','device.wake',actor,client,host,'ok',{'peer':peer,'mac':p['mac'],'network':p['network'],'job':j})
+    return {'id':j,'host':host,'peer':peer,'network':p['network'],'mac':p['mac']}
 def shell_attach(host,kind,r,request):
     need(kind=='windows' and isinstance(r,dict) and set(r)=={'mode','host','kind','token','agent_version'} and r['host']==host and r['kind']==kind,'Invalid shell attach')
     token=r['token'];need(isinstance(token,str) and windows_shell.TOKEN.fullmatch(token) and windows_shell.agent_version_ok(r['agent_version']),'Invalid shell attach')
@@ -396,6 +448,10 @@ class Web(http.server.BaseHTTPRequestHandler):
                     try:items=hxcompliance.load()
                     except ValueError:items=[]
                 self.reply(200,{'endpoints':items});return
+            if p==PREFIX+'api/wake':  # HX REMOTE EXTRAS 1.0.0: Wake-on-LAN through a peer agent
+                if post:d=self.data();self.reply(200,wake(d.get('host'),d.get('confirm'),actor['user'],self.headers['X-HX-Client']))
+                else:self.reply(200,wake_plan(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('host',[''])[0]))
+                return
             if post and p==PREFIX+'api/run':
                 d=self.data();self.reply(200,{'id':create(d.get('host'),d.get('action'),d.get('confirm'),actor['user']+' @ '+self.headers['X-HX-Client'])});return
             if post and p==PREFIX+'api/bulk':

@@ -298,7 +298,7 @@ def classify(service, path, body=None, query=None):
             return 'proxmox', []
         if sub.startswith('integrations/'):
             return 'settings', []
-        if sub in ('api/run', 'api/bulk'):
+        if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body
             return 'commands', _hosts(body, 'host', 'hosts')
         if sub == 'api/ack':
             return 'commands', STOP
@@ -306,6 +306,8 @@ def classify(service, path, body=None, query=None):
     if service == 'remote':
         if path.endswith('/ws'):
             return 'remote', _hosts(query or {}, 'host')
+        if '/recordings/' in path:   # session recordings show screens and terminal output: Administrator-only
+            return 'admin', []
         if '/scripts/api/' in path:
             op = path.split('/scripts/api/', 1)[1]
             if op in ('vault', 'vault/delete'):   # the secrets vault is Administrator-only
@@ -321,6 +323,8 @@ def classify(service, path, body=None, query=None):
         if path.startswith('/api/proxmox'):
             return 'proxmox', []
         if path.startswith('/api/automation'):   # workflows act on devices by themselves: Settings, like other server-wide setup
+            return 'settings', []
+        if path.startswith('/api/reports'):   # report schedules e-mail data about every device: Settings, like notifications
             return 'settings', []
         return 'settings', []
     if service == 'identity':
