@@ -1,8 +1,11 @@
-"""HyperX RMM Vulnerability Intelligence 1.0: the "Vulnerability feeds" card and wizard on the Integrations page.
+"""HyperX RMM Vulnerability Intelligence 1.1: the "Vulnerability feeds" card and wizard on the Integrations page.
 
 Settings: /etc/hyperx-rmm/integrations/vulnerabilities.json (root only, 0600), read by hyperx-rmm-vuln (ops/vuln/hxvuln.py)
-    {"enabled": true, "feeds": {"osv": true, "msrc": true, "kev": true, "epss": true, "nvd": false},
-     "nvd_api_key": "", "notify": "high", "msrc_months": 6, "hide_unimportant": true, "changed": ..., "changed_by": ...}
+    {"enabled": true, "feeds": {"osv": true, "msrc": true, "kev": true, "epss": true, "nvd": false,
+                                "proxmox": true, "synology": true, "docker": true},
+     "nvd_api_key": "", "notify": "high", "msrc_months": 6, "hide_unimportant": true, "offline": false,
+     "changed": ..., "changed_by": ...}
+"offline": true means the server downloads nothing; the feeds come from signed bundles (hyperx-rmm-vuln bundle import).
 
 Off by default. The NVD API key never goes back to the browser; the page only learns whether one is set.
 Routes (after api/): vuln/save, vuln/run, vuln/off, vuln/accept, vuln/unaccept.
@@ -14,7 +17,7 @@ An accepted risk only hides a finding from alerts and the open counts until its 
 """
 import json, os, pathlib, re, subprocess, time
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
 FILE = DIR / 'vulnerabilities.json'
 EXCEPTIONS = DIR / 'vulnerability-exceptions.json'
@@ -23,10 +26,13 @@ CVE_ID = re.compile(r'(?:CVE-\d{4}-\d{4,7}|[A-Z][A-Z0-9]{1,15}-[A-Za-z0-9:._-]{3
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,62}')
 SLA_LEVELS = ('critical', 'high', 'medium', 'low')
 SNAPSHOT = pathlib.Path(os.environ.get('HX_VULN_SNAPSHOT', '/var/lib/hyperx-rmm/ops/vulnerabilities.json'))
+BUNDLE = pathlib.Path(os.environ.get('HX_VULN_BUNDLE', '/var/lib/hyperx-rmm/vuln/feeds/bundle.json'))
+TRUSTED = DIR / 'vulnerability-bundle.pub'
 UNIT = 'hyperx-rmm-vuln.service'
-FEEDS = ('osv', 'msrc', 'kev', 'epss', 'nvd')
+FEEDS = ('osv', 'msrc', 'kev', 'epss', 'nvd', 'proxmox', 'synology', 'docker')
 NOTIFY = ('off', 'low', 'medium', 'high', 'critical')
-DEFAULTS = dict(enabled=False, feeds=dict(osv=True, msrc=True, kev=True, epss=True, nvd=False), nvd_api_key='', notify='high', msrc_months=6, hide_unimportant=True,
+DEFAULTS = dict(enabled=False, feeds=dict(osv=True, msrc=True, kev=True, epss=True, nvd=False, proxmox=True, synology=True, docker=True), nvd_api_key='', notify='high',
+                msrc_months=6, hide_unimportant=True, offline=False,
                 sla=dict(critical=7, high=30, medium=90, low=180))
 
 
@@ -100,6 +106,11 @@ def public():
         s = json.loads(SNAPSHOT.read_text())
         out['last'] = dict(sampled=s.get('sampled'), enabled=s.get('enabled'), feeds=s.get('feeds') or {}, summary=s.get('summary') or {})
     except (OSError, ValueError): out['last'] = None
+    out['bundle'] = None; out['bundle_key'] = TRUSTED.exists()
+    try:
+        b = json.loads(BUNDLE.read_text())
+        if isinstance(b, dict): out['bundle'] = {k: b.get(k) for k in ('created', 'imported', 'files', 'bytes', 'fingerprint')}
+    except (OSError, ValueError): pass
     return out
 
 
@@ -107,7 +118,9 @@ def clean(body, old):
     need(isinstance(body, dict), 'Invalid request')
     feeds = body.get('feeds'); need(isinstance(feeds, dict), 'Choose the feeds')
     d = dict(enabled=True, feeds={k: feeds.get(k) is True for k in FEEDS})
-    need(d['feeds']['osv'] or d['feeds']['msrc'], 'Turn on at least one of the OSV.dev (Linux) or Microsoft (Windows) feeds')
+    need(d['feeds']['osv'] or d['feeds']['msrc'] or d['feeds']['proxmox'] or d['feeds']['synology'], 'Turn on at least one of the OSV.dev (Linux), Microsoft (Windows), Proxmox or Synology feeds')
+    d['offline'] = body.get('offline') is True
+    if d['offline']: d['feeds']['nvd'] = False  # the NVD is an online lookup
     need(body.get('notify') in NOTIFY, 'Choose when to send alerts'); d['notify'] = body['notify']
     m = body.get('msrc_months'); need(type(m) is int and 1 <= m <= 24, 'Microsoft history: 1 to 24 months'); d['msrc_months'] = m
     d['hide_unimportant'] = body.get('hide_unimportant') is not False
@@ -135,7 +148,7 @@ def handle(r, d, who, log):
     if r == 'vuln/save':
         old = load(); new = clean(d, old); new.update(changed=time.time(), changed_by=who); _write(new)
         on = [k for k in FEEDS if new['feeds'][k]]
-        log(who, 'Vulnerability feeds turned on: ' + ', '.join(on) + '; alerts: ' + new['notify'])
+        log(who, 'Vulnerability feeds turned on: ' + ', '.join(on) + '; alerts: ' + new['notify'] + ('; offline (signed bundles only)' if new['offline'] else ''))
         return dict(public(), started=start_run())
     if r == 'vuln/off':
         old = load(); old.update(enabled=False, changed=time.time(), changed_by=who); _write(old)

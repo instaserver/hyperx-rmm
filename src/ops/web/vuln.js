@@ -1,4 +1,4 @@
-/* HyperX RMM Vulnerability Intelligence 1.0 and Software inventory 1.0. Every value is rendered as text (CSP: no
+/* HyperX RMM Vulnerability Intelligence 1.1 and Software inventory 1.0. Every value is rendered as text (CSP: no
    inline script). Nothing on these pages changes a device: fixes are approved in Patch management. The only thing
    saved from here is an accepted risk (who, why, until when), through the Integrations service. */
 (()=>{'use strict';const $=id=>document.getElementById(id);if(!$('vulnerabilities')||!$('inventory'))return;
@@ -27,7 +27,7 @@ let V=null,vBusy=false,shown=150;
 function vState(){const s=$('vx-state');if(!V){s.textContent='Waiting for the collector';s.className='tag';return;}
  if(V.waiting){s.textContent='Waiting for the first run';s.className='tag';return;}
  if(!V.enabled){s.textContent='Off';s.className='tag';return;}
- const bad=Object.values(V.feeds||{}).filter(f=>!f.ok).length;s.textContent=(bad?bad+' feed'+(bad>1?'s':'')+' failed · ':'')+'Checked '+when(V.sampled);s.className='tag'+(bad?' vx-tag-warn':'');}
+ const bad=Object.values(V.feeds||{}).filter(f=>!f.ok).length;s.textContent=(bad?bad+' feed'+(bad>1?'s':'')+' failed · ':'')+'Checked '+when(V.sampled)+(V.offline?(V.bundle?' · offline, bundle of '+day(V.bundle.created):' · offline, no bundle imported'):'');s.className='tag'+(bad?' vx-tag-warn':'');}
 function vOff(){const box=$('vx-body');box.replaceChildren();const c=n('div','panel vx-off');
  add(c,n('h2','',V&&V.waiting?'Waiting for the first run':'Vulnerability Intelligence is off'),
   n('p','',V&&V.waiting?'The collector runs every 15 minutes. Software inventory arrives from each agent after its next patch scan (every 6 hours).':'Turn it on under Integrations > Vulnerability feeds. HyperX RMM then downloads public vulnerability feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS) and compares them with the software your agents report. Device names and package lists never leave this server.'));
@@ -48,14 +48,16 @@ function cveCard(c){const d=n('details','vx-cve');d.dataset.level=TONE[c.level]|
   body.append(facts);if(c.kev&&c.kev.action)body.append(n('p','vx-note','CISA required action: '+c.kev.action));
   const fix=n('div','vx-fix');add(fix,n('h4','','Proposed fix'),n('p','',c.fix.text));
   if(c.fix.command){const pre=n('pre','vx-code',c.fix.command);add(fix,pre);}
-  const go=n('a','button','Review updates in Patch management');go.href='?view=updates&approval=unreviewed#patches';fix.append(go);
+  if(c.hosts.some(h=>!h.image&&h.kind!=='nas')){const go=n('a','button','Review updates in Patch management');go.href='?view=updates&approval=unreviewed#patches';fix.append(go);}
   if(c.fix.url&&safeUrl(c.fix.url)){const kb=n('a','button secondary','Update catalog');kb.href=c.fix.url;kb.target='_blank';kb.rel='noopener noreferrer';fix.append(kb);}
-  fix.append(n('p','muted small','Nothing runs automatically. Review the fix, then approve it in Patch management (a Proxmox snapshot is taken first when that integration is connected).'));body.append(fix);
-  body.append(n('h4','','Affected devices'),table(['Device','Package','Installed','Fixed in','Confidence','Fix by','Actions'],c.hosts.map(h=>{const dev=n('a','',h.host);dev.href='#device/'+encodeURIComponent(h.host)+'/agents';
-   const acts=n('span','vx-acts');if(!h.accepted)acts.append(patchLink(h.host));if(h.fix&&h.fix.command)acts.append(copyButton(h.fix.command,'Copy command'));
+  fix.append(n('p','muted small',c.hosts.every(h=>h.image||h.kind==='nas')?'Nothing runs automatically. HyperX RMM does not pull images, recreate containers or update DSM: do it when it suits you, and the next check closes the finding.':'Nothing runs automatically. Review the fix, then approve it in Patch management (a Proxmox snapshot is taken first when that integration is connected).'));body.append(fix);
+  body.append(n('h4','','Affected devices'),table(['Device','Package','Installed','Fixed in','Confidence','Fix by','Actions'],c.hosts.map(h=>{let dev;if(h.kind==='nas'){dev=n('span','',h.host);}else{dev=n('a','',h.host);dev.href='#device/'+encodeURIComponent(h.host)+'/agents';}
+   const acts=n('span','vx-acts');if(!h.accepted&&!h.image&&h.kind!=='nas')acts.append(patchLink(h.host));if(h.fix&&h.fix.command)acts.append(copyButton(h.fix.command,'Copy command'));
+   if(h.fix&&h.fix.kind==='nas'&&safeUrl(h.fix.url)){const a=n('a','button secondary vx-copy','Advisory');a.href=h.fix.url;a.target='_blank';a.rel='noopener noreferrer';acts.append(a);}
    acts.append(h.accepted&&h.accepted.host===h.host?removeButton(c.cve,h.host):h.accepted?'':acceptButton(c,h.host));
    const due=h.accepted?n('span','vx-accepted-text','Accepted until '+day(h.accepted.until)):h.due?n('span',h.overdue?'vx-overdue-text':'',untilText(h.due).replace(/^by /,'')):'No target (no fix yet)';
-   return [add(n('span'),dev,h.protected?n('span','vx-pill vx-prot','Protected'):null),(h.binaries&&h.binaries.length?h.binaries.join(', '):h.package),h.installed,h.fixed||'No fix yet',h.confidence,due,acts];})));
+   const what=h.image?add(n('span'),n('span','',h.package),n('br'),n('span','muted small','Containers: '+h.image.containers.map(x=>x.name+(x.state==='running'?'':' ('+x.state+')')).join(', '))):(h.binaries&&h.binaries.length?h.binaries.join(', '):h.package);
+   return [add(n('span'),dev,h.kind==='nas'?n('span','vx-pill vx-prot','NAS'):null,h.image?n('span','vx-pill vx-prot','Image'):null,h.protected?n('span','vx-pill vx-prot','Protected'):null),what,h.installed,h.fixed||'No fix yet',h.confidence,due,acts];})));
   const all=c.hosts.find(h=>h.accepted&&h.accepted.host==='');
   const risk=n('div','vx-risk');if(all)add(risk,n('p','',`Risk accepted on every device until ${day(all.accepted.until)} by ${all.accepted.by}: “${all.accepted.reason}”`),removeButton(c.cve,''));
   else if(c.hosts.length>1)add(risk,n('p','muted small','Not patching this yet? Record why, and until when, so it stops counting as open and stops alerting.'),acceptButton(c,''));
@@ -84,7 +86,11 @@ function vRender(){vState();const box=$('vx-body');if(!V||V.waiting||!V.enabled)
  const feeds=$('vx-feeds');feeds.replaceChildren();for(const [k,f] of Object.entries(V.feeds||{}))feeds.append(n('span','vx-pill '+(f.ok?'vx-ok':'vx-bad'),k+(f.ok?'':' failed')+(f.error?': '+f.error:'')));
  const hosts=new Set();for(const c of V.cves||[])for(const h of c.hosts)hosts.add(h.host);const sel=$('vx-host'),cur=sel.value;sel.replaceChildren(add(n('option','','All devices'),));sel.firstChild.value='';
  for(const h of [...hosts].sort()){const o=n('option','',h);o.value=h;sel.append(o);}sel.value=hosts.has(cur)?cur:'';
- list();const cov=Object.entries(V.coverage||{}).filter(([,v])=>!/^(OSV|MSRC) /.test(v));$('vx-coverage').replaceChildren(cov.length?table(['Device','Not checked because'],cov.sort()):n('p','muted','Every device with a software inventory is checked.'));
+ list();const cov=Object.entries(V.coverage||{}).filter(([,v])=>!/^(OSV|MSRC|Synology advisories:) /.test(v));
+ const im=V.containers||[];$('vx-images-head').hidden=$('vx-images').hidden=!V.containers;
+ $('vx-images').replaceChildren(im.length?table(['Docker host','Image','Containers','Operating system','Vulnerabilities','Checked'],im.map(r=>[r.host,r.image,r.containers.join(', ')+(r.running?' ('+r.running+' running)':''),r.os,r.checked?r.cves:'—',r.checked?'Yes':(r.reason||'No')])):n('p','muted','No containers on the Docker hosts yet. Images are read through the Script Library every 6 hours.'));
+ const nas=V.nas||[];$('vx-nas-head').hidden=$('vx-nas').hidden=!V.nas;
+ $('vx-nas').replaceChildren(nas.length?table(['NAS','Model','DSM version','Vulnerabilities'],nas.map(r=>[r.name,r.model,r.firmware||'Not read yet',r.cves])):n('p','muted','No NAS under Integrations > Synology.'));$('vx-coverage').replaceChildren(cov.length?table(['Device','Not checked because'],cov.sort()):n('p','muted','Every device with a software inventory is checked.'));
  $('vx-resolved').replaceChildren((V.resolved||[]).length?table(['Device','CVE','Package','First seen','Resolved'],V.resolved.map(r=>[r.host,r.cve,r.package,day(r.first_seen),when(r.resolved_at)])):n('p','muted','No findings resolved in the last 30 days.'));
  const ex=(V.exceptions||[]).map(e=>[e.cve,e.host||'Every device',e.reason,e.by,day(e.until),removeButton(e.cve,e.host)]).concat((V.exceptions_expired||[]).map(e=>[e.cve,e.host||'Every device',e.reason,e.by,'Ended '+day(e.until),'']));
  $('vx-exceptions').replaceChildren(ex.length?table(['CVE','Device','Reason','Accepted by','Until',''],ex):n('p','muted','No accepted risks. Use Accept risk on a vulnerability to record why it is not fixed yet.'));
