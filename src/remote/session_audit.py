@@ -25,7 +25,7 @@ def _file():
 def _forward(rec):
     """The same session in the audit log: remote.session.start / remote.session.end."""
     result = {'failure': 'failed', 'refused': 'refused'}.get(rec.get('result'), 'ok')
-    detail = {k: rec[k] for k in ('id', 'kind', 'duration', 'bytes', 'script', 'run') if k in rec}
+    detail = {k: rec[k] for k in ('id', 'kind', 'duration', 'bytes', 'script', 'run', 'recorded', 'consent') if k in rec}
     detail['session'] = KINDS.get(rec.get('kind'), rec.get('kind'))
     if rec['event'] == 'end':
         detail['ended'] = rec.get('result')
