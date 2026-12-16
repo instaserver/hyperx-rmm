@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 const sid=new URLSearchParams(location.search).get('id')||'';
 const MAGIC='HXREC1\n',decoder=new TextDecoder();
 const canvas=$('screen'),ctx=canvas.getContext('2d',{alpha:false});
-let meta=null,term=null,gen=0,chain=Promise.resolve(),position=0,total=0;
+let meta=null,term=null,gen=0,chain=Promise.resolve(),position=0,total=0,finished=false;
 const clock={base:0,t0:performance.now(),speed:1,paused:false,
  now(){return this.paused?this.base:this.base+(performance.now()-this.t0)*this.speed;},
  set(ms){this.base=ms;this.t0=performance.now();},
@@ -39,7 +39,7 @@ function apply(type,body){
 }
 
 async function play(from){
- const mine=++gen;position=0;chain=Promise.resolve();overlay('');
+ const mine=++gen;position=0;finished=false;chain=Promise.resolve();overlay('');if(clock.paused)clock.resume();$('play').textContent='Pause';
  if(meta.kind==='desktop'){canvas.width=1;canvas.height=1;}else term.reset();
  clock.set(from||0);
  let res;
@@ -68,11 +68,11 @@ async function play(from){
    if(++count%30===0)await chain;  // keep the picture close to the clock while fast-forwarding
   }
   await chain;if(mine!==gen)return;
-  position=Math.max(position,total);showTime();status('Finished');overlay(meta.truncated?'The recording stops here: it reached its size limit or the server could not write more.':'');
+  position=Math.max(position,total);showTime();status('Finished');finished=true;$('play').textContent='Play again';overlay(meta.truncated?'The recording stops here: it reached its size limit or the server could not write more.':'');
  }catch(e){if(mine===gen){status(e.message);overlay('Playback stopped: '+e.message);}}
 }
 
-$('play').onclick=()=>{if(clock.paused){clock.resume();$('play').textContent='Pause';status('Playing');}else{clock.pause();$('play').textContent='Play';status('Paused');}};
+$('play').onclick=()=>{if(finished){play(0);return;}if(clock.paused){clock.resume();$('play').textContent='Pause';status('Playing');}else{clock.pause();$('play').textContent='Play';status('Paused');}};
 $('restart').onclick=()=>{play(0);};
 $('speed').onchange=()=>clock.rate(Number($('speed').value)||1);
 $('seek').onchange=()=>{const ms=Number($('seek').value);if(ms>=position)clock.set(ms);else play(ms);};
