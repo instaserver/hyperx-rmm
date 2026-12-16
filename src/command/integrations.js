@@ -42,7 +42,7 @@ function render(){
   const rm=el('button','secondary small','Remove');rm.type='button';rm.addEventListener('click',()=>{if(confirm('Remove '+n+' as a Docker host? Patching actions can no longer use Docker steps on it.'))guard(rm,async()=>{await api('docker/remove',{host:n});msg(n+' removed.');await load();});});
   box.append(again,rm);return [n,h.version,h.compose||'—',run+' running / '+(h.containers||[]).length,when(h.checked),box];})));
  else ds.append(el('p','small muted','No Docker hosts yet.'));}
-async function load(){try{S=await api('state');render();window.hxStorageRender?.();window.hxVulnRender?.();}catch(e){msg(e.message,true);}}
+async function load(){try{S=await api('state');render();window.hxStorageRender?.();window.hxVulnRender?.();window.hxUpsRender?.();}catch(e){msg(e.message,true);}}
 
 // ---------------------------------------------------------------- wizard plumbing
 function wizard(root,{onStep}={}){

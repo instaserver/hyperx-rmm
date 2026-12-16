@@ -1,0 +1,8 @@
+[Unit]
+Description=HyperX RMM held notifications, every minute
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

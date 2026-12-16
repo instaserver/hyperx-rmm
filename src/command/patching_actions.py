@@ -9,7 +9,7 @@ Gates
     least one step had already passed (something may have been stopped), the After restart steps still run, so what
     was stopped is started again.
   * After restart: every step runs, even after a failure, so later "start again" steps still happen. Any failure
-    marks the run failed and sends the notification (hxnotify: e-mail and Teams from /etc/hyperx-rmm/notify.json).
+    marks the run failed and sends a warning notice (hxnotify: the channels in /etc/hyperx-rmm/notify.json).
 
 Steps come from a fixed list; the browser never sends a command. Step scripts that touch a device (run a saved
 script, start or stop a service, check a mount) run through the Remote broker's Script Library on its local action
