@@ -449,6 +449,7 @@ def patch_rows(lines):
 def patch_record(lines,ok,error=''):
     rows=patch_rows(lines) if ok else []
     atomic_json(BASE/'patch-inventory.json',dict(available=True,ok=ok,scanned=int(time.time()),total=len(rows),error=error[:300],rows=rows))
+    apps_record()
 def patch_locked():
     import fcntl
     with (BASE/'patch-install.lock').open('a+b') as f:
@@ -462,6 +463,8 @@ def patch_inventory():
     rows=inv.get('rows') or []
     out.update(available=True,ok=inv.get('ok') is True,scanned=inv.get('scanned'),total=len(rows),truncated=len(rows)>PATCH_LIST_MAX,error=inv.get('error') or '',
                updates=[{k:x[k] for k in ('i','k','t','c','s','m','r','d','p')} for x in rows[:PATCH_LIST_MAX]])
+    out['updates']+=[{k:x.get(k) for k in ('i','k','t','c','s','m','r','d','p','src')} for x in apps_rows()[:APP_MAX]]
+    out['apps']=apps_state()
     return out
 def patch_last():
     try:last=json.loads((BASE/'patch-install.json').read_text())
@@ -481,7 +484,8 @@ def patch_install(action):
     dep,reboot,ids=m[1],m[2],m[3].split(',')
     try:rows={x['i']:x for x in json.loads((BASE/'patch-inventory.json').read_text()).get('rows') or []}
     except (OSError,ValueError):rows={}
-    items=[dict(id=i,name=rows[i]['name'],version=rows[i]['version'],title=rows[i]['t']) if i in rows else dict(id=i) for i in ids]
+    apps={x['i']:x for x in apps_rows()}
+    items=[dict(id=i,name=rows[i]['name'],version=rows[i]['version'],title=rows[i]['t']) if i in rows else dict(apps[i],id=i,title=apps[i]['t']) if i in apps else dict(id=i) for i in ids]
     atomic_json(BASE/'patch-plan.json',dict(deployment=dep,reboot='if_required' if reboot=='1' else 'never',items=items))
     atomic_json(BASE/'patch-install.json',dict(deployment=dep,state='starting',phase='starting',started=int(time.time()),reboot_policy='if_required' if reboot=='1' else 'never',requested=len(ids),results=[],agent_version=VERSION))
     subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-patch-install-'+dep[:12],'--description=HyperX Patch Center install '+dep[:8],
@@ -503,6 +507,105 @@ def patch_installed(name):
     status,_,version=p.stdout.partition('\t')
     return version if status.endswith(' installed') else None
 def patch_ge(a,b):return subprocess.run(['/usr/bin/dpkg','--compare-versions',a,'ge',b],timeout=10).returncode==0
+# HX THIRD-PARTY APPS 1.0: Flatpak and Snap updates in Patch Center (classification "Applications").
+# The patch scan only lists them (read-only). An upgrade runs only from a signed patch_install ticket that names the
+# update IDs an administrator approved in Patch Center; the agent installs exactly the approved commit or revision.
+# Only the system-wide Flatpak installation is covered (per-user installations belong to their users).
+APP_MAX=80; FLATPAK='/usr/bin/flatpak'; SNAP='/usr/bin/snap'
+APP_FLATPAK_REF=r'(?:app|runtime)/[A-Za-z0-9_][A-Za-z0-9._-]{0,254}/[A-Za-z0-9_]{1,16}/[A-Za-z0-9._-]{1,64}'
+APP_SNAP_NAME=r'[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?'
+def app_text(v,n):
+    import re
+    return re.sub(r'[^\x20-\x7e]','?',str(v or '')).strip()[:n]
+def app_id(src,key,target):
+    import hashlib
+    return hashlib.sha256((src+'|'+key+'@'+target).encode()).hexdigest()[:32]
+def app_out(args,timeout):
+    p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=ENV,stdin=subprocess.DEVNULL)
+    if p.returncode!=0:raise RuntimeError(((p.stderr or p.stdout).strip().splitlines() or ['exit '+str(p.returncode)])[-1][:200])
+    return p.stdout
+def app_cols(line,n):
+    f=line.split('\t') if '\t' in line else line.split(None,n-1)
+    return [x.strip() for x in f]+['']*(n-len(f))
+def flatpak_installed():
+    out={}
+    for line in app_out([FLATPAK,'list','--system','--columns=ref,version'],60).splitlines():
+        ref,ver=app_cols(line,2)[:2]
+        out[ref]=ver
+    return out
+def flatpak_updates(text,installed):
+    import re
+    rows=[]
+    for line in text.splitlines():
+        ref,commit,origin,ver,name=app_cols(line,5)[:5]
+        if not re.fullmatch(APP_FLATPAK_REF,ref) or not re.fullmatch(r'[0-9a-f]{64}',commit):continue
+        label=name or ref.split('/')[1];cur=installed.get(ref) or 'installed';new=ver or commit[:12]
+        rows.append(dict(i=app_id('flatpak',ref,commit),k='',t=app_text(f'{label} {cur} -> {new} (Flatpak)',110),c='Applications',s='',m=0,r=0,d=0,p=0,
+                         src='flatpak',ref=ref,commit=commit,origin=app_text(origin,60),version=app_text(new,60),current=app_text(cur,60)))
+    return rows
+def snap_list():
+    out={}
+    for line in app_out([SNAP,'list'],60).splitlines()[1:]:
+        f=line.split()
+        if len(f)>=3:out[f[0]]=(f[1],f[2])
+    return out
+def snap_updates(text,installed):
+    import re
+    rows=[]
+    for line in text.splitlines():
+        f=line.split()
+        if len(f)<3 or f[0]=='Name' or not re.fullmatch(APP_SNAP_NAME,f[0]) or not re.fullmatch(r'[0-9]{1,9}',f[2]):continue
+        name,ver,rev=f[0],f[1],f[2];cur=(installed.get(name) or ('installed',''))[0]
+        rows.append(dict(i=app_id('snap',name,rev),k='',t=app_text(f'{name} {cur} -> {ver} (Snap, revision {rev})',110),c='Applications',s='',m=0,r=0,d=0,p=0,
+                         src='snap',name=name,revision=rev,version=app_text(ver,60),current=app_text(cur,60)))
+    return rows
+def snap_pending():
+    p=subprocess.run([SNAP,'refresh','--list'],capture_output=True,text=True,timeout=300,env=ENV,stdin=subprocess.DEVNULL)
+    if p.returncode!=0:raise RuntimeError(((p.stderr or p.stdout).strip().splitlines() or ['exit '+str(p.returncode)])[-1][:200])
+    return p.stdout  # "All snaps up to date." goes to stderr with an empty list
+def apps_scan():
+    rows=[];sources={};errors=[]
+    if pathlib.Path(FLATPAK).is_file():
+        try:rows+=flatpak_updates(app_out([FLATPAK,'remote-ls','--system','--updates','--columns=ref,commit,origin,version,name'],600),flatpak_installed());sources['flatpak']=True
+        except Exception as e:errors.append('Flatpak: '+app_text(str(e) or type(e).__name__,150));sources['flatpak']=False
+    if pathlib.Path(SNAP).is_file() and pathlib.Path('/run/snapd.socket').exists():
+        try:rows+=snap_updates(snap_pending(),snap_list());sources['snap']=True
+        except Exception as e:errors.append('Snap: '+app_text(str(e) or type(e).__name__,150));sources['snap']=False
+    seen=set();rows=[x for x in rows if not (x['i'] in seen or seen.add(x['i']))]
+    rows.sort(key=lambda x:(x['src'],x['t']))
+    return dict(scanned=int(time.time()),sources=sources,error='; '.join(errors)[:300],total=len(rows),rows=rows[:APP_MAX])
+def apps_record():
+    try:atomic_json(BASE/'app-inventory.json',apps_scan())
+    except Exception as e:print('Application inventory not recorded:',type(e).__name__,file=sys.stderr)
+def apps_rows():
+    try:return [x for x in json.loads((BASE/'app-inventory.json').read_text()).get('rows') or [] if isinstance(x,dict) and x.get('src') in ('flatpak','snap')]
+    except (OSError,ValueError,AttributeError):return []
+def apps_state():
+    try:a=json.loads((BASE/'app-inventory.json').read_text())
+    except (OSError,ValueError):return dict(scanned=0,sources={},error='')
+    return dict(scanned=a.get('scanned') or 0,sources=a.get('sources') or {},error=a.get('error') or '',total=a.get('total') or 0)
+def app_install(x):
+    """One approved Flatpak or Snap upgrade, exactly the commit or revision that was approved. Returns (result, message)."""
+    import re
+    if x.get('src')=='flatpak':
+        ref,commit=x.get('ref',''),x.get('commit','')
+        if not re.fullmatch(APP_FLATPAK_REF,ref) or not re.fullmatch(r'[0-9a-f]{64}',commit):return 'failed','invalid inventory row'
+        have=lambda:subprocess.run([FLATPAK,'info','--system','--show-commit',ref],capture_output=True,text=True,timeout=60,env=ENV).stdout.strip()
+        if have()==commit:return 'not_applicable','already at the approved commit'
+        p=subprocess.run([FLATPAK,'update','--system','--noninteractive','-y','--commit='+commit,ref],capture_output=True,text=True,timeout=3600,env=ENV,stdin=subprocess.DEVNULL)
+        if have()==commit:return 'succeeded',''
+        return 'failed','flatpak exit '+str(p.returncode)+': '+app_text(((p.stderr or p.stdout).strip().splitlines() or [''])[-1],150)
+    if x.get('src')=='snap':
+        name,rev=x.get('name',''),x.get('revision','')
+        if not re.fullmatch(APP_SNAP_NAME,name) or not re.fullmatch(r'[0-9]{1,9}',rev):return 'failed','invalid inventory row'
+        if (snap_list().get(name) or ('',''))[1]==rev:return 'not_applicable','already at the approved revision'
+        offered={r['name']:r['revision'] for r in snap_updates(snap_pending(),{})}
+        # snap refresh always takes the newest revision of the tracked channel: refuse when that is not the approved one.
+        if offered.get(name)!=rev:return 'failed','the store now offers '+('revision '+offered[name] if name in offered else 'no update')+'; scan again and approve it'
+        p=subprocess.run([SNAP,'refresh',name],capture_output=True,text=True,timeout=3600,env=ENV,stdin=subprocess.DEVNULL)
+        if (snap_list().get(name) or ('',''))[1]==rev:return 'succeeded',''
+        return 'failed','snap exit '+str(p.returncode)+': '+app_text(((p.stderr or p.stdout).strip().splitlines() or [''])[-1],150)
+    return 'failed','unknown source'
 def patch_install_run(dep):
     import fcntl
     with (BASE/'patch-install.lock').open('a+b') as lock:
@@ -514,6 +617,7 @@ def patch_install_run(dep):
         atomic_json(BASE/'patch-install.json',st)
         results={};todo=[]
         for x in plan['items']:
+            if x.get('src'):continue  # Flatpak and Snap: after APT, below
             cur=patch_installed(x['name']) if x.get('name') else None
             if not x.get('name') or cur is None or patch_ge(cur,x['version']):
                 results[x['id']]=dict(id=x['id'],kb='',title=x.get('title') or '',result='not_applicable',hresult=0,reboot=False)
@@ -533,6 +637,13 @@ def patch_install_run(dep):
             for x in todo:
                 cur=patch_installed(x['name']);ok=cur is not None and patch_ge(cur,x['version'])
                 results[x['id']]=dict(id=x['id'],kb='',title=x.get('title') or '',result='succeeded' if ok else 'failed',hresult=0,reboot=False)
+        for x in plan['items']:
+            if not x.get('src'):continue
+            st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
+            try:res,msg=app_install(x)
+            except Exception as e:res,msg='failed',type(e).__name__
+            results[x['id']]=dict(id=x['id'],kb='',title=x.get('title') or '',result=res,hresult=0,reboot=False)
+            if res=='failed':st['error']=((st.get('error')+'; ') if st.get('error') else '')+(x.get('title') or x['id'])[:60]+': '+msg;st['error']=st['error'][:600]
         st['results']=[results[x['id']] for x in plan['items']]
         good=sum(r['result']=='succeeded' for r in st['results']);bad=sum(r['result']=='failed' for r in st['results'])
         st['state']='failed' if bad and not good else 'partial' if bad else 'succeeded'

@@ -23,13 +23,13 @@
 </section>
 
 <section class="panel" data-view="updates" hidden>
-<div class="toolbar"><input id="update-search" type="search" placeholder="Filter by KB or title" aria-label="Filter updates">
+<div class="toolbar"><input id="update-search" type="search" placeholder="Filter by KB, title or source" aria-label="Filter updates">
 <select id="update-class" aria-label="Classification"></select>
 <select id="update-state" aria-label="Approval"><option value="">Any approval</option><option value="unreviewed">Needs review</option><option value="approved">Approved</option><option value="declined">Declined</option></select>
 <span class="spacer"></span><span class="muted" id="update-selected">0 selected</span>
 <button type="button" id="approve">Approve</button><button type="button" class="secondary" id="decline">Decline</button><button type="button" class="secondary" id="reset">Reset</button></div>
 <div class="table-wrap"><table class="grid" id="updates-table"><thead><tr><th class="check"><input type="checkbox" id="updates-all" aria-label="Select all updates"></th><th>KB</th><th>Title</th><th>Classification</th><th>Severity</th><th>Size</th><th>Hosts</th><th>Approval</th><th>Rings</th></tr></thead><tbody></tbody></table></div>
-<details class="auto"><summary>Auto-approval</summary><p class="muted small">New updates in these classifications are approved as soon as a host reports them. Approval alone installs nothing: rings install approved updates in their window, after their delay. Upgrades (feature updates) always need a manual approval.</p><div id="auto-classes" class="checks"></div><button type="button" class="secondary" id="auto-save">Save auto-approval</button></details>
+<details class="auto"><summary>Auto-approval</summary><p class="muted small">New updates in these classifications are approved as soon as a host reports them. Approval alone installs nothing: rings install approved updates in their window, after their delay. Upgrades (feature updates) and Applications (third-party winget, Flatpak and Snap updates) always need a manual approval.</p><div id="auto-classes" class="checks"></div><button type="button" class="secondary" id="auto-save">Save auto-approval</button></details>
 </section>
 
 <section class="panel" data-view="rings" hidden>

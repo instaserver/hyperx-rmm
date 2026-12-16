@@ -91,7 +91,7 @@ function snapBadge(b,h){let s=b.nextElementSibling;if(!s||!s.classList.contains(
  else if(h.lock==='backup'){text='Backing up…';tone='warn';title='Proxmox is backing up this VM';}
  else if(n==null){text='Snapshots ?';tone='muted';title=h.snapshot_error||'Not checked yet';}
  else if(n===0){text='No snapshot';tone='muted';title='No open snapshot';}
- else{text=n===1?'1 snapshot':`${n} snapshots`;tone='warn';title=`Open snapshot${n>1?'s':''}. Newest: ${h.snapshot_newest}${h.snapshot_time?' from '+when(h.snapshot_time):''}`;}
+ else{text=n===1?'1 snapshot':`${n} snapshots`;tone=window.hxAlerts?window.hxAlerts.snapshotTone(h.snapshot_time):'warn';title=`Open snapshot${n>1?'s':''}. Newest: ${h.snapshot_newest}${h.snapshot_time?' from '+when(h.snapshot_time):''}`;}
  if(h.snapshot_error&&n!=null)title+=` (last check failed: ${h.snapshot_error})`;
  if(h.snapshot_checked)title+=` · checked ${new Date(h.snapshot_checked*1000).toLocaleTimeString()}`;
  if(s.textContent!==text)s.textContent=text;s.dataset.tone=tone;s.title=title;}

@@ -15,11 +15,23 @@ def settings():
     p.need(0<cfg['thresholds']['warning']<cfg['thresholds']['critical']<=100,'Invalid thresholds')
     p.need(isinstance(cfg['expected'],dict) and len(cfg['expected'])<=500 and all(p.HOST.fullmatch(h) and k in ('linux','windows','unknown') for h,k in cfg['expected'].items()),'Invalid expected agent list')
     p.need(isinstance(cfg['endpoints'],dict) and len(cfg['endpoints'])<=40,'Invalid endpoint list')
+    import hxalerts
+    if hxalerts.FILE.exists():
+        cfg['alerts']=hxalerts.load(); cfg['heartbeat_seconds']=hxalerts.seconds('agent.offline',cfg['alerts'])
     return cfg
 def load(path):
     try:return p.read_json(path,16*1024*1024)
     except Exception:return {}
-def level(v,cfg): return 'unknown' if v is None else 'critical' if v>=cfg['thresholds']['critical'] else 'warning' if v>=cfg['thresholds']['warning'] else 'healthy'
+def level(v,cfg,kind=None):
+    # Settings -> Warnings & thresholds (hxalerts) once an administrator saved it; until then sentinel.json's thresholds.
+    if kind and cfg.get('alerts'):
+        import hxalerts
+        return hxalerts.tiered(v,'resource.%s_warning'%kind,'resource.%s_critical'%kind,cfg['alerts'])
+    return 'unknown' if v is None else 'critical' if v>=cfg['thresholds']['critical'] else 'warning' if v>=cfg['thresholds']['warning'] else 'healthy'
+def hxalerts_level(key,cfg):
+    if not cfg.get('alerts'): return 'critical'
+    import hxalerts
+    return hxalerts.level(key,cfg['alerts'])
 def active_maintenance(lc,now):
     # HyperX Ops muted alerts for hosts its lab maintenance orchestrator had taken down on purpose. HyperX RMM has no
     # such orchestrator yet; Custom Patching Actions will report planned outages here (Phase 3).
@@ -72,13 +84,13 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now):
     for h,kind in sorted(expected.items()):
         r=reports.get(h) or {}; age=now-r.get('received',0); fresh=h in registered and 0<=age<=cfg['heartbeat_seconds'] and -300<=now-r.get('sampled',0)<=cfg['heartbeat_seconds']+300
         status='online' if fresh else 'awaiting deployment' if h not in registered else 'offline / stale' if r else 'awaiting heartbeat'
-        lev='healthy' if fresh else 'critical' if h in registered else 'unknown'; muted=not fresh and h in suppress
+        lev='healthy' if fresh else (hxalerts_level('agent.offline',cfg) if h in registered else 'unknown'); muted=not fresh and h in suppress
         add('agent:'+h,h,lev,status,muted)
         row=dict(name=h,kind=kind,registered=h in registered,status=status,level=lev,maintenance=muted,age=round(age) if r else None,version=r.get('version'),cpu=None,memory=None,disks={},services={},checks={},network={},advanced={})
         if fresh:
             for metric in ('cpu','memory'):
-                v=r.get(metric);row[metric]=v;add(h+':'+metric,h+' '+metric,level(v,cfg),f'{v}% utilization' if v is not None else 'No sample')
-            for mount,v in r.get('disks',{}).items():add(h+':disk:'+mount,h+' '+mount,level(v,cfg),f'{v}% filesystem used')
+                v=r.get(metric);row[metric]=v;add(h+':'+metric,h+' '+metric,level(v,cfg,metric),f'{v}% utilization' if v is not None else 'No sample')
+            for mount,v in r.get('disks',{}).items():add(h+':disk:'+mount,h+' '+mount,level(v,cfg,'disk'),f'{v}% filesystem used')
             for name,v in r.get('services',{}).items():add(h+':service:'+name,h+' '+name,'healthy' if v=='running' else 'critical' if v=='stopped' else 'unknown',v)
             for name,v in r.get('checks',{}).items():add(h+':check:'+name,h+' '+name,v,v)
             for k in ('disks','services','checks','network','uptime','advanced'):row[k]=r.get(k,{} if k!='uptime' else None)
@@ -103,7 +115,7 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now):
         for r in comp.get('backups',{}).get('rows',[]):
             if r['level']!='disabled':add('backup:'+str(r['vmid']),r['name'],r['level'],r['status'])
         for r in comp.get('updates',[]):
-            if r['level'] in ('warning','healthy','unknown'):add('patch:'+r['name'],r['name'],r['level'],r['status'])
+            if r['level'] in ('critical','warning','healthy','unknown'):add('patch:'+r['name'],r['name'],r['level'],r['status'])
     elif comp:add('collector:compliance','Compliance collector','critical','Stale or unavailable')  # none yet on a new install
     if comp and not comp.get('stale') and 0<=now-comp.get('sampled',0)<=1800:add('collector:compliance','Compliance collector','healthy','Source fresh')
     for r in endpoints:
