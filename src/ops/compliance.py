@@ -13,22 +13,23 @@ installed server and its settings.
 import concurrent.futures, datetime, json, os, pathlib, re, socket, ssl, subprocess, tempfile, time, urllib.parse
 
 REFRESH = 300            # seconds between certificate checks; patch rows are refreshed on every run
-WARN_DAYS, SOON_DAYS, CRIT_DAYS = 30, 14, 7
+# Certificate and backup thresholds: Settings -> Warnings & thresholds (src/common/hxalerts.py).
 BACKUP_REFRESH = 300     # seconds between backup scans
-BACKUP_WARNING_HOURS, BACKUP_CRITICAL_HOURS = 26, 48
 
 
-def cert_row(name, expires, now, source):
-    """One certificate row: level by days left (30-day warning, 7-day critical)."""
+def cert_row(name, expires, now, source, policy=None):
+    """One certificate row: level by days left (Settings -> Warnings & thresholds; 30-day warning, 7-day critical)."""
+    import hxalerts as A
+    policy = policy or A.load()
     if expires is None:
         return dict(name=name, level='unknown', status='Expiry unknown', days=None, expires=None, source=source)
     days = int((expires - now) // 86400)
     if expires <= now:
-        level, status = 'critical', 'Expired'
-    elif days <= CRIT_DAYS:
-        level, status = 'critical', f'Expires in {days} days'
-    elif days <= WARN_DAYS:
-        level, status = 'warning', f'Expires in {days} days'
+        level, status = A.level('cert.expired', policy), 'Expired'
+    elif A.on('cert.expiring_soon', policy) and days <= A.value('cert.expiring_soon', policy):
+        level, status = A.level('cert.expiring_soon', policy), f'Expires in {days} days'
+    elif A.on('cert.expiring', policy) and days <= A.value('cert.expiring', policy):
+        level, status = A.level('cert.expiring', policy), f'Expires in {days} days'
     else:
         level, status = 'healthy', 'Valid'
     return dict(name=name, level=level, status=status, days=days, expires=expires, source=source)
@@ -153,7 +154,9 @@ def pbs_snapshots(read, storage, store, ns, now):
     return snaps, skipped
 
 
-def backup_rows(exclude, guests, snaps, tasks, complete, now):
+def backup_rows(exclude, guests, snaps, tasks, complete, now, policy=None):
+    import hxalerts as A
+    policy = policy or A.load()
     out, latest = [], {}
     for x in snaps:
         m = re.search(r':backup/(vm|ct)/(\d+)/', str(x.get('volid', '')))
@@ -178,10 +181,11 @@ def backup_rows(exclude, guests, snaps, tasks, complete, now):
         ver = v[2] if v else None
         verification = 'Verified' if ver == 'ok' else 'Verification failed' if ver in ('failed', 'error') else 'Not reported' if v else '—'
         if vmid in exclude: lev, label = 'disabled', 'Excluded by policy'
-        elif failed: lev, label = 'critical', 'Recent backup task failed / non-OK'
-        elif ver in ('failed', 'error'): lev, label = 'critical', 'Latest snapshot verification failed'
-        elif v: lev, label = ('critical', 'Backup overdue') if age >= BACKUP_CRITICAL_HOURS else ('warning', 'Backup aging') if age >= BACKUP_WARNING_HOURS else ('healthy', 'Current')
-        else: lev, label = ('warning', 'No completed PBS backup') if complete else ('unknown', 'Backup visibility incomplete')
+        elif failed and A.on('backup.failed', policy): lev, label = A.level('backup.failed', policy), 'Recent backup task failed / non-OK'
+        elif ver in ('failed', 'error') and A.on('backup.verify_failed', policy): lev, label = A.level('backup.verify_failed', policy), 'Latest snapshot verification failed'
+        elif v: lev, label = ((A.level('backup.overdue', policy), 'Backup overdue') if A.on('backup.overdue', policy) and age >= A.value('backup.overdue', policy)
+                              else (A.level('backup.aging', policy), 'Backup aging') if A.on('backup.aging', policy) and age >= A.value('backup.aging', policy) else ('healthy', 'Current'))
+        else: lev, label = (A.level('backup.missing', policy), 'No completed PBS backup') if complete else ('unknown', 'Backup visibility incomplete')
         out.append(dict(name=str(g.get('name') or vmid)[:120], vmid=vmid, node=str(g.get('node') or 'Unknown')[:63], last=v[0] if v else None, age_hours=age,
                         storage=v[1] if v else None, level=lev, status=label, verification=verification))
     return sorted(out, key=lambda x: x['vmid'])
