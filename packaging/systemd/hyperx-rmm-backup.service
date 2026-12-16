@@ -1,0 +1,17 @@
+[Unit]
+Description=HyperX RMM self-backup (settings, keys and databases)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/common/hxbackup.py create --scheduled
+SuccessExitStatus=3
+TimeoutStartSec=4h
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hyperx-rmm /var/backups/hyperx-rmm /etc/hyperx-rmm
