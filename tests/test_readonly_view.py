@@ -9,7 +9,7 @@ JS = (ROOT / 'src/identity/readonly.js').read_text()
 # Console page -> the files that make up that console.
 PAGES = {
     'ops': ['src/ops/web/index.html', 'src/ops/web/app.js', 'src/ops/web/appdir.js', 'src/ops/web/proxmox.js',
-            'src/ops/web/pxsetup.js', 'src/ops/web/start.js', 'src/ops/web/networks.js'],
+            'src/ops/web/pxsetup.js', 'src/ops/web/start.js', 'src/ops/web/networks.js', 'src/ops/web/notify.js'],
     'command': ['src/command/index.html', 'src/command/app.js'],
     'integrations': ['src/command/integrations.html', 'src/command/integrations.js', 'src/command/integrations-storage.js'],
     'maintenance': ['src/command/maintenance.html', 'src/command/maintenance.js'],

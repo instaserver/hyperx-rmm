@@ -492,7 +492,7 @@ def notify_action(rid):
             if run: lines.append(f'Patch run: {run["kind"]} {run["state"]}' + (f' ({run["error"]})' if run['error'] else ''))
             lines += [f'{s["phase"].capitalize()} restart · {s["label"]}: {s["state"]}' + (f' ({s["message"]})' if s['message'] else '') for s in ar['steps']]
             lines.append(HXS.OPS_URL + '/updates/command/patches/#view=actions')
-            out = hxnotify.send(f'HyperX RMM: patching action failed on {ar["host"]}', '\n'.join(lines)) if hxnotify.configured() else 'No notification channels configured'
+            out = hxnotify.send(f'HyperX RMM: patching action failed on {ar["host"]}', '\n'.join(lines), severity='warning') if hxnotify.configured() else 'No notification channels configured'
         except Exception as e: out = 'Notification error: ' + type(e).__name__
         with PLOCK, db() as c:
             save_arun(c, rid, notified=out[:200]); event(c, ACTOR, None, f'Patching action failure notice for run {rid[:8]}: {out[:200]}')
