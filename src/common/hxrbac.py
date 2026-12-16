@@ -281,6 +281,23 @@ SCRIPTS = {'script': 'scripts.edit', 'script/delete': 'scripts.edit', 'group': '
            'run': 'scripts', 'run/cancel': 'scripts'}
 
 
+# API approval requests run as the person who approves them: deciding one needs the permission of the action itself,
+# for the request's devices. Tokens and webhooks hand out access and secrets: Administrators only.
+API_REQUEST = {'patch.approve': 'patch.approve', 'patch.install': 'patch.install', 'patch.reboot': 'restart'}
+
+
+def api_access_permission(op, body):
+    if op != 'api/decide':
+        return 'admin', []
+    try:
+        import hxapi
+        r = hxapi.get_request(body.get('id'))
+    except Exception:
+        return 'settings', []
+    perm = API_REQUEST.get(r['kind'], 'settings')
+    return perm, (list(r['hosts']) if PERMISSIONS[perm][1] == 'device' else [])
+
+
 def classify(service, path, body=None, query=None):
     """(permission, hosts) for a changing request. Unknown routes need 'settings' (server-wide, Administrator-like);
     identity routes return ('admin', []) for Administrator-only pages. query: URL parameters (Remote sockets)."""
@@ -298,6 +315,8 @@ def classify(service, path, body=None, query=None):
             return 'proxmox', []
         if sub.startswith('integrations/'):
             return 'settings', []
+        if sub.startswith('api-access/'):   # HX API ACCESS 1.0.0
+            return api_access_permission(sub[len('api-access/'):], body)
         if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body
             return 'commands', _hosts(body, 'host', 'hosts')
         if sub == 'api/ack':

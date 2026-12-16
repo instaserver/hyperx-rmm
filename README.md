@@ -164,6 +164,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Install](docs/INSTALL.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Device groups, tags and custom fields](docs/GROUPS.md)
+- [REST API and webhooks](docs/API.md)
 - [Automation workflows](docs/AUTOMATION.md)
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
 - [Secrets vault for scripts](docs/VAULT.md)

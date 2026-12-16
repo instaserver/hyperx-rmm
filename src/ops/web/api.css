@@ -1,0 +1,25 @@
+/* HX API ACCESS 1.0.0: Administration › API & webhooks */
+#api .ax-request{border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin:8px 0;background:#0b1c2c;display:grid;gap:6px}
+#api .ax-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#api .ax-between{justify-content:space-between}
+#api .ax-note{flex:1 1 220px;min-width:0}
+#api .ax-reason{font-style:italic}
+#api .ax-form{display:grid;gap:10px}
+#api .ax-form h3{margin:0}
+#api .ax-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px}
+#api .ax-grid label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+#api .ax-grid input,#api .ax-grid select,#api .ax-grid textarea{width:100%;max-width:none;margin-left:0}
+#api fieldset{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:0}
+#api legend{font-size:12px;color:var(--muted);padding:0 4px}
+#api .ax-groups,#api .ax-events{display:flex;flex-wrap:wrap;gap:4px 16px}
+#api .ax-check{display:flex;align-items:center;gap:6px;font-size:13px;margin:4px 0}
+#api .ax-check input{width:16px;height:16px;accent-color:#57d5e8}
+#api .ax-once{border:1px solid #76623a;background:#2e291e;border-radius:10px;padding:12px 14px;margin:10px 0}
+#api .ax-once p{margin:4px 0 8px;color:#f1d28e;font-size:13px}
+#api .ax-secret{flex:1 1 360px;font-family:ui-monospace,monospace;min-width:0}
+#api .mono{font-family:ui-monospace,monospace;font-size:12px}
+#api tr[data-state=revoked],#api tr[data-state=expired]{opacity:.6}
+#api .ax-history summary{cursor:pointer;padding:4px 0}
+#ax-live[data-state=bad]{color:var(--critical)}
+#ax-live[data-state=warn]{color:var(--warning)}
+#ax-live[data-state=good]{color:var(--healthy)}
