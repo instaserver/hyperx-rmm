@@ -197,8 +197,14 @@ px.TASK_TIMEOUT = 20
 check('Connector paths come from the test environment', str(px.SOCK).startswith(str(TMP)) and str(px.STATE).startswith(str(TMP)))
 threading.Thread(target=px.serve, daemon=True).start()
 for _ in range(50):
+    # The socket file appears at bind(), before listen(): wait until it accepts a connection.
     if os.path.exists(px.SOCK):
-        break
+        try:
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.connect(str(px.SOCK))
+            break
+        except OSError:
+            pass
     time.sleep(0.1)
 check('Socket is group-only (0660)', oct(os.stat(px.SOCK).st_mode & 0o777) == '0o660', oct(os.stat(px.SOCK).st_mode))
 

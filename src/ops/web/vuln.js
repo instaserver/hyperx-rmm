@@ -63,7 +63,7 @@ function cveCard(c){const d=n('details','vx-cve');d.dataset.level=TONE[c.level]|
   const refs=(c.refs||[]).map(safeUrl).filter(Boolean);if(refs.length){const ul=n('ul','vx-refs');for(const r of refs){const li=n('li'),a=n('a','',r);a.href=r;a.target='_blank';a.rel='noopener noreferrer';li.append(a);ul.append(li);}body.append(n('h4','','References'),ul);}
   d.append(body);});return d;}
 // Accepted risk: who, why and until when. The finding stays listed and comes back when the date passes.
-function acceptButton(c,host){const b=n('button','button secondary vx-copy',host?'Accept risk':'Accept risk on every device');b.type='button';
+function acceptButton(c,host){const b=n('button','button secondary vx-copy',host?'Accept risk':'Accept risk on every device');b.type='button';b.dataset.hxChange='';
  b.addEventListener('click',()=>{const f=n('form','vx-accept');const why=n('input');why.required=true;why.maxLength=300;why.minLength=3;why.placeholder='Why, for example: service not exposed, fix scheduled in the next window';
   const days=n('select');for(const [v,t] of [[30,'30 days'],[90,'90 days'],[180,'180 days'],[365,'1 year']]){const o=n('option','',t);o.value=v;days.append(o);}
   const ok=n('button','button','Accept');ok.type='submit';const no=n('button','button secondary','Cancel');no.type='button';const out=n('span','muted small');
@@ -72,7 +72,7 @@ function acceptButton(c,host){const b=n('button','button secondary vx-copy',host
    try{await postVuln('accept',{cve:c.cve,host,reason:why.value,days:+days.value});out.textContent='Saved. The page updates after the next check (a few seconds to a minute).';setTimeout(vRefresh,4000);}
    catch(e){out.textContent=e.message;ok.disabled=false;}});
   const slot=b.closest('.vx-detail')?.querySelector('.vx-risk');if(slot){slot.parentNode.querySelector(':scope>.vx-accept')?.remove();for(const x of slot.parentNode.querySelectorAll('button[disabled]'))x.disabled=false;}if(slot){slot.before(f);b.disabled=true;}else b.after(f);why.focus();});return b;}
-function removeButton(cve,host){const b=n('button','button secondary vx-copy','Remove acceptance');b.type='button';
+function removeButton(cve,host){const b=n('button','button secondary vx-copy','Remove acceptance');b.type='button';b.dataset.hxChange='';
  b.addEventListener('click',async()=>{b.disabled=true;try{await postVuln('unaccept',{cve,host});b.textContent='Removed';setTimeout(vRefresh,4000);}catch(e){b.textContent=e.message;}});return b;}
 function vRefresh(){vBusy=false;vPoll();setTimeout(vPoll,20000);}
 function vRender(){vState();const box=$('vx-body');if(!V||V.waiting||!V.enabled){vOff();return;}

@@ -11,7 +11,7 @@ All integrations** has a card that leads there.
 | Role | Can |
 | --- | --- |
 | Administrator | Everything |
-| Read-only | See every page. Cannot run commands, open remote sessions (terminal, desktop, file transfer), run scripts, install updates or change any setting. Every service refuses their changes (`identity_session.read_only`). |
+| Read-only | See every page. Cannot run commands, open remote sessions (terminal, desktop, file transfer), run scripts, install updates or change any setting. Every service refuses their changes (`identity_session.read_only`), and the consoles hide the buttons and make the forms read-only for them (`src/identity/readonly.js` and `readonly.css`). |
 
 Local accounts get their role on the Users tab. Directory accounts get it from their groups at every sign-in; the
 higher role wins when someone is in several mapped groups. A role change ends the person's open sessions. Someone in

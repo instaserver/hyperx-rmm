@@ -343,7 +343,7 @@ class Store:
         a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return self.cookie(a,t)
     async def asset(self,r):
         name=r.match_info.get('name','login.html')
-        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js','oidc.js'):raise web.HTTPNotFound()
+        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js','oidc.js','readonly.js','readonly.css'):raise web.HTTPNotFound()
         if name=='users.html':self.require(r,admin=False)
         if name=='login.html' and self.current(r):raise web.HTTPFound('/')
         return web.FileResponse(APP/name)

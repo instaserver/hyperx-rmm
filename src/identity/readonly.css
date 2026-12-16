@@ -1,0 +1,74 @@
+/* HyperX RMM Read-only view 1.0.0: what a Read-only user does not see. Loaded by readonly.js on every console page.
+   <html> carries data-hx-app (which console) and, for a Read-only user, the class hx-readonly. Any page can mark a
+   control with data-hx-change (hidden from Read-only users) or data-hx-ro (shown only to them). */
+html.hx-readonly [data-hx-change] { display: none !important; }
+html:not(.hx-readonly) [data-hx-ro] { display: none !important; }
+
+/* A console opened on its own (not inside the dashboard) says why its buttons are missing. */
+html.hx-readonly.hx-top:not([data-hx-app="ops"]):not([data-hx-app="remote-session"]) body::before {
+  content: "Read-only access: you can see everything here, but changes need a HyperX RMM administrator.";
+  display: block; margin: 0; padding: 8px 16px; font: 600 13px/1.4 system-ui, sans-serif;
+  background: #12324a; color: #d6ecff; border-bottom: 1px solid #1f4f73;
+}
+.hx-ro-note {
+  margin: 12px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(120, 170, 220, .35);
+  background: rgba(40, 110, 170, .12); font-size: 14px; line-height: 1.5;
+}
+
+/* ---- Dashboard (ops) ---- */
+html.hx-readonly[data-hx-app="ops"] #hx-auth-user::after { content: " · Read-only"; opacity: .8; }
+html.hx-readonly[data-hx-app="ops"] :is(
+  a[href^="#enroll"], #enroll .hx-wizard,          /* adding agents */
+  #hx-start, #hx-start-show,                       /* first-run guide: setup steps for administrators */
+  #cert-watch,                                     /* Compliance: extra certificate endpoints */
+  #hx-net-save,                                    /* Settings: Networks (shown read-only) */
+  .pr-history .hx-actions,                         /* Settings: Metric history (shown read-only) */
+  #hx-notify .hx-actions, #hx-notify .hx-nf-field button, /* Notifications: save, send test (shown read-only) */
+  #backups .panel:has(#hx-bk-run), #hx-bk-save, #hx-bk-targets .hx-actions, #hx-bk-wizard, /* Server backups */
+  #ad-edit, #ad-editor, .ad-empty button,          /* Application directory editor */
+  #hd-remote-shortcut, #device [data-hd-tab="remote"], #device [data-hd-panel="remote"],
+  #hxwin-console,                                  /* device page: remote sessions, agent operations */
+  .px-link, .px-unacts, .px-rowact .px-x, #px-snapform, /* Proxmox: link a VM, Install Agent, delete snapshots */
+  #proxmox-setup a[href="#int-proxmox"], #int-proxmox a[href="#int-proxmox"] /* Proxmox connect / change */
+) { display: none !important; }
+
+/* ---- Command Center ---- */
+html.hx-readonly[data-hx-app="command"] :is(#enable, #disable, section:has(> #runform), #ack, #result-table button) {
+  display: none !important;
+}
+
+/* ---- Integrations (all of them, and one per page) ---- */
+html.hx-readonly[data-hx-app="integrations"] :is(.card button, .wizard) { display: none !important; }
+
+/* ---- Node maintenance ---- */
+html.hx-readonly[data-hx-app="maintenance"] :is(#run-buttons, label:has(> #force), #s-save) { display: none !important; }
+
+/* ---- Patch management ---- */
+html.hx-readonly[data-hx-app="patches"] :is(
+  #pause, #assign-ring, #assign, #scan, #install, #host-selected,
+  #approve, #decline, #reset, #update-selected, details.auto,
+  #hosts-table .check, #updates-table .check, #hosts-table td:last-child > button, #runs-table td:last-child > button,
+  #ring-add, form.ring .row.end,
+  [data-view="actions"] .toolbar .row, #action-editor, #action-attention button, .action-card .row.end,
+  #install-dialog, #action-test-dialog, #reboot-dialog
+) { display: none !important; }
+
+/* ---- Script Library ---- */
+html.hx-readonly[data-hx-app="scripts"] :is(#s-new, #s-save, #s-copy, #s-delete, #r-panel, #g-new, #g-form button, #h-detail button.danger) {
+  display: none !important;
+}
+/* No script or group picked: there is nothing to show, and a Read-only user cannot make a new one. */
+html.hx-readonly[data-hx-app="scripts"] :is(#s-form:has(#s-delete:disabled), #g-form:has(#g-delete:disabled)) { display: none !important; }
+
+/* ---- Update Center ---- */
+html.hx-readonly[data-hx-app="updates"] :is(#check, .offer button, #rollback button, #pre .upload, #upload-progress, #gh .row) {
+  display: none !important;
+}
+
+/* ---- Remote desktop and terminal: a Read-only user cannot open a session ---- */
+html.hx-readonly[data-hx-app="remote-session"] body > * { display: none !important; }
+html.hx-readonly[data-hx-app="remote-session"] body::before {
+  content: "Read-only access: remote sessions need a HyperX RMM administrator.";
+  display: block; margin: 15vh auto 0; max-width: 32em; padding: 0 16px; text-align: center;
+  font: 600 16px/1.5 system-ui, sans-serif; color: #d6ecff;
+}

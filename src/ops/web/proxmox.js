@@ -15,7 +15,8 @@ const statusTone={running:'good',stopped:'muted',paused:'warn',suspended:'warn'}
 
 // ------------------------------------------------------------------ device page card
 function panel(){let p=$('px-panel');if(p)return p;const host=document.querySelector('[data-hd-panel="summary"]');if(!host)return null;p=el('article',{class:'panel hd-panel px-panel',id:'px-panel','aria-live':'polite'});const k=$('hd-kpis');if(k&&k.parentNode===host)k.after(p);else host.prepend(p);return p;}
-function head(title,...right){return el('div',{class:'px-head'},el('h2',{text:title}),el('div',{class:'px-actions'},...right));}
+function ch(...b){for(const x of b)if(x)x.setAttribute('data-hx-change','');return b;} // HX RMM READ-ONLY 1.0.0: hidden from Read-only users
+ function head(title,...right){return el('div',{class:'px-head'},el('h2',{text:title}),el('div',{class:'px-actions'},...right));}
 function note(text,cls){return el('p',{class:'px-note'+(cls?' '+cls:''),text});}
 function button(text,fn,cls,title){return el('button',{type:'button',class:'button '+(cls||'secondary')+' px-btn',text,title,onclick:fn});}
 function render(){const p=panel();if(!p)return;const d=detail;p.replaceChildren();
@@ -26,14 +27,14 @@ function render(){const p=panel();if(!p)return;const d=detail;p.replaceChildren(
  if(!vm){const msg={not_a_vm:'Marked as not a Proxmox VM.',ambiguous:`More than one Proxmox VM is named ${d.host}. Pick the right one.`,missing:'The linked VM no longer exists in Proxmox. Pick another one.',none:`No Proxmox VM named ${d.host}. If this host is a VM with another name, link it here.`}[d.match]||'Not linked to a Proxmox VM.';
   const sel=el('select',{class:'px-select','aria-label':'Proxmox VM'},el('option',{value:'',text:'Choose a VM…'}),...(d.candidates||[]).map(c=>el('option',{value:String(c.vmid),text:`${c.vmid} · ${c.name||'(no name)'} · ${c.node}${c.type==='lxc'?' · container':''}`})));
   const right=d.match==='not_a_vm'?[button('Undo',()=>act({action:'link',host:d.host,vmid:'auto'}))]:[button('Not a VM',()=>act({action:'link',host:d.host,vmid:0}),'secondary','Stop suggesting a VM for this host')];
-  p.append(head('Proxmox VM',...right,button('Settings',()=>openSetup())),note(msg));
+  p.append(head('Proxmox VM',...ch(...right,button('Settings',()=>openSetup()))),note(msg));
   if(d.match!=='not_a_vm')p.append(el('div',{class:'px-link'},sel,button('Link',()=>{if(sel.value)act({action:'link',host:d.host,vmid:Number(sel.value)});},'')));
   return;}
  const tone=statusTone[vm.status]||'muted',running=(d.jobs||[]).filter(j=>j.state==='running'),failed=(d.jobs||[]).filter(j=>j.state==='failed');
  const snapBtn=button(running.length?'Working…':'Take snapshot',()=>snapshotForm(),'',vm.template?'Templates cannot be snapshotted here':'Disk snapshot without RAM state');snapBtn.disabled=!!running.length||vm.template||!!vm.lock;
  const allBtn=button('Delete all snapshots',()=>deleteAll(d),'secondary px-danger','Delete every snapshot of this VM');allBtn.disabled=!!running.length||!(d.snapshots||[]).length||!!vm.lock;
  const bk=d.backup||{},bkBtn=button('Backup now',()=>backupNow(d),'',bk.allowed?`Back up to ${bk.storage}`:(bk.missing&&bk.missing.length?'The Proxmox token needs '+bk.missing.join(' and '):bk.error||'No backup storage'));bkBtn.disabled=!!running.length||!bk.allowed||vm.template||!!vm.lock;
- p.append(head('Proxmox VM',snapBtn,bkBtn,allBtn,d.match==='manual'?button('Unlink',()=>act({action:'link',host:d.host,vmid:'auto'}),'secondary','Go back to matching by name'):null,button('Settings',()=>openSetup())));
+ p.append(head('Proxmox VM',...ch(snapBtn,bkBtn,allBtn,d.match==='manual'?button('Unlink',()=>act({action:'link',host:d.host,vmid:'auto'}),'secondary','Go back to matching by name'):null,button('Settings',()=>openSetup()))));
  const cpu=typeof vm.cpu==='number'?Math.round(vm.cpu*100)+'%':'—',mem=vm.maxmem?`${bytes(vm.mem)} / ${bytes(vm.maxmem)}`:'—';
  p.append(el('dl',{class:'px-facts'},
   el('div',{},el('dt',{text:'Status'}),el('dd',{},el('span',{class:'px-pill px-'+tone,text:vm.status+(vm.lock?' · '+vm.lock:'')}))),

@@ -40,7 +40,7 @@ function go(n){step=n;render();root.querySelector('.hx-wizard')?.scrollIntoView(
 
 // ------------------------------------------------------------------ the record: what is connected now
 function summary(){const s=status||{},pb=s.pbs||{};const cards=el('div',{class:'grid two pxw-cards'});
- const manage=mode==='manage';
+ const manage=mode==='manage'&&!window.hxReadOnly?.();
  const pveCard=el('article',{class:'panel pxw-card'},el('div',{class:'pxw-cardhead'},el('h2',{class:'pxw-brand'},logo(),'Proxmox VE'),el('span',{class:'pxw-pill '+(s.configured?'pxw-good':'pxw-muted'),text:s.configured?'Connected':'Not connected'})));
  if(s.configured){pveCard.append(el('dl',{class:'pxw-facts'},el('div',{},el('dt',{text:'Version'}),el('dd',{text:s.pve_version||'—'})),el('div',{},el('dt',{text:s.cluster?'Cluster':'Setup'}),el('dd',{text:s.cluster||'Single node'})),el('div',{},el('dt',{text:'API token'}),el('dd',{text:s.token_id})),el('div',{},el('dt',{text:'Addresses HyperX RMM uses'}),el('dd',{text:(s.endpoints||[]).join(', ')})),el('div',{},el('dt',{text:'Connected'}),el('dd',{text:when(s.configured_at)+(s.configured_by?' by '+s.configured_by:'')}))),
    (s.nodes||[]).length?el('table',{class:'pxw-table'},el('thead',{},el('tr',{},el('th',{text:'Node'}),el('th',{text:'Address'}),el('th',{text:'State at connect'}))),el('tbody',{},...s.nodes.map(n=>el('tr',{},el('td',{text:n.name}),el('td',{text:n.ip||'—'}),el('td',{text:n.online?'Online':'Offline'}))))):null);
@@ -177,7 +177,7 @@ function step5(){const s=status||{};return [el('h2',{text:s.configured?'Proxmox 
  el('div',{class:'pxw-actions'},el('a',{class:'button',href:'#agents',text:'All devices'}),el('a',{class:'button secondary',href:'#hosts',text:'Virtualization hosts'}),el('a',{class:'button secondary',href:'#compliance',text:'Compliance'})),
  el('div',{class:'hx-wizard-footer'},btn('Back',()=>go(4),'secondary'),btn('Close the wizard',()=>{step=0;render();},'secondary'))];}
 
-function render(){const manage=mode==='manage';
+function render(){const manage=mode==='manage'&&!window.hxReadOnly?.();
  const head=el('div',{class:'pagehead hx-int-head'},el('span',{class:'hx-int-logo'},logo()),el('div',{},el('div',{class:'eyebrow',text:manage?'HYPERX RMM / INTEGRATIONS':'HYPERX RMM / ADMINISTRATION'}),el('h1',{text:manage?'Proxmox VE & Backup Server':'Proxmox status'}),
   el('p',{text:manage?'Optional. Proxmox VE and Proxmox Backup Server: one API token for each, asked once, covering every Proxmox feature.':'What HyperX RMM is connected to in Proxmox, and what its tokens can do. Connect, change or disconnect on the integration page.'}),
   manage?null:el('a',{class:'button',href:MANAGE,text:'Open the Proxmox integration'})));
@@ -193,5 +193,5 @@ function render(){const manage=mode==='manage';
 async function load(keepStep){try{status=await api('status');if(status.state==='not_configured'&&status.configured===false&&!status.version)status.unavailable=true;}catch(e){status={unavailable:true};}
  if(!keepStep)step=status.configured?0:1;render();}
 function route(){const h=location.hash;if(h!=='#proxmox-setup'&&h!==MANAGE)return;mode=h===MANAGE?'manage':'status';root=pages[mode];pages[mode==='manage'?'status':'manage'].replaceChildren();load();}
-window.addEventListener('hashchange',route);route();
+window.addEventListener('hashchange',route);window.addEventListener('hx-role',route);route();
 })();
