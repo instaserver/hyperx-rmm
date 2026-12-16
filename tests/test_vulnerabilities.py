@@ -214,6 +214,18 @@ class Matching(unittest.TestCase):
         # A CISA due date earlier than the target wins.
         self.assertLess(H.due_date(NOW, 'low', dict(due=time.strftime('%Y-%m-%d', time.localtime(NOW + 3 * 86400))), self.cfg['sla']), NOW + 4 * 86400)
 
+    def test_detection_template_mitigation(self):
+        self.assertEqual(H.exposure('CVE-2024-6387', 'linux', {'sshd.logingracetime': '0'})['state'], 'mitigated')
+        res, cov, status, _, _ = H.run_match(self.cfg, [self.web], NOW)
+        con = H.vuln_db(); H.record(con, res, set(res), NOW)
+        orig = H.exposure
+        H.exposure = lambda cve, kind, facts: dict(state='mitigated', text='test') if cve == 'CVE-2026-1001' else None
+        try: data = H.snapshot(con, res, cov, status, {}, {}, [self.web], self.cfg, NOW, accepted=({}, []), facts={'WEB01': {}})
+        finally: H.exposure = orig
+        c = {x['cve']: x for x in data['cves']}
+        self.assertEqual(c['CVE-2026-1001']['hosts'][0]['exposure']['state'], 'mitigated')
+        self.assertIsNone(H.notify(con, data['cves'], self.cfg, NOW, lambda *a, **k: 'sent'))  # mitigated: listed, not alerted
+
     def test_off_by_default(self):
         self.assertFalse(H.settings()['enabled'])
         self.assertFalse(H.settings()['feeds']['nvd'])

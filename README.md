@@ -45,6 +45,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🧾 **Software inventory** | Installed packages and programs, OS update level and hardware of every device, with a fleet-wide "where is it installed?" search |
 | 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each |
+| 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
 | 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT) |
@@ -165,6 +166,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
+- [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
 - [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)

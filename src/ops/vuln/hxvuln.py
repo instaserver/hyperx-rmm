@@ -647,6 +647,7 @@ def notify(con, rows, cfg, now, send=None):
         if LEVELS.index(c['level']) < floor or (c['no_fix'] and not c['kev'] and not c.get('exploited')): continue
         for h in c['hosts']:
             if h.get('accepted'): continue  # an administrator accepted this risk until a date
+            if (h.get('exposure') or {}).get('state') == 'mitigated': continue  # the vendor's mitigation is in place (detection template)
             st = con.execute('SELECT notified, kev_notified FROM findings WHERE host=? AND cve=? AND package=?', (h['host'], c['cve'], h['package'])).fetchone()
             if not st: continue
             if not st[0] or (c['kev'] and not st[1]): fresh.append((c, h))
@@ -704,8 +705,25 @@ def protected(name):
     except Exception: return False
 
 
-def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepted=None):
+def host_facts(host):
+    """Configuration facts the agent reported (HX CONFIG CHECKS), or None."""
+    try:
+        import protocol as p
+        r = p.report(host, 'config')
+        return r.get('facts') if isinstance(r, dict) and isinstance(r.get('facts'), dict) else None
+    except Exception: return None
+
+
+def exposure(cve, kind, facts):
+    try:
+        import hxchecks
+        return hxchecks.exposure(cve, kind, facts)
+    except Exception: return None
+
+
+def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepted=None, facts=None):
     accepted, expired = accepted if accepted is not None else exceptions(now)
+    facts = facts if facts is not None else {h['host']: host_facts(h['host']) for h in hosts}
     sla = cfg.get('sla') or DEFAULTS['sla']
     meta = {}
     for host, fs in results.items():
@@ -727,7 +745,7 @@ def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepte
         due = None if fixed in (None, '') and not (kev.get(cve) or f.get('exploited')) else due_date(first, c['level'], kev.get(cve), sla)
         c['hosts'].append(dict(host=host, kind=kinds.get(host, ''), package=package, binaries=f.get('binaries') or [], installed=installed, fixed=fixed or None,
                                confidence=conf, first_seen=first, advisory=f.get('advisory', ''), protected=protected(host), fix=remediation(f, host),
-                               accepted=acc, due=due, overdue=bool(due and due < now and not acc)))
+                               accepted=acc, due=due, overdue=bool(due and due < now and not acc), exposure=exposure(cve, kinds.get(host, ''), facts.get(host))))
     for c in cves.values():
         live = [h for h in c['hosts'] if not h['accepted']]
         c['accepted'] = not live

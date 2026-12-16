@@ -243,9 +243,24 @@ def validate_inventory(r,d,kind):
         if type(hw.get(k)) is int and 0<hw[k]<=hi: d['hardware'][k]=hw[k]
     return d
 
+# HX CONFIG CHECKS 1.0: read-only configuration facts ({"facts": {key: value}}) for detection templates and baseline
+# checks. Keys come from a fixed list in the agents; a value is text, a number, true/false, null or a list of text.
+FACT_KEY=re.compile(r'[A-Za-z0-9_.:/@-]{1,100}')
+def validate_config(r,host,kind,now):
+    d=dict(host=host,kind=kind,mode='config',sampled=num(r.get('sampled'),now-3600,now+300),received=now,version=string(r.get('version'),32),facts={})
+    f=r.get('facts'); need(isinstance(f,dict) and len(f)<=600,'Invalid configuration facts')
+    for k,v in f.items():
+        if not (isinstance(k,str) and FACT_KEY.fullmatch(k)): continue
+        if v is None or type(v) is bool: d['facts'][k]=v
+        elif type(v) is int and -2**53<v<2**53: d['facts'][k]=v
+        elif isinstance(v,str) and len(v)<=600: d['facts'][k]=''.join(c if c.isprintable() else ' ' for c in v)
+        elif isinstance(v,list) and len(v)<=400 and all(isinstance(x,str) and len(x)<=200 for x in v): d['facts'][k]=[''.join(c if c.isprintable() else ' ' for c in x) for x in v]
+    return d
+
 def validate(r,host,kind,now):
     need(isinstance(r,dict) and r.get('host')==host and r.get('kind')==kind,'Agent identity mismatch')
     if r.get('mode')=='posture': return validate_posture(r,host,kind,now)  # HX POSTURE 1.0
+    if r.get('mode')=='config': return validate_config(r,host,kind,now)  # HX CONFIG CHECKS 1.0
     stamp=num(r.get('sampled'),now-3600,now+300)
     mode=r.get('mode'); need(mode in ('heartbeat','patch','inventory'),'Invalid report mode')
     d=dict(host=host,kind=kind,mode=mode,sampled=stamp,received=now)

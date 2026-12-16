@@ -21,6 +21,7 @@ import hashlib, http.client, json, os, pathlib, re, ssl, subprocess, time, urlli
 import storage_integrations  # Phase 5: Synology and the package mirror
 import hxappdir  # RMM 1.0: Application directory editor
 import vuln_settings  # HX VULNERABILITY INTELLIGENCE 1.0: Vulnerability feeds card
+import check_settings  # HX CONFIG CHECKS 1.0: Configuration checks page settings
 import ups_integration  # UPS (Network UPS Tools): status, alerts, shutdown plan
 
 VERSION = '1.0.0'
@@ -340,6 +341,7 @@ def web(h, post, path, actor, C, broker, in_use, log):
             log(who, f'Application directory saved: {len(out["links"])} applications'); h.reply(200, out); return
         if r.startswith(('synology/', 'mirror/')): storage_integrations.web(h, r, d, who, log); return  # Phase 5: Synology, package mirror
         if r.startswith('vuln/'): vuln_settings.web(h, r, d, who, log); return  # HX VULNERABILITY INTELLIGENCE 1.0
+        if r.startswith('checks/'): check_settings.web(h, r, d, who, log); return  # HX CONFIG CHECKS 1.0
         if r.startswith('ups/'): ups_integration.web(h, r[4:], d, who, C.registered()); return  # UPS (NUT)
         if r == 'portainer/test': out = portainer_test(d)
         elif r == 'portainer/save':

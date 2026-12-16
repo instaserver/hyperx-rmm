@@ -39,6 +39,7 @@ function filtered(){const q=$('vx-search').value.trim().toLowerCase(),lv=$('vx-l
 function cveCard(c){const d=n('details','vx-cve');d.dataset.level=TONE[c.level]||'unknown';const s=n('summary','vx-row');
  const name=n('span','vx-id',c.cve);const tags=n('span','vx-tags');tags.append(pill(c.level,c.level));if(c.kev||c.exploited)tags.append(n('span','vx-pill vx-kev','Known exploited'));if(c.no_fix)tags.append(n('span','vx-pill vx-nofix','No fix yet'));
  if(c.overdue)tags.append(n('span','vx-pill vx-overdue','Overdue'));if(c.accepted)tags.append(n('span','vx-pill vx-accepted','Risk accepted'));else if(c.hosts.some(h=>h.accepted))tags.append(n('span','vx-pill vx-accepted','Partly accepted'));
+ if(c.hosts.every(h=>h.exposure&&h.exposure.state==='mitigated'))tags.append(n('span','vx-pill vx-ok-pill','Mitigated'));else if(c.hosts.some(h=>h.exposure&&h.exposure.state==='exposed'))tags.append(n('span','vx-pill vx-overdue','Exposed'));
  add(s,name,tags,n('span','vx-pkg',c.package),n('span','vx-count',c.hosts.length+' device'+(c.hosts.length>1?'s':'')),n('span','vx-why muted',(c.why||[]).join(' · ')));d.append(s);
  d.addEventListener('toggle',()=>{if(!d.open||d.dataset.filled)return;d.dataset.filled='1';const body=n('div','vx-detail');
   if(c.summary)body.append(n('p','',c.summary));
@@ -51,11 +52,11 @@ function cveCard(c){const d=n('details','vx-cve');d.dataset.level=TONE[c.level]|
   const go=n('a','button','Review updates in Patch management');go.href='?view=updates&approval=unreviewed#patches';fix.append(go);
   if(c.fix.url&&safeUrl(c.fix.url)){const kb=n('a','button secondary','Update catalog');kb.href=c.fix.url;kb.target='_blank';kb.rel='noopener noreferrer';fix.append(kb);}
   fix.append(n('p','muted small','Nothing runs automatically. Review the fix, then approve it in Patch management (a Proxmox snapshot is taken first when that integration is connected).'));body.append(fix);
-  body.append(n('h4','','Affected devices'),table(['Device','Package','Installed','Fixed in','Confidence','Fix by','Actions'],c.hosts.map(h=>{const dev=n('a','',h.host);dev.href='#device/'+encodeURIComponent(h.host)+'/agents';
+  body.append(n('h4','','Affected devices'),table(['Device','Package','Installed','Fixed in','Exposure','Fix by','Actions'],c.hosts.map(h=>{const dev=n('a','',h.host);dev.href='#device/'+encodeURIComponent(h.host)+'/agents';
    const acts=n('span','vx-acts');if(!h.accepted)acts.append(patchLink(h.host));if(h.fix&&h.fix.command)acts.append(copyButton(h.fix.command,'Copy command'));
    acts.append(h.accepted&&h.accepted.host===h.host?removeButton(c.cve,h.host):h.accepted?'':acceptButton(c,h.host));
    const due=h.accepted?n('span','vx-accepted-text','Accepted until '+day(h.accepted.until)):h.due?n('span',h.overdue?'vx-overdue-text':'',untilText(h.due).replace(/^by /,'')):'No target (no fix yet)';
-   return [add(n('span'),dev,h.protected?n('span','vx-pill vx-prot','Protected'):null),(h.binaries&&h.binaries.length?h.binaries.join(', '):h.package),h.installed,h.fixed||'No fix yet',h.confidence,due,acts];})));
+   return [add(n('span'),dev,h.protected?n('span','vx-pill vx-prot','Protected'):null),(h.binaries&&h.binaries.length?h.binaries.join(', '):h.package),h.installed,h.fixed||'No fix yet',exposureCell(h),due,acts];})));
   const all=c.hosts.find(h=>h.accepted&&h.accepted.host==='');
   const risk=n('div','vx-risk');if(all)add(risk,n('p','',`Risk accepted on every device until ${day(all.accepted.until)} by ${all.accepted.by}: “${all.accepted.reason}”`),removeButton(c.cve,''));
   else if(c.hosts.length>1)add(risk,n('p','muted small','Not patching this yet? Record why, and until when, so it stops counting as open and stops alerting.'),acceptButton(c,''));
@@ -75,6 +76,8 @@ function acceptButton(c,host){const b=n('button','button secondary vx-copy',host
 function removeButton(cve,host){const b=n('button','button secondary vx-copy','Remove acceptance');b.type='button';b.dataset.hxChange='';
  b.addEventListener('click',async()=>{b.disabled=true;try{await postVuln('unaccept',{cve,host});b.textContent='Removed';setTimeout(vRefresh,4000);}catch(e){b.textContent=e.message;}});return b;}
 function vRefresh(){vBusy=false;vPoll();setTimeout(vPoll,20000);}
+const EXPOSURE={exposed:['vx-overdue','Exposed'],mitigated:['vx-ok-pill','Mitigated'],not_exposed:['vx-low','Not exposed now'],unknown:['vx-none','Unknown']};
+function exposureCell(h){const e=h.exposure;if(!e)return h.confidence;const [cls,label]=EXPOSURE[e.state]||EXPOSURE.unknown;const s=n('span','vx-exp');s.title=e.text;add(s,n('span','vx-pill '+cls,label),n('span','muted small',e.text));return s;}
 function vRender(){vState();const box=$('vx-body');if(!V||V.waiting||!V.enabled){vOff();return;}
  if(!box.querySelector('#vx-list')){box.replaceChildren(...$('vx-template').content.cloneNode(true).children);bindControls();}
  const s=V.summary||{};$('vx-kpis').replaceChildren(kpi('Critical, fix available',s.fixable_critical??0,'Patch these first',s.fixable_critical?'critical':'healthy'),kpi('High, fix available',s.fixable_high??0,'Fixed packages or updates exist',s.fixable_high?'warning':'healthy'),
