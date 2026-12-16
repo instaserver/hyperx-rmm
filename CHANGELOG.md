@@ -3,6 +3,14 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.0.1-Build002 — 2026-12-16
+
+- Remote desktop no longer freezes when someone is already signed in to the Windows device over Remote Desktop.
+  The session picker's new **Automatic** choice shows the console, or the signed-in Remote Desktop session while
+  the console is only at the sign-in screen. A screen capture that loses the display (a session moving between the
+  console and Remote Desktop) or its frame acknowledgements now recovers by itself instead of waiting for Disconnect
+  and Connect. Windows agent update 1.0.1.
+
 ## 1.0.0-Build001 — 2026-12-16
 
 First HyperX RMM release. Every component starts at 1.0.0-Build001.

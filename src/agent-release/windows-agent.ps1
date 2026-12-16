@@ -95,7 +95,7 @@ function Get-HxComponentStatus {
         }catch{@{task=$name;observed=$false;error=$_.Exception.GetType().Name}}
     })
     $retry=$null;try{$retry=Get-Content -LiteralPath (Join-Path $base 'update-retry.json') -Raw|ConvertFrom-Json}catch{}
-    return @{agent_version="1.0.0";remote_shell=(Get-HxShellCapability);remote_desktop=(Get-HxDesktopCapability);updates_disabled=(Test-Path (Join-Path $base 'updates.disabled'));components=$rows;retry=$retry}
+    return @{agent_version="1.0.1";remote_shell=(Get-HxShellCapability);remote_desktop=(Get-HxDesktopCapability);updates_disabled=(Test-Path (Join-Path $base 'updates.disabled'));components=$rows;retry=$retry}
 }
 function Request-HxComponent([string]$name){
     if($name -eq 'HyperX Agent Update' -and (Test-Path (Join-Path $base 'updates.disabled'))){throw 'Updates disabled'}
@@ -154,14 +154,14 @@ function Save-HxPatchScanFailure([string]$reason){
 }
 function Get-HxPatchInventory {
     $path=Join-Path $base 'patch-inventory.json'
-    $out=@{available=$false;agent_version='1.0.0';reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'))}
+    $out=@{available=$false;agent_version='1.0.1';reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'))}
     if(-not(Test-Path -LiteralPath $path)){$out.reason='No detailed scan yet';return $out}
     $inv=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
     $out.available=$true;$out.ok=[bool]$inv.ok;$out.scanned=[long]$inv.scanned;$out.total=[int]$inv.total;$out.truncated=[bool]$inv.truncated;$out.error=[string]$inv.error;$out.updates=@($inv.updates|Select-Object -First $script:HxPatchMaxRows)
     return $out
 }
 function Get-HxPatchStatus {
-    $s=@{agent_version='1.0.0';running=(Test-HxPatchRunning);reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'));last=$null}
+    $s=@{agent_version='1.0.1';running=(Test-HxPatchRunning);reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'));last=$null}
     $p=Join-Path $base 'patch-install.json'
     if(Test-Path -LiteralPath $p){try{$s.last=Get-Content -LiteralPath $p -Raw|ConvertFrom-Json}catch{$s.last_error='Unreadable install status'}}
     if($s.last -and [string]$s.last.state -in @('starting','running') -and -not $s.running -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$s.last.started) -gt 120){$s.last.state='interrupted'}
@@ -175,7 +175,7 @@ function Start-HxPatchInstall([string]$action,[string]$jobId){
     if(Test-HxPatchRunning){throw 'Another patch installation is running'}
     $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     Write-HxCommandJson (Join-Path $base 'patch-plan.json') @{deployment=$dep;job=$jobId;reboot=$reboot;updates=$ids;issued=$now}
-    Write-HxCommandJson (Join-Path $base 'patch-install.json') @{deployment=$dep;state='starting';phase='starting';started=$now;reboot_policy=$reboot;requested=$ids.Count;results=@();agent_version='1.0.0'}
+    Write-HxCommandJson (Join-Path $base 'patch-install.json') @{deployment=$dep;state='starting';phase='starting';started=$now;reboot_policy=$reboot;requested=$ids.Count;results=@();agent_version='1.0.1'}
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode patchinstall'
     $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
@@ -200,7 +200,7 @@ function Invoke-HxPatchInstall {
         $want=@{};foreach($i in @($plan.updates)){if([string]$i -cmatch '^[0-9a-f]{32}$'){$want[[string]$i]=$true}}
         if($want.Count -lt 1 -or $want.Count -gt 40){throw 'Invalid patch plan'}
         $rows=@{}
-        $st=@{deployment=$dep;state='running';phase='searching';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();ended=$null;reboot_policy=[string]$plan.reboot;requested=$want.Count;results=@();reboot_required=$false;reboot='none';error=$null;agent_version='1.0.0'}
+        $st=@{deployment=$dep;state='running';phase='searching';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();ended=$null;reboot_policy=[string]$plan.reboot;requested=$want.Count;results=@();reboot_required=$false;reboot='none';error=$null;agent_version='1.0.1'}
         $path=Join-Path $base 'patch-install.json'
         Write-HxCommandJson $path $st
         Write-HxPatchLog ('start deployment='+$dep+' updates='+$want.Count+' reboot='+$st.reboot_policy)
@@ -347,7 +347,7 @@ function Invoke-HxReleaseHint($response,[string]$expected){
     if($response.release_watch -ne $true -or (Get-FileHash -LiteralPath (Join-Path $base 'agent.ps1')).Hash -cne $expected -or (Test-Path (Join-Path $base 'updates.disabled'))){return}
     $target=$response.update_available
     $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();$tick=[Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency
-    if($target -is [string] -and $target -cmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -and [version]$target -gt [version]'1.0.0' -and $tick -ge $script:HxUpdateAfter){
+    if($target -is [string] -and $target -cmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -and [version]$target -gt [version]'1.0.1' -and $tick -ge $script:HxUpdateAfter){
         $script:HxUpdateAfter=$tick+20
         try{$result=Request-HxComponent 'HyperX Agent Update';$result.target=$target;$result.attempt_epoch=$now;Write-HxCommandJson (Join-Path $base 'update-retry.json') $result}catch{Write-HxCommandJson (Join-Path $base 'update-retry.json') @{target=$target;attempt_epoch=$now;request='failed';error=$_.Exception.GetType().Name};throw}
         Write-Host ('Stable release notification: '+$target)
@@ -362,7 +362,7 @@ function Invoke-HxCommandCycle([string]$expected) {
         $pending=Join-Path $base 'command-result.json';$seen=Join-Path $base 'command-seen';[IO.Directory]::CreateDirectory($seen)|Out-Null
         if(Test-Path $pending){$prior=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json;$body=@{};foreach($p in $prior.PSObject.Properties){$body[$p.Name]=$p.Value};$reply=Invoke-HxCommandTransport $body;if($reply.ok -ne $true){throw 'Prior result not acknowledged'};Remove-Item -LiteralPath $pending -Force}
         Get-ChildItem -LiteralPath $seen -File | Where-Object {$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-1)} | Remove-Item -Force
-        $request=@{mode='command_wait';agent_version='1.0.0';shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
+        $request=@{mode='command_wait';agent_version='1.0.1';shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
         $delivery=Invoke-HxCommandTransport $request;Invoke-HxTlsHint $delivery;if($null -eq $delivery.job){Invoke-HxReleaseHint $delivery $expected;return}
         $jid=[string]$delivery.id;if($jid -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid delivery ID'}
         $stage='verify';$accepted=$false;$updateLock=$null;$out=@{mode='command_result';id=$jid;state='completed';data=@{}}
@@ -427,7 +427,7 @@ function Invoke-HxCommandCycle([string]$expected) {
                 }
             }
         }catch{
-            $out.state='failed';$out.data=@{stage=$stage;error=$_.Exception.GetType().Name;execution_started=$accepted;agent_version="1.0.0";hresult=[int]$_.Exception.HResult}
+            $out.state='failed';$out.data=@{stage=$stage;error=$_.Exception.GetType().Name;execution_started=$accepted;agent_version="1.0.1";hresult=[int]$_.Exception.HResult}
             if($stage -eq 'verify'){
                 $out.data.verify_check=$script:HxVerifyStep
                 if($null -ne $script:HxVerifyClock){$out.data.clock=$script:HxVerifyClock}
@@ -660,13 +660,14 @@ function Invoke-HxAgentShell([string]$token){
     if((Get-HxShellCapability) -cne 'conpty'){throw 'ConPTY unavailable'}
     if(-not ('HyperX.AgentShell' -as [type])){Add-Type -TypeDefinition $script:HxShellSource -Language CSharp -ErrorAction Stop}
     $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-i',$key,'hxsentinel@__HX_SERVER__')
-    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.0.0'}|ConvertTo-Json -Compress
+    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.0.1'}|ConvertTo-Json -Compress
     $shell="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxShellLog ('attach token='+$token.Substring(0,8))
     $summary=[HyperX.AgentShell]::Run($ssh,$sshArgs,$header,$shell,'-NoLogo',"$env:SystemDrive\",7500)
     Write-HxShellLog ('end token='+$token.Substring(0,8)+' '+$summary)
 }
-# HX WINDOWS AGENT DESKTOP 2.5.0
+# HX WINDOWS AGENT DESKTOP 2.5.0 (2.6.0: "Automatic" follows a signed-in Remote Desktop session while the console
+# is at the sign-in screen, and a capture that loses the screen or its frame acknowledgements recovers by itself)
 # Browser remote desktop for Ops. Started only by a signed Command ticket carrying a one-time
 # token; streams over the existing outbound agent SSH channel like the agent shell. The session-0
 # helper starts a capture process as SYSTEM inside the interactive session (winsta0), which sees
@@ -795,6 +796,7 @@ public static class AgentDesktop {
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr process, uint code);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll", SetLastError = true)] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr attributes, string name);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info, int length);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
@@ -814,7 +816,7 @@ public static class AgentDesktop {
     static Stream toServer;
     static Capture current;
     static string logPath;
-    static volatile uint selected;                  // 0 = follow the physical console
+    static volatile uint selected;                  // 0 = automatic (see AutoSession)
     static volatile bool restart;
     static byte[] lastConfig, operatorFrame, lastFeatures;
     static volatile int features; static bool clipKill; static int clipToOperator, clipFromOperator;   // HX WINDOWS AGENT FILES 1.6.0
@@ -844,9 +846,11 @@ public static class AgentDesktop {
         if (!WTSQuerySessionInformationW(IntPtr.Zero, id, infoClass, out buffer, out bytes)) return "";
         try { return Marshal.PtrToStringUni(buffer) ?? ""; } finally { WTSFreeMemory(buffer); }
     }
+    // HX WINDOWS AGENT DESKTOP 2.6.0: one row per interactive session, for the picker and the automatic choice.
+    public sealed class SessionRow { public uint Id; public bool Active; public string User; public string Json; }
     // Interactive sessions with a window station that can be shown (active or connected), never session 0.
-    public static List<KeyValuePair<int, string>> ListSessions() {
-        List<KeyValuePair<int, string>> rows = new List<KeyValuePair<int, string>>();
+    public static List<SessionRow> ListSessions() {
+        List<SessionRow> rows = new List<SessionRow>();
         IntPtr info; int count;
         if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out info, out count)) return rows;
         try {
@@ -857,14 +861,33 @@ public static class AgentDesktop {
                 string station = Marshal.PtrToStringUni(s.pWinStationName) ?? "";
                 string user = SessionString(s.SessionId, 5), domain = SessionString(s.SessionId, 7);
                 string who = user.Length == 0 ? "" : (domain.Length > 0 ? domain + "\\" + user : user);
-                rows.Add(new KeyValuePair<int, string>(s.SessionId, "{\"id\":" + s.SessionId + ",\"station\":" + DeskWire.Json(station) + ",\"user\":" + DeskWire.Json(who) + ",\"state\":\"" + (s.State == 0 ? "active" : "connected") + "\"}"));
+                SessionRow row = new SessionRow(); row.Id = (uint)s.SessionId; row.Active = s.State == 0; row.User = who;
+                row.Json = "{\"id\":" + s.SessionId + ",\"station\":" + DeskWire.Json(station) + ",\"user\":" + DeskWire.Json(who) + ",\"state\":\"" + (s.State == 0 ? "active" : "connected") + "\"}";
+                rows.Add(row);
             }
         } finally { WTSFreeMemory(info); }
         return rows;
     }
-    static bool SessionListed(uint id) {
-        foreach (KeyValuePair<int, string> r in ListSessions()) if ((uint)r.Key == id) return true;
+    static bool SessionListed(uint id) { return Listed(ListSessions(), id); }
+    static bool Listed(List<SessionRow> rows, uint id) {
+        foreach (SessionRow r in rows) if (r.Id == id) return true;
         return false;
+    }
+    // The session "Automatic" shows. The console wins when someone is signed in there (or nobody is signed in
+    // anywhere). When the console only shows the sign-in screen because the user works over Remote Desktop, the
+    // signed-in, connected RDP session is the desktop they expect; the one already on screen is kept so the
+    // picture never flips between two such sessions.
+    public static uint AutoSession(List<SessionRow> rows, uint console, uint showing) {
+        SessionRow atConsole = null;
+        foreach (SessionRow r in rows) if (r.Id == console) atConsole = r;
+        if (atConsole != null && atConsole.User.Length > 0) return console;
+        uint best = 0;
+        foreach (SessionRow r in rows) {
+            if (r.Id == console || !r.Active || r.User.Length == 0) continue;
+            if (r.Id == showing) return r.Id;
+            if (best == 0 || r.Id < best) best = r.Id;
+        }
+        return best != 0 ? best : console;
     }
 
     static Capture Start(uint session, string psExe, string agentPath, IntPtr job) {
@@ -922,12 +945,16 @@ public static class AgentDesktop {
         } catch { }
         c.Exited = true;
     }
-    static void Stop(Capture c) {
-        if (c == null) return;
+    // Returns the capture process exit code (0 when it had to be stopped).
+    static uint Stop(Capture c) {
+        if (c == null) return 0;
         try { c.ToChild.Close(); } catch { }
+        uint code = 0;
         if (WaitForSingleObject(c.Process, 1500) != 0) TerminateProcess(c.Process, 0);
+        else if (!GetExitCodeProcess(c.Process, out code)) code = 0;
         try { c.FromChild.Close(); } catch { }
         CloseHandle(c.Thread); CloseHandle(c.Process);
+        return code;
     }
     static void Forward(byte kind, byte[] body, int len) {
         Capture c = current;
@@ -979,6 +1006,10 @@ public static class AgentDesktop {
 
     // Seconds a new or switching console session may refuse the capture process (sign-in, fast user switching).
     const int SettleSeconds = 45;
+    // Exit code of a capture process that lost the screen (display driver changed when a session moved between
+    // the console and Remote Desktop, or the session was disconnected). It is started again without using up the
+    // restart budget.
+    public const int ScreenLost = 5;
 
     // Returns a one-line summary for the endpoint log. Throws on setup failure.
     public static string Run(string ssh, string[] sshArgs, string header, string psExe, string agentPath, int maxSeconds, string log) {
@@ -1030,21 +1061,33 @@ public static class AgentDesktop {
             // A session that is still signing in (or just took over the console) refuses new processes for a few
             // seconds ("Access is denied"). Keep retrying it quietly instead of using up the restart budget.
             uint settling = 0; DateTime settleUntil = DateTime.MinValue;
-            DateTime deadline = started.AddSeconds(maxSeconds);
+            DateTime deadline = started.AddSeconds(maxSeconds), notBefore = DateTime.MinValue;
+            uint autoPick = 0; bool freeLaunch = false;
             while (!finished.WaitOne(0)) {
                 if (DateTime.UtcNow >= deadline) { Finish("maximum duration"); break; }
+                List<SessionRow> rows = ListSessions();
+                uint console = WTSGetActiveConsoleSessionId();
                 uint pick = selected;
-                if (pick != 0 && !SessionListed(pick)) { selected = 0; pick = 0; Status("Selected session ended; following the console"); }
-                uint want = pick != 0 ? pick : WTSGetActiveConsoleSessionId();
+                if (pick != 0 && !Listed(rows, pick)) { selected = 0; pick = 0; Status("Selected session ended; back to automatic"); }
                 Capture c = current;
+                uint auto = AutoSession(rows, console, c == null ? 0 : c.Session);
+                if (auto != autoPick) { if (pick == 0) Log("automatic session " + auto + " (console " + console + ")"); autoPick = auto; }
+                uint want = pick != 0 ? pick : auto;
                 bool need = c == null || c.Exited || c.Session != want || restart;
                 if (want == NO_SESSION || want == 0) {
                     if (waitingFor != NO_SESSION) { Status("Waiting for an interactive console session"); waitingFor = NO_SESSION; }
                     if (c != null) { current = null; Stop(c); }
-                } else if (need) {
+                } else if (need && DateTime.UtcNow >= notBefore) {
                     restart = false;
-                    if (c != null) { current = null; Stop(c); }
+                    bool lost = false;
+                    if (c != null) {
+                        current = null;
+                        uint code = Stop(c);
+                        if (code == ScreenLost && c.Session == want) { lost = true; Log("capture lost the screen session=" + want + "; starting it again"); }
+                    }
+                    if (lost) { freeLaunch = true; notBefore = DateTime.UtcNow.AddSeconds(2); finished.WaitOne(400); continue; }
                     if ((DateTime.UtcNow - windowStart).TotalSeconds > 60) { windowStart = DateTime.UtcNow; launches = 0; }
+                    if (freeLaunch) { freeLaunch = false; launches--; }
                     if (++launches > 6) { Status("Screen capture keeps stopping; see remote-desktop.log on the endpoint"); Finish("capture failing"); break; }
                     try {
                         c = Start(want, psExe, agentPath, job); current = c; waitingFor = want;
@@ -1061,9 +1104,9 @@ public static class AgentDesktop {
                 }
                 if (DateTime.UtcNow >= nextSessions) {
                     nextSessions = DateTime.UtcNow.AddSeconds(3);
-                    StringBuilder j = new StringBuilder("{\"console\":" + (long)WTSGetActiveConsoleSessionId() + ",\"selected\":" + selected + ",\"capturing\":" + (current == null ? 0 : (long)current.Session) + ",\"sessions\":[");
+                    StringBuilder j = new StringBuilder("{\"console\":" + (long)console + ",\"auto\":" + (long)autoPick + ",\"selected\":" + selected + ",\"capturing\":" + (current == null ? 0 : (long)current.Session) + ",\"sessions\":[");
                     bool first = true;
-                    foreach (KeyValuePair<int, string> r in ListSessions()) { if (!first) j.Append(','); j.Append(r.Value); first = false; }
+                    foreach (SessionRow r in rows) { if (!first) j.Append(','); j.Append(r.Json); first = false; }
                     string text = j.Append("]}").ToString();
                     if (text != lastSessions) { lastSessions = text; try { DeskWire.SendText(toServer, gate, DeskWire.Sessions, text); } catch { Finish("transport closed"); } }
                 }
@@ -1564,7 +1607,7 @@ public static class DesktopCapture {
         Thread reader = new Thread(ReadLoop); reader.IsBackground = true; reader.Start();
         int code = 0;
         Thread worker = new Thread(delegate () {
-            try { Loop(); }
+            try { code = Loop(); }
             catch (Exception e) { code = 4; try { DeskWire.SendText(output, gate, DeskWire.Status, "Capture error: " + e.GetType().Name + ": " + e.Message); } catch { } }
         });
         worker.IsBackground = true; worker.Start(); worker.Join();
@@ -1634,6 +1677,12 @@ public static class DesktopCapture {
         if (DateTime.UtcNow < nextStatus) return;
         nextStatus = DateTime.UtcNow.AddSeconds(3);
         DeskWire.SendText(output, gate, DeskWire.Status, text);
+    }
+    // Drops the memory DC and bitmap so the next frame builds them against the current display driver.
+    static void ResetBuffers() {
+        if (dib != IntPtr.Zero) { DeleteObject(dib); dib = IntPtr.Zero; }
+        if (memDC != IntPtr.Zero) { DeleteDC(memDC); memDC = IntPtr.Zero; }
+        dibW = 0; dibH = 0; full = true;
     }
     static void EnsureBuffers(IntPtr screen) {
         if (memDC != IntPtr.Zero && dibW == fw && dibH == fh) return;
@@ -1782,9 +1831,13 @@ public static class DesktopCapture {
             }
         }
     }
-    static void Loop() {
+    // HX WINDOWS AGENT DESKTOP 2.6.0: seconds without a usable screen before the capture process gives up so the
+    // helper can start a fresh one, and seconds to wait for frame acknowledgements before sending a full frame again.
+    const int LostSeconds = 10, StallSeconds = 5;
+    static int Loop() {
         try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
         DateTime nextFrame = DateTime.UtcNow, nextDesk = DateTime.MinValue, nextMon = DateTime.MinValue;
+        DateTime failingSince = DateTime.MinValue, stalledSince = DateTime.MinValue;
         while (!stop) {
             DateTime now = DateTime.UtcNow;
             if (now >= nextDesk) { SyncDesktop(); nextDesk = now.AddMilliseconds(250); }
@@ -1794,10 +1847,27 @@ public static class DesktopCapture {
             }
             if (now >= nextMon || infoDirty) { Monitors(); nextMon = now.AddSeconds(2); }
             if (infoDirty) SendInfo();
+            // Acknowledgements lost across a capture restart or a busy browser must never freeze the picture.
+            if (seq - acked >= 2) {
+                if (stalledSince == DateTime.MinValue) stalledSince = now;
+                else if ((now - stalledSince).TotalSeconds >= StallSeconds) { acked = seq; full = true; stalledSince = DateTime.MinValue; }
+            } else stalledSince = DateTime.MinValue;
             if (now >= nextFrame && seq - acked < 2) {
                 nextFrame = now.AddMilliseconds(1000 / fps);
-                if (!Grab()) Throttled("Screen not available (" + (desktopName.Length > 0 ? desktopName : "unknown") + " desktop, session disconnected or display off)");
-                else {
+                bool grabbed; try { grabbed = Grab(); } catch (Win32Exception) { grabbed = false; }
+                if (!grabbed) {
+                    // The display driver changes when a session moves between the console and Remote Desktop; the
+                    // old memory DC then never works again. Rebuild it, look for a new input desktop, and give up
+                    // after a while so the helper starts a fresh process in the right session.
+                    ResetBuffers(); nextDesk = DateTime.MinValue;
+                    if (failingSince == DateTime.MinValue) failingSince = now;
+                    else if ((now - failingSince).TotalSeconds >= LostSeconds) {
+                        try { DeskWire.SendText(output, gate, DeskWire.Status, "Screen lost; restarting screen capture"); } catch { }
+                        return AgentDesktop.ScreenLost;
+                    }
+                    Throttled("Screen not available (" + (desktopName.Length > 0 ? desktopName : "unknown") + " desktop, session disconnected or display off)");
+                } else {
+                    failingSince = DateTime.MinValue;
                     int sent = EncodeChanges(cur, prev, fw, fh, full, quality, jpeg, SendTile);
                     full = false;
                     if (sent > 0) {
@@ -1810,6 +1880,7 @@ public static class DesktopCapture {
             int wait = (int)Math.Max(1, Math.Min(40, (nextFrame - DateTime.UtcNow).TotalMilliseconds));
             wake.WaitOne(wait);
         }
+        return 0;
     }
 
     static void ShowBanner(string who) {
@@ -1852,7 +1923,7 @@ function Invoke-HxAgentDesktop([string]$token){
     if((Get-HxDesktopCapability) -cne 'gdi'){throw 'Remote desktop unsupported'}
     Import-HxDesktop
     $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-o','Compression=no','-i',$key,'hxsentinel@__HX_SERVER__')
-    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.0.0'}|ConvertTo-Json -Compress
+    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.0.1'}|ConvertTo-Json -Compress
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxDesktopLog ('attach token='+$token.Substring(0,8))
     $summary=[HyperX.AgentDesktop]::Run($ssh,$sshArgs,$header,$exe,(Join-Path $base 'agent.ps1'),7500,(Get-HxDesktopLog))
@@ -1926,7 +1997,7 @@ if ($Mode -eq 'heartbeat') {
         Send-Report $boot @{host=$hostName;kind='windows';public_key=$pub}
         Remove-Item $boot -Force
     }
-    $r=@{mode='heartbeat';version='1.0.0';cpu=$null;memory=$null;uptime=$null;disks=@{};services=@{};checks=@{};network=@{}}
+    $r=@{mode='heartbeat';version='1.0.1';cpu=$null;memory=$null;uptime=$null;disks=@{};services=@{};checks=@{};network=@{}}
     try { $loads=@(Get-CimInstance Win32_Processor | Where-Object {$null -ne $_.LoadPercentage});if($loads.Count){$r.cpu=[double](($loads | Measure-Object LoadPercentage -Average).Average)} } catch {}
     try { $os=Get-CimInstance Win32_OperatingSystem; if($os.TotalVisibleMemorySize -gt 0){$r.memory=100*(1-$os.FreePhysicalMemory/$os.TotalVisibleMemorySize)}; $r.uptime=[math]::Max(0,((Get-Date)-$os.LastBootUpTime).TotalSeconds) } catch {}
     if($os){try { $r.os=@{caption=([string]$os.Caption).Trim();version=[string]$os.Version;build=[string]$os.BuildNumber};$dv=[string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).DisplayVersion;if($dv){$r.os.display_version=$dv} } catch {}}  # HX OS REPORT: operating system for All Devices
