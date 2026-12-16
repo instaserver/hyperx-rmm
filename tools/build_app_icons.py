@@ -95,6 +95,7 @@ const B=@DATA@;
 B['nas']={t:'Synology',h:B.synology.h,p:'M5 2h14a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v7h14V4zm0 9v7h14v-7zm2-7h2v3H7zm0 9h2v3H7zm9-8.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm0 9a1 1 0 1 1 0 2 1 1 0 0 1 0-2z'};
 B.shield={t:'Vulnerability feeds',h:'FB7185',p:'M12 1 3 4.5v6.2c0 5.6 3.8 10.4 9 12.3 5.2-1.9 9-6.7 9-12.3V4.5zm0 2.15 7 2.72v4.83c0 4.5-2.9 8.4-7 10.1-4.1-1.7-7-5.6-7-10.1V5.87zM11 7v6h2V7zm0 8v2h2v-2z'};
 B.mirror={t:'Package mirror',h:'7DD3FC',p:'M12 1.5 2 6.5v11l10 5 10-5v-11zm0 2.24 7.5 3.76L12 11.26 4.5 7.5zM4 9.12l7 3.5v7.76l-7-3.5zm9 11.26v-7.76l7-3.5v7.76z'};
+B.ups={t:'UPS',h:'FACC15',p:'M2 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zm2 0v10h14V7zm7.5 1L7 13h3.5l-1 3L14 11h-3.5z'};
 const NS='http://www.w3.org/2000/svg';
 function hxLogo(slug,title){const b=B[slug];if(!b)return null;const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox',b.v||'0 0 24 24');s.setAttribute('class','hx-logo hx-logo-'+slug+(b.v?' hx-wordmark':''));s.style.color='#'+b.h;
  if(title){s.setAttribute('role','img');const t=document.createElementNS(NS,'title');t.textContent=b.t;s.append(t);}else s.setAttribute('aria-hidden','true');

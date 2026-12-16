@@ -34,3 +34,8 @@ a.button{display:inline-flex;align-items:center;box-sizing:border-box;font-size:
 /* HX VULNERABILITY INTELLIGENCE 1.0 */
 #vw .check-label{display:flex;margin:6px 0}#vw details{margin:10px 0}#vw details summary{cursor:pointer;font-size:13px}
 #vw .vw-sla{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;border:1px solid var(--line,#d0d7de);border-radius:8px;padding:8px 12px 12px;margin:12px 0 4px}#vw .vw-sla legend{font-size:.85rem;padding:0 4px}#vw .vw-sla input{width:100%}
+/* UPS (Network UPS Tools): plan editor */
+.up-cond{display:flex;flex-direction:column;gap:6px}.up-cond input[type=number],.up-step input[type=number]{width:80px}
+.up-step{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:#0c1f2e;display:flex;flex-direction:column;gap:6px}
+.up-step .row,#up-state .row{flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px}.up-step .up-name{min-width:260px}.up-step select[multiple]{min-width:260px;min-height:110px}
+.up-armed{border-color:#b45309;background:#2a1b06}.up-dev{display:inline-block;margin:0 10px 0 0}

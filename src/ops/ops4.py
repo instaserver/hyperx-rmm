@@ -134,6 +134,9 @@ def synology_extra():
 def mirror_extra():
     import hxmirror
     return hxmirror.collect(cap)
+def ups_extra():
+    import hxups
+    return hxups.dashboard()
 def portainer_extra():
     """Running and total containers over every Docker environment Portainer lists (its own snapshot counts)."""
     p=pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR','/etc/hyperx-rmm/integrations'))/'portainer.json'
@@ -234,6 +237,7 @@ def record(con,s,now):
             for metric in ('cpu','memory','disk'):
                 if r[metric] is not None: con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(r['metric_epoch']),r['name'],metric,r[metric]))
         change('server:'+r['name'],r['level'],r['level'],r['name'],'Resource health changed to '+r['level'])
+    for r in (s.get('ups') or {}).get('rows',[]): change('ups:'+r['name'],r['label'].replace(', charging',''),r['level'],'UPS '+r['name'],r['label'])
     if s.get('storage_epoch'):
         for r in s['storage']:
             n=r['kind']+' / '+r['name']
@@ -286,8 +290,10 @@ def collect():
         try: s['pom'],mrows=mirror_extra()
         except Exception: s['pom'],mrows={},[]
         s['storage']=[r for r in (s['storage'] or []) if r.get('kind')!='Mirror']+mrows
-        s['integrations'].update(synology=_configured('hxsynology'),mirror=_configured('hxmirror'),portainer=s.get('containers') is not None)
-        s['overall']=worst(([state(s['summary']['state']),state(s['npm']['state'])]+([state(s['pom'].get('state'))] if s['pom'] else [])+([state(s['cluster']['state']),state(s['cluster']['quorum']),state(s['cluster']['ha']),state(s['cluster']['zfs']),state(s['cluster']['replication']),state(s['extra_state'])] if pve_endpoints() else []) if ts else ['critical'])+[r['level'] for r in s['servers']]+[r['level'] for r in s['storage']]+[j['level'] for j in s['replication'] if j['level'] not in ('disabled','unconfigured')]+(['unknown'] if (pve_endpoints() and s['guests'] is None) or s['links_state']!='OK' else []))
+        try: s['ups']=ups_extra()  # UPS (NUT): the UPS monitor in hxcommand keeps the live state; read it on every collection
+        except Exception: s['ups']=None
+        s['integrations'].update(synology=_configured('hxsynology'),mirror=_configured('hxmirror'),portainer=s.get('containers') is not None,ups=bool(s['ups']))
+        s['overall']=worst(([state(s['summary']['state']),state(s['npm']['state'])]+([state(s['pom'].get('state'))] if s['pom'] else [])+([state(s['cluster']['state']),state(s['cluster']['quorum']),state(s['cluster']['ha']),state(s['cluster']['zfs']),state(s['cluster']['replication']),state(s['extra_state'])] if pve_endpoints() else []) if ts else ['critical'])+[r['level'] for r in s['servers']]+[r['level'] for r in s['storage']]+[r['level'] for r in (s.get('ups') or {}).get('rows',[])]+[j['level'] for j in s['replication'] if j['level'] not in ('disabled','unconfigured')]+(['unknown'] if (pve_endpoints() and s['guests'] is None) or s['links_state']!='OK' else []))
         if s['overall']=='healthy' and s['replication_counts'].get('replicating'):
             s['overall']='replicating'
         if s['overall']=='replicating':
@@ -309,7 +315,7 @@ def snapshot():
         s=json.loads(row[0]); now=time.time(); s['server_now']=now
         s['fresh']=s['source_epoch'] is not None and 0<=now-s['source_epoch']<=180 and 0<=now-s['sampled_at']<=180
         if not s['fresh']:
-            s['overall']='critical'; s['servers']=[]; s['replication']=[]; s['replication_counts']={}; s['cluster']={}; s['ha']=[]; s['pom']={}; s['npm']={}; s['summary']={}; s['storage']=[]; s['guests']=None; s['containers']=None
+            s['overall']='critical'; s['servers']=[]; s['replication']=[]; s['replication_counts']={}; s['cluster']={}; s['ha']=[]; s['pom']={}; s['npm']={}; s['summary']={}; s['storage']=[]; s['guests']=None; s['containers']=None; s['ups']=None
         elif not s.get('storage_epoch') or not 0<=now-s['storage_epoch']<=600: s['storage']=[]; s['guests']=None; s['containers']=None; s['overall']=worst([s['overall'],'unknown'])
         for r in s['servers']:
             if r.get('telemetry_source')=='HyperX RMM Agent' and r.get('metric_epoch') is not None and not 0<=now-r['metric_epoch']<=s.get('agent_heartbeat_seconds',240):
