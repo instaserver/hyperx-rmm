@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / 'src' / 'ops' / 'web' / 'hx-icons.js'
 BRAND_OUT = ROOT / 'src' / 'ops' / 'web' / 'hx-brand.js'
 # The product logos of the integrations, small enough to load on every page (navigation, admin pages, integration cards).
-BRANDS = ('proxmox', 'portainer', 'docker', 'synology')
+BRANDS = ('proxmox', 'portainer', 'docker', 'synology', 'homeassistant', 'opnsense', 'pfsense', 'ubiquiti', 'truenas')
 
 # Category -> Simple Icons slugs. Popular home lab and self-hosted platforms; none needs an integration.
 LIBRARY = {

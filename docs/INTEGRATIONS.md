@@ -11,6 +11,9 @@ next to Active Directory and Entra ID; see [DIRECTORY.md](DIRECTORY.md).
 **SIEM export**, **Ticketing** (Jira, ServiceNow, Zendesk, webhook) and **Intune & Entra ID** device sync have their own
 pages too; see [ENTERPRISE-INTEGRATIONS.md](ENTERPRISE-INTEGRATIONS.md).
 
+**Home Assistant**, **OPNsense and pfSense**, **UniFi Network** and **TrueNAS** are read-only monitoring integrations
+with a card and a page each; see [APPLIANCES.md](APPLIANCES.md).
+
 Patching actions use them for four extra steps:
 
 | Step | Needs | What it does |

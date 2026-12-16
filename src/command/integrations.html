@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.2.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.0"><script defer src="/hx-brand.js?v=1.1.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.0.0"></script><script defer src="integrations-appliances.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
 <header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
@@ -40,6 +40,19 @@
 <article class="card" id="card-intune"><div class="card-head"><span class="card-logo" data-logo="intune"></span><div><h2>Intune and Entra ID device sync</h2><p class="muted small">Compare your devices with Microsoft Intune and Entra ID and flag the ones that are not enrolled, not compliant or stale there. Read only, through Microsoft Graph.</p></div><span class="tag" id="intune-tag">Not connected</span></div>
 <div id="intune-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="intune-remove" hidden>Disconnect</button><button type="button" class="secondary small" id="intune-sync" hidden>Sync now</button><button type="button" id="intune-open">Connect Intune</button></div></article>
+<!-- Appliance integrations 1.0.0: Home Assistant, OPNsense and pfSense, UniFi Network, TrueNAS (read only) -->
+<article class="card" id="card-homeassistant"><div class="card-head"><span class="card-logo" data-logo="homeassistant"></span><div><h2>Home Assistant</h2><p class="muted small">Version, pending updates, unavailable entities and low batteries of your Home Assistant, with alerts. Read only.</p></div><span class="tag" id="homeassistant-tag">None</span></div>
+<div id="homeassistant-summary"></div>
+<div class="row end"><button type="button" data-appliance-open="homeassistant">Add Home Assistant</button></div></article>
+<article class="card" id="card-opnsense"><div class="card-head"><span class="card-logo" data-logo="opnsense"></span><div><h2>OPNsense and pfSense</h2><p class="muted small">Firmware version and updates, gateway status (online, packet loss, down) and, on pfSense, disk and memory use of your firewalls. Read only.</p></div><span class="tag" id="opnsense-tag">None</span></div>
+<div id="opnsense-summary"></div>
+<div class="row end"><button type="button" class="secondary" data-appliance-open="pfsense">Add pfSense</button><button type="button" data-appliance-open="opnsense">Add OPNsense</button></div></article>
+<article class="card" id="card-unifi"><div class="card-head"><span class="card-logo" data-logo="ubiquiti"></span><div><h2>UniFi Network</h2><p class="muted small">Every UniFi device of every site: online or not, firmware and available updates, devices waiting for adoption and client counts, through the official UniFi Network API. Read only.</p></div><span class="tag" id="unifi-tag">None</span></div>
+<div id="unifi-summary"></div>
+<div class="row end"><button type="button" data-appliance-open="unifi">Add a UniFi console</button></div></article>
+<article class="card" id="card-truenas"><div class="card-head"><span class="card-logo" data-logo="truenas"></span><div><h2>TrueNAS</h2><p class="muted small">Pool status and capacity and the active TrueNAS alerts, with a Read-only Administrator API key over TrueNAS's WebSocket API. Read only.</p></div><span class="tag" id="truenas-tag">None</span></div>
+<div id="truenas-summary"></div>
+<div class="row end"><button type="button" data-appliance-open="truenas">Add a TrueNAS system</button></div></article>
 </section>
 
 <!-- Portainer wizard -->
@@ -664,6 +677,165 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 <div class="row"><button type="button" id="iw-test">Test the connection</button></div>
 <div id="iw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="iw-save" disabled>Save and sync</button></div>
+</div>
+</section>
+<!-- Appliance wizard: Home Assistant, OPNsense, pfSense, UniFi Network, TrueNAS -->
+<section class="wizard panel" id="aw" hidden aria-labelledby="aw-title">
+<div class="wiz-head"><h2 id="aw-title">Add a system</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Create the account</li><li data-n="3">Name and address</li><li data-n="4">Credentials</li><li data-n="5">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<div data-kind="homeassistant">
+<p>HyperX RMM reads Home Assistant every five minutes: its version, how many entities it has, which ones are <i>unavailable</i>, the updates it offers (its <code>update.*</code> entities) and battery sensors at 20 % or less. A new low battery, safe or recovery mode, or Home Assistant becoming unreachable raises an alert. HyperX RMM only reads <code>/api/config</code> and <code>/api/states</code>: it never calls a service, changes an entity or installs an update.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>Home Assistant reachable over HTTPS</b> from the HyperX RMM server: through Nginx Proxy Manager or another reverse proxy, or with Home Assistant's own certificate (<code>http: ssl_certificate</code>). Plain <code>http://</code> is refused, because the access token would cross your network readable by anyone on it.</li>
+<li><b>A dedicated user that is not an administrator</b>, for example <code>hx-rmm</code>, and a <b>long-lived access token</b> of that user. Home Assistant has no read-only role; a user without administrator rights cannot change the configuration, and HyperX RMM only reads.</li>
+</ul></div>
+<div data-kind="opnsense">
+<p>HyperX RMM reads OPNsense every five minutes through its API: the firmware version and whether updates are available, every gateway's status (online, delay, packet loss, down) and the host name. A gateway going down, a pending restart after an update, or the firewall becoming unreachable raises an alert. HyperX RMM only sends <code>GET</code> requests: it never checks for, downloads or installs updates and never changes a setting.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>OPNsense 23.7 or later</b> with its web interface reachable over <b>HTTPS</b> from the RMM server (System → Settings → Administration; port 443 by default).</li>
+<li><b>A dedicated user with an API key</b> and only these privileges: <b>Lobby: Dashboard</b> (host name and version), <b>System: Gateways</b> (gateway status) and <b>System: Firmware</b> (update status). <i>System: Firmware</i> also lets an account start updates in OPNsense itself; HyperX RMM only reads the status. Leave it out if you prefer: the card then shows no update status.</li>
+</ul></div>
+<div data-kind="pfsense">
+<p>HyperX RMM reads pfSense every five minutes through the <b>REST API package</b> (pfSense-pkg-RESTAPI, version 2): the version, disk and memory use, and every gateway's status. A gateway going down, a disk at 80 % or more, or the firewall becoming unreachable raises an alert. HyperX RMM only sends <code>GET</code> requests and never changes a setting.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>pfSense CE 2.7 or later, or pfSense Plus</b>, with its web interface reachable over <b>HTTPS</b> from the RMM server.</li>
+<li><b>The REST API package version 2</b> installed (pfSense has no API of its own), with <b>API key</b> authentication turned on. Step 2 shows how.</li>
+<li><b>A dedicated user</b> with only the <b>read</b> (GET) privileges of <code>/api/v2/system/version</code>, <code>/api/v2/status/system</code> and <code>/api/v2/status/gateways</code>, and an API key of that user.</li>
+</ul></div>
+<div data-kind="unifi">
+<p>HyperX RMM reads your UniFi Network application every five minutes through the official <b>UniFi Network API</b>: for every site, each device's state (online, offline, waiting for adoption), model, IP address, firmware and whether a firmware update is available, plus the number of clients. A device going offline, or the console becoming unreachable, raises an alert. HyperX RMM only sends <code>GET</code> requests: it never adopts, restarts, upgrades or changes a device.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>UniFi Network 9.0 or later</b>, on a UniFi OS console (Cloud Gateway, Dream Machine, Cloud Key Gen2) or self-hosted, reachable over <b>HTTPS</b> from the RMM server. Consoles use port 443; a self-hosted application usually uses 8443.</li>
+<li><b>An API key</b> created in UniFi Network (Settings → Control Plane → Integrations). Create it while signed in as a dedicated admin whose Network role is <b>View Only</b> if your console allows it, so the key can only read.</li>
+</ul></div>
+<div data-kind="truenas">
+<p>HyperX RMM reads TrueNAS every five minutes: the version, host name and uptime, every pool's status and capacity, and the active TrueNAS alerts. A degraded or faulted pool, a pool at 80 % or more, a new warning or critical TrueNAS alert, or the system becoming unreachable raises an alert. HyperX RMM uses TrueNAS's WebSocket API (<code>/api/current</code>) and calls only <code>system.info</code>, <code>pool.query</code> and <code>alert.list</code>.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>TrueNAS 25.04 or later</b> (Community Edition or Enterprise), reachable over <b>HTTPS</b> from the RMM server. TrueNAS 26 removed the old REST API, so HyperX RMM uses the WebSocket API that both versions have. TrueNAS revokes an API key that is ever sent over plain HTTP, so only HTTPS works.</li>
+<li><b>A dedicated user in the <code>truenas_readonly_administrators</code> group</b> (the built-in <b>Read-only Administrator</b> role), and an <b>API key</b> of that user. That account can read everything and change nothing.</li>
+</ul></div>
+<h3>What is stored</h3>
+<p>The address and the credentials are kept only on the RMM server, in <code>/etc/hyperx-rmm/integrations/appliances.json</code>, readable by root only. They are never sent back to your browser. A stored key is used again only for the same address and account: change either and the wizard asks for it again. If the system uses a self-signed certificate, you compare and trust its fingerprint in step 5, and RMM accepts only that certificate. You can add several systems, one at a time.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<p>Create the account for HyperX RMM. Skip this step if you already made one.</p>
+<div data-kind="homeassistant">
+<div class="tabs mini" role="tablist" aria-label="How to create the token"><button type="button" role="tab" aria-selected="true" data-pane="aw-ha-gui">In Home Assistant (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-ha-cli">Check from a terminal (CLI)</button></div>
+<div class="pane" id="aw-ha-gui"><ol class="howto">
+<li>Sign in to Home Assistant as an administrator. Click your user name at the bottom left and turn on <b>Advanced mode</b> (the Users tab needs it).</li>
+<li>Open <b>Settings → People → Users</b> and click <b>Add user</b>. Display name <code>HyperX RMM</code>, username <code>hx-rmm</code>, a long random password. Leave <b>Administrator</b> off. Click <b>Create</b>.</li>
+<li>In a private browser window, sign in to Home Assistant as <code>hx-rmm</code>.</li>
+<li>Click the user name at the bottom left, open the <b>Security</b> tab, scroll to <b>Long-lived access tokens</b> and click <b>Create token</b>. Name it <code>HyperX RMM</code>.</li>
+<li>Copy the token now: Home Assistant shows it only once. Sign out of the private window.</li>
+</ol></div>
+<div class="pane" id="aw-ha-cli" hidden>
+<p>Home Assistant creates tokens only in its web page (GUI tab). To check a token from the RMM server or any computer before you paste it, run this and paste the token when asked (replace the address). It prints <code>API running.</code> when the token works:</p>
+<div class="code"><pre id="aw-ha-check">read -rsp 'Token: ' T; echo
+curl -sS -H "Authorization: Bearer $T" https://ha.example.com:8123/api/ ; echo
+unset T</pre><button type="button" class="secondary small" data-copy="aw-ha-check">Copy</button></div>
+</div></div>
+<div data-kind="opnsense">
+<div class="tabs mini" role="tablist" aria-label="How to create the API key"><button type="button" role="tab" aria-selected="true" data-pane="aw-op-gui">In OPNsense (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-op-cli">Check from a terminal (CLI)</button></div>
+<div class="pane" id="aw-op-gui"><ol class="howto">
+<li>Sign in to OPNsense as an administrator and open <b>System → Access → Users</b>. Click <b>+</b> (Add).</li>
+<li>Username <code>hx-rmm</code>, full name <code>HyperX RMM monitoring</code>. Tick <b>Generate a scrambled password</b> so nobody can sign in to the web page with it. Login shell: <b>None</b>. Save.</li>
+<li>Edit <code>hx-rmm</code> again. Under <b>Privileges</b>, click the pencil and tick only <b>Lobby: Dashboard</b>, <b>System: Gateways</b> and (optional, see step 1) <b>System: Firmware</b>. Save.</li>
+<li>Under <b>API keys</b>, click <b>+</b>. Your browser downloads a file (<code>apikey.txt</code> or similar) with two lines, <code>key=…</code> and <code>secret=…</code>. Keep it for step 4, then delete it.</li>
+</ol></div>
+<div class="pane" id="aw-op-cli" hidden>
+<p>OPNsense creates API keys only in its web page (GUI tab). To check the key from the RMM server before you paste it (replace the address; paste the key and the secret when asked):</p>
+<div class="code"><pre id="aw-op-check">read -rp 'Key: ' K; read -rsp 'Secret: ' S; echo
+curl -sS -u "$K:$S" https://fw01.example.com/api/routes/gateway/status | python3 -m json.tool | head -n 30
+unset K S</pre><button type="button" class="secondary small" data-copy="aw-op-check">Copy</button></div>
+<p class="muted small">A self-signed certificate makes curl stop with a certificate error: add <code>-k</code> for this check only. HyperX RMM itself asks you to compare and trust the certificate in step 5.</p>
+</div></div>
+<div data-kind="pfsense">
+<div class="tabs mini" role="tablist" aria-label="How to set up the REST API"><button type="button" role="tab" aria-selected="true" data-pane="aw-pf-gui">In pfSense (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-pf-cli">Over SSH on pfSense (CLI)</button></div>
+<div class="pane" id="aw-pf-gui"><ol class="howto">
+<li>Install the REST API package first (CLI tab, one command). pfSense's Package Manager does not list it.</li>
+<li>Open <b>System → REST API → Settings</b>. Under <b>Authentication Methods</b>, select <b>Key</b> (keep any others you use). Save.</li>
+<li>Open <b>System → User Manager → Add</b>. Username <code>hx-rmm</code>, a long random password. Save, then edit it again and under <b>Effective Privileges</b> click <b>Add</b>: choose only the GET privileges of <code>/api/v2/system/version</code>, <code>/api/v2/status/system</code> and <code>/api/v2/status/gateways</code> (type <code>api/v2/status</code> in the filter), and <b>User - Config: Deny Config Write</b> as a second lock. For the next step only, also add the privilege of the REST API <b>Keys</b> page (type <code>REST API</code> in the filter). Save.</li>
+<li>A key carries the privileges of the user who creates it. In a private browser window, sign in as <code>hx-rmm</code>, open <b>System → REST API → Keys</b> and click <b>Add</b> (description <code>HyperX RMM</code>). Copy the key now: pfSense shows it only once. Sign out, and as an administrator remove the Keys page privilege from <code>hx-rmm</code> again.</li>
+</ol></div>
+<div class="pane" id="aw-pf-cli" hidden>
+<p><b>1. Sign in</b> with SSH (or use <b>Diagnostics → Command Prompt</b>) and choose option <b>8</b> (Shell).</p>
+<p><b>2. Install the REST API package.</b> Pick the file for your pfSense version on the <a href="https://github.com/pfrest/pfSense-pkg-RESTAPI/releases" target="_blank" rel="noopener noreferrer">package's releases page</a>, for example for pfSense CE 2.8.1:</p>
+<div class="code"><pre id="aw-pf-install">pkg-static add https://github.com/pfrest/pfSense-pkg-RESTAPI/releases/latest/download/pfSense-2.8.1-pkg-RESTAPI.pkg</pre><button type="button" class="secondary small" data-copy="aw-pf-install">Copy</button></div>
+<p class="muted small">A pfSense upgrade removes the package; install it again afterwards with the file for the new version. Then do steps 2 to 4 of the GUI tab.</p>
+<p><b>3. Check the key</b> from the RMM server (replace the address; paste the key when asked):</p>
+<div class="code"><pre id="aw-pf-check">read -rsp 'Key: ' K; echo
+curl -sS -H "X-API-Key: $K" https://fw01.example.com/api/v2/status/gateways | python3 -m json.tool | head -n 30
+unset K</pre><button type="button" class="secondary small" data-copy="aw-pf-check">Copy</button></div>
+</div></div>
+<div data-kind="unifi">
+<div class="tabs mini" role="tablist" aria-label="How to create the API key"><button type="button" role="tab" aria-selected="true" data-pane="aw-un-gui">In UniFi (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-un-cli">Check from a terminal (CLI)</button></div>
+<div class="pane" id="aw-un-gui"><ol class="howto">
+<li>Recommended: in <b>UniFi OS → Admins &amp; Users</b>, add an admin <code>hx-rmm</code> with <b>Restrict to local access only</b> and the Network role <b>View Only</b>, and sign in as that admin for the next steps. If the console does not offer step 3 to a View Only admin, use your own account: HyperX RMM still only reads.</li>
+<li>Open the <b>UniFi Network</b> application and go to <b>Settings → Control Plane → Integrations</b>.</li>
+<li>Click <b>Create API Key</b>, name it <code>HyperX RMM</code>, choose an expiry (or none) and click <b>Create</b>.</li>
+<li>Copy the key now: UniFi shows it only once.</li>
+</ol></div>
+<div class="pane" id="aw-un-cli" hidden>
+<p>UniFi creates API keys only in its web page (GUI tab). To check the key from the RMM server (replace the address; on a self-hosted application leave out <code>/proxy/network</code> and add the port, usually <code>:8443</code>):</p>
+<div class="code"><pre id="aw-un-check">read -rsp 'API key: ' K; echo
+curl -sS -H "X-API-KEY: $K" https://unifi.example.com/proxy/network/integration/v1/sites | python3 -m json.tool | head -n 30
+unset K</pre><button type="button" class="secondary small" data-copy="aw-un-check">Copy</button></div>
+<p class="muted small">The console's own certificate is self-signed: add <code>-k</code> for this check only. HyperX RMM asks you to compare and trust it in step 5.</p>
+</div></div>
+<div data-kind="truenas">
+<div class="tabs mini" role="tablist" aria-label="How to create the account"><button type="button" role="tab" aria-selected="true" data-pane="aw-tn-gui">In TrueNAS (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-tn-cli">In the TrueNAS shell (CLI)</button></div>
+<div class="pane" id="aw-tn-gui"><ol class="howto">
+<li>Sign in to TrueNAS as an administrator and open <b>Credentials → Users</b>. Click <b>Add</b>.</li>
+<li>Full name <code>HyperX RMM monitoring</code>, username <code>hx-rmm</code>. Turn on <b>Disable Password</b>, set the shell to <b>nologin</b>, and turn off <b>SMB User</b>.</li>
+<li>Under <b>Auxiliary Groups</b>, choose <code>truenas_readonly_administrators</code>. That gives the account the <b>Read-only Administrator</b> role. Save.</li>
+<li>Open <b>API Keys</b> (the user menu at the top right → <b>My API Keys</b>, or <b>Credentials → Users → hx-rmm → API Keys</b>) and click <b>Add</b>. Name <code>HyperX RMM</code>, user <code>hx-rmm</code>, no expiry or a date you track. Save.</li>
+<li>Copy the key now: TrueNAS shows it only once.</li>
+</ol></div>
+<div class="pane" id="aw-tn-cli" hidden>
+<p>Open <b>System → Shell</b> in TrueNAS (or sign in with SSH as an administrator) and paste this. It creates <code>hx-rmm</code> as a Read-only Administrator without a password and prints its new API key:</p>
+<div class="code"><pre id="aw-tn-create">G=$(sudo midclt call group.query '[["group","=","truenas_readonly_administrators"]]' '{"get":true}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+sudo midclt call user.create "{\"username\":\"hx-rmm\",\"full_name\":\"HyperX RMM monitoring\",\"group_create\":true,\"groups\":[$G],\"password_disabled\":true,\"shell\":\"/usr/sbin/nologin\",\"smb\":false}" >/dev/null && echo 'hx-rmm created'
+sudo midclt call api_key.create '{"name":"HyperX RMM","username":"hx-rmm"}' | python3 -c 'import json,sys;print("API key:",json.load(sys.stdin)["key"])'</pre><button type="button" class="secondary small" data-copy="aw-tn-create">Copy</button></div>
+<p class="muted small">The key is printed once. Copy it for step 4.</p>
+</div></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">Name in HyperX RMM<input id="aw-name" type="text" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">Address<input id="aw-url" type="url" autocomplete="off" spellcheck="false"></label>
+<ul class="hints">
+<li>The name is how the system appears on its card and in alerts: letters, digits and dashes.</li>
+<li id="aw-url-hint"></li>
+<li>If you reach it through Nginx Proxy Manager or another reverse proxy, use that HTTPS address (usually without a port). Leave out any path.</li>
+</ul>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="aw-url-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<label class="field" id="aw-user-field">TrueNAS user name<input id="aw-user" type="text" value="hx-rmm" autocomplete="off" spellcheck="false"></label>
+<label class="field" id="aw-key-field">API key (the <code>key=</code> line)<span class="token-row"><input id="aw-key" type="password" autocomplete="new-password" spellcheck="false"></span></label>
+<label class="field"><span id="aw-token-label">Token</span><span class="token-row"><input id="aw-token" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="aw-show">Show</button></span></label>
+<p class="muted small" id="aw-keep-note" hidden>Leave the fields empty to keep what is stored for this system. That works only while the address and the account stay the same.</p>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="aw-cred-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="5" hidden>
+<p>HyperX RMM now connects from the server with these credentials and reads the system. Nothing is changed.</p>
+<div class="row"><button type="button" id="aw-test">Test the connection</button></div>
+<div id="aw-result"></div>
+<div id="aw-cert" hidden></div>
+<label class="check-label"><input type="checkbox" id="aw-alerts" checked> Alerts for this system: a notification when a new warning or critical problem appears, when it cannot be read and when it is back to normal. Problems always show on the card.</label>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="aw-save" disabled>Save</button></div>
 </div>
 </section>
 </main></body></html>

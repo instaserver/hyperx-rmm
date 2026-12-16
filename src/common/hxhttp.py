@@ -94,6 +94,12 @@ class Client:
                                          certificate=self.peer_cert(), changed=True)
         return c
 
+    def socket(self, timeout=None):
+        """A connected (and, for https, verified or pinned) socket, for protocols other than plain HTTP (WebSocket)."""
+        c = self._connect(timeout or self.timeout)
+        s = c.sock; c.sock = None; c.close()
+        return s
+
     def peer_cert(self):
         ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
         try:
