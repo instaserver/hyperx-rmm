@@ -60,3 +60,9 @@ Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` 
 collects it into `/var/lib/hyperx-rmm/ops/inventory.db` and, when the Vulnerability feeds integration is on, downloads
 the public feeds, matches them on the server and writes `vulnerabilities.json` for the dashboard. See
 [VULNERABILITIES.md](VULNERABILITIES.md).
+
+## Reports
+
+Administration › Reports keeps weekly and monthly report schedules in `/var/lib/hyperx-rmm/reports` (written by the
+dashboard). `hyperx-rmm-reports.timer` (root, every minute) builds the PDF and CSV reports that are due from the
+dashboard's data files and e-mails them through the E-mail notification channel. See [REPORTS.md](REPORTS.md).

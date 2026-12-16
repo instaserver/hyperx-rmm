@@ -509,6 +509,20 @@ def inventory_search(q):
     with closing(inventory_db()) as con:
         rows=[dict(r) for r in con.execute("SELECT p.host,h.kind,p.name,p.version,p.vendor,p.source FROM packages p JOIN hosts h ON h.host=p.host WHERE p.name LIKE ? ESCAPE '\\' OR p.source LIKE ? ESCAPE '\\' ORDER BY p.name COLLATE NOCASE,p.host LIMIT 2001",(like,like))]
     return dict(query=q,rows=rows[:2000],truncated=len(rows)>2000)
+# HX REPORTS 1.0: scheduled PDF and CSV reports (src/common/hxreports.py). The dashboard saves schedules and builds
+# downloads; hyperx-rmm-reports.timer (root) sends them by e-mail.
+FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
+FILES['/reports.css']=('reports.css','text/css; charset=utf-8')
+def report_download(q):
+    """(file name, MIME type, bytes) for Reports > Download: one PDF, or CSV (a ZIP when more than one report)."""
+    import hxreports
+    one=lambda k,d='':(q.get(k,[d])[0] or d)[:200]
+    kinds=[k for k in one('kinds').split(',') if k]; fmt=one('format','pdf'); freq=one('frequency','weekly')
+    if fmt not in hxreports.FORMATS or freq not in hxreports.FREQUENCIES: raise hxreports.Error('Invalid report request')
+    report=hxreports.build(kinds,one('group') or None,freq)
+    items=hxreports.files(report,[fmt])
+    if len(items)==1: return items[0]
+    return hxreports.bundle(items,'hyperx-reports-csv-'+time.strftime('%Y-%m-%d')+'.zip')
 PROXMOX_POST=('snapshot','delete','setup','settings','link','forget','pbs_setup','pbs_forget')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
@@ -555,6 +569,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxgroups.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Device groups store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def reports_post(self,actor):
+        # HX REPORTS 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
+        import hxreports
+        host=HXS.OPS_HOST.lower()
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Reports')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=16384
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the reports action
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxreports.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxreports.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Report schedules unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def send_response(self,code,message=None): self.hx_status=code; super().send_response(code,message)
     def do_POST(self):
         self.hx_body=self.hx_status=None
@@ -569,6 +597,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if ops_read_only(actor): self.lifecycle_reply({'error':'Read-only access: ask a HyperX RMM administrator to make this change'},403); return # HX RMM DIRECTORY 1.0.0
         if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
         if self.path=='/api/groups': self.groups_post(actor); return # HX DEVICE GROUPS 1.0.0
+        if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         self.send_error(404)
     def do_GET(self):
         if self.client_address[0] not in self.server.allowed or self.headers.get('Host','').split(':')[0].lower() not in self.server.hosts: self.send_error(403); return
@@ -593,6 +622,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     else: out={'members':hxgroups.preview(json.loads(urllib.parse.parse_qs(u.query).get('rules',['null'])[0][:16384]))}
                 except ValueError as e: self.lifecycle_reply({'error':str(e)[:300] if isinstance(e,hxgroups.Error) else 'Invalid rules'},400); return
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/reports': # HX REPORTS 1.0: schedules (Read-only users see them; only administrators change them)
+                import hxreports
+                raw=json.dumps({**hxreports.snapshot(),'read_only':local or ops_read_only(ops_identity(self.headers))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/reports/download': # HX REPORTS 1.0: a report built now, for everyone who can see the dashboard
+                import hxreports
+                try: name,mime,raw=report_download(urllib.parse.parse_qs(u.query))
+                except ValueError as e: self.lifecycle_reply({'error':str(e)[:300] if isinstance(e,hxreports.Error) else 'Invalid report request'},400); return
+                self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw))); self.send_header('Content-Disposition','attachment; filename="%s"'%re.sub(r'[^A-Za-z0-9._-]','',name)); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Security-Policy',"default-src 'none'; sandbox"); self.end_headers(); self.wfile.write(raw); return
             elif u.path=='/api/agent-fleet':
                 raw=(ROOT/'agent-fleet.json').read_bytes(); mime='application/json; charset=utf-8'
             elif u.path=='/api/certificate':
