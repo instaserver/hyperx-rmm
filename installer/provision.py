@@ -25,7 +25,8 @@ MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity',
            'src/proxmox': 'proxmox', 'src/mirror-status': 'mirror-status', 'src/setup': 'setup', 'packaging/npm': 'npm-templates', 'installer': 'installer'}
 
 # System accounts: name -> (primary group, home, shell, supplementary groups)
-GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel')
+GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel',
+          'hxops-groups')
 USERS = {
     'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ()),
     'hxremote-native': ('hxremote-native', str(VAR / 'remote'), '/usr/sbin/nologin', ('hxops-session',)),
@@ -54,6 +55,7 @@ DIRS = {
     NPM: ('root', 'root', 0o700),
     VAR: ('root', 'root', 0o755),
     VAR / 'ops': ('root', 'root', 0o755),
+    VAR / 'groups': ('root', 'hxops-groups', 0o2770),  # device groups, tags, custom fields (written by the dashboard)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
     VAR / 'command': ('root', 'root', 0o700),
     VAR / 'remote': ('hxremote-native', 'hxremote-native', 0o700),

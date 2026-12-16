@@ -457,6 +457,12 @@ FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
 for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
 for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
+# HX DEVICE GROUPS 1.0.0: tags, static and dynamic device groups, custom fields (src/common/hxgroups.py).
+FILES['/groups.js']=('groups.js','application/javascript; charset=utf-8')
+FILES['/groups.css']=('groups.css','text/css; charset=utf-8')
+def groups_meta():
+    import hxgroups
+    return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}
 PROXMOX_POST=('snapshot','delete','setup','settings','link','forget','pbs_setup','pbs_forget')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
@@ -489,12 +495,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try: r=proxmox_request(data,45)
         except Exception: self.lifecycle_reply({'error':'Proxmox connector not running or busy (hxproxmox.service)'},503); return
         self.lifecycle_reply(r,400 if isinstance(r,dict) and r.get('error') and 'state' not in r else 200)
+    def groups_post(self,actor):
+        # HX DEVICE GROUPS 1.0.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
+        import hxgroups
+        host=HXS.OPS_HOST.lower()
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Groups')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=65536
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxgroups.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxgroups.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Device groups store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def do_POST(self):
         if not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403); return
         actor=ops_identity(self.headers)
         if not actor:self.send_error(401);return
         if ops_read_only(actor): self.lifecycle_reply({'error':'Read-only access: ask a HyperX RMM administrator to make this change'},403); return # HX RMM DIRECTORY 1.0.0
         if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
+        if self.path=='/api/groups': self.groups_post(actor); return # HX DEVICE GROUPS 1.0.0
         self.send_error(404)
     def do_GET(self):
         if self.client_address[0] not in self.server.allowed or self.headers.get('Host','').split(':')[0].lower() not in self.server.hosts: self.send_error(403); return
@@ -512,6 +532,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.proxmox_get(u); return
             elif u.path=='/api/remote-map': # HX REMOTE DISCOVERY 1.5.1
                 raw=(ROOT/'remote-map.json').read_bytes(); mime='application/json; charset=utf-8'
+            elif u.path in ('/api/groups','/api/groups/preview'): # HX DEVICE GROUPS 1.0.0
+                import hxgroups
+                try:
+                    if u.path=='/api/groups': out={**hxgroups.snapshot(),**groups_meta(),'read_only':local or ops_read_only(ops_identity(self.headers))}
+                    else: out={'members':hxgroups.preview(json.loads(urllib.parse.parse_qs(u.query).get('rules',['null'])[0][:16384]))}
+                except ValueError as e: self.lifecycle_reply({'error':str(e)[:300] if isinstance(e,hxgroups.Error) else 'Invalid rules'},400); return
+                raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/agent-fleet':
                 raw=(ROOT/'agent-fleet.json').read_bytes(); mime='application/json; charset=utf-8'
             elif u.path=='/api/certificate':

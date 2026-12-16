@@ -37,6 +37,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | --- | --- |
 | 🖥️ **Dashboard** | Every enrolled device at a glance: online state, operating system, health, Sentinel alerts and notifications |
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
+| 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop, PowerShell, SSH terminal and file transfer; Script Library; session audit |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
@@ -151,6 +152,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 
 - [Install](docs/INSTALL.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
+- [Device groups, tags and custom fields](docs/GROUPS.md)
 - [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
