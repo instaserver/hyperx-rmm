@@ -1,7 +1,7 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · Script Library</title><link rel="stylesheet" href="scripts.css?v=1.0.0"><script defer src="scripts.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="scripts"></script></head><body><!-- HX SCRIPT LIBRARY 1.0.0 -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · Script Library</title><link rel="stylesheet" href="scripts.css?v=1.0.0"><script defer src="scripts.js?v=1.1.0"></script><script defer src="vault.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="scripts"></script></head><body><!-- HX SCRIPT LIBRARY 1.0.0 -->
 <main>
-<header><div><small>REMOTE MANAGEMENT</small><h1>Script Library</h1><p>Save PowerShell and Bash scripts and run them on one device or a group. Windows scripts run as SYSTEM through the HyperX agent, Linux scripts as root over the managed SSH trust. Every run is kept with its output and written to the remote session audit.</p></div>
-<nav class="tabs" role="tablist"><button type="button" role="tab" data-tab="scripts" aria-selected="true">Scripts</button><button type="button" role="tab" data-tab="groups" aria-selected="false">Host groups</button><button type="button" role="tab" data-tab="history" aria-selected="false">Run history</button><button type="button" id="refresh" class="ghost" title="Refresh">↻</button></nav></header>
+<header><div><small>REMOTE MANAGEMENT</small><h1>Script Library</h1><p>Save PowerShell and Bash scripts and run them on one device or a group. Windows scripts run as SYSTEM through the HyperX agent, Linux scripts as root over the managed SSH trust. Every run is kept with its output and written to the remote session audit. Scripts use vault secrets as <code>$HX_SECRET_NAME</code> (Bash) or <code>$env:HX_SECRET_NAME</code> (PowerShell).</p></div>
+<nav class="tabs" role="tablist"><button type="button" role="tab" data-tab="scripts" aria-selected="true">Scripts</button><button type="button" role="tab" data-tab="groups" aria-selected="false">Host groups</button><button type="button" role="tab" data-tab="history" aria-selected="false">Run history</button><button type="button" role="tab" data-tab="secrets" aria-selected="false" data-hx-change>Secrets</button><button type="button" id="refresh" class="ghost" title="Refresh">↻</button></nav></header>
 <p id="msg" role="status"></p>
 
 <section id="tab-scripts" class="cols">
@@ -36,5 +36,18 @@
  <div class="panel" id="h-detail" hidden></div>
  <div class="panel"><div class="row"><input id="h-search" type="search" placeholder="Script, device, user or target" aria-label="Search runs"><span id="h-summary" class="muted push"></span></div>
   <div class="tablewrap"><table><thead><tr><th>Started</th><th>Script</th><th>Devices</th><th>User</th><th>Result</th><th>Duration</th></tr></thead><tbody id="h-rows"></tbody></table></div><p id="h-empty" class="muted" hidden>No runs yet.</p></div>
+</section>
+<section id="tab-secrets" class="cols" hidden>
+ <div class="panel list"><div class="row"><input id="v-search" type="search" placeholder="Find a secret" autocomplete="off" aria-label="Find a secret"><button type="button" id="v-new">New</button></div><ul id="v-list" class="items"></ul><p id="v-empty" class="muted" hidden>No secrets yet. Choose <b>New</b> to add one.</p></div>
+ <div class="stack">
+  <form id="v-form" class="panel" autocomplete="off"><div class="row head"><h2 id="v-title">New secret</h2><span id="v-meta" class="muted"></span></div>
+   <p id="v-problem" class="bad" hidden></p>
+   <div class="row"><label class="grow">Name<input id="v-name" maxlength="48" required placeholder="DB_PASSWORD" pattern="[A-Z][A-Z0-9_]{0,47}" spellcheck="false" autocapitalize="characters"></label></div>
+   <label>Description<input id="v-desc" maxlength="300" placeholder="What it is for, who owns it"></label>
+   <label><span id="v-value-label">Value</span><textarea id="v-value" rows="3" spellcheck="false" autocomplete="off" placeholder="Stored encrypted. It is never shown again."></textarea></label>
+   <p class="muted" id="v-use"></p>
+   <div class="row"><button type="submit" id="v-save">Save</button><button type="button" id="v-delete" class="danger" disabled>Delete</button><span class="muted push">Values are encrypted on the server and never shown back. Every use is written to the audit log.</span></div>
+  </form>
+ </div>
 </section>
 </main></body></html>
