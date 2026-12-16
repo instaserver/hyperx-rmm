@@ -1,0 +1,32 @@
+/* HX REPORTS 1.0: Administration › Reports. */
+.rp-panel{margin:0 0 18px;padding:18px}
+.rp-panel h2{margin:0 0 10px;font-size:16px}
+.rp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.rp-head h2{margin:0}
+.rp-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.rp-row select,.rp-row input{min-height:36px}
+.rp-kinds{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0}
+.rp-check,.rp-grid label.rp-check{display:inline-flex;flex-direction:row;align-items:center;gap:4px;margin:0;white-space:nowrap;cursor:pointer}
+.rp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px 18px;margin-bottom:8px}
+.rp-grid label,.rp-field{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.rp-grid label>span,.rp-field>span{font-size:12px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.rp-field textarea{width:100%;box-sizing:border-box}
+.rp-table{width:100%;border-collapse:collapse;font-size:13px}
+.rp-table th,.rp-table td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line,#ffffff14)}
+.rp-table th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:650}
+.rp-off td{opacity:.6}
+.rp-actions{white-space:nowrap}
+.rp-actions .button{margin:0 4px 4px 0;padding:4px 10px;min-height:0}
+.rp-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:650;border:1px solid #4a6073}
+.rp-good{border-color:var(--healthy);color:var(--healthy)}
+.rp-bad{border-color:var(--critical);color:var(--critical)}
+.rp-msg{font-size:12px;color:var(--muted)}
+.rp-err,.rp-msg.rp-err{color:var(--critical);font-size:12px}
+.rp-danger:hover{border-color:var(--critical);color:#ffd5dd}
+.rp-changes{margin:0;padding-left:18px;font-size:13px;line-height:1.7}
+.rp-table th{white-space:nowrap}
+.rp-sub{font-size:12px;color:var(--muted);margin-top:3px}
+.rp-to{max-width:220px;overflow-wrap:anywhere}
+.rp-pill{white-space:nowrap;margin-left:6px}
+.rp-table td>.rp-pill:first-child{margin-left:0}
+.rp-actions{width:1%}

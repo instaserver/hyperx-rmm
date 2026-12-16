@@ -26,7 +26,7 @@ MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity',
 
 # System accounts: name -> (primary group, home, shell, supplementary groups)
 GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel', 'hxaudit',
-          'hxops-groups', 'hxops-automation', 'hxops-docs', 'hxapprovals')
+          'hxops-groups', 'hxops-reports', 'hxops-automation', 'hxops-docs', 'hxapprovals')
 USERS = {
     # hxapprovals: four-eyes approval requests; hxops-groups: read device groups for role scopes (HX RMM ROLES 1.0.0)
     'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ('hxaudit', 'hxapprovals', 'hxops-groups')),
@@ -59,6 +59,7 @@ DIRS = {
     VAR: ('root', 'root', 0o755),
     VAR / 'ops': ('root', 'root', 0o755),
     VAR / 'groups': ('root', 'hxops-groups', 0o2770),  # device groups, tags, custom fields (written by the dashboard)
+    VAR / 'reports': ('root', 'hxops-reports', 0o2770),  # report schedules (written by the dashboard, sent by root)
     VAR / 'automation': ('root', 'hxops-automation', 0o2770),  # automation workflows (dashboard and the root engine)
     VAR / 'docs': ('root', 'hxops-docs', 0o2770),     # device notes, runbooks, links, attachments (written by the dashboard)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
@@ -95,7 +96,7 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.tim
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
-            'hyperx-rmm-automation.timer')
+            'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 
