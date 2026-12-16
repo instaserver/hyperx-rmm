@@ -1,0 +1,47 @@
+/* HX CLIENTS 1.0: Clients & sites page and the header client switcher. */
+.cx-switch{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border:1px solid #2d647c;border-radius:999px;background:#0d2433;color:#c9f5ff;font-size:12px;font-weight:650}
+.cx-switch select{background:transparent;border:0;color:inherit;font:inherit;max-width:220px;padding:2px 4px;cursor:pointer}
+.cx-switch select option{background:#0d2433;color:#e6f1f7}
+.cx-switch-label{text-transform:uppercase;letter-spacing:.08em;font-size:10px;opacity:.75}
+body.hx-client-view .cx-switch{border-color:#22b8cf;background:linear-gradient(90deg,#0f3a4a,#0d2433);box-shadow:0 0 0 3px #22b8cf22}
+.cx-panel{margin-bottom:18px;padding:18px 20px}
+.cx-panel h2{margin:0 0 4px}
+.cx-panel .hd-panel-head p{margin:0;color:var(--muted,#8fa6b6);font-size:13px}
+.cx-grid{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:14px}
+.cx-card{border:1px solid #23394a;border-radius:14px;padding:16px;background:linear-gradient(180deg,#0f1f2c,#0b1823);display:flex;flex-direction:column;gap:10px}
+.cx-card.cx-current{border-color:#22b8cf;box-shadow:0 0 0 2px #22b8cf33}
+.cx-card-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.cx-card h3{margin:0;font-size:16px;display:inline}
+.cx-badge{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:#4a607326;border:1px solid #4a6073;color:#cbd8e3;vertical-align:2px}
+.cx-notes{margin:6px 0 0;font-size:12px;color:var(--muted,#8fa6b6)}
+.cx-count{text-align:right;line-height:1}
+.cx-count b{display:block;font-size:26px;font-weight:750;color:#e6f6ff}
+.cx-count small{font-size:11px;color:var(--muted,#8fa6b6)}
+.cx-sites{display:flex;flex-wrap:wrap;gap:6px}
+.cx-site{display:inline-flex;align-items:center;gap:2px;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:650;border:1px solid #3b82f6;background:#3b82f61f;color:#bcd6ff}
+.cx-site small{opacity:.7}
+.cx-site .cx-x{border:0!important;background:none!important;box-shadow:none!important;color:inherit;opacity:.65;cursor:pointer;font-size:14px;line-height:1;padding:0 0 0 4px!important;min-height:0!important;height:auto!important;width:auto!important}
+.cx-x:hover,.cx-x:focus-visible{opacity:1}
+.cx-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.cx-edit{display:flex;flex-direction:column;gap:8px;border-top:1px solid #23394a;padding-top:10px}
+.cx-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.cx-inline input[type=text],.cx-inline input[type=search]{min-width:200px;flex:1}
+.cx-move{padding:10px 12px;border:1px dashed #2d4a5c;border-radius:10px}
+.cx-msg{font-size:12px;color:var(--muted,#8fa6b6)}
+.cx-msg.cx-bad{color:#fecdd6}
+.cx-muted{color:var(--muted,#8fa6b6);font-size:12px}
+.cx-none{color:var(--muted,#8fa6b6);font-size:12px;margin:0}
+.cx-tablewrap{max-height:520px;overflow:auto;border:1px solid #1d3242;border-radius:10px}
+.cx-table{width:100%;border-collapse:collapse;font-size:13px}
+.cx-table th{position:sticky;top:0;background:#0d1d29;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted,#8fa6b6);padding:8px 10px}
+.cx-table td{padding:7px 10px;border-top:1px solid #16283a}
+.cx-table a{color:inherit}
+.cx-pick{width:28px}
+.cx-changes{margin:8px 0 0;padding-left:18px;font-size:12px}
+@media (max-width:720px){.cx-switch select{max-width:130px}.cx-switch-label{display:none}}
+/* A role limited to clients: the server answers whole-server pages with 403, so their links are hidden. */
+body.hx-client-limited .hx-nav-group[data-group=virtual],body.hx-client-limited .hx-nav-group[data-group=admin],
+body.hx-client-limited .hx-nav-group[data-group=integrations],body.hx-client-limited .hx-add-top,
+body.hx-client-limited a[data-tab=sentinel],body.hx-client-limited a[data-tab=telemetry],body.hx-client-limited a[data-tab=events],
+body.hx-client-limited a[data-tab=network],body.hx-client-limited a[data-tab=compliance],body.hx-client-limited a[data-tab=storage],
+body.hx-client-limited a[data-tab=repositories],body.hx-client-limited a[data-tab=automation],body.hx-client-limited a[data-tab=enroll]{display:none!important}

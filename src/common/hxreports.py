@@ -93,6 +93,11 @@ def db(write=False):
     c.row_factory = sqlite3.Row
     try:
         c.executescript(SCHEMA)
+        if 'client_id' not in {r[1] for r in c.execute('PRAGMA table_info(schedules)')}:   # HX CLIENTS 1.0
+            try:
+                c.execute('ALTER TABLE schedules ADD COLUMN client_id INTEGER')
+            except sqlite3.OperationalError:
+                pass   # a reader without write access: schedules from before clients cover a group or every device
         if write:
             c.execute('BEGIN IMMEDIATE')
             try:
@@ -139,8 +144,28 @@ def snapshot():
         groups = [{'id': g['id'], 'name': g['name'], 'count': len(g['members'])} for g in hxgroups.snapshot()['groups']]
     except Exception:
         pass
-    return {'schema': 1, 'schedules': rows, 'runs': runs, 'changes': changes, 'groups': groups,
+    clients = []
+    try:   # HX CLIENTS 1.0: a report can cover one client's devices
+        import hxclients
+        clients = [{'id': c['id'], 'name': c['name'], 'count': c['devices']} for c in hxclients.snapshot()['clients']]
+    except Exception:
+        pass
+    return {'schema': 1, 'schedules': rows, 'runs': runs, 'changes': changes, 'groups': groups, 'clients': clients if len(clients) > 1 else [],
             'kinds': [{'key': k, 'title': v} for k, v in KINDS.items()], 'weekdays': list(WEEKDAYS)}
+
+
+def _client(ref):
+    """(id, name) of a client named 'client:ID' (HX CLIENTS 1.0), or (None, None)."""
+    if isinstance(ref, str) and ref.startswith('client:'):
+        ref = ref[7:]
+        need(ref.isdigit(), 'Unknown client')
+        ref = int(ref)
+    if ref in (None, '', 0):
+        return None, None
+    import hxclients
+    name = hxclients.names().get(ref)
+    need(name, 'That client no longer exists')
+    return ref, name
 
 
 def _group(ref):
@@ -179,9 +204,14 @@ def clean(d):
         to = [t for t in re.split(r'[\s,;]+', to) if t]
     need(isinstance(to, list) and len(to) <= MAX_RECIPIENTS and all(isinstance(t, str) and EMAIL.match(t) for t in to),
          f'Enter up to {MAX_RECIPIENTS} e-mail addresses, or none to use the E-mail channel\'s recipients')
-    gid, gname = _group(d.get('group'))
+    g = d.get('group')
+    cid = None
+    if isinstance(g, str) and g.startswith('client:'):   # HX CLIENTS 1.0: one client's devices
+        cid, gname = _client(g); gid = None
+    else:
+        gid, gname = _group(g)
     return dict(name=name, kinds=json.dumps(kinds), formats=json.dumps(formats), frequency=freq, weekday=weekday,
-                monthday=monthday, at=at, group_id=gid, group_name=gname, recipients=json.dumps(list(dict.fromkeys(to))),
+                monthday=monthday, at=at, group_id=gid, group_name=gname, client_id=cid, recipients=json.dumps(list(dict.fromkeys(to))),
                 enabled=1 if d.get('enabled', True) is not False else 0)
 
 
@@ -305,11 +335,18 @@ def _platform(kind):
 
 
 class Scope:
-    """Which devices a report covers: every device, or the members of one device group."""
+    """Which devices a report covers: every device, the members of one device group, or one client's devices."""
 
-    def __init__(self, group=None):
+    def __init__(self, group=None, client=None):
+        if isinstance(group, str) and group.startswith('client:'):
+            group, client = None, group
+        self.client_id, self.client_name = _client(client)
         self.group_id, self.group_name = _group(group)
-        if self.group_id is None:
+        if self.client_id is not None:   # HX CLIENTS 1.0
+            import hxclients
+            self.names = hxclients.hosts_of([self.client_id])
+            self.group_name = self.client_name
+        elif self.group_id is None:
             self.names = None
         else:
             import hxgroups
@@ -320,6 +357,8 @@ class Scope:
 
     @property
     def label(self):
+        if self.client_id is not None:
+            return f'Client "{self.client_name}" ({len(self.names)} devices)'
         return 'All devices' if self.names is None else f'Device group "{self.group_name}" ({len(self.names)} devices)'
 
 
@@ -628,11 +667,11 @@ BUILDERS = {'patch': patch_report, 'vulnerabilities': vulnerabilities_report, 'i
             'backups': backups_report, 'posture': posture_report, 'uptime': uptime_report}
 
 
-def build(kinds, group=None, frequency='weekly', now=None, tz=None, scheduled=False):
-    """The report data: {'title', 'scope', 'period', 'sections': [...]}."""
+def build(kinds, group=None, frequency='weekly', now=None, tz=None, scheduled=False, client=None):
+    """The report data: {'title', 'scope', 'period', 'sections': [...]}. group may also be 'client:ID'."""
     now = time.time() if now is None else now
     need(kinds and all(k in KINDS for k in kinds), 'Choose at least one report')
-    scope = Scope(group)
+    scope = Scope(group, client)
     start, end, label = period(frequency, now, tz, scheduled)
     sections = [BUILDERS[k](scope, start, end, tz, now) for k in KINDS if k in kinds]
     title = KINDS[kinds[0]] if len(kinds) == 1 else 'HyperX RMM report'
@@ -724,7 +763,7 @@ def send(s, now=None, tz=None, scheduled=True, sender=None):
     import hxnotify
     now = time.time() if now is None else now
     try:
-        report = build(s['kinds'], s.get('group_id'), s['frequency'], now, tz, scheduled)
+        report = build(s['kinds'], s.get('group_id'), s['frequency'], now, tz, scheduled, client=s.get('client_id'))
     except Error as e:
         return False, str(e), ''
     except Exception as e:

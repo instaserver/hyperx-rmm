@@ -30,7 +30,8 @@ function h(tag, attrs, ...kids) {
 }
 const when = t => t ? new Date(t * 1000).toLocaleString() : '—';
 const groupName = id => ((S.groups || []).find(g => g.id === id) || {}).name || '#' + id;
-const scopeText = s => s && s.all ? 'Every device' : 'Groups: ' + ((s && s.groups) || []).map(groupName).join(', ');
+const clientName = id => ((S.clients || []).find(c => c.id === id) || {}).name || '#' + id;
+const scopeText = s => s && s.all ? 'Every device' : s && s.clients ? 'Clients: ' + s.clients.map(clientName).join(', ') : 'Groups: ' + ((s && s.groups) || []).map(groupName).join(', ');
 async function call(path, body) {
  const r = await fetch(API + path, {method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin',
   headers: body ? {...H, 'Content-Type': 'application/json'} : H, body: body ? JSON.stringify(body) : undefined});
@@ -59,16 +60,21 @@ function secretBox(title, value, note) {
 }
 function scopePicker(prefix, scope) {
  const all = !scope || scope.all, picked = new Set((scope && scope.groups) || []);
- const groups = S.groups || [];
+ const groups = S.groups || [], clients = S.clients || [], pickedClients = new Set((scope && scope.clients) || []);   // HX CLIENTS 1.0
  return h('fieldset', {class: 'ax-scope'}, h('legend', {text: 'Devices'}),
   h('label', {class: 'ax-check'}, h('input', {type: 'radio', name: prefix + '-scope', value: 'all', checked: all}), ' Every device'),
-  h('label', {class: 'ax-check'}, h('input', {type: 'radio', name: prefix + '-scope', value: 'groups', checked: !all, disabled: !groups.length}), ' Only these device groups'),
+  h('label', {class: 'ax-check'}, h('input', {type: 'radio', name: prefix + '-scope', value: 'groups', checked: !all && !(scope && scope.clients), disabled: !groups.length}), ' Only these device groups'),
   groups.length ? h('div', {class: 'ax-groups'}, groups.map(g => h('label', {class: 'ax-check'},
    h('input', {type: 'checkbox', 'data-group': g.id, checked: picked.has(g.id)}), ' ' + g.name + ' (' + g.members + ')')))
-   : h('p', {class: 'muted', text: 'No device groups yet. Make them in Devices › Groups & tags to limit a token or receiver to some devices.'}));
+   : h('p', {class: 'muted', text: 'No device groups yet. Make them in Devices › Groups & tags to limit a token or receiver to some devices.'}),
+  clients.length > 1 ? [h('label', {class: 'ax-check'}, h('input', {type: 'radio', name: prefix + '-scope', value: 'clients', checked: !!(scope && scope.clients)}), ' Only these clients'),
+   h('div', {class: 'ax-groups'}, clients.map(c => h('label', {class: 'ax-check'},
+    h('input', {type: 'checkbox', 'data-client': c.id, checked: pickedClients.has(c.id)}), ' ' + c.name + ' (' + c.members + ')')))] : null);
 }
 function readScope(form, prefix) {
- if (form.querySelector(`input[name="${prefix}-scope"]:checked`).value === 'all') return {all: true};
+ const kind = form.querySelector(`input[name="${prefix}-scope"]:checked`).value;
+ if (kind === 'all') return {all: true};
+ if (kind === 'clients') return {clients: [...form.querySelectorAll('[data-client]:checked')].map(i => Number(i.dataset.client))};
  return {groups: [...form.querySelectorAll('[data-group]:checked')].map(i => Number(i.dataset.group))};
 }
 function requestsPanel() {

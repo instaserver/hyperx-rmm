@@ -536,6 +536,12 @@ def inventory_search(q):
     return dict(query=q,rows=rows[:2000],truncated=len(rows)>2000)
 # HX REPORTS 1.0: scheduled PDF and CSV reports (src/common/hxreports.py). The dashboard saves schedules and builds
 # downloads; hyperx-rmm-reports.timer (root) sends them by e-mail.
+# HX CLIENTS 1.0: what a role limited to clients may read (filtered to its devices); everything else is refused.
+CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/api/checks','/api/vulnerabilities','/api/inventory',
+               '/api/inventory/host','/api/inventory/search','/api/groups','/api/docs','/api/docs/counts','/api/docs/file','/api/history','/api/alerts')
+HOST_ROUTES={'/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name'}   # one device, named in the query
+CLIENT_KINDS={'/api/status':'status','/api/agent-fleet':'fleet','/api/posture':'posture','/api/checks':'checks','/api/vulnerabilities':'vulnerabilities'}
+FILES['/clients.js']=('clients.js','application/javascript; charset=utf-8'); FILES['/clients.css']=('clients.css','text/css; charset=utf-8')
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
 FILES['/reports.css']=('reports.css','text/css; charset=utf-8')
 def report_download(q):
@@ -593,6 +599,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try: r=hxgroups.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxgroups.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Device groups store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
+    def clients_post(self,actor):
+        # HX CLIENTS 1.0: Administrators only (hxrbac classifies /api/clients as admin). Same-origin JSON only.
+        import hxclients
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Clients')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=262144
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the clients action
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxclients.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxclients.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Clients store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
     def reports_post(self,actor):
         # HX REPORTS 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
@@ -674,6 +693,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if refusal: self.lifecycle_reply(refusal.json(),refusal.status); return
         if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
         if self.path=='/api/groups': self.groups_post(actor); return # HX DEVICE GROUPS 1.0.0
+        if self.path=='/api/clients': self.clients_post(actor); return # HX CLIENTS 1.0
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
@@ -689,8 +709,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_response(303);self.send_header('Location','/auth/');self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers()
             else:self.send_error(401)
             return
+        # HX CLIENTS 1.0: a role limited to clients sees only its clients' devices, and no whole-server page; the client
+        # switcher in the header narrows everyone else's view the same way.
+        import hxclients
+        view=hxclients.View() if local else hxclients.view(ops_identity(self.headers),self.headers)
+        if view.limited and u.path not in FILES and (view.denied(u.path,CLIENT_ROUTES) or u.path in HOST_ROUTES and not view.sees(urllib.parse.parse_qs(u.query).get(HOST_ROUTES[u.path],[''])[0])):
+            self.lifecycle_reply({'error':'Not available to a role limited to clients'},403); return
         try:
-            if u.path.startswith('/api/proxmox/'): # HX OPS PROXMOX 1.0.0
+            if u.path=='/api/clients':
+                d=hxclients.snapshot(only=view.clients if view.limited else None)
+                raw=json.dumps({**d,'selected':hxclients.selected(self.headers),'limited':view.limited,'can_edit':not local and __import__('hxrbac').is_admin(ops_identity(self.headers))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path.startswith('/api/proxmox/'): # HX OPS PROXMOX 1.0.0
                 self.proxmox_get(u); return
             elif u.path=='/api/remote-map': # HX REMOTE DISCOVERY 1.5.1
                 raw=(ROOT/'remote-map.json').read_bytes(); mime='application/json; charset=utf-8'
@@ -751,6 +780,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path in FILES:
                 f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
             else: self.send_error(404); return
+            if not view.all and mime.startswith('application/json') and u.path!='/api/clients':
+                raw=json.dumps(hxclients.restrict(json.loads(raw),view,CLIENT_KINDS.get(u.path)),allow_nan=False).encode()
         except (ValueError,TypeError): self.send_error(400 if u.path=='/api/history' else 503); return
         except Exception: self.send_error(503); return
         self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('X-Frame-Options','DENY'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"); self.end_headers(); self.wfile.write(raw)
