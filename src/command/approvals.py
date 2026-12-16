@@ -15,7 +15,8 @@ Sources register themselves:
     decide(id, decision, session) -> short result text; decision is 'approve' or 'decline'; session is the approver's
                                     Ops session (user, role, ...); raise ValueError to refuse
 
-Patch Center's update approvals are the first source.
+Sources: Patch Center's update approvals, and four-eyes requests (hxapprovals: a second person approves a risky
+action; the requester then runs it once).
 """
 import json, re, time
 
@@ -46,6 +47,15 @@ def register(name, label, pending, decide):
 def stepped_up(actor, now=None):
     v = actor.get('stepup') if isinstance(actor, dict) else None
     return isinstance(v, (int, float)) and not isinstance(v, bool) and v > (time.time() if now is None else now)
+
+
+def can_decide(actor):
+    """Whether the Approvals page offers Approve and Decline (each source still checks the decision itself)."""
+    try:
+        import hxrbac
+        return not hxrbac.read_only(actor)
+    except Exception:
+        return isinstance(actor, dict) and actor.get('role', 'admin') == 'admin'
 
 
 def pending():
@@ -80,10 +90,12 @@ def web(h, post, path, actor, prefix, host):
     need(h.headers.get('X-HX-Approval') == '1', 'Request guard missing')
     if not post and sub == 'api/pending':
         items, problems = pending()
-        h.reply(200, {'items': items, 'problems': problems, 'can_decide': actor.get('role', 'admin') == 'admin',
+        h.reply(200, {'items': items, 'problems': problems, 'can_decide': can_decide(actor),
                       'stepup_until': actor.get('stepup') if stepped_up(actor) else None, 'sources': {k: v['label'] for k, v in PROVIDERS.items()}})
         return
     need(post and sub == 'api/decide', 'Unknown route')
+    if not can_decide(actor):
+        h.reply(403, {'error': 'Read-only access: ask a HyperX RMM administrator to decide this'}); return
     need(h.headers.get('Origin') == 'https://' + host, 'Invalid origin')
     d = h.data(); src, item, decision = d.get('source'), d.get('id'), d.get('decision')
     who = actor.get('user', '') + ' @ ' + h.headers.get('X-HX-Client', '?')
@@ -120,7 +132,7 @@ def patch_provider(pc):
                 part = ids[i:i + 500]
                 for r in c.execute('SELECT * FROM catalog WHERE id IN (%s)' % ','.join('?' * len(part)), part):
                     hosts = sorted(needed[r['id']])
-                    out.append({'id': r['id'], 'title': (r['kb'] + ' ' if r['kb'] else '') + r['title'],
+                    out.append({'id': r['id'], 'hosts': hosts, 'title': (r['kb'] + ' ' if r['kb'] else '') + r['title'],
                                 'detail': f"{r['classification']}" + (f", {r['severity']}" if r['severity'] else '') +
                                           f" · {len(hosts)} device" + ('s' if len(hosts) != 1 else '') + ': ' + ', '.join(hosts[:5]) +
                                           (f' and {len(hosts) - 5} more' if len(hosts) > 5 else '') + (' · restart may be needed' if r['reboot'] else ''),
@@ -129,6 +141,42 @@ def patch_provider(pc):
 
     def decide(item, decision, session):
         user = session.get('user', '')
+        try:
+            import hxrbac
+        except ImportError:
+            hxrbac = None
+        if hxrbac and not hxrbac.can(session, 'patch.approve', next((i['hosts'] for i in waiting() if i['id'] == item), [])):
+            raise Error('Your role does not include approving updates for these devices')
         pc.api('approve', {'ids': [item], 'state': 'approved' if decision == 'approve' else 'declined'}, user + ' (Approvals page)', time.time())
         return 'Approved: Patch Center installs it as usual (in the ring window, or with Install approved)' if decision == 'approve' else 'Declined: it will not be installed'
+    return waiting, decide
+
+
+# ---------------------------------------------------------------------------------------------- four-eyes requests
+
+def four_eyes_provider(store=None):
+    """hxapprovals: actions that a role may only run after someone else approves them. Approving here does what Users >
+    Approvals does: the requester then repeats the action to run it, once. hxapprovals refuses your own request and a
+    request your role could not run itself."""
+    def S():
+        if store is not None: return store
+        import hxapprovals
+        return hxapprovals
+
+    def waiting():
+        out = []
+        for r in S().pending():
+            hosts = r.get('hosts') or []
+            out.append({'id': str(r['id']), 'title': f"#{r['id']} {r.get('summary', '')}", 'hosts': hosts,
+                        'detail': f"{r.get('permission', '')}" + (f" · {', '.join(hosts[:5])}" + (f' and {len(hosts) - 5} more' if len(hosts) > 5 else '') if hosts else '') +
+                                  ' · the requester runs it after approval',
+                        'requested_by': r.get('requester', ''), 'at': r.get('created'), 'url': '/auth/users.html#approvals'})
+        return out
+
+    def decide(item, decision, session):
+        try:
+            S().decide(int(item), decision, session, 'Approvals page')
+        except S().Error as e:
+            raise Error(str(e)) from None
+        return f'Approved: {item} can now be run once by the person who asked' if decision == 'approve' else 'Declined'
     return waiting, decide

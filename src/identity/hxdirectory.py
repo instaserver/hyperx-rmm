@@ -19,6 +19,7 @@ Command line (as root on the RMM server):
 import base64, datetime, hashlib, json, os, pathlib, re, secrets, subprocess, sys, tempfile, time
 import urllib.error, urllib.parse, urllib.request
 import hxldap
+import hxrbac  # HX RMM ROLES 1.0.0
 
 PATH = pathlib.Path(os.environ.get('HXRMM_DIRECTORY', '/etc/hyperx-rmm/identity/directory/directory.json'))
 ROLES = {'admin': 'Administrator', 'viewer': 'Read-only'}
@@ -88,7 +89,7 @@ def public(cfg, ops_url=''):
             out[k]['ca'] = cert_info_pem(v['ca_pem']) if v.get('ca_pem') else None
     out['entra']['redirect_uri'] = ops_url + CALLBACK
     out['entra']['secret_warning'] = secret_warning(cfg['entra'].get('secret_expires', ''))
-    out['roles'] = ROLES
+    out['roles'] = hxrbac.names()
     return out
 
 
@@ -108,8 +109,8 @@ def secret_warning(expires, today=None):
 
 
 def _role(v):
-    if v not in ROLES:
-        raise ValueError('Role must be one of: ' + ', '.join(ROLES))
+    if not hxrbac.known(v):   # HX RMM ROLES 1.0.0: a built-in or custom role
+        raise ValueError('Role must be one of: ' + ', '.join(hxrbac.names().values()))
     return v
 
 
@@ -188,8 +189,7 @@ def validate_entra(d, old):
 
 
 def best(roles):
-    roles = [r for r in roles if r in RANK]
-    return max(roles, key=RANK.get) if roles else None
+    return hxrbac.best(roles)
 
 
 def local_name(raw, taken=()):
@@ -494,7 +494,7 @@ def main(argv):
             if k == 'entra' and v['tenant_id']:
                 print('  tenant: %s\n  client: %s\n  secret expires: %s' % (v['tenant_id'], v['client_id'], v['secret_expires'] or 'not recorded'))
             for g in v['groups']:
-                print('  %s -> %s' % (g['name'], ROLES[g['role']]))
+                print('  %s -> %s' % (g['name'], hxrbac.names().get(g['role'], g['role'])))
         return 0
     if len(argv) == 2 and argv[0] == 'disable' and argv[1] in ('ad', 'entra'):
         cfg = load()

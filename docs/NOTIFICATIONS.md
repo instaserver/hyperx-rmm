@@ -130,11 +130,15 @@ Administrators see every device with push on and can remove any of them.
 | Something waits for approval | Administrators' devices only | Sent at once, whether or not the Browser push channel is on |
 
 **Approvals.** The **Approvals** page (Workspace → Approvals) lists everything waiting for an administrator, newest
-first: today, Patch Center updates that a device needs and that nobody approved or declined (updates the
-auto-approval rule covers never wait). A push notification opens it. **Approve** or **Decline** asks for the newest
+first: Patch Center updates that a device needs and that nobody approved or declined (updates the auto-approval
+rule covers never wait), and four-eyes requests (an action someone's role may only run after a second person approves
+it; approving lets the requester run it once, as on Users → Approvals). A push notification opens it. Each source
+checks the decision as usual: approving updates needs the Approve patches permission, and nobody approves their own
+four-eyes request. **Approve** or **Decline** asks for the newest
 6-digit code from your authenticator app the first time; the code confirms it is you for the next five minutes, so
 further decisions take one tap. An account that signs in through Entra ID or OpenID Connect has no code here: a
-sign-in in the last ten minutes counts instead. Read-only users see the list but cannot decide. Each decision is
+sign-in in the last ten minutes counts instead. Read-only users see the list but cannot decide.
+Approval requests are pushed to Administrators' devices. Each decision is
 written to the audit log (`approvals.decide`, with what was decided and that it was confirmed), and each code check
 too (`step-up`).
 

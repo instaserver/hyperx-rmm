@@ -15,6 +15,7 @@ import releases as RL
 import hxsettings as HXS
 import hxnetworks
 import hxaudit  # HX RMM AUDIT 1.0.0
+import hxrbac  # HX RMM ROLES 1.0.0
 import backup_api as BK
 import hxnotify
 import hxprobes, hxhistory
@@ -137,10 +138,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         actor = ops_identity(self.headers)
         if not actor:
             self.reply(401, {'error': 'Sign in to HyperX RMM'}); return
+        # HX RMM PUSH 1.0.0: turning push on or off for your own browser is not a change to HyperX RMM: anyone signed in may.
+        if post and urllib.parse.urlsplit(self.path).path not in self.PUSH_SELF:  # HX RMM ROLES 1.0.0: every Update Center change needs the Settings permission
+            refusal = hxrbac.gate(actor, 'update-center', urllib.parse.urlsplit(self.path).path, hxrbac.peek_json(self),
+                                  client=self.headers.get('X-HX-Client', ''))
+            if refusal:
+                self.reply(refusal.status, refusal.json()); return
         u = urllib.parse.urlsplit(self.path); path = u.path
-        # Turning push on or off for your own browser is not a change to HyperX RMM: Read-only users may do it too.
-        if post and ops_read_only(actor) and path not in self.PUSH_SELF:
-            self.reply(403, {'error': 'Read-only access: ask a HyperX RMM administrator to install updates'}); return
         try:
             if not post and path in STATIC:
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
@@ -216,7 +220,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """HX RMM PUSH 1.0.0: browser push on this device. Everyone manages their own devices; administrators see and
         can remove every device. The server's public key is made on first use (/etc/hyperx-rmm/webpush/vapid.json)."""
         need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
-        user = actor.get('user', ''); admin = not ops_read_only(actor); why = hxwebpush.available()
+        user = actor.get('user', ''); admin = hxrbac.is_admin(actor); why = hxwebpush.available()
         if post:
             need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
             d = self.data()
@@ -302,7 +306,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if post:
                     cfg = hxhistory.save(d)
                     print('Metric history retention changed by %s: %s' % (who, json.dumps(cfg)), flush=True)
-                self.reply(200, {'settings': hxhistory.load(), 'limits': hxhistory.LIMITS, 'can_edit': not ops_read_only(actor)}); return
+                self.reply(200, {'settings': hxhistory.load(), 'limits': hxhistory.LIMITS, 'can_edit': hxrbac.can(actor, 'settings')}); return
             if post and d.get('action') == 'test':
                 # Runs the probe once from this server, as Sentinel would; nothing is saved.
                 self.reply(200, {'result': hxprobes.run(hxprobes.normalize_probe(dict(d.get('probe') or {}, id=None)))}); return
@@ -313,7 +317,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 cfg = hxprobes.load()
         except ValueError as e:
             raise Error(str(e)) from None
-        self.reply(200, {'probes': cfg['probes'], 'error': cfg.get('error'), 'can_edit': not ops_read_only(actor),
+        self.reply(200, {'probes': cfg['probes'], 'error': cfg.get('error'), 'can_edit': hxrbac.can(actor, 'settings'),
                          'limits': {'probes': hxprobes.MAX_PROBES, 'intervals': hxprobes.INTERVALS}, 'cert_rules': hxprobes.cert_rules({})})
 
     def alerts(self, post, actor):

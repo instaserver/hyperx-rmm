@@ -108,6 +108,34 @@ class PatchApprovals(unittest.TestCase):
             A.web(Handler({}, body), True, '/updates/command/approvals/api/decide', ADMIN, '/updates/command/', 'ops.example.com')
 
 
+class FourEyes(unittest.TestCase):
+    """hxapprovals requests on the Approvals page, through a stand-in store with the same interface."""
+
+    def setUp(self):
+        class Store:
+            Error = type('Error', (ValueError,), {})
+            def __init__(self): self.reqs = {7: {'id': 7, 'created': 100.0, 'requester': 'bob', 'permission': 'scripts', 'hosts': ['FS01'], 'summary': 'Run script Cleanup on FS01'}}; self.calls = []
+            def pending(self): return list(self.reqs.values())
+            def decide(self, rid, decision, session, note=''):
+                if self.reqs[rid]['requester'] == session['user']: raise self.Error('Someone else must decide on your own request')
+                self.calls.append((rid, decision, session['user'], note)); del self.reqs[rid]
+        self.store = Store()
+        A.PROVIDERS.clear(); A.register('requests', 'Four-eyes requests', *A.four_eyes_provider(self.store))
+
+    def test_listed_and_decided_with_the_session(self):
+        items, _ = A.pending()
+        self.assertEqual((items[0]['id'], items[0]['title'], items[0]['requested_by']), ('7', '#7 Run script Cleanup on FS01', 'bob'))
+        with self.assertRaises(A.Error):
+            A.decide('requests', '7', 'approve', {'user': 'bob', 'role': 'admin', 'stepup': time.time() + 60})
+        A.decide('requests', '7', 'approve', dict(ADMIN, stepup=time.time() + 60))
+        self.assertEqual(self.store.calls, [(7, 'approve', 'alice', 'Approvals page')])
+
+    def test_read_only_cannot_decide(self):
+        h = Handler({'X-HX-Approval': '1', 'Origin': 'https://ops.example.com'}, {'source': 'requests', 'id': '7', 'decision': 'approve'})
+        A.web(h, True, '/updates/command/approvals/api/decide', {'user': 'vic', 'role': 'viewer', 'stepup': time.time() + 60}, '/updates/command/', 'ops.example.com')
+        self.assertEqual(h.out[0], 403); self.assertEqual(self.store.calls, [])
+
+
 @unittest.skipUnless(aiohttp, 'aiohttp not installed')
 class StepUp(unittest.IsolatedAsyncioTestCase):
     """Identity's /auth/api/stepup against temporary state."""
