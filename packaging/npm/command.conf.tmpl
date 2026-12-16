@@ -1,0 +1,32 @@
+# Rendered by the HyperX RMM setup wizard into the {{OPS_HOST}} proxy host (Advanced tab).
+location ^~ /updates/command/ {
+    satisfy all;
+    auth_basic off;
+    auth_request off;
+    {{ALLOW_ADMIN_NETWORKS}}
+    deny all;
+    if ($http_cf_connecting_ip != "") { return 403; }
+    if ($http_cf_connecting_ipv6 != "") { return 403; }
+    if ($http_cf_ray != "") { return 403; }
+    if ($http_cf_visitor != "") { return 403; }
+    if ($http_cf_worker != "") { return 403; }
+    if ($http_true_client_ip != "") { return 403; }
+    if ($http_cf_access_jwt_assertion != "") { return 403; }
+    if ($request_method !~ ^(GET|POST)$) { return 405; }
+    client_max_body_size 16k;
+    proxy_pass http://{{BIND}}:8447;
+    proxy_http_version 1.1;
+    proxy_set_header Host {{OPS_HOST}};
+    proxy_set_header X-HX-Client $remote_addr;
+    proxy_set_header X-HX-Transport $realip_remote_addr;
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Real-IP "";
+    proxy_set_header Cookie $http_cookie;
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header Connection "";
+    proxy_request_buffering on;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 180s;
+    proxy_send_timeout 180s;
+}

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# HyperX RMM Agent: execute only after the complete function is received.
+hx_install() {
+set -Eeuo pipefail
+umask 077
+[[ $EUID == 0 ]] || { echo 'Run as root'; exit 1; }
+[[ $(hostname -s | tr '[:lower:]' '[:upper:]') =~ ^[A-Z0-9][A-Z0-9-]{0,62}$ ]] || { echo "This computer's name must use only letters, digits and dashes"; exit 1; }
+for cmd in python3 ssh ssh-keygen systemctl base64 openssl; do command -v "$cmd" >/dev/null; done
+[[ ! -e /etc/hxsentinel-agent && ! -e /etc/systemd/system/hxsentinel-agent-heartbeat.service && ! -e /etc/systemd/system/hxsentinel-agent-patch.service ]] || { echo "Sentinel endpoint already installed; do not create a second identity. Migration required."; exit 1; }
+B=/opt/hyperx-agent
+[[ ! -e $B/id_ed25519 || -e $B/bootstrap ]] || { echo "Agent identity already exists; use its update mechanism, not this installer."; exit 1; }
+[[ ! -L $B ]] || { echo "Agent directory must not be symlink"; exit 1; }
+install -d -m 0700 "$B"
+systemctl stop hxagent-update.timer hxagent-update.service 2>/dev/null || true
+for mode in heartbeat patch; do systemctl stop hxagent-$mode.timer hxagent-$mode.service 2>/dev/null || true; done
+# Do not replace an existing host identity on reinstallation.
+printf '%s' '__KNOWN__' | base64 -d > "$B/known_hosts.new"; mv "$B/known_hosts.new" "$B/known_hosts"
+if [[ ! -f $B/id_ed25519 || -f $B/bootstrap ]]; then printf '%s' '__BOOT__' | base64 -d > "$B/bootstrap"; fi
+printf '%s' '__AGENT__' | base64 -d > "$B/agent.py.new"; mv "$B/agent.py.new" "$B/agent.py"
+printf '%s' '__RUNNER__' | base64 -d > "$B/run.py"
+printf '%s' '__UPDATER__' | base64 -d > "$B/update.py"
+printf '%s' '__SIGNING__' | base64 -d > "$B/release-signing.pem"
+chmod 600 "$B"/*
+for mode in heartbeat patch; do
+  cat >/etc/systemd/system/hxagent-$mode.service <<UNIT
+[Unit]
+Description=HyperX RMM Agent $mode agent
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/hyperx-agent/run.py $mode
+TimeoutStartSec=$( [[ $mode == heartbeat ]] && echo 180 || echo 1100 )
+UMask=0077
+UNIT
+  cat >/etc/systemd/system/hxagent-$mode.timer <<UNIT
+[Unit]
+Description=HyperX RMM Agent $mode cadence
+[Timer]
+OnBootSec=$( [[ $mode == heartbeat ]] && echo 30s || echo 5min )
+OnUnitInactiveSec=$( [[ $mode == heartbeat ]] && echo 60s || echo 6h )
+RandomizedDelaySec=$( [[ $mode == heartbeat ]] && echo 5s || echo 10min )
+AccuracySec=5s
+[Install]
+WantedBy=timers.target
+UNIT
+done
+cat >/etc/systemd/system/hxagent-update.service <<'UNIT'
+[Unit]
+Description=HyperX RMM Agent signed update check
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/hyperx-agent/update.py
+TimeoutStartSec=300
+UMask=0077
+UNIT
+cat >/etc/systemd/system/hxagent-update.timer <<'UNIT'
+[Unit]
+Description=HyperX RMM Agent update cadence
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=false
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl start hxagent-heartbeat.service
+# Old agent remains installed; only disable its timer after new enrollment and heartbeat succeed.
+systemctl enable --now hxagent-heartbeat.timer hxagent-patch.timer hxagent-update.timer
+if systemctl is-enabled hxcompliance-agent.timer >/dev/null 2>&1; then systemctl disable --now hxcompliance-agent.timer; fi
+# Wait for a legacy scan already running before refreshing APT again.
+if ! systemctl is-active --quiet hxcompliance-agent.service; then systemctl start --no-block hxagent-patch.service; fi
+echo 'HyperX RMM Agent enrolled. Heartbeat accepted. Patch scan scheduled. Automatic release check every minute.'
+
+}
+hx_install

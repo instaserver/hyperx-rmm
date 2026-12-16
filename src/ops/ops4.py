@@ -1,0 +1,539 @@
+#!/usr/bin/env python3
+"""Native HyperX Operations. Independent source collection."""
+import argparse, concurrent.futures, getpass, http.server, json, math, os, pathlib, re, socket, sqlite3, sys, time, urllib.parse, urllib.request
+from datetime import datetime
+from contextlib import closing
+import hxsettings as HXS
+ROOT=pathlib.Path(os.getenv('HX4_STATE','/var/lib/hyperx-rmm/ops'))
+APP=pathlib.Path(__file__).resolve().parent
+CONF=pathlib.Path('/etc/hyperx-rmm/ops/config.json')
+# HyperX RMM: the optional Proxmox integration keeps its tokens in the hxproxmox connector only. The collector reads
+# cluster, HA, host, storage and backup data through the connector's read-only relay (root only, fixed paths).
+PROXMOX_SOCK='/run/hyperx-proxmox/control.sock'
+def proxmox_request(data,timeout=45):
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+        s.settimeout(timeout); s.connect(PROXMOX_SOCK); s.sendall(json.dumps(data).encode()+b'\n')
+        with s.makefile('rb') as f: return json.loads(f.readline(24*1024*1024+65536))
+_PX={'at':0,'v':None}
+def proxmox_state():
+    """{'pve': connected, 'pbs': connected}; asked at most every 20 s. Not installed or not running: neither."""
+    if _PX['v'] is not None and 0<=time.time()-_PX['at']<20: return _PX['v']
+    try:
+        r=proxmox_request({'action':'status'},10); v={'pve':r.get('configured') is True,'pbs':(r.get('pbs') or {}).get('configured') is True,'status':r}
+    except Exception: v={'pve':False,'pbs':False,'status':None}
+    _PX.update(at=time.time(),v=v); return v
+def proxmox_read(target,path):
+    r=proxmox_request({'action':'read','target':target,'path':path},40)
+    if not isinstance(r,dict) or 'data' not in r: raise RuntimeError((r or {}).get('error') if isinstance(r,dict) else 'Proxmox read failed')
+    return r['data']
+def pve_endpoints():
+    # Compatibility name: truthy when Proxmox VE is connected.
+    return ['connector'] if proxmox_state()['pve'] else []
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*a,**kw): return None
+OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+def get(url,headers=None,form=None):
+    req=urllib.request.Request(url,headers=headers or {},data=urllib.parse.urlencode(form).encode() if form is not None else None)
+    with OPENER.open(req,timeout=5) as r: return json.loads(r.read(8*1024*1024))
+def number(v):
+    try:
+        if isinstance(v,bool): return None
+        x=float(v); return x if math.isfinite(x) and x>=0 else None
+    except (ValueError,TypeError): return None
+def pct(v):
+    v=number(v); return v if v is not None and v<=100 else None
+def text(v,default='Unknown'):
+    return str(v)[:240] if isinstance(v,(str,int,float)) and not isinstance(v,bool) else default
+def level(v,warning=80): return 'unknown' if v is None else 'critical' if v>=90 else 'warning' if v>=warning else 'healthy'
+def state(v):
+    s=str(v).lower()
+    if s == '🔵 replication in progress': return 'healthy'
+    if any(x in s for x in ('🔴','attention','critical','failed','no quorum','unavailable','offline','degraded','faulted','expired','low space','mount missing','suspended','removed','inactive','unavail')): return 'critical'
+    if any(x in s for x in ('🟡','🟠','warning','late','stale','pending','syncing')): return 'warning'
+    if any(x in s for x in ('⚪','unknown','partial','not configured','disabled','check manager','n/a')): return 'unknown'
+    if any(x in s for x in ('🟢','healthy','quorate','online','success','active','current','idle')) or s=='ok': return 'healthy'
+    return 'unknown'
+def worst(states):
+    return next((x for x in ('critical','warning','unknown','healthy') if x in states),'unknown')
+def env():
+    from native import config
+    return config()['credentials']
+def resolve(v,e):
+    if not isinstance(v,str): return v
+    m=re.fullmatch(r'\{\{(HOMEPAGE_(?:VAR|FILE)_[A-Za-z0-9_]+)\}\}',v)
+    if m:
+        val=e.get(m[1]); return None if m[1].startswith('HOMEPAGE_FILE_') else val
+    return v if '{{' not in v else None
+def httpsbase(v):
+    u=urllib.parse.urlsplit(v or '')
+    if u.scheme!='https' or not u.hostname or u.username or u.password or u.query or u.fragment: raise ValueError('Trusted HTTPS endpoint required')
+    return v.rstrip('/')
+def safe_link(v):
+    if not isinstance(v,str): return None
+    try:
+        u=urllib.parse.urlsplit(v)
+        if u.scheme not in ('https','http') or not u.hostname or u.username or u.password or u.query or '\\' in v or any(ord(c)<32 for c in v): return None
+        return v[:500]
+    except ValueError: return None
+def homepage(e):
+    # Compatibility function name only; reads independent Ops configuration.
+    # RMM 1.0: links come from the Application directory editor (hxappdir), which falls back to this file's list.
+    from native import config
+    import hxappdir
+    return config()['widgets'],hxappdir.links()
+
+def cap(kind,name,used=None,total=None,status='OK',usage=None,detail=''):
+    used,total=number(used),number(total); usage=pct(usage)
+    if usage is None and total and used is not None and used<=total: usage=round(100*used/total,2)
+    return dict(kind=kind,name=text(name),used=used,total=total,percent=usage,status=text(status),level=worst([level(usage),state(status)]),detail=text(detail,''))
+def pve_extra(e):
+    out={'storage':[],'guests':None,'status':'Unknown'}
+    if not pve_endpoints(): return out
+    def api(path):
+        try: return proxmox_read('pve',path)
+        except Exception: return None
+    guests=api('/cluster/resources?type=vm')
+    if isinstance(guests,list):
+        g=[x for x in guests if x.get('type') in ('qemu','lxc') and x.get('template') not in (1,'1',True)]
+        out['guests']={k:{'running':sum(x.get('status')=='running' for x in g if x.get('type')==k),'total':sum(x.get('type')==k for x in g)} for k in ('qemu','lxc')}
+    nodes=api('/cluster/status')
+    if not isinstance(nodes,list): return out
+    rows=[x for x in nodes if x.get('type')=='node' and x.get('name')]; partial=not bool(rows)
+    for node in rows:
+        name=node['name']
+        if node.get('online') not in (1,'1',True): out['storage'].append(cap('ZFS',name,status='Node offline')); partial=True; continue
+        pools=api('/nodes/'+urllib.parse.quote(name,safe='')+'/disks/zfs')
+        if isinstance(pools,list) and not pools: continue  # a node without ZFS (LVM, Ceph, ...): nothing to show
+        if not isinstance(pools,list): out['storage'].append(cap('ZFS',name,status='Unknown')); partial=True; continue
+        for p in pools:
+            used=number(p.get('alloc')); total=number(p.get('size')); free=number(p.get('free'))
+            if used is None and total is not None and free is not None and free<=total: used=total-free
+            if total is None and used is not None and free is not None: total=used+free
+            health=text(p.get('health',p.get('status')))
+            out['storage'].append(cap('ZFS',name+' / '+text(p.get('name')),used,total,health,detail='Physical ZFS pool allocation'))
+    out['status']='Partial' if partial else 'OK'; return out
+
+def pbs_extra(e,widgets):
+    if not proxmox_state()['pbs']: return []
+    try:
+        rows=proxmox_read('pbs','/status/datastore-usage')
+        if not isinstance(rows,list) or not rows: raise ValueError()
+        return [cap('PBS',text(x.get('store',x.get('name'))),x.get('used'),x.get('total'),'Unknown' if x.get('error') else 'OK',detail='PBS datastore usage') for x in rows]
+    except Exception: return [cap('PBS','Proxmox Backup Server',status='Unknown',detail='API unavailable or permission denied')]
+# Phase 5 integrations (optional; set up on Administration -> Integrations). Each returns nothing when not set up.
+def _configured(mod):
+    try: return __import__(mod).configured()
+    except Exception: return False
+def synology_extra():
+    import hxsynology
+    return hxsynology.collect(cap)
+def mirror_extra():
+    import hxmirror
+    return hxmirror.collect(cap)
+def portainer_extra():
+    """Running and total containers over every Docker environment Portainer lists (its own snapshot counts)."""
+    p=pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR','/etc/hyperx-rmm/integrations'))/'portainer.json'
+    if not p.exists(): return None
+    sys.path.insert(0,'/opt/hyperx-rmm/command') if '/opt/hyperx-rmm/command' not in sys.path else None
+    import integrations
+    envs=integrations.Portainer.configured().call('/endpoints')
+    if not isinstance(envs,list): return None
+    running=total=0; seen=False
+    for e in envs:
+        snaps=e.get('Snapshots') if isinstance(e,dict) else None
+        if not isinstance(snaps,list) or not snaps or not isinstance(snaps[-1],dict): continue
+        sn=snaps[-1]; r=sn.get('RunningContainerCount'); st=sn.get('StoppedContainerCount')
+        if type(r) is int and type(st) is int and r>=0 and st>=0: running+=r; total+=r+st; seen=True
+    return {'running':running,'total':total} if seen else None
+
+def native_snapshot():
+    import native
+    return native.source(sys.modules[__name__])
+
+def scrub(d,ts,now):
+    summary=d.get('summary',{}); p=d.get('pve',{}); pom=d.get('pom',{}); npm=d.get('npm',{})
+    servers=[]
+    for r in d.get('servers',[]):
+        cpu,ram,disk=[pct(r.get(k)) for k in ('cpu','memory','disk')]
+        lev=worst([level(cpu,75),level(ram),level(disk),state(r.get('status'))]); servers.append(dict(name=text(r.get('name')),status=text(r.get('status')),level=lev,cpu=cpu,memory=ram,disk=disk,disk_mount=text(r.get('disk_mount'))))
+    jobs=[]
+    for r in p.get('replication_jobs',[]):
+        lev=r.get('level'); lev=lev if lev in ('healthy','warning','critical','disabled','unknown','unconfigured') else 'unknown'
+        # HyperX V4: routine replication is activity, not a warning
+        # Only the exact normal runtime state qualifies; late, initial, failed,
+        # retrying, missing failure counters and unknown recovery points do not.
+        if (lev == 'warning' and r.get('status') == 'Syncing'
+                and r.get('running') is True and number(r.get('fail_count')) == 0
+                and number(r.get('last_sync')) and r['last_sync'] != '0'):
+            lev = 'replicating'
+        jobs.append({**{k:text(r.get(k),'—') for k in ('name','vm_name','vmid','id','source','target','schedule','status','last_sync_label','label')},'level':lev,'last_sync':number(r.get('last_sync')),'age_seconds':number(r.get('age_seconds'))})
+    for job in jobs:
+        if job['level']=='replicating':
+            job['status']='Replication in progress'
+            job['label']=job['label'].replace('🟡 Syncing','🔵 Replication in progress',1)
+    counts={k:sum(j['level']==k for j in jobs) for k in ('healthy','warning','critical','disabled','unknown','unconfigured','replicating')}
+    # V3 aggregates ordinary syncing into its Warning label. Clear only that
+    # known source of the warning, not resource warnings or incomplete results.
+    if (summary.get('state') == '🟠 Warning' and number(summary.get('warning')) == 0
+            and p.get('replication_warning') is True and counts['replicating']
+            and not counts['warning'] and not counts['critical']):
+        summary=dict(summary, state='🔵 Replication in progress')
+    return dict(sampled_at=now,source_epoch=ts,summary={k:text(summary.get(k)) for k in ('state','online','updated')},servers=servers,replication=jobs,replication_counts=counts,cluster={k:text(p.get(k)) for k in ('quorum','nodes','ha','replication','zfs','state')},ha=[{'name':text(x.get('name')),'label':text(x.get('label'))} for x in p.get('ha_rows',[])],pom={k:text(pom.get(k)) for k in ('state','sync','current','next','last','rx','elapsed','published','repository','activity')},npm={k:text(npm.get(k)) for k in ('state','enabled','disabled','total','certificates')})
+
+def dbopen(read=False):
+    path=ROOT/'history.sqlite3'; con=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5) if read else sqlite3.connect(path,timeout=10)
+    con.row_factory=sqlite3.Row
+    if not read:
+        con.executescript('''CREATE TABLE IF NOT EXISTS metrics(ts INTEGER, name TEXT, metric TEXT, value REAL, PRIMARY KEY(name,metric,ts)); CREATE INDEX IF NOT EXISTS metrics_ts ON metrics(ts); CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, ts INTEGER, severity TEXT, subject TEXT, message TEXT); CREATE INDEX IF NOT EXISTS events_ts ON events(ts); CREATE TABLE IF NOT EXISTS observed(key TEXT PRIMARY KEY,value TEXT); CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT);''')
+    return con
+
+def record(con,s,now):
+    last=con.execute("SELECT value FROM meta WHERE key='source_epoch'").fetchone(); fresh=s['source_epoch'] is not None and (not last or float(last[0])!=s['source_epoch'])
+    initial=not con.execute("SELECT 1 FROM meta WHERE key='initialized'").fetchone()
+    def event(sev,subject,msg): con.execute('INSERT INTO events(ts,severity,subject,message) VALUES(?,?,?,?)',(int(now),sev,subject,msg))
+    def change(key,value,sev,subject,msg,first=False):
+        value=str(value); old=con.execute('SELECT value FROM observed WHERE key=?',(key,)).fetchone()
+        if (old and old[0]!=value) or (not old and first): event(sev,subject,msg)
+        con.execute('INSERT OR REPLACE INTO observed VALUES(?,?)',(key,value))
+    if initial: event('unknown','HyperX RMM','Monitoring started; history begins now')
+    change('collector','online' if s['source_epoch'] else 'offline','healthy' if s['source_epoch'] else 'critical','HyperX RMM collector','Telemetry restored' if s['source_epoch'] else 'Telemetry unavailable or stale')
+    if fresh:
+        stamp=int(s['source_epoch'])
+        # HyperX fast refresh: history cadence independent of live events
+        last_sample=con.execute("SELECT value FROM meta WHERE key='history_last_sample_epoch'").fetchone()
+        # On first upgrade, honor the newest existing server history sample.
+        previous=int(last_sample[0]) if last_sample else con.execute("SELECT max(ts) FROM metrics WHERE metric IN ('cpu','memory','disk')").fetchone()[0]
+        sample_due=previous is None or stamp-previous>=60
+        sampled=False
+        for r in s['servers']:
+            if r.get('telemetry_source')=='HyperX RMM Agent': continue
+            for metric in ('cpu','memory','disk'):
+                if sample_due and r[metric] is not None:
+                    con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(stamp,r['name'],metric,r[metric]))
+                    sampled=True
+            change('server:'+r['name'],r['level'],r['level'],r['name'],'Resource health changed to '+r['level'])
+        if sampled:
+            con.execute("INSERT OR REPLACE INTO meta VALUES('history_last_sample_epoch',?)",(str(stamp),))
+        for j in s['replication']:
+            key=j['id'] if j['id']!='—' else j['name']; change('rep:'+key,j['level'],j['level'],j['name'],'Replication state: '+j['status'])
+            if j['last_sync'] and j['level'] not in ('unknown','disabled','unconfigured'):
+                change('sync:'+key,int(j['last_sync']),'healthy',j['name'],'New successful replication timestamp observed')
+        for k in ('quorum','ha','zfs'):
+            v=s['cluster'][k]; change('cluster:'+k,v,state(v),'Cluster '+k,v)
+        for key,v in [('NPM API',s['npm']['state'])]+([('Mirror health',s['pom'].get('state')),('Mirror synchronization',s['pom'].get('sync'))] if s.get('pom') else []): change(key,v,state(v),key,v)
+        con.execute("INSERT OR REPLACE INTO meta VALUES('source_epoch',?)",(str(s['source_epoch']),))
+    # Use actual agent receipt time, independently of the source snapshot cadence.
+    for r in s['servers']:
+        if r.get('telemetry_source')!='HyperX RMM Agent': continue
+        if r.get('metric_epoch') is not None:
+            for metric in ('cpu','memory','disk'):
+                if r[metric] is not None: con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(r['metric_epoch']),r['name'],metric,r[metric]))
+        change('server:'+r['name'],r['level'],r['level'],r['name'],'Resource health changed to '+r['level'])
+    if s.get('storage_epoch'):
+        for r in s['storage']:
+            n=r['kind']+' / '+r['name']
+            if r['percent'] is not None: con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(s['storage_epoch']),n,'capacity',r['percent']))
+            change('storage:'+n,r['level'],r['level'],n,'Capacity alerts excluded by policy' if r.get('capacity_alert_excluded') else 'Storage health: '+r['level'])
+    con.execute("INSERT OR REPLACE INTO meta VALUES('initialized','1')")
+    cutoff=int(now-31*86400); con.execute('DELETE FROM metrics WHERE ts<?',(cutoff,)); con.execute('DELETE FROM events WHERE ts<?',(cutoff,)); con.execute('DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 15000)')
+    con.execute("INSERT OR REPLACE INTO meta VALUES('snapshot',?)",(json.dumps(s,ensure_ascii=False,allow_nan=False),)); con.commit()
+
+def follow_certificate():
+    # Certificates are managed in Nginx Proxy Manager. Pin whatever this server's proxy serves for the HyperX RMM
+    # URL while it is not publicly trusted; agents receive changes over their SSH channel.
+    try:
+        import hxtls
+        state=hxtls.refresh(urllib.parse.urlsplit(HXS.OPS_URL).hostname)
+        if state in ('changed','public'): print('HyperX RMM certificate: '+state)
+    except Exception as e: print('Certificate check skipped: '+type(e).__name__)
+
+def collect():
+    follow_certificate()
+    d,ts,errors=native_snapshot(); now=time.time(); s=scrub(d,ts,now); s['native_errors']=errors; s['source']='HyperX RMM Agent'; s['integrations']={'proxmox':bool(pve_endpoints()),'pbs':proxmox_state()['pbs']}
+    from sentinel.resource_bridge import overlay, config_threshold
+    overlay(s,now,config_threshold(pathlib.Path('/etc/hyperx-rmm/ops/sentinel.json')))
+    from native import config as native_config
+    existing={r['name'] for r in s['servers']}
+    for name in native_config()['expected']:
+        if name not in existing: s['servers'].append(dict(name=name,status='Agent not reporting',level='critical',cpu=None,memory=None,disk=None,disk_mount='Unknown',telemetry_source='HyperX RMM Agent'))
+    try: e=env(); widgets,links=homepage(e); s['links']=links; s['links_state']='OK'
+    except Exception: e={}; widgets={}; s['links']=[]; s['links_state']='Unknown'
+    cfg=json.loads(CONF.read_text()) if CONF.exists() else {}
+    with closing(dbopen()) as con:
+        prev=con.execute("SELECT value FROM meta WHERE key='snapshot'").fetchone(); old=json.loads(prev[0]) if prev else {}
+        # Storage and supplementary endpoints only once every five minutes; no old readings on a failed refresh.
+        if old.get('storage_epoch') and 0<=now-old['storage_epoch']<300:
+            for k in ('storage','storage_epoch','guests','containers','extra_state'): s[k]=old.get(k)
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+                pve=ex.submit(pve_extra,e); pbs=ex.submit(pbs_extra,e,widgets)
+                syn=ex.submit(synology_extra); port=ex.submit(portainer_extra)  # Phase 5 integrations
+                
+                def result(f,default):
+                    try: return f.result()
+                    except Exception: return default
+                px=result(pve,{'storage':[],'guests':None,'status':'Unknown'}); s.update(storage=px['storage']+result(pbs,[]),storage_epoch=now,guests=px['guests'],containers=None,extra_state=px['status'])
+                s['storage']+=result(syn,[]); s['containers']=result(port,None)
+                if not px['storage'] and pve_endpoints() and px['status']!='OK': s['storage'].insert(0,cap('ZFS','Proxmox pools',status='Unknown'))
+        # The package mirror is read on every collection (live sync progress, like HyperX Ops); one small GET.
+        try: s['pom'],mrows=mirror_extra()
+        except Exception: s['pom'],mrows={},[]
+        s['storage']=[r for r in (s['storage'] or []) if r.get('kind')!='Mirror']+mrows
+        s['integrations'].update(synology=_configured('hxsynology'),mirror=_configured('hxmirror'),portainer=s.get('containers') is not None)
+        s['overall']=worst(([state(s['summary']['state']),state(s['npm']['state'])]+([state(s['pom'].get('state'))] if s['pom'] else [])+([state(s['cluster']['state']),state(s['cluster']['quorum']),state(s['cluster']['ha']),state(s['cluster']['zfs']),state(s['cluster']['replication']),state(s['extra_state'])] if pve_endpoints() else []) if ts else ['critical'])+[r['level'] for r in s['servers']]+[r['level'] for r in s['storage']]+[j['level'] for j in s['replication'] if j['level'] not in ('disabled','unconfigured')]+(['unknown'] if (pve_endpoints() and s['guests'] is None) or s['links_state']!='OK' else []))
+        if s['overall']=='healthy' and s['replication_counts'].get('replicating'):
+            s['overall']='replicating'
+        if s['overall']=='replicating':
+            s['summary']['state']='🔵 Replication in progress'
+        try: s['hosts'],s['hosts_epoch'],s['hosts_state']=hosts_collect(e,old,now) # HX OPS HOSTS 1.0.0
+        except Exception: s['hosts'],s['hosts_epoch'],s['hosts_state']=[],now,'Proxmox host data unavailable'
+        record(con,s,now)
+    (ROOT/'history.sqlite3').chmod(0o644)
+    try:
+        import compliance  # Protection & compliance page: certificates and agent patch scans
+        compliance.collect(ROOT,sys.modules[__name__],bool(pve_endpoints()))
+    except Exception as x: print('Compliance collection failed: '+type(x).__name__)
+    print('HyperX RMM collection: '+s['overall']+'; direct source issues: '+str(len(errors)))
+
+def snapshot():
+    with closing(dbopen(True)) as con:
+        row=con.execute("SELECT value FROM meta WHERE key='snapshot'").fetchone()
+        if not row: raise ValueError()
+        s=json.loads(row[0]); now=time.time(); s['server_now']=now
+        s['fresh']=s['source_epoch'] is not None and 0<=now-s['source_epoch']<=180 and 0<=now-s['sampled_at']<=180
+        if not s['fresh']:
+            s['overall']='critical'; s['servers']=[]; s['replication']=[]; s['replication_counts']={}; s['cluster']={}; s['ha']=[]; s['pom']={}; s['npm']={}; s['summary']={}; s['storage']=[]; s['guests']=None; s['containers']=None
+        elif not s.get('storage_epoch') or not 0<=now-s['storage_epoch']<=600: s['storage']=[]; s['guests']=None; s['containers']=None; s['overall']=worst([s['overall'],'unknown'])
+        for r in s['servers']:
+            if r.get('telemetry_source')=='HyperX RMM Agent' and r.get('metric_epoch') is not None and not 0<=now-r['metric_epoch']<=s.get('agent_heartbeat_seconds',240):
+                r.update(cpu=None,memory=None,disk=None,disk_mount='Unknown',level='critical',status='Agent stale',metric_epoch=None)
+                s['overall']=worst([s['overall'],'critical'])
+        if not s['fresh'] or not 0<=now-(number(s.get('hosts_epoch')) or 0)<=HOSTS_MAX_AGE: s['hosts']=[]; s['hosts_state']='Proxmox host data stale' if s.get('hosts_epoch') else s.get('hosts_state','Not collected yet') # HX OPS HOSTS 1.0.0
+        s['events']=[dict(x) for x in con.execute('SELECT ts,severity,subject,message FROM events ORDER BY id DESC LIMIT 40')]
+        s['series']=[dict(x) for x in con.execute('SELECT DISTINCT name,metric FROM metrics ORDER BY name,metric')]
+        row=con.execute('SELECT min(ts) FROM metrics').fetchone(); s['history_start']=row[0]
+        # HX compliance extension: separate read-only data, independent of live health.
+        try:
+            comp=json.loads((ROOT/'compliance.json').read_text())
+            if not 0<=now-comp['sampled']<=1800: comp={'sampled':comp.get('sampled'),'stale':True}
+        except FileNotFoundError: comp=None  # no compliance source yet (new install)
+        except Exception: comp={'stale':True}
+        s['compliance']=comp
+        s['fleet']=fleet_summary(now)
+        return s
+
+FLEET_KEYS=('name','kind','online','status','reported_version','target_version','last_seen','patch_status')
+def fleet_summary(now):
+    """Enrolled agents for the overview: counts, release and one short row per device (from the Agent Fleet file)."""
+    try:
+        f=json.loads((ROOT/'agent-fleet.json').read_text())
+        if f.get('collection_ok') is not True or not 0<=now-number(f.get('sampled'))<=600: return None
+        rows=[{k:a.get(k) for k in FLEET_KEYS} for a in f.get('agents',[]) if isinstance(a,dict) and a.get('enrolled') is True][:500]
+        rel=f.get('release') if isinstance(f.get('release'),dict) else {}
+        return dict(sampled=f['sampled'],counts=f.get('counts') or {},agents=rows,
+                    release=dict(versions=rel.get('versions') or {},deployment_enabled=rel.get('deployment_enabled') is True))
+    except (OSError,ValueError,TypeError,AttributeError): return None
+
+def history(name,metric,days):
+    if days not in (1,7,30) or metric not in ('cpu','memory','disk','capacity') or not name or len(name)>240: raise ValueError()
+    step={1:600,7:3600,30:14400}[days]; end=int(time.time()); start=(end-days*86400)//step*step; endbucket=end//step*step
+    with closing(dbopen(True)) as con:
+        rows=con.execute('SELECT (ts / ?) * ? AS bucket,avg(value) AS avg,max(value) AS peak,count(*) AS n FROM metrics WHERE name=? AND metric=? AND ts>=? AND ts<=? GROUP BY bucket ORDER BY bucket',(step,step,name,metric,start,end)); found={r['bucket']:dict(r) for r in rows}
+    return dict(step=step,points=[dict(ts=t,avg=found[t]['avg'],peak=found[t]['peak'],n=found[t]['n']) if t in found else dict(ts=t,avg=None,peak=None,n=0) for t in range(start,endbucket+1,step)])
+
+FILES={'/':('index.html','text/html; charset=utf-8'),'/index.html':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','application/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','application/javascript'),'/hx-logo.png':('hx-logo.png','image/png'),'/hx-datacenter.png':('hx-datacenter.png','image/png'),'/hx-favicon.ico':('hx-favicon.ico','image/x-icon'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png')}
+import socket
+from identity_session import identity as ops_identity, token as ops_token, read_only as ops_read_only
+# (Outside /etc/hyperx-rmm/ops, which the Ops unit makes inaccessible to this service.)
+# HX OPS SECURITY 3.1.0: the dashboard and its actions (rolling reboots) follow the same
+# administrator-workstation list as sign-in. The mode is chosen at install time by a probe through
+# Nginx Proxy Manager that proves which client-address header the proxy overwrites (and so cannot be forged).
+import ipaddress
+ADMIN_ACCESS=pathlib.Path('/etc/hyperx-rmm/ops-access/admin-access.json'); ADMIN_LIST=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json')
+EDGE_HEADERS=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
+def client_address(headers,mode):
+    if mode=='hx':
+        a=headers.get_all('X-HX-Client') or []; b=headers.get_all('X-HX-Transport') or []
+        if len(a)!=1 or len(b)!=1: return None
+        a=ipaddress.IPv4Address(a[0].strip()); return a if a==ipaddress.IPv4Address(b[0].strip()) else None
+    if mode=='real-ip':
+        a=headers.get_all('X-Real-IP') or []
+        return ipaddress.IPv4Address(a[0].strip()) if len(a)==1 else None
+    return None
+def client_probe(headers):
+    out={}
+    for mode in ('hx','real-ip'):
+        try: v=client_address(headers,mode); out[mode]=str(v) if v else None
+        except ValueError: out[mode]=None
+    return out
+def admin_access(peer,proxy,headers):
+    """True when the request comes from an administrator workstation (or the check is not configured)."""
+    try:
+        if not ADMIN_ACCESS.exists(): return True
+        cfg=json.loads(ADMIN_ACCESS.read_text()); mode=cfg.get('mode')
+        if mode=='off': return True
+        if mode not in ('hx','real-ip') or peer!=proxy or any(headers.get(x) for x in EDGE_HEADERS): return False
+        try: nets=json.loads(ADMIN_LIST.read_text())['admin_ipv4']
+        except (OSError,ValueError,KeyError,TypeError): nets=cfg['admin_ipv4']
+        if not isinstance(nets,list) or not 1<=len(nets)<=8: return False
+        a=client_address(headers,mode)
+        return a is not None and any(a in ipaddress.IPv4Network(n,strict=True) for n in nets) and HXS.admin_network(a)
+    except Exception: return False
+
+# HX Sentinel 1.1.0 — read-only endpoint
+FILES['/sentinel.js']=('sentinel.js','application/javascript; charset=utf-8')
+FILES['/sentinel.css']=('sentinel.css','text/css; charset=utf-8')
+# HX Agent Fleet 1.0.0 — read-only sanitized snapshot
+FILES['/fleet.js']=('fleet.js','application/javascript; charset=utf-8')
+FILES['/fleet.css']=('fleet.css','text/css; charset=utf-8')
+# HX OPS HOSTS 1.0.0 BEGIN
+# HX OPS HOSTS 1.0.0: Virtualization hosts overview. Read-only Proxmox node status plus the last 15 minutes of each
+# node's RRD (1-minute averages: CPU, memory, network, IO wait, load). It uses the Proxmox API token the collector
+# already holds for cluster and ZFS status (Sys.Audit); no new privilege, secret or service. It runs in the collector
+# only (refreshed at most every 25 s); the web service just serves the stored snapshot. A failed refresh shows as
+# unavailable, never as old readings.
+HOSTS_REFRESH=25; HOSTS_WINDOW=900; HOSTS_MAX_AGE=180
+def hosts_number(v,scale=1.0,top=None):
+    v=number(v)
+    if v is None: return None
+    v=v*scale; return None if top is not None and v>top else round(v,3)
+def hosts_row(api,name,online,now):
+    row=dict(name=text(name),online=online,level='critical' if not online else 'unknown',status='Node offline' if not online else 'Unavailable',
+             uptime=None,cpu=None,cpus=None,cpu_model=None,memory=None,mem_used=None,mem_total=None,swap=None,rootfs=None,iowait=None,
+             load=None,pve=None,kernel=None,net_in=None,net_out=None,series=[])
+    if not online: return row
+    q='/nodes/'+urllib.parse.quote(name,safe='')
+    st=api(q+'/status'); rrd=api(q+'/rrddata?timeframe=hour&cf=AVERAGE')
+    if isinstance(st,dict):
+        mem=st.get('memory') if isinstance(st.get('memory'),dict) else {}; swap=st.get('swap') if isinstance(st.get('swap'),dict) else {}
+        root=st.get('rootfs') if isinstance(st.get('rootfs'),dict) else {}; info=st.get('cpuinfo') if isinstance(st.get('cpuinfo'),dict) else {}
+        used,total=number(mem.get('used')),number(mem.get('total'))
+        kernel=st.get('current-kernel') if isinstance(st.get('current-kernel'),dict) else {}
+        load=st.get('loadavg') if isinstance(st.get('loadavg'),list) else []
+        row.update(uptime=number(st.get('uptime')),cpu=hosts_number(st.get('cpu'),100,100),cpus=number(info.get('cpus')),cpu_model=text(info.get('model'),None),
+                   mem_used=used,mem_total=total,memory=round(100*used/total,2) if used is not None and total and used<=total else None,
+                   swap=round(100*number(swap['used'])/number(swap['total']),2) if number(swap.get('used')) is not None and number(swap.get('total')) else None,
+                   rootfs=round(100*number(root['used'])/number(root['total']),2) if number(root.get('used')) is not None and number(root.get('total')) else None,
+                   iowait=hosts_number(st.get('wait'),100,100),load=[x for x in (number(v) for v in load[:3]) if x is not None] or None,
+                   pve=text(st.get('pveversion'),None),kernel=text(kernel.get('release') or st.get('kversion'),None))
+    if isinstance(rrd,list):
+        pts=[]
+        for p in rrd:
+            if not isinstance(p,dict): continue
+            t=number(p.get('time'))
+            if t is None or not now-HOSTS_WINDOW-90<=t<=now+60: continue
+            used,total=number(p.get('memused')),number(p.get('memtotal'))
+            pts.append(dict(t=int(t),cpu=hosts_number(p.get('cpu'),100,100),memory=round(100*used/total,2) if used is not None and total and used<=total else None,
+                            net_in=hosts_number(p.get('netin')),net_out=hosts_number(p.get('netout')),iowait=hosts_number(p.get('iowait'),100,100),load=hosts_number(p.get('loadavg'))))
+        pts.sort(key=lambda p:p['t']); row['series']=pts[-16:]
+        last=next((p for p in reversed(row['series']) if p['net_in'] is not None or p['net_out'] is not None),None)
+        if last: row.update(net_in=last['net_in'],net_out=last['net_out'])
+    if isinstance(st,dict):
+        row['status']='Online'; row['level']=worst([level(row['cpu'],75),level(row['memory'])]+(['unknown'] if not row['series'] else []))
+    elif row['series']: row['status']='Node status unavailable'
+    return row
+def hosts_collect(e,old,now):
+    prev=number(old.get('hosts_epoch'))
+    if prev and 0<=now-prev<HOSTS_REFRESH and isinstance(old.get('hosts'),list): return old['hosts'],prev,text(old.get('hosts_state'))
+    if not pve_endpoints(): return [],now,'Proxmox VE not connected'
+    def api(path):
+        try: return proxmox_read('pve',path)
+        except Exception: return None
+    status=api('/cluster/status')
+    if not isinstance(status,list): return [],now,'Proxmox cluster status unavailable'
+    nodes=sorted(((str(x['name']),x.get('online') in (1,'1',True)) for x in status if isinstance(x,dict) and x.get('type')=='node' and isinstance(x.get('name'),str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,62}',x['name'])),key=lambda x:x[0].upper())
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex: rows=list(ex.map(lambda n:hosts_row(api,n[0],n[1],now),nodes))
+    return rows,now,'OK' if rows and all(r['status']=='Online' and r['series'] for r in rows) else 'Partial' if rows else 'No Proxmox nodes reported'
+# HX OPS HOSTS 1.0.0 END
+# HX OPS PROXMOX 1.0.0: VM status and snapshots. The Proxmox token lives only in the hxproxmox service; Ops relays
+# requests to it over a local socket (group hxops-proxmox) and adds the signed-in user for its log.
+FILES['/proxmox.js']=('proxmox.js','application/javascript; charset=utf-8')
+FILES['/proxmox.css']=('proxmox.css','text/css; charset=utf-8')
+FILES['/start.js']=('start.js','application/javascript; charset=utf-8')
+FILES['/start.css']=('start.css','text/css; charset=utf-8')
+FILES['/pxsetup.js']=('pxsetup.js','application/javascript; charset=utf-8')
+FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
+# RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
+for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
+for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
+PROXMOX_POST=('snapshot','delete','setup','settings','link','forget','pbs_setup','pbs_forget')
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version='HTTP/1.0'
+    def lifecycle_reply(self, obj, status=200):
+        raw=json.dumps(obj).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def proxmox_get(self,u):
+        q=urllib.parse.parse_qs(u.query); name=u.path[len('/api/proxmox/'):]
+        try:
+            if name=='status': d={'action':'status'}
+            elif name=='vms': d={'action':'vms'}
+            elif name=='vm': d={'action':'vm','host':q.get('host',[''])[0][:64]}
+            elif name=='job': d={'action':'job','id':q.get('id',[''])[0][:64]}
+            elif name=='features': d={'action':'features'}
+            else: self.send_error(404); return
+            r=proxmox_request(d,20)
+        except (FileNotFoundError,ConnectionRefusedError):
+            # The optional Proxmox integration is not set up: say so instead of failing.
+            if name in ('status','vms'): self.lifecycle_reply({'configured':False,'state':'not_configured'}); return
+            self.lifecycle_reply({'error':'Proxmox connector not running (hxproxmox.service)'},503); return
+        except Exception: self.lifecycle_reply({'error':'Proxmox connector not running (hxproxmox.service)'},503); return
+        self.lifecycle_reply(r,400 if isinstance(r,dict) and r.get('error') and 'state' not in r else 200)
+    def proxmox_post(self,actor):
+        host=HXS.OPS_HOST.lower()
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.client_address[0] in ('127.0.0.1',HXS.BIND) and HXS.PROXY not in ('127.0.0.1',HXS.BIND) or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Proxmox')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=16384
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and data.get('action') in PROXMOX_POST
+            data['actor']=actor['user']; data.pop('wait',None)
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=proxmox_request(data,45)
+        except Exception: self.lifecycle_reply({'error':'Proxmox connector not running or busy (hxproxmox.service)'},503); return
+        self.lifecycle_reply(r,400 if isinstance(r,dict) and r.get('error') and 'state' not in r else 200)
+    def do_POST(self):
+        if not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403); return
+        actor=ops_identity(self.headers)
+        if not actor:self.send_error(401);return
+        if ops_read_only(actor): self.lifecycle_reply({'error':'Read-only access: ask a HyperX RMM administrator to make this change'},403); return # HX RMM DIRECTORY 1.0.0
+        if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
+        self.send_error(404)
+    def do_GET(self):
+        if self.client_address[0] not in self.server.allowed or self.headers.get('Host','').split(':')[0].lower() not in self.server.hosts: self.send_error(403); return
+        u=urllib.parse.urlsplit(self.path)
+        if u.path=='/api/client-probe' and self.client_address[0]==self.server.lifecycle_proxy: self.lifecycle_reply(client_probe(self.headers)); return
+        local=self.client_address[0] in ('127.0.0.1',HXS.BIND) and self.client_address[0]!=self.server.lifecycle_proxy
+        if not local and not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403,'HyperX RMM is limited to the administrator workstations'); return
+        if not local and not ops_identity(self.headers):
+            if u.path in ('/','/index.html'):
+                self.send_response(303);self.send_header('Location','/auth/');self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers()
+            else:self.send_error(401)
+            return
+        try:
+            if u.path.startswith('/api/proxmox/'): # HX OPS PROXMOX 1.0.0
+                self.proxmox_get(u); return
+            elif u.path=='/api/remote-map': # HX REMOTE DISCOVERY 1.5.1
+                raw=(ROOT/'remote-map.json').read_bytes(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/agent-fleet':
+                raw=(ROOT/'agent-fleet.json').read_bytes(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/certificate':
+                # Pins for the enrollment commands while the URL uses a certificate that is not publicly trusted.
+                import hxtls
+                r=hxtls.load()
+                raw=json.dumps({'pinned':bool(r),'sha256':r['sha256'] if r else '','spki_sha256':r['spki_sha256'] if r else '','npm_url':'http://'+HXS.SERVER_IP+':81' if HXS.SERVER_IP else ''}).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/sentinel':
+                raw=(ROOT/'sentinel.json').read_bytes(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/status': raw=json.dumps(snapshot(),ensure_ascii=False,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/history':
+                q=urllib.parse.parse_qs(u.query); raw=json.dumps(history(q.get('name',[''])[0],q.get('metric',[''])[0],int(q.get('days',['1'])[0])),allow_nan=False).encode(); mime='application/json'
+            elif u.path in FILES:
+                f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
+            else: self.send_error(404); return
+        except (ValueError,TypeError): self.send_error(400 if u.path=='/api/history' else 503); return
+        except Exception: self.send_error(503); return
+        self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('X-Frame-Options','DENY'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"); self.end_headers(); self.wfile.write(raw)
+    def log_message(self,*args): pass
+
+def serve(bind,port,proxy,host):
+    srv=http.server.ThreadingHTTPServer((bind,port),Handler); srv.allowed={'127.0.0.1',bind,proxy}; srv.lifecycle_proxy=proxy; srv.hosts={host.lower(),bind,'localhost','127.0.0.1'}; srv.serve_forever()
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(); parser.add_argument('action',choices=('collect','serve')); parser.add_argument('--bind',default=HXS.BIND); parser.add_argument('--port',type=int,default=61211); parser.add_argument('--proxy',default=HXS.PROXY); parser.add_argument('--host',default=HXS.OPS_HOST); a=parser.parse_args()
+    if a.action=='collect': collect()
+    else: serve(a.bind,a.port,a.proxy,a.host)

@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Manage which enrolled Windows agents may open the Ops interactive PowerShell (Remote Native 2.4.0)."""
+import json, os, sys, tempfile
+sys.path.insert(0,'/opt/hyperx-rmm/remote')
+import windows_shell as w
+def save(d):
+    fd,tmp=tempfile.mkstemp(dir=w.CONF,prefix='.winshell-')
+    try:
+        with os.fdopen(fd,'w') as f:json.dump(d,f,indent=2);f.write('\n');f.flush();os.fchmod(f.fileno(),0o644);os.fchown(f.fileno(),0,0);os.fsync(f.fileno())
+        os.replace(tmp,w.POLICY)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+def main(a):
+    if os.geteuid()!=0:sys.exit('Run as root')
+    d=w.load() if w.POLICY.exists() else {'enabled':False,'hosts':[]}
+    if a==['status'] or not a:
+        print(json.dumps(dict(d,kill_switch=w.DISABLED.exists()),indent=2));return
+    if a[0] in ('allow','revoke') and len(a)>=2:
+        for h in a[1:]:
+            if not w.NAME.fullmatch(h):sys.exit('Invalid host name: '+h)
+        if d['hosts']=='all':
+            if a[0]=='allow':print('All enrolled Windows agents are already allowed');return
+            sys.exit('Policy allows all Windows agents; use "only HOST..." to switch to a list')
+        hosts=d['hosts']
+        if a[0]=='allow':hosts+= [h for h in a[1:] if h not in hosts]
+        else:hosts[:]=[h for h in hosts if h not in a[1:]]
+        save(d);print(a[0],' '.join(a[1:]));return
+    if a==['all']:d['hosts']='all';save(d);print('All enrolled Windows agents allowed');return
+    if a[:1]==['only'] and len(a)>=2:
+        for h in a[1:]:
+            if not w.NAME.fullmatch(h):sys.exit('Invalid host name: '+h)
+        d['hosts']=sorted(set(a[1:]));save(d);print('Only listed hosts allowed');return
+    if a==['enable']:d['enabled']=True;save(d);print('Windows agent shell enabled for listed hosts');return
+    if a==['disable']:d['enabled']=False;save(d);print('Windows agent shell disabled; open sessions close within seconds');return
+    sys.exit('Usage: hxremote-winshell status | all | only HOST... | allow HOST... | revoke HOST... | enable | disable')
+if __name__=='__main__':main(sys.argv[1:])

@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Read-only Sentinel collection, incident correlation and bounded history."""
+import concurrent.futures as cf, json, os, pathlib, sqlite3, sys, time, urllib.request, urllib.parse, ssl
+sys.path.insert(0,'/opt/hyperx-rmm/ops')
+import protocol as p
+import hxsettings as HXS
+ROOT=pathlib.Path('/var/lib/hyperx-rmm/ops'); CONF=pathlib.Path('/etc/hyperx-rmm/ops/sentinel.json'); STATE=pathlib.Path('/var/lib/hyperx-rmm/sentinel-state')
+DEFAULT={'expected':{},'endpoints':{},'thresholds':{'warning':80,'critical':90},'heartbeat_seconds':240,'notify':False}
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*a,**kw): return None
+OPENER=urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+def settings():
+    cfg={**DEFAULT,**(p.read_json(CONF) if CONF.exists() else {})}
+    p.need(type(cfg['heartbeat_seconds']) is int and 120<=cfg['heartbeat_seconds']<=1800,'Invalid heartbeat threshold')
+    p.need(0<cfg['thresholds']['warning']<cfg['thresholds']['critical']<=100,'Invalid thresholds')
+    p.need(isinstance(cfg['expected'],dict) and len(cfg['expected'])<=500 and all(p.HOST.fullmatch(h) and k in ('linux','windows','unknown') for h,k in cfg['expected'].items()),'Invalid expected agent list')
+    p.need(isinstance(cfg['endpoints'],dict) and len(cfg['endpoints'])<=40,'Invalid endpoint list')
+    return cfg
+def load(path):
+    try:return p.read_json(path,16*1024*1024)
+    except Exception:return {}
+def level(v,cfg): return 'unknown' if v is None else 'critical' if v>=cfg['thresholds']['critical'] else 'warning' if v>=cfg['thresholds']['warning'] else 'healthy'
+def active_maintenance(lc,now):
+    # HyperX Ops muted alerts for hosts its lab maintenance orchestrator had taken down on purpose. HyperX RMM has no
+    # such orchestrator yet; Custom Patching Actions will report planned outages here (Phase 3).
+    return set()
+
+def probe(item):
+    name,url=item; begin=time.monotonic()
+    try:
+        u=urllib.parse.urlsplit(url); p.need(u.scheme=='https' and u.hostname and not u.username and not u.password and not u.fragment and not u.query,'HTTPS endpoint required')
+        with OPENER.open(urllib.request.Request(url,method='GET',headers={'User-Agent':'HyperX-Sentinel/1.0'}),timeout=6) as r: code=r.status
+        lev='healthy' if 200<=code<300 else 'unknown'; msg=f'HTTP {code}'
+    except urllib.error.HTTPError as e:
+        code=e.code; lev='unknown' if code in (401,403) or 300<=code<400 else 'critical';msg=f'HTTP {code} (authentication or redirect not followed)' if lev=='unknown' else f'HTTP {code}'
+    except ssl.SSLError: code=None;lev='critical';msg='TLS failure'
+    except urllib.error.URLError as e: code=None;lev='critical';msg='TLS failure' if isinstance(e.reason,ssl.SSLError) else 'HTTPS probe failed'
+    except Exception:code=None;lev='critical';msg='HTTPS probe failed'
+    return dict(name=name,url=url,level=lev,status=msg,ms=round((time.monotonic()-begin)*1000),code=code)
+
+def open_db(path):
+    con=sqlite3.connect(path,timeout=5); con.row_factory=sqlite3.Row
+    con.executescript('''CREATE TABLE IF NOT EXISTS incidents(key TEXT PRIMARY KEY,subject TEXT,level TEXT,message TEXT,state TEXT,first REAL,last REAL,bad INTEGER,good INTEGER); CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,ts REAL,key TEXT,subject TEXT,level TEXT,message TEXT); CREATE TABLE IF NOT EXISTS metrics(ts INTEGER,host TEXT,metric TEXT,value REAL,PRIMARY KEY(ts,host,metric)); CREATE INDEX IF NOT EXISTS metrics_time ON metrics(ts);''');return con
+
+def advance(con,observations,now):
+    # Two consecutive bad/good observations; unknown never resolves a live incident.
+    changes=[]
+    for key,(subject,lev,msg,suppress) in observations.items():
+        old=con.execute('SELECT * FROM incidents WHERE key=?',(key,)).fetchone(); state=old['state'] if old else 'clear';bad=old['bad'] if old else 0; good=old['good'] if old else 0; first=old['first'] if old else now
+        if suppress:
+            bad=good=0
+        elif lev in ('critical','warning'):
+            bad+=1;good=0
+            if state!='open' and bad>=2: state='open';first=now;changes.append((key,subject,lev,'Opened: '+msg))
+            elif state=='open' and old and old['level']!=lev:changes.append((key,subject,lev,'Severity changed: '+msg))
+        elif lev=='healthy':
+            good+=1;bad=0
+            if state=='open' and good>=2:state='clear';changes.append((key,subject,'healthy','Resolved: '+msg))
+        else:bad=good=0
+        # Preserve active incident severity while data is unknown or intentionally suppressed.
+        storedlev=old['level'] if old and state=='open' and (suppress or lev=='unknown') else lev
+        storedmsg=old['message'] if old and state=='open' and (suppress or lev=='unknown') else msg
+        con.execute('INSERT OR REPLACE INTO incidents VALUES(?,?,?,?,?,?,?,?,?)',(key,subject,storedlev,storedmsg,state,first,now,min(bad,2),min(good,2)))
+    for key,subject,lev,msg in changes:con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,key,subject,lev,msg))
+    return changes
+
+def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now):
+    obs={};hosts=[]; suppress=active_maintenance(lc,now)
+    def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s)
+    expected={**cfg['expected'],**registered}
+    add('collector:ops','HyperX RMM telemetry','healthy' if ops.get('fresh') else 'critical','Source fresh' if ops.get('fresh') else 'HyperX RMM telemetry stale or unavailable')
+    for h,kind in sorted(expected.items()):
+        r=reports.get(h) or {}; age=now-r.get('received',0); fresh=h in registered and 0<=age<=cfg['heartbeat_seconds'] and -300<=now-r.get('sampled',0)<=cfg['heartbeat_seconds']+300
+        status='online' if fresh else 'awaiting deployment' if h not in registered else 'offline / stale' if r else 'awaiting heartbeat'
+        lev='healthy' if fresh else 'critical' if h in registered else 'unknown'; muted=not fresh and h in suppress
+        add('agent:'+h,h,lev,status,muted)
+        row=dict(name=h,kind=kind,registered=h in registered,status=status,level=lev,maintenance=muted,age=round(age) if r else None,version=r.get('version'),cpu=None,memory=None,disks={},services={},checks={},network={},advanced={})
+        if fresh:
+            for metric in ('cpu','memory'):
+                v=r.get(metric);row[metric]=v;add(h+':'+metric,h+' '+metric,level(v,cfg),f'{v}% utilization' if v is not None else 'No sample')
+            for mount,v in r.get('disks',{}).items():add(h+':disk:'+mount,h+' '+mount,level(v,cfg),f'{v}% filesystem used')
+            for name,v in r.get('services',{}).items():add(h+':service:'+name,h+' '+name,'healthy' if v=='running' else 'critical' if v=='stopped' else 'unknown',v)
+            for name,v in r.get('checks',{}).items():add(h+':check:'+name,h+' '+name,v,v)
+            for k in ('disks','services','checks','network','uptime','advanced'):row[k]=r.get(k,{} if k!='uptime' else None)
+            vals={k:r.get(k) for k in ('cpu','memory')};vals.update({'disk:'+k:v for k,v in row['disks'].items()}); vals.update({'network:'+k:v for k,v in row['network'].items()})
+            for k,v in vals.items():
+                if v is not None:con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(r['received'])//60*60,h,k,v))
+        # Actual measured 15-minute means; missing samples remain gaps in UI.
+        row['trend']=[dict(x) for x in con.execute("SELECT (ts/900)*900 AS ts,metric,round(avg(value),1) AS value FROM metrics WHERE host=? AND ts>=? AND metric IN ('cpu','memory') GROUP BY ts/900,metric ORDER BY ts",(h,int(now-86400)))]
+        hosts.append(row)
+    # Existing collectors remain authoritative for cluster and backup evidence.
+    if ops.get('fresh'):
+        cluster=ops.get('cluster',{}); q=str(cluster.get('quorum','')).lower(); qlev='critical' if any(x in q for x in ('no quorum','not quorate','lost','failed')) else 'healthy' if any(x in q for x in ('quorate','yes','ok')) else 'unknown'
+        if (ops.get('integrations') or {}).get('proxmox'):add('cluster:quorum','Cluster quorum',qlev,cluster.get('quorum','Unknown'))
+        for r in ops.get('replication',[]):
+            if r['level'] not in ('disabled','unconfigured'):add('rep:'+str(r['id']),r['name'],r['level'],'Replication '+r['status'])
+        for r in ops.get('storage',[]):add('storage:'+r['kind']+':'+r['name'],r['name'],r['level'],r['kind']+' '+str(r['status'])+(f" · {r['percent']}%" if r.get('percent') is not None else ''))
+        for name in ('pom','npm'):
+            if not ops.get(name):continue  # HyperX RMM: the package mirror is an optional integration
+            v=ops.get(name,{}).get('state','Unknown'); l=str(v).lower();lev='critical' if any(x in l for x in ('offline','failed','critical','unavailable')) else 'healthy' if any(x in l for x in ('healthy','online','ok','active','current')) else 'unknown';add('ops:'+name,name.upper(),lev,str(v))
+    if not comp.get('stale') and 0<=now-comp.get('sampled',0)<=1800:
+        for r in comp.get('certificates',{}).get('rows',[]):add('tls:'+r['name'],r['name'],r['level'],r['status'])
+        for r in comp.get('backups',{}).get('rows',[]):
+            if r['level']!='disabled':add('backup:'+str(r['vmid']),r['name'],r['level'],r['status'])
+        for r in comp.get('updates',[]):
+            if r['level'] in ('warning','healthy','unknown'):add('patch:'+r['name'],r['name'],r['level'],r['status'])
+    elif comp:add('collector:compliance','Compliance collector','critical','Stale or unavailable')  # none yet on a new install
+    if comp and not comp.get('stale') and 0<=now-comp.get('sampled',0)<=1800:add('collector:compliance','Compliance collector','healthy','Source fresh')
+    for r in endpoints:
+        muted=False
+        r['maintenance']=muted; add('https:'+r['name'],r['name'],r['level'],r['status'],muted)
+    changes=advance(con,obs,now)
+    con.execute('DELETE FROM metrics WHERE ts<?',(int(now-31*86400),));con.execute('DELETE FROM events WHERE ts<?',(now-90*86400,))
+    con.execute("DELETE FROM incidents WHERE state='clear' AND last<?",(now-90*86400,))
+    inc=[]
+    for r in con.execute("SELECT * FROM incidents WHERE state='open' ORDER BY CASE level WHEN 'critical' THEN 0 ELSE 1 END, first"):
+        item=dict(r);o=obs.get(r['key']);item['observation']='maintenance' if o and o[3] else 'unavailable' if not o or o[1]=='unknown' else 'current';inc.append(item)
+    con.commit()
+    return dict(version='1.1.0',sampled=now,hosts=hosts,endpoints=endpoints,incidents=inc,events=[dict(r) for r in con.execute('SELECT * FROM events ORDER BY id DESC LIMIT 100')],suppressed=sorted(suppress),observations=len(obs),metric_samples=con.execute('SELECT count(*) FROM metrics').fetchone()[0]),changes
+
+def notify(changes):
+    # Optional e-mail and Teams notification settings (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
+    import hxnotify
+    subject='HyperX Sentinel incident changes'; body='\n'.join(f'{lev.upper()} | {subject} | {message}' for _,subject,lev,message in changes[:30])+'\n'+HXS.OPS_URL+'/#sentinel'
+    return hxnotify.send(subject,body)
+
+def main():
+    import ops4
+    cfg=settings(); legacy=load(pathlib.Path('/etc/hyperx-rmm/ops/compliance.json'))
+    for kind in ('linux','windows'):
+        for h in legacy.get(kind,[]):
+            if isinstance(h,str) and p.HOST.fullmatch(h): cfg['expected'][h]=kind
+    registered=p.enrolled();reports={h:p.report(h,'heartbeat') for h in registered}
+    try:ops=ops4.snapshot()
+    except Exception:ops={}
+    comp=load(ROOT/'compliance.json');lc={}
+    with cf.ThreadPoolExecutor(max_workers=8) as pool:endpoints=list(pool.map(probe,cfg['endpoints'].items()))
+    now=time.time()
+    with open_db(STATE/'history.sqlite3') as con: result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now)
+    prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
+    if changes and cfg.get('notify') is True:
+        try:result['notification']=notify(changes)
+        except Exception:result['notification']='Notification failed'
+    p.atomic(ROOT/'sentinel.json',json.dumps(result,allow_nan=False),0o644)
+    print(f'Sentinel: {len(registered)} enrolled, {len(result["incidents"])} open incidents')
+if __name__=='__main__':main()

@@ -1,0 +1,41 @@
+/* HyperX RMM Proxmox wizard 2.1.0 (Integrations › Proxmox; Administration › Proxmox status) */
+#proxmox-setup .pxw-cards{margin-bottom:14px}
+.pxw-card{padding:14px!important}
+.pxw-cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.pxw-cardhead h2{margin:0!important;font-size:15px!important}
+.pxw-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin:0 0 10px}
+.pxw-facts dt{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--hd-muted,#a1b8cb)}
+.pxw-facts dd{margin:0;font-size:13px;overflow-wrap:anywhere}
+.pxw-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;border:1px solid currentColor;white-space:nowrap}
+.pxw-good{color:#8af2c5}.pxw-bad{color:#ff9b9b}.pxw-warn{color:#ffd27a}.pxw-muted{color:#a1b8cb}.pxw-busy{color:#9fe8f6}
+p.pxw-good,p.pxw-bad,p.pxw-warn{border-left:3px solid currentColor;padding-left:8px}
+.pxw-p{margin:6px 0;line-height:1.5}
+.pxw-note{color:var(--hd-muted,#a1b8cb);font-size:12.5px}
+.pxw-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.pxw-danger{border-color:#8a3a3a!important;color:#ffb4b4!important}
+.pxw-wizard h3{font-size:13px;margin:16px 0 6px;color:#c7f6ff}
+.pxw-list{margin:6px 0 8px 18px;line-height:1.55}.pxw-list li{margin:4px 0}
+.pxw-steps{margin:8px 0 10px 20px;line-height:1.6}.pxw-steps li{margin:6px 0}
+.pxw-privs{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0}
+.pxw-table{width:100%;border-collapse:collapse;margin:8px 0;font-size:12.5px}
+.pxw-table th,.pxw-table td{text-align:left;padding:6px 8px;border-bottom:1px solid #31495f;vertical-align:top}
+.pxw-table th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--hd-muted,#a1b8cb)}
+.pxw-tabs{display:flex;gap:4px;border-bottom:1px solid #31495f;margin:10px 0 0}
+.pxw-tab{background:transparent;border:1px solid transparent;border-bottom:none;color:#a6bacd;padding:7px 14px;border-radius:8px 8px 0 0;cursor:pointer;font-weight:650}
+.pxw-tab[aria-selected=true]{background:#0e1f31;border-color:#31495f;color:#c7f6ff}
+.pxw-pane{border:1px solid #31495f;border-top:none;border-radius:0 0 8px 8px;padding:10px 14px;background:#0a1a2980}
+.pxw-cmdbox{border:1px solid #31495f;border-radius:8px;overflow:hidden;margin:8px 0}
+.pxw-cmdhead{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:#0e1f31;font-size:12px}
+.pxw-cmd{margin:0;padding:10px 12px;font-size:12px;white-space:pre-wrap;word-break:break-all;background:#06121d;user-select:all}
+.pxw-copy{padding:3px 10px!important;min-height:0!important;font-size:11.5px!important}
+.pxw-details{margin:8px 0}.pxw-details summary{cursor:pointer;color:#9fe8f6}
+.pxw-form{display:grid;gap:12px;max-width:640px;margin:12px 0}
+.pxw-form label{display:grid;gap:4px;font-weight:650;font-size:13px}
+.pxw-form small{font-weight:400;color:var(--hd-muted,#a1b8cb)}
+.pxw-form textarea,.pxw-form input{padding:9px 11px;border:1px solid #405c72;color:var(--text,#e2f2fc);background:#0a1a29;border-radius:6px;font:inherit}
+.pxw-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.pxw-select{padding:6px 8px;background:#0a1a29;color:var(--text,#e2f2fc);border:1px solid #405c72;border-radius:6px}
+.pxw-fp{margin:8px 0}.pxw-fprow{display:grid;gap:2px;margin:6px 0}.pxw-fprow code{font-size:11.5px;word-break:break-all}
+.pxw-result{margin:8px 0}
+.pxw-stepbar{flex-wrap:wrap}
+@media (max-width:700px){.pxw-facts{grid-template-columns:1fr}.pxw-stepbar span{font-size:0}.pxw-stepbar b{font-size:12px}}

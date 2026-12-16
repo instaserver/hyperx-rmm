@@ -1,0 +1,53 @@
+#Requires -RunAsAdministrator
+$ErrorActionPreference='Stop'
+if(-not ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))){throw 'Run in elevated PowerShell'}
+if($env:COMPUTERNAME -notmatch '^[A-Z0-9][A-Z0-9-]{0,62}$'){throw "This computer's name must use only letters, digits and dashes"}
+foreach($f in @('ssh.exe','ssh-keygen.exe')){if(-not(Test-Path "$env:WINDIR\System32\OpenSSH\$f")){throw 'Install Windows OpenSSH Client from approved source first'}}
+if((Test-Path (Join-Path $env:ProgramData 'HyperXSentinel')) -or (Get-ScheduledTask -TaskName 'HyperX Sentinel Heartbeat' -ErrorAction SilentlyContinue) -or (Get-ScheduledTask -TaskName 'HyperX Sentinel Patch' -ErrorAction SilentlyContinue)){throw 'Sentinel endpoint already installed; migration required to preserve its identity'}
+$base=Join-Path $env:ProgramData 'HyperXAgent'
+if((Test-Path "$base\id_ed25519") -and -not((Test-Path "$base\bootstrap") -or (Test-Path "$base\bootstrap.next"))){throw "Agent identity already exists; use its update mechanism, not this installer."}
+New-Item -ItemType Directory -Path $base -Force | Out-Null
+if((Get-Item $base -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Agent directory must not be a reparse point'}
+# New directory, not legacy HyperXCompliance. SYSTEM owns the generated identity.
+$acl=Get-Acl -LiteralPath $base
+$acl.SetAccessRuleProtection($true,$false)
+foreach($rule in @($acl.Access)){$acl.RemoveAccessRuleSpecific($rule)}
+foreach($sid in @('S-1-5-18','S-1-5-32-544')){
+    $rule=[System.Security.AccessControl.FileSystemAccessRule]::new([System.Security.Principal.SecurityIdentifier]::new($sid),'FullControl','ContainerInherit,ObjectInherit','None','Allow');$acl.AddAccessRule($rule)
+}
+Set-Acl -LiteralPath $base -AclObject $acl
+function Put($name,$data){[IO.File]::WriteAllBytes((Join-Path $base $name),[Convert]::FromBase64String($data))}
+# Do not modify a running agent's identity. Stop only our own scheduled tasks before replacing code.
+foreach($name in @('HyperX Agent Heartbeat','HyperX Agent Patch','HyperX Agent Update')){if(Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue){Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue}}
+Put 'known_hosts' '__KNOWN__'
+[IO.File]::WriteAllText((Join-Path $base 'ssh_config'),'')
+[IO.File]::WriteAllText((Join-Path $base 'empty_hosts'),'')
+Put 'agent.ps1' '__AGENT__'
+Put 'run.ps1' '__RUNNER__'
+Put 'update.ps1' '__UPDATER__'
+Put 'release-signing.xml' '__SIGNING__'
+if(-not(Test-Path "$base\update.lock")){[IO.File]::WriteAllBytes("$base\update.lock",[byte[]]@())}
+# Existing private key belongs to SYSTEM. Test for existence without opening it.
+if(-not(Test-Path "$base\id_ed25519") -or (Test-Path "$base\bootstrap")){Put 'bootstrap.next' '__BOOT__'}
+Remove-Item "$base\heartbeat.ok" -Force -ErrorAction SilentlyContinue
+foreach($mode in @('heartbeat','patch')){
+    $name=if($mode -eq 'heartbeat'){'HyperX Agent Heartbeat'}else{'HyperX Agent Patch'}
+    $interval=if($mode -eq 'heartbeat'){New-TimeSpan -Minutes 1}else{New-TimeSpan -Hours 6}
+    $limit=if($mode -eq 'heartbeat'){New-TimeSpan -Minutes 3}else{New-TimeSpan -Minutes 45}
+    $action=New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$base\run.ps1`" -Mode $mode"
+    $trigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval $interval
+    $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit $limit
+    Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+}
+Start-ScheduledTask -TaskName 'HyperX Agent Heartbeat'
+$deadline=(Get-Date).AddMinutes(3)
+while(-not(Test-Path "$base\heartbeat.ok") -and (Get-Date) -lt $deadline){Start-Sleep -Seconds 3}
+if(-not(Test-Path "$base\heartbeat.ok")){throw 'First heartbeat not confirmed. Check HyperX Agent Heartbeat task and SSH connectivity; legacy scan left enabled.'}
+$old=Get-ScheduledTask -TaskName 'HyperX Compliance Scan' -ErrorAction SilentlyContinue
+if($old){Disable-ScheduledTask -TaskName 'HyperX Compliance Scan' | Out-Null}
+if(-not $old -or $old.State -ne 'Running'){Start-ScheduledTask -TaskName 'HyperX Agent Patch'}
+$action=New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$base\update.ps1`""
+$trigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+$settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+Register-ScheduledTask -TaskName 'HyperX Agent Update' -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+Write-Host 'HyperX RMM Agent enrolled successfully. Heartbeat accepted. Patch scan scheduled. Automatic release check every minute.' -ForegroundColor Green

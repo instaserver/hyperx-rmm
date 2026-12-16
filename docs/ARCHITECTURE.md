@@ -1,0 +1,44 @@
+# Architecture
+
+The full plan, with diagrams, is the "HyperX RMM: architecture and phased plan" document shared with the owner.
+This is the short version.
+
+## Server (Debian 13)
+
+```
+            Internet / LAN
+                  |
+     Nginx Proxy Manager (Docker, host network, ports 80/443/81)
+                  |  ops.example.com
+   +--------------+---------------------------------------------+
+   | 127.0.0.1                                                   |
+   |  Ops API 61211   Identity 8449   Command 8447               |
+   |  Remote 8448     Update Center 8446   Agent release 8445    |
+   |  Proxmox (optional)                                         |
+   +-------------------------------------------------------------+
+   SQLite state in /var/lib/hyperx-rmm, settings in /etc/hyperx-rmm
+```
+
+- Services bind to 127.0.0.1 and check the `X-HX-Client` and `X-HX-Transport` headers that Nginx Proxy Manager sets.
+- Identity issues the session that every other service checks (`identity_session.py`).
+- Administrator pages are limited to `admin_networks`; agent endpoints follow their own allow list.
+
+## Agents
+
+- Windows (PowerShell) and Linux (Python) agents, installed from a one-line command shown in Ops. The command uses
+  the Ops URL chosen at install time.
+- Agents report and receive work over SSH to `hxsentinel@<server_address>` with a pinned host key.
+- Command payloads are signed with an RSA 3072 key; agents refuse anything unsigned.
+- Agent sources carry `__HX_*__` placeholders that `prepare_payload.py` fills from settings before signing.
+
+## Settings
+
+`/etc/hyperx-rmm/rmm.json`, read only through `src/common/hxsettings.py`. Module settings sit next to it, for example
+`notify.json` for Sentinel and Patch Center notifications and `integrations/` (Portainer and Docker hosts, see
+[INTEGRATIONS.md](INTEGRATIONS.md)).
+
+## Optional Proxmox
+
+Proxmox VE, HA and Proxmox Backup Server endpoints are stored by the Proxmox connector (`hxproxmox`), added through
+the wizard at Ops › Integrations › Proxmox VE & Backup Server (Administration › Proxmox status shows it read-only). With none configured, Ops shows "Not configured" and everything else
+works. See [PROXMOX.md](PROXMOX.md).

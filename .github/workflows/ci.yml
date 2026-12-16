@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: No lab data
+        run: python3 tools/check_lab_data.py
+      - name: Release versions (VERSION, RELEASE.json, CHANGELOG.md)
+        run: python3 tools/release.py check
+      - name: Python compiles
+        run: git ls-files '*.py' | xargs python3 -m py_compile
+      - name: JavaScript parses
+        run: git ls-files '*.js' | xargs -n1 node --check
+      - name: Test dependencies (Identity service tests)
+        run: pip install aiohttp
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Build the release archive
+        run: python3 tools/build_release.py dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hyperx-rmm-release
+          path: dist/
+          retention-days: 14

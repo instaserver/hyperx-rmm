@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Patch management</title><link rel="stylesheet" href="patches.css?v=1.6.0"><script defer src="patches.js?v=1.6.1"></script></head>
+<body><!-- HX PATCH CENTER 1.6.0 --><main>
+<header><div><div class="eyebrow">HYPERX RMM / REMOTE MANAGEMENT</div><h1>Patch Center <small>1.6.0</small></h1><p>Windows and Linux updates through the HyperX agent: approve, schedule in rings, follow results and restarts.</p></div>
+<div class="head-right"><span id="chip-command" class="chip">Checking…</span><span id="chip-scheduler" class="chip">Scheduler</span><span id="chip-snapshot" class="chip">Snapshots</span><button type="button" id="pause" class="secondary">Pause patching</button></div></header>
+<p id="message" role="status"></p>
+<div class="kpis" id="kpis"></div>
+<nav class="tabs" role="tablist" aria-label="Patch Center views">
+<button type="button" role="tab" data-tab="hosts" aria-selected="true">Hosts</button>
+<button type="button" role="tab" data-tab="updates" aria-selected="false">Updates <span class="count" id="count-review"></span></button>
+<button type="button" role="tab" data-tab="rings" aria-selected="false">Rings &amp; schedule</button>
+<button type="button" role="tab" data-tab="actions" aria-selected="false">Patching actions <span class="count" id="count-actions"></span></button>
+<button type="button" role="tab" data-tab="activity" aria-selected="false">Activity <span class="count" id="count-active"></span></button>
+</nav>
+
+<section class="panel" data-view="hosts">
+<div class="toolbar"><input id="host-search" type="search" placeholder="Filter hosts" aria-label="Filter hosts">
+<select id="host-ring-filter" aria-label="Filter by ring"></select>
+<span class="spacer"></span><span class="muted" id="host-selected">0 selected</span>
+<select id="assign-ring" aria-label="Ring for selected hosts"></select><button type="button" class="secondary" id="assign">Set ring</button>
+<button type="button" class="secondary" id="scan">Scan now</button><button type="button" id="install">Install approved…</button></div>
+<div class="table-wrap"><table class="grid" id="hosts-table"><thead><tr><th class="check"><input type="checkbox" id="hosts-all" aria-label="Select all hosts"></th><th>Host</th><th>Ring</th><th>Agent</th><th>Pending</th><th>Approved</th><th>Restart</th><th>Last scan</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
+<p class="muted small">Hosts need HyperX agent 1.0.0 or later for detailed scans and installs. Proxmox VE nodes are not patched here. Only hosts in a ring are patched on a schedule. "Install approved…" ignores ring delays but still installs only approved updates.</p>
+</section>
+
+<section class="panel" data-view="updates" hidden>
+<div class="toolbar"><input id="update-search" type="search" placeholder="Filter by KB or title" aria-label="Filter updates">
+<select id="update-class" aria-label="Classification"></select>
+<select id="update-state" aria-label="Approval"><option value="">Any approval</option><option value="unreviewed">Needs review</option><option value="approved">Approved</option><option value="declined">Declined</option></select>
+<span class="spacer"></span><span class="muted" id="update-selected">0 selected</span>
+<button type="button" id="approve">Approve</button><button type="button" class="secondary" id="decline">Decline</button><button type="button" class="secondary" id="reset">Reset</button></div>
+<div class="table-wrap"><table class="grid" id="updates-table"><thead><tr><th class="check"><input type="checkbox" id="updates-all" aria-label="Select all updates"></th><th>KB</th><th>Title</th><th>Classification</th><th>Severity</th><th>Size</th><th>Hosts</th><th>Approval</th><th>Rings</th></tr></thead><tbody></tbody></table></div>
+<details class="auto"><summary>Auto-approval</summary><p class="muted small">New updates in these classifications are approved as soon as a host reports them. Approval alone installs nothing: rings install approved updates in their window, after their delay. Upgrades (feature updates) always need a manual approval.</p><div id="auto-classes" class="checks"></div><button type="button" class="secondary" id="auto-save">Save auto-approval</button></details>
+</section>
+
+<section class="panel" data-view="rings" hidden>
+<p class="muted small" id="ring-help">Each ring installs approved updates during its maintenance window, once an update has been approved for at least the ring's delay. Times are the RMM server's local time.</p>
+<div id="rings" class="rings"></div>
+<button type="button" class="secondary" id="ring-add">Add ring</button>
+</section>
+
+<section class="panel" data-view="actions" hidden>
+<div class="toolbar"><p class="muted small grow">A patching action wraps a device's restart: steps <b>before the restart</b>, the restart, then steps <b>after</b>. It runs on every restart of its devices (after an install that needs one, a ring restart, Restart… or Test run). If a before step fails, the device is not restarted. If an after step fails, the run is marked failed and the remaining after steps still run.</p>
+<span class="row"><select id="action-template" aria-label="Template"><option value="">Start from a template…</option><option value="fs-portainer">File server (Portainer stacks)</option><option value="fs-docker">File server (Docker containers)</option><option value="service">Linux service</option></select><button type="button" class="secondary" id="action-from-template" disabled>Use template</button><button type="button" id="action-new">New action</button></span></div>
+<div id="action-notes"></div>
+<div id="action-attention"></div>
+<div id="action-editor" hidden></div>
+<div id="action-list" class="action-list"></div>
+<h2>Run history</h2>
+<div class="table-wrap"><table class="grid" id="action-runs"><thead><tr><th>Started</th><th>Action</th><th>Device</th><th>Trigger</th><th>Result</th><th>Steps</th><th>Duration</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="panel" data-view="activity" hidden>
+<h2>Deployments</h2>
+<div class="table-wrap"><table class="grid" id="runs-table"><thead><tr><th>Started</th><th>Host</th><th>Type</th><th>Ring</th><th>Updates</th><th>State</th><th>Detail</th><th></th></tr></thead><tbody></tbody></table></div>
+<h2>Audit log</h2>
+<ul id="events" class="events"></ul>
+</section>
+</main>
+
+<dialog id="install-dialog"><form method="dialog"><h2>Install approved updates now</h2><p id="install-summary"></p>
+<label>Restart <select id="install-reboot"><option value="ring">As the host's ring says</option><option value="if_required">Restart if the host needs it (right after installing)</option><option value="never">Never restart (report "restart required")</option></select></label>
+<p class="muted small">A device with a patching action never restarts on its own: when it needs a restart, the action's before-restart steps run first and its after-restart steps once it is back.</p>
+<p class="muted small">A file server with a dependency sequence never restarts on its own: when it needs a restart, its Portainer stacks are stopped first and started again once it is back.</p>
+<p class="muted small">Up to 40 approved, pending updates per Windows host and 100 packages per Linux host (Linux installs exactly the approved package versions). A pre-patch snapshot is taken first when the Proxmox snapshot hook is installed.</p>
+<div class="row end"><button type="button" class="secondary" data-close>Cancel</button><button type="button" id="install-go">Install</button></div></form></dialog>
+<dialog id="action-test-dialog"><form method="dialog"><h2>Test run: <span id="action-test-name"></span></h2>
+<p>Runs the whole action now on one device, restart included: the before-restart steps, then the restart, then the after-restart steps. It runs right away, outside any maintenance window.</p>
+<label>Device <select id="action-test-host"></select></label>
+<p class="muted small">If a before-restart step fails, the device is not restarted. Follow the run under Run history.</p>
+<div class="row end"><button type="button" class="secondary" data-close>Cancel</button><button type="button" id="action-test-go" class="danger">Restart and run the action</button></div></form></dialog>
+<dialog id="reboot-dialog"><form method="dialog"><h2>Restart <span id="reboot-host"></span></h2><p>The host restarts about 10 seconds after the agent receives the request (Windows hosts still on agent 1.7.0 wait 5 minutes).</p>
+<p id="reboot-action" class="note" hidden></p>
+<div class="row end"><button type="button" class="secondary" data-close>Cancel</button><button type="button" id="reboot-go" class="danger">Restart now</button></div></form></dialog>
+</body></html>

@@ -1,0 +1,42 @@
+# HyperX RMM Proxmox: Install Agent's provisioning helper. Root only so it can add an agent identity to the
+# Sentinel registry (/var/lib/hxsentinel/.ssh/authorized_keys) and read the public half of the release signing key.
+# No network, no writes anywhere else; only the hxproxmox user may use its socket.
+[Unit]
+Description=HyperX RMM agent provisioning helper (Install Agent on Proxmox VMs)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+Group=hxops-proxmox
+ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/proxmox/hxprovision.py serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+RuntimeDirectory=hyperx-provision
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hxsentinel/.ssh
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

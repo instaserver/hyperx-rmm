@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · Remote desktop</title><link rel="stylesheet" href="desktop.css?v=2.6.0"><script defer src="desktop.js?v=2.6.0"></script><script defer src="transfer.js?v=2.6.0"></script></head><body>
+<header><div><small>HYPERX RMM · REMOTE DESKTOP</small><h1 id="host">Remote desktop</h1></div><div id="state" role="status">Checking access…</div></header>
+<nav id="bar" aria-label="Remote desktop controls">
+<button id="connect" type="button" disabled>Connect</button><button id="disconnect" type="button" disabled>Disconnect</button>
+<span class="sep"></span>
+<button id="cad" type="button" title="Send Ctrl+Alt+Del (sign-in, lock, Task Manager)">Ctrl+Alt+Del</button><button id="win" type="button" title="Windows key">Win</button><button id="taskmgr" type="button" title="Ctrl+Shift+Esc">Task Manager</button><button id="clip" type="button" title="Type your browser clipboard text on the remote machine">Paste clipboard</button><button id="type" type="button" title="Type text on the remote machine">Type text…</button><button id="files" type="button" title="Upload and download files (or drag files onto the screen)" aria-controls="xfer" aria-expanded="false" disabled>Files</button><label class="check" title="Copy text between this browser and the remote clipboard automatically"><input id="clipsync" type="checkbox" checked disabled> Clipboard</label>
+<span class="sep"></span>
+<label>Screen <select id="monitor"><option value="0">Primary</option></select></label>
+<label>Quality <select id="quality"><option value="high">High</option><option value="balanced" selected>Balanced</option><option value="low">Low bandwidth</option></select></label>
+<label>Session <select id="session"><option value="0">Follow console</option></select></label>
+<span class="sep"></span>
+<label class="check"><input id="fit" type="checkbox" checked> Fit</label><label class="check"><input id="viewonly" type="checkbox"> View only</label>
+<button id="refresh" type="button" title="Redraw the whole screen">Refresh</button><button id="full" type="button">Full screen</button>
+<span id="stats" aria-live="off"></span>
+</nav>
+<main id="stage" tabindex="-1"><canvas id="screen" width="1" height="1" tabindex="0" aria-label="Remote screen. Click to control; keyboard input goes to the remote machine while focused."></canvas><div id="overlay">Waiting for the remote screen…</div><aside id="xfer" class="xf" hidden aria-label="File transfer"><div class="xf-head"><strong>Files on <span id="xf-host"></span></strong><button id="xf-close" type="button" title="Close" aria-label="Close file panel">×</button></div><div class="xf-nav"><button id="xf-up" type="button" title="Up one folder" aria-label="Up one folder">↑</button><select id="xf-places" aria-label="Go to folder"></select><button id="xf-reload" type="button" title="Refresh" aria-label="Refresh">⟳</button></div><div id="xf-cwd" class="xf-cwd"></div><ul id="xf-list" class="xf-list"></ul><div class="xf-foot"><button id="xf-pick" type="button">Upload files…</button><input id="xf-input" type="file" multiple hidden><small>or drag files onto the screen</small></div><ul id="xf-jobs" class="xf-jobs" aria-live="polite"></ul></aside><div id="drop" hidden>Drop to upload</div></main>
+<dialog id="typebox"><form method="dialog"><label for="typetext">Text to type on the remote machine</label><textarea id="typetext" rows="6" maxlength="20000" spellcheck="false"></textarea><div class="row"><button value="cancel" type="submit">Cancel</button><button id="typesend" value="send" type="submit">Type it</button></div></form></dialog>
+<footer>Agent stream over the HyperX command channel · operator, host and duration are logged on the RMM server and the endpoint · the signed-in user sees a banner while you are connected · file transfers are logged</footer>
+</body></html>
+<!-- HX OPS UX 3.0.0 -->
+<!-- HX WINDOWS AGENT FILES 2.6.0 -->

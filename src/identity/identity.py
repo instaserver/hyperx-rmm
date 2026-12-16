@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Central Ops identity; administrators only, no unauthenticated enrollment."""
+import asyncio,hashlib,hmac,html,ipaddress,json,logging,os,pathlib,secrets,tempfile,time,urllib.parse
+from aiohttp import web
+import identity_session as shared
+import hx_totp # HX OPS SECURITY 3.1.0
+import hxsettings as HXS
+import hxdirectory as DIR, hxldap # HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID sign-in, roles
+P=pathlib.Path('/var/lib/hyperx-rmm/identity'); APP=pathlib.Path(__file__).resolve().parent
+PRIVATE=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
+CODE_LIMIT=5; CODE_LOCK=15*60
+MAX_USERS=500; MAX_LOCAL=64; SSO_COOKIE='__Host-hxsso'
+CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
+LOG=logging.getLogger('hyperx-identity')
+def atomic(p,d,mode):
+    fd,n=tempfile.mkstemp(dir=p.parent,prefix='.identity-')
+    try:
+        with os.fdopen(fd,'w') as f:json.dump(d,f);f.flush();os.fchmod(f.fileno(),mode);os.fsync(f.fileno())
+        os.replace(n,p);fd=os.open(p.parent,os.O_DIRECTORY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
+    finally:
+        if os.path.exists(n):os.unlink(n)
+def read(p):return json.loads(p.read_text())
+def private(peer,h):
+    try:
+        a=ipaddress.IPv4Address(h.get('X-HX-Client',''));b=ipaddress.IPv4Address(h.get('X-HX-Transport',''))
+        return peer==PROXY and h.get('Host')==HOST and a==b and any(a in ipaddress.IPv4Network(n, strict=True) for n in read(PRIVATE)['admin_ipv4']) and HXS.admin_network(a) and not any(h.get(x) for x in CF)
+    except (OSError,ValueError,KeyError,TypeError):return False
+def hash_password(p,salt):return hashlib.pbkdf2_hmac('sha256',p.encode(),bytes.fromhex(salt),600000).hex()
+def password_record(p):
+    if not isinstance(p,str) or not 16<=len(p)<=256:raise ValueError('Password must contain 16–256 characters')
+    salt=secrets.token_hex(32);return {'salt':salt,'hash':hash_password(p,salt),'enabled':True}
+def verify(p,row):
+    if not isinstance(p,str) or not 1<=len(p)<=256 or 'salt' not in row:return False
+    return hmac.compare_digest(hash_password(p,row['salt']),row['hash']) and row.get('enabled') is True
+def source(row):return row.get('source','local')
+def role(row):return row.get('role','admin') if row.get('role','admin') in DIR.ROLES else 'viewer'
+def binding(row):return row.get('salt') if source(row)=='local' else source(row)+':'+row.get('external','')
+def local_admins(u,skip=None):return sum(1 for n,v in u.items() if n!=skip and source(v)=='local' and v.get('enabled') is True and role(v)=='admin')
+def directory_name(u,info,src):
+    """Account name for a directory user: the existing one for this person, else a free name from the directory."""
+    for n,v in u.items():
+        if source(v)==src and v.get('external')==info['external']:return n
+    base=DIR.local_name(info['sam'])
+    for n in (base,(base[:28]+'-'+src)[:32]):
+        if n not in u and shared.USER.fullmatch(n):return n
+    raise DIR.Denied('The account name %s is already used in HyperX RMM. Ask an administrator.'%base)
+class Store:
+    def __init__(self):self.lock=asyncio.Lock();self.fail_until=0;self.pending={};self.code_fail={};self.sso={}
+    def users(self):return read(P/'users.json')
+    def sessions(self):return {k:v for k,v in read(P/'sessions.json').items() if v['expires']>time.time()}
+    def save_sessions(self,s):atomic(P/'sessions.json',s,0o640)
+    def current(self,r):return shared.identity(r.headers)
+    def require(self,r,admin=True):
+        s=self.current(r)
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+        if admin and shared.read_only(s):raise web.HTTPForbidden(text='Read-only access: ask a HyperX RMM administrator to make this change')
+        return s['user']
+    async def data(self,r):
+        if r.content_type!='application/json':raise web.HTTPBadRequest(text='JSON required')
+        try:d=await r.json()
+        except Exception:raise web.HTTPBadRequest(text='Invalid JSON')
+        if not isinstance(d,dict):raise web.HTTPBadRequest(text='Invalid request')
+        return d
+    # HX OPS SECURITY 3.1.0: two-step sign-in. Password first, then a code from the authenticator app.
+    # No session exists until both factors pass, so Command, Update Center and Remote need no change.
+    def issue(self,r,name,row):
+        s=self.sessions();old=shared.token(r.headers)
+        if old:s.pop(hashlib.sha256(old.encode()).hexdigest(),None)
+        if len(s)>=128:raise web.HTTPTooManyRequests(text='Session limit reached')
+        t=secrets.token_urlsafe(32);s[hashlib.sha256(t.encode()).hexdigest()]={'user':name,'expires':time.time()+TTL,'mfa':True,'role':role(row),'source':source(row)};self.save_sessions(s);return t
+    def revoke_external(self,src,external):
+        for n,v in self.users().items():
+            if external and source(v)==src and v.get('external')==external:self.revoke(n);LOG.info('Sessions ended user=%s reason=no longer in a HyperX RMM group',n)
+    def revoke(self,name):
+        s=self.sessions();self.save_sessions({k:v for k,v in s.items() if v['user']!=name})
+    async def directory_login(self,r,name,p):
+        """HX RMM DIRECTORY 1.0.0: password checked by Active Directory; account kept in step with the directory."""
+        cfg=DIR.load()['ad']
+        if not cfg['enabled']:return None,None
+        try:info=await asyncio.to_thread(DIR.ad_login,cfg,name,p)
+        except DIR.BadCredentials:return None,None
+        except DIR.Denied as e:
+            self.fail_until=time.monotonic()+3;LOG.warning('Directory sign-in refused client=%s reason=%s',r.headers.get('X-HX-Client'),e)
+            # Someone removed from every HyperX RMM group loses their open sessions as well.
+            self.revoke_external('ad',getattr(e,'external',None));raise web.HTTPForbidden(text=str(e))
+        except hxldap.Error as e:
+            LOG.warning('Active Directory unavailable: %s',e);raise web.HTTPServiceUnavailable(text='Active Directory cannot be reached right now. Local accounts still work.')
+        return self.upsert(info,'ad')
+    def upsert(self,info,src):
+        """Create or refresh a directory account (caller holds the lock or runs before the second factor)."""
+        u=self.users();n=directory_name(u,info,src);row=u.get(n)
+        if row is None:
+            if len(u)>=MAX_USERS:raise DIR.Denied('Account limit reached')
+            row=u[n]={'source':src,'external':info['external'],'enabled':True,'created':int(time.time())}
+        if row.get('enabled') is not True:raise DIR.Denied('Your HyperX RMM account is disabled. Ask an administrator.')
+        changed=row.get('role')!=info['role']
+        row.update({'role':info['role'],'display':info.get('display',''),'email':info.get('email',''),'upn':info.get('upn',''),'groups':info.get('groups',[])[:20],'last_login':int(time.time())})
+        atomic(P/'users.json',u,0o600)
+        if changed:self.revoke(n) # a role change ends sessions that carry the old role
+        return n,row
+    def cookie(self,a,t):
+        a.set_cookie(shared.COOKIE,t,max_age=TTL,secure=True,httponly=True,samesite='Strict',path='/');return a
+    def code_failed(self,name):
+        n=self.code_fail.get(name,(0,0))[0]+1
+        self.code_fail[name]=(0,time.monotonic()+CODE_LOCK) if n>=CODE_LIMIT else (n,0)
+        self.fail_until=time.monotonic()+3
+    async def login(self,r):
+        d=await self.data(r);name=d.get('username','');p=d.get('password');code=d.get('code');used='totp'
+        if not isinstance(name,str) or len(name)>256:raise web.HTTPBadRequest(text='Invalid request')
+        async with self.lock:
+            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+            u=self.users();row=u.get(name)
+            if row is not None and source(row)=='local' or row is None and not DIR.load()['ad']['enabled']:
+                fallback={'salt':'00'*32,'hash':'00'*32,'enabled':False}
+                ok=await asyncio.to_thread(verify,p,row or fallback)
+            else: # HX RMM DIRECTORY 1.0.0: not a local account, so Active Directory checks the password
+                try:name,row=await self.directory_login(r,name,p)
+                except DIR.Denied as e:self.fail_until=time.monotonic()+3;raise web.HTTPForbidden(text=str(e))
+                ok=row is not None;u=self.users()
+            if not ok:self.fail_until=time.monotonic()+3;LOG.warning('Failed login');raise web.HTTPUnauthorized(text='Invalid username or password')
+            mfa=row.get('totp')
+            if not isinstance(mfa,dict):
+                # First sign-in since 3.1.0, or after a two-factor reset: set up the authenticator app first.
+                now=time.monotonic();self.pending={k:v for k,v in self.pending.items() if v['expires']>now}
+                if len(self.pending)>=16:raise web.HTTPTooManyRequests(text='Retry shortly')
+                secret=hx_totp.new_secret();ticket=secrets.token_urlsafe(32)
+                self.pending[hashlib.sha256(ticket.encode()).hexdigest()]={'user':name,'secret':secret,'bind':binding(row),'expires':now+600,'tries':0}
+                LOG.info('Two-factor setup started user=%s client=%s',name,r.headers.get('X-HX-Client'))
+                return web.json_response({'need':'enroll','ticket':ticket,'secret':secret,'uri':hx_totp.uri(secret,name)})
+            if code is None or code=='':return web.json_response({'need':'code'})
+            if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
+            step=hx_totp.match(mfa['secret'],code,mfa.get('last',-1))
+            if step is None:
+                rest=hx_totp.use_recovery(mfa.get('recovery',[]),code)
+                if rest is None:
+                    self.code_failed(name);LOG.warning('Failed two-factor code user=%s client=%s',name,r.headers.get('X-HX-Client'))
+                    raise web.HTTPUnauthorized(text='That code did not work. Enter the newest 6-digit code from your authenticator app.')
+                mfa['recovery']=rest;used='recovery code'
+            else:mfa['last']=step
+            u[name]['totp']=mfa;atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None)
+            t=self.issue(r,name,u[name])
+        LOG.info('Login user=%s source=%s role=%s client=%s second_factor=%s',name,source(row),role(row),r.headers.get('X-HX-Client'),used)
+        return self.cookie(web.json_response({'user':name,'recovery_left':len(mfa['recovery']) if used!='totp' else None}),t)
+    async def enroll(self,r):
+        d=await self.data(r);ticket=d.get('ticket');code=d.get('code')
+        if not isinstance(ticket,str) or not 20<=len(ticket)<=64:raise web.HTTPBadRequest(text='Invalid request')
+        async with self.lock:
+            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+            k=hashlib.sha256(ticket.encode()).hexdigest();pend=self.pending.get(k)
+            if not pend or pend['expires']<=time.monotonic():self.pending.pop(k,None);raise web.HTTPUnauthorized(text='Setup timed out. Sign in again to restart it.')
+            name=pend['user'];u=self.users();row=u.get(name)
+            if not row or row.get('enabled') is not True or binding(row)!=pend['bind'] or isinstance(row.get('totp'),dict):
+                self.pending.pop(k,None);raise web.HTTPUnauthorized(text='Setup is no longer valid. Sign in again.')
+            step=hx_totp.match(pend['secret'],code)
+            if step is None:
+                pend['tries']+=1;self.fail_until=time.monotonic()+3
+                if pend['tries']>=CODE_LIMIT:self.pending.pop(k,None);raise web.HTTPUnauthorized(text='Too many wrong codes. Sign in again to restart setup.')
+                raise web.HTTPBadRequest(text='That code did not match. Check that the phone clock is set automatically and enter the newest code.')
+            codes,hashes=hx_totp.new_recovery()
+            row['totp']={'secret':pend['secret'],'last':step,'recovery':hashes,'created':int(time.time())};atomic(P/'users.json',u,0o600)
+            self.pending.pop(k,None);t=self.issue(r,name,row)
+        LOG.info('Two-factor enabled user=%s client=%s',name,r.headers.get('X-HX-Client'))
+        return self.cookie(web.json_response({'user':name,'recovery':codes}),t)
+    async def logout(self,r):
+        async with self.lock:
+            s=self.sessions();t=shared.token(r.headers)
+            if t:s.pop(hashlib.sha256(t.encode()).hexdigest(),None)
+            self.save_sessions(s)
+        a=web.json_response({'ok':True});a.set_cookie(shared.COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Strict',path='/');return a
+    async def me(self,r):
+        s=self.current(r)
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+        return web.json_response({'user':s['user'],'role':s.get('role','admin'),'read_only':shared.read_only(s),'source':s.get('source','local')})
+    async def list_users(self,r):
+        actor=self.require(r,admin=False);u=self.users();s=self.sessions();cfg=DIR.load()
+        return web.json_response({'actor':actor,'read_only':shared.read_only(self.current(r)),'roles':DIR.ROLES,'local_admins':local_admins(u),
+            'directory':{'ad':cfg['ad']['enabled'],'entra':cfg['entra']['enabled']},
+            'users':[{'username':n,'enabled':v['enabled'],'role':role(v),'source':source(v),'display':v.get('display',''),'upn':v.get('upn',''),
+                      'groups':v.get('groups',[]),'last_login':v.get('last_login'),'two_factor':isinstance(v.get('totp'),dict),
+                      'sessions':sum(x['user']==n for x in s.values())} for n,v in sorted(u.items())]})
+    async def change(self,r):
+        d=await self.data(r);name=d.get('username','');action=d.get('action');
+        if not isinstance(name,str) or not shared.USER.fullmatch(name):raise web.HTTPBadRequest(text='Username: 2–32 lowercase letters, digits, dot, underscore or hyphen; starts with letter')
+        async with self.lock:
+            actor=self.require(r,admin=False);u=self.users();s=self.sessions()
+            if shared.read_only(self.current(r)) and not (action=='reset2fa' and name==actor):raise web.HTTPForbidden(text='Read-only access: ask a HyperX RMM administrator to make this change')
+            try:
+                if action=='create':
+                    if name in u or sum(source(v)=='local' for v in u.values())>=MAX_LOCAL or len(u)>=MAX_USERS:raise ValueError('Username exists or account limit reached')
+                    new=d.get('role','admin')
+                    if new not in DIR.ROLES:raise ValueError('Unknown role')
+                    u[name]=await asyncio.to_thread(password_record,d.get('password'));u[name]['role']=new
+                elif action in ('reset','disable','enable','revoke','reset2fa','role','delete'):
+                    if name not in u:raise ValueError('Unknown account')
+                    row=u[name];local=source(row)=='local'
+                    if action=='disable':
+                        if name==actor:raise ValueError('Cannot disable your own account')
+                        if local and role(row)=='admin' and local_admins(u,skip=name)<1:raise ValueError('Keep at least one enabled local administrator: it is the way in when the directory is unreachable')
+                        row['enabled']=False
+                    elif action=='enable':row['enabled']=True
+                    elif action=='role':
+                        new=d.get('role')
+                        if new not in DIR.ROLES:raise ValueError('Unknown role')
+                        if not local:raise ValueError('The role of a directory account comes from its groups. Change the group mapping or the person\'s groups instead.')
+                        if name==actor and new!='admin':raise ValueError('Cannot remove your own administrator role')
+                        if role(row)=='admin' and new!='admin' and local_admins(u,skip=name)<1:raise ValueError('Keep at least one enabled local administrator')
+                        row['role']=new
+                    elif action=='reset':
+                        if not local:raise ValueError('Directory accounts use their directory password. Reset it in Active Directory or Entra ID.')
+                        enabled=row['enabled'];mfa=row.get('totp');keep=row.get('role','admin');u[name]=await asyncio.to_thread(password_record,d.get('password'));u[name]['enabled']=enabled;u[name]['role']=keep
+                        if mfa:u[name]['totp']=mfa # password reset keeps two-factor
+                    elif action=='reset2fa':
+                        mfa=row.get('totp')
+                        if not isinstance(mfa,dict):raise ValueError('Two-factor sign-in is not set up for this account')
+                        if name==actor and hx_totp.match(mfa['secret'],d.get('code'),mfa.get('last',-1)) is None and hx_totp.use_recovery(mfa.get('recovery',[]),d.get('code')) is None:raise ValueError('Enter a current code from your authenticator app, or a recovery code')
+                        del row['totp']
+                    elif action=='delete':
+                        if local:raise ValueError('Local accounts are disabled, not removed')
+                        if name==actor:raise ValueError('Cannot remove your own account')
+                        del u[name]
+                    # Revoke before committing any changed credentials; fail closed on error.
+                    s={k:v for k,v in s.items() if v['user']!=name};self.save_sessions(s)
+                else:raise ValueError('Unsupported action')
+                atomic(P/'users.json',u,0o600)
+            except ValueError as e:raise web.HTTPBadRequest(text=str(e))
+        LOG.info('Account action=%s target=%s actor=%s',action,name,actor);return web.json_response({'ok':True})
+    # ---- HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID settings (administrators) ----------------------------
+    async def directory(self,r):
+        self.require(r);return web.json_response(DIR.public(DIR.load(),ORIGIN))
+    async def options(self,r):
+        cfg=DIR.load();return web.json_response({'entra':cfg['entra']['enabled'],'ad':cfg['ad']['enabled']})
+    async def directory_change(self,r):
+        actor=self.require(r);d=await self.data(r);action=d.get('action');cfg=DIR.load();form=d.get('settings') or {}
+        if not isinstance(form,dict):raise web.HTTPBadRequest(text='Invalid request')
+        try:
+            if action in ('ad_test','ad_find_group','ad_check_user','ad_save'):
+                ad=DIR.validate_ad(form,cfg['ad'])
+                if action=='ad_find_group':return web.json_response({'groups':await asyncio.to_thread(DIR.ad_find_group,ad,d.get('name',''))})
+                if action=='ad_check_user':return web.json_response(await asyncio.to_thread(DIR.ad_check_user,ad,d.get('username','')))
+                res=await asyncio.to_thread(DIR.ad_test,ad)
+                if action=='ad_test' or not res['ok'] and d.get('enabled'):return web.json_response(res)
+                ad['enabled']=bool(d.get('enabled'))
+                if ad['enabled'] and not ad['groups']:raise ValueError('Map at least one group before turning on Active Directory sign-in')
+                cfg['ad']=ad
+            elif action in ('entra_test','entra_save'):
+                en=DIR.validate_entra(form,cfg['entra']);res=await asyncio.to_thread(DIR.entra_test,en)
+                if action=='entra_test' or not res['ok'] and d.get('enabled'):return web.json_response(res)
+                en['enabled']=bool(d.get('enabled'))
+                if en['enabled'] and not en['groups']:raise ValueError('Map at least one group before turning on Entra ID sign-in')
+                cfg['entra']=en
+            elif action in ('ad_off','entra_off'):cfg[action[:-4]]['enabled']=False;res={'ok':True}
+            else:raise ValueError('Unsupported action')
+        except ValueError as e:raise web.HTTPBadRequest(text=str(e))
+        except hxldap.Error as e:return web.json_response({'ok':False,'error':str(e),'untrusted':DIR.cert_info_der(e.der) if isinstance(e,hxldap.UntrustedCertificate) else None})
+        async with self.lock:await asyncio.to_thread(DIR.save,cfg)
+        LOG.info('Directory settings action=%s actor=%s ad=%s entra=%s',action,actor,cfg['ad']['enabled'],cfg['entra']['enabled'])
+        return web.json_response(dict(res,saved=True,directory=DIR.public(cfg,ORIGIN)))
+    # ---- HX RMM DIRECTORY 1.0.0: Entra ID sign-in (OpenID Connect authorization code flow with PKCE) ---------------
+    def sso_fail(self,msg):
+        a=web.Response(status=303,headers={'Location':'/auth/?error='+urllib.parse.quote(str(msg)[:300])});a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return a
+    async def sso_start(self,r):
+        cfg=DIR.load()['entra']
+        if not cfg['enabled']:return self.sso_fail('Sign-in with Microsoft is turned off')
+        now=time.monotonic();self.sso={k:v for k,v in self.sso.items() if v['expires']>now}
+        if len(self.sso)>=64:return self.sso_fail('Too many sign-ins in progress. Try again in a minute.')
+        key=secrets.token_urlsafe(32);state=secrets.token_urlsafe(32);nonce=secrets.token_urlsafe(32);verifier,challenge=DIR.pkce()
+        self.sso[hashlib.sha256(key.encode()).hexdigest()]={'state':state,'nonce':nonce,'verifier':verifier,'expires':now+600}
+        a=web.Response(status=302,headers={'Location':DIR.authorize_url(cfg,ORIGIN+DIR.CALLBACK,state,nonce,challenge)})
+        a.set_cookie(SSO_COOKIE,key,max_age=600,secure=True,httponly=True,samesite='Lax',path='/');return a
+    async def sso_callback(self,r):
+        key=r.cookies.get(SSO_COOKIE,'');pend=self.sso.pop(hashlib.sha256(key.encode()).hexdigest(),None) if key else None
+        try:
+            if not pend or pend['expires']<=time.monotonic():raise DIR.Denied('The sign-in took too long or started in another browser. Try again.')
+            if not secrets.compare_digest(r.query.get('state',''),pend['state']):raise DIR.Denied('The sign-in could not be matched to this browser. Try again.')
+            if r.query.get('error'):raise DIR.Denied('Microsoft: '+r.query.get('error_description',r.query['error']).split('\r\n')[0][:240])
+            cfg=DIR.load()['entra']
+            if not cfg['enabled']:raise DIR.Denied('Sign-in with Microsoft is turned off')
+            try:info=await asyncio.to_thread(DIR.entra_redeem,cfg,r.query.get('code'),ORIGIN+DIR.CALLBACK,pend['verifier'],pend['nonce'])
+            except DIR.Denied as e:
+                async with self.lock:self.revoke_external('entra',getattr(e,'external',None))
+                raise
+            async with self.lock:
+                name,row=self.upsert(info,'entra');t=self.issue(r,name,row)
+        except DIR.Denied as e:
+            LOG.warning('Entra ID sign-in refused client=%s reason=%s',r.headers.get('X-HX-Client'),e)
+            return self.sso_fail(e)
+        LOG.info('Login user=%s source=entra role=%s client=%s',name,row['role'],r.headers.get('X-HX-Client'))
+        # A page, not a redirect: the session cookie is SameSite=Strict, and the browser only sends it on a navigation
+        # that starts on this site.
+        a=web.Response(text='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>HyperX RMM</title></head><body><p>Signed in as '+html.escape(name)+'. <a href="/">Continue to HyperX RMM</a></p></body></html>',content_type='text/html')
+        a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return self.cookie(a,t)
+    async def asset(self,r):
+        name=r.match_info.get('name','login.html')
+        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js'):raise web.HTTPNotFound()
+        if name=='users.html':self.require(r,admin=False)
+        if name=='login.html' and self.current(r):raise web.HTTPFound('/')
+        return web.FileResponse(APP/name)
+    @web.middleware
+    async def guard(self,r,handler):
+        peer=r.transport.get_extra_info('peername')[0] if r.transport and r.transport.get_extra_info('peername') else ''
+        if not private(peer,r.headers):raise web.HTTPForbidden()
+        if r.method not in ('GET','HEAD') and r.headers.get('Origin')!=ORIGIN:raise web.HTTPForbidden(text='Invalid origin')
+        try:a=await handler(r)
+        except web.HTTPException as e:a=e
+        a.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"});return a
+    def app(self):
+        a=web.Application(middlewares=[self.guard],client_max_size=65536);a.router.add_get(PREFIX,self.asset)
+        for n,f in [('me',self.me),('users',self.list_users),('directory',self.directory),('options',self.options)]:a.router.add_get(PREFIX+'api/'+n,f)
+        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('directory',self.directory_change)]:a.router.add_post(PREFIX+'api/'+n,f)
+        a.router.add_get(PREFIX+'sso/entra/start',self.sso_start);a.router.add_get(PREFIX+'sso/entra/callback',self.sso_callback)
+        a.router.add_get(PREFIX+'{name}',self.asset);return a
+if __name__=='__main__':
+    logging.basicConfig(level=logging.INFO,format='%(message)s');web.run_app(Store().app(),host=HXS.BIND,port=8449,access_log=None)

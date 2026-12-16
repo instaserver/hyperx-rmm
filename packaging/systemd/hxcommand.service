@@ -1,0 +1,23 @@
+[Unit]
+Description=HyperX Command fixed-action broker
+After=network-online.target
+[Service]
+SupplementaryGroups=hxops-proxmox
+ReadWritePaths=/etc/hyperx-rmm/remote/managed /etc/hyperx-rmm/agent-release /etc/hyperx-rmm/compliance -/etc/hyperx-rmm/integrations
+Type=simple
+User=root
+Group=root
+RuntimeDirectory=hyperx-command
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/python3 /opt/hyperx-rmm/command/command.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hyperx-rmm/command /run/hyperx-command
+[Install]
+WantedBy=multi-user.target

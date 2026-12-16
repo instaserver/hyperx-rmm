@@ -1,0 +1,15 @@
+[Unit]
+Description=HyperX Agent Fleet read-only release compliance collector
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/hyperx-rmm/ops/agent-fleet/fleet.py
+TimeoutStartSec=20
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hyperx-rmm/ops
+InaccessiblePaths=/etc/hyperx-rmm/agent-release/signing.key /etc/hyperx-rmm/ops/sentinel-enrollment
+RestrictAddressFamilies=AF_UNIX

@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""HyperX RMM Update Center: check for a new cumulative release, show what changes, install it, roll it back.
+
+Served only to signed-in administrators on the private administrator networks, through Nginx Proxy Manager. The
+release logic is in releases.py; the install itself runs installer/upgrade.py in its own systemd unit.
+
+  hxupdate-center password                    set the Update Center password (kept for older tools)
+  hxupdate-center enable --confirm-private    allow installs from the web page
+  hxupdate-center disable                     stop new installs from the web page
+  hxupdate-center status                      installed version, the last upgrades
+"""
+import getpass, hashlib, hmac, http.server, ipaddress, json, os, pathlib, secrets, sys, threading, urllib.parse
+from identity_session import identity as ops_identity, read_only as ops_read_only
+import releases as RL
+import hxsettings as HXS
+
+ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
+VAR = pathlib.Path('/var/lib/hyperx-rmm'); APP = pathlib.Path(__file__).resolve().parent
+HOST = HXS.OPS_HOST; PROXY = HXS.PROXY; BIND = HXS.BIND; PORT = 8446
+NETS = HXS.ADMIN_NETWORKS
+MARK = HXS.UPDATE_INHIBIT
+CF = ('CF-Connecting-IP', 'CF-Connecting-IPv6', 'CF-Ray', 'CF-Visitor', 'CF-Worker', 'True-Client-IP', 'CF-Access-Jwt-Assertion')
+ADMIN_CONFIG = CONF / 'private-console.json'
+STATIC = {'/updates/': ('index.html', 'text/html; charset=utf-8'), '/updates/app.js': ('app.js', 'application/javascript; charset=utf-8'),
+          '/updates/style.css': ('style.css', 'text/css; charset=utf-8')}
+
+
+class Error(Exception):
+    pass
+
+
+def need(ok, msg):
+    if not ok:
+        raise Error(msg)
+
+
+def atomic(p, obj):
+    p = pathlib.Path(p)
+    t = p.with_name(p.name + '.tmp')
+    with t.open('w') as f:
+        json.dump(obj, f, indent=2); f.flush(); os.fsync(f.fileno())
+    os.chmod(t, 0o600); t.replace(p)
+
+
+def read(p):
+    return json.loads(pathlib.Path(p).read_text())
+
+
+def password_hash(p, salt):
+    return hashlib.pbkdf2_hmac('sha256', p.encode(), bytes.fromhex(salt), 600000).hex()
+
+
+def set_password():
+    p = getpass.getpass('Update Center administrator password (at least 20 characters): ')
+    need(20 <= len(p) <= 256, 'Password must be 20–256 characters'); need(p == getpass.getpass('Repeat password: '), 'Passwords differ')
+    salt = secrets.token_hex(32); atomic(CONF / 'auth.json', {'salt': salt, 'hash': password_hash(p, salt), 'generation': secrets.token_hex(16)})
+
+
+def private_client(peer, h):
+    try:
+        return peer == PROXY and h.get('Host') == HOST and not any(h.get(x) for x in CF) and \
+            all(any(ipaddress.ip_address(h.get(k, '')) in n for n in NETS) for k in ('X-HX-Client', 'X-HX-Transport'))
+    except ValueError:
+        return False
+
+
+def admin_client(peer, headers):
+    try:
+        if not private_client(peer, headers):
+            return False
+        allowed = read(ADMIN_CONFIG)['admin_ipv4']
+        if not isinstance(allowed, list) or not 1 <= len(allowed) <= 8:
+            return False
+        ips = tuple(ipaddress.IPv4Network(a, strict=True) for a in allowed)
+        # A real-IP rewrite (e.g. tunnel or forwarded header) must not confer authorization.
+        client = str(ipaddress.IPv4Address(headers.get('X-HX-Client', '')))
+        transport = str(ipaddress.IPv4Address(headers.get('X-HX-Transport', '')))
+        return client == transport and any(ipaddress.IPv4Address(client) in n for n in ips)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.0'
+
+    def setup(self):
+        super().setup(); self.connection.settimeout(120)
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, data, mime='application/json; charset=utf-8'):
+        if not isinstance(data, bytes):
+            data = json.dumps(data).encode()
+        self.send_response(status); self.send_header('Content-Type', mime); self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store, private'); self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'SAMEORIGIN'); self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+        self.end_headers(); self.wfile.write(data)
+
+    def body(self, limit):
+        need(not self.headers.get('Transfer-Encoding'), 'Chunked request not supported')
+        n = int(self.headers.get('Content-Length', '0')); need(0 < n <= limit, 'Invalid request size')
+        b = self.rfile.read(n); need(len(b) == n, 'Incomplete request'); return b
+
+    def data(self):
+        need(self.headers.get('Content-Type', '').split(';')[0] == 'application/json', 'Expected JSON')
+        obj = json.loads(self.body(8192)); need(isinstance(obj, dict), 'Expected object'); return obj
+
+    def do_GET(self):
+        self.handle_route(False)
+
+    def do_POST(self):
+        self.handle_route(True)
+
+    def handle_route(self, post):
+        if not admin_client(self.client_address[0], self.headers):
+            self.reply(403, {'error': 'Private administrator workstation required'}); return
+        actor = ops_identity(self.headers)
+        if not actor:
+            self.reply(401, {'error': 'Sign in to HyperX RMM'}); return
+        if post and ops_read_only(actor):
+            self.reply(403, {'error': 'Read-only access: ask a HyperX RMM administrator to install updates'}); return
+        u = urllib.parse.urlsplit(self.path); path = u.path
+        try:
+            if not post and path in STATIC:
+                name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
+            if RL.route(self, post, path, u, actor):
+                return
+            self.reply(404, {'error': 'Unknown route'})
+        except (Error, ValueError, KeyError, TypeError, OSError) as e:
+            self.reply(400, {'error': str(e)[:500]})
+        except Exception as e:
+            print('Request failure:', type(e).__name__, flush=True); self.reply(500, {'error': 'Update Center error; see journalctl -u hxupdate-center'})
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    slots = threading.BoundedSemaphore(12)
+
+    def process_request(self, request, address):
+        if not self.slots.acquire(False):
+            self.shutdown_request(request); return
+        try:
+            super().process_request(request, address)
+        except Exception:
+            self.slots.release(); raise
+
+    def process_request_thread(self, *args):
+        try:
+            super().process_request_thread(*args)
+        finally:
+            self.slots.release()
+
+
+def main():
+    os.umask(0o077); need(os.geteuid() == 0, 'Run as root')
+    ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if len(sys.argv) > 1:
+        cmd = sys.argv[1:]
+        if cmd == ['password']:
+            set_password()
+        elif cmd == ['enable', '--confirm-private']:
+            (CONF / 'enabled').touch(mode=0o600); print('Update Center installs enabled')
+        elif cmd == ['disable']:
+            (CONF / 'enabled').unlink(missing_ok=True); print('Update Center installs disabled; a running upgrade is not interrupted')
+        elif cmd == ['status']:
+            RL.attach(sys.modules[__name__], start=False)
+            v = RL.view(); print(json.dumps({'installed': v['installed'], 'enabled': v['enabled'], 'job': v['job'], 'rollback': v['rollback']}, indent=2))
+        else:
+            raise Error('Use password | enable --confirm-private | disable | status')
+        return
+    RL.attach(sys.modules[__name__]); Server((BIND, PORT), Handler).serve_forever()
+
+
+if __name__ == '__main__':
+    main()

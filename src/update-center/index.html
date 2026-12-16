@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · Update Center</title><link rel="stylesheet" href="/updates/style.css?v=2"><script defer src="/updates/app.js?v=2"></script></head><body>
+<header><div><small>HYPERX RMM / PLATFORM MANAGEMENT</small><h1>Update Center</h1><p>One release updates every part of HyperX RMM at once.</p></div><a href="/#updates" target="_top">Dashboard ↗</a></header>
+<div id="message" role="status"></div>
+<main>
+<section class="panel" id="current"><div class="row"><div><span class="eyebrow">INSTALLED</span><h2 id="installed">HyperX RMM</h2><p id="status">Checking…</p></div><button id="check">Check for updates</button></div>
+<details id="installed-components"><summary>Components</summary><div class="scroll"><table><thead><tr><th>Component</th><th>Version</th></tr></thead><tbody id="installed-list"></tbody></table></div></details>
+<p id="rollback" hidden></p></section>
+<section class="panel" id="job" hidden><div class="row"><h2 id="job-title">Installing</h2><span id="job-state" class="tag"></span></div><ol id="steps" class="steps"></ol><p id="job-detail"></p><details id="job-log"><summary>Log</summary><pre id="log" role="log" tabindex="0"></pre></details></section>
+<section class="panel" id="update" hidden></section>
+<details class="panel" id="pre"><summary><h2>Pre-release builds</h2><span>Builds for testing before they are released to everyone.</span></summary><div id="pre-list"></div>
+<div class="row upload"><input type="file" id="file" accept=".tar.gz,.tgz,application/gzip"><button id="upload" class="secondary">Upload build</button></div><progress id="upload-progress" max="100" value="0" hidden></progress>
+<p>Upload a <code>hyperx-rmm-&lt;version&gt;.tar.gz</code> you were given for testing. Compare its SHA-256 with the one you were sent before you install it.</p></details>
+<details class="panel" id="gh"><summary><h2>GitHub access</h2><span id="gh-summary"></span></summary><p id="gh-info"></p>
+<label>Repository<input id="gh-repo" autocomplete="off" spellcheck="false"></label><label>Read-only token (only while the repository is private; starts with github_pat_)<input id="gh-token" type="password" autocomplete="off" spellcheck="false"></label>
+<div class="row"><button id="gh-save" class="secondary">Save and test</button><button id="gh-forget" class="secondary">Remove token</button></div><p>The token is kept on this server, readable only by root, and is never shown again.</p></details>
+<details class="panel" id="history"><summary><h2>History</h2><span>Recent installs and roll backs.</span></summary><div class="scroll"><table><thead><tr><th>Started</th><th>What</th><th>By</th><th>Result</th></tr></thead><tbody id="history-list"></tbody></table></div></details>
+</main></body></html>

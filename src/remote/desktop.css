@@ -1,0 +1,45 @@
+:root{color-scheme:dark;font:14px system-ui;color:#e5f1ff;background:#08131e}*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:linear-gradient(110deg,#173d50,#112333);border-bottom:1px solid #315366;gap:12px}h1{font-size:18px;margin:2px 0}small{color:#83dce9;letter-spacing:.12em;font-size:10px}#state{color:#91d9e6;font-size:12px;text-align:right}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 8px;background:#102333;border-bottom:1px solid #22394a}
+button,select,textarea{font:inherit;border:1px solid #355568;background:#112d3d;color:#e5f1ff;border-radius:6px;padding:5px 9px}button{cursor:pointer}button:hover{background:#205267}button:disabled,select:disabled{opacity:.5;cursor:default}
+label{font-size:12px;color:#a9c3d6;display:inline-flex;align-items:center;gap:5px}label.check{cursor:pointer}.sep{width:1px;height:22px;background:#2a465a;margin:0 3px}
+#stats{margin-left:auto;font:12px ui-monospace,Consolas,monospace;color:#8fb2c7}
+main{flex:1;min-height:0;position:relative;background:#04080c;overflow:hidden;display:flex;align-items:center;justify-content:center}main.actual{overflow:auto;display:block}
+canvas{display:block;outline:none;cursor:crosshair;image-rendering:auto;background:#000}canvas:focus{box-shadow:0 0 0 2px #3fb6c9}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9fc0d3;font-size:15px;pointer-events:none;text-align:center;padding:20px}#overlay[hidden]{display:none}
+footer{font-size:11px;color:#9ab3c8;padding:6px 10px;background:#102333}
+dialog{background:#0f2231;color:#e5f1ff;border:1px solid #355568;border-radius:10px;width:min(560px,92vw)}dialog form{display:grid;gap:10px}dialog textarea{width:100%;resize:vertical;font-family:ui-monospace,Consolas,monospace}dialog .row{display:flex;justify-content:flex-end;gap:8px}dialog::backdrop{background:#000a}
+main:fullscreen{background:#000}[hidden]{display:none!important}
+/* HX OPS UX 3.0.0 — slimmer chrome; single-row toolbar when embedded in Ops */
+header{padding:6px 12px}h1{font-size:15px;margin:1px 0}small{font-size:9px}
+nav{gap:5px;padding:5px 8px}
+button,select{padding:4px 9px}
+footer{padding:4px 10px;font-size:10px}
+.hx-embed header,.hx-embed footer{display:none}
+.hx-embed nav{flex-wrap:nowrap;overflow-x:auto;gap:4px;padding:4px 6px;scrollbar-width:thin}
+.hx-embed nav button,.hx-embed nav select{padding:3px 8px;font-size:12px;white-space:nowrap;flex:none}
+.hx-embed nav label{font-size:11px;white-space:nowrap;flex:none}
+.hx-embed .sep{height:18px;margin:0 2px;flex:none}
+.hx-embed #state{margin-left:auto;padding-left:8px;font-size:11px;color:#91d9e6;white-space:nowrap;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis}
+.hx-embed #stats{margin-left:8px;white-space:nowrap;font-size:11px;flex:none}
+.hx-embed nav select{max-width:150px}.hx-embed #session{max-width:190px}
+/* HX WINDOWS AGENT FILES 2.6.0 — compact file panel, drop target and transfer list */
+.xf{position:fixed;right:8px;top:var(--xf-top,96px);bottom:8px;width:min(360px,calc(100vw - 16px));display:flex;flex-direction:column;background:#0f2231f5;border:1px solid #355568;border-radius:10px;box-shadow:0 8px 28px #000a;z-index:20;font-size:12px;overflow:hidden}
+.xf-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 6px 5px 10px;border-bottom:1px solid #22394a}.xf-head strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xf-head button{padding:0 8px;font-size:15px;line-height:20px}
+.xf-nav{display:flex;gap:4px;padding:6px 8px 4px}.xf-nav select{flex:1;min-width:0}.xf-nav button,.xf-nav select{padding:3px 7px;font-size:12px}
+.xf-cwd{padding:0 10px 5px;color:#8fb2c7;font:11px ui-monospace,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xf-list{list-style:none;margin:0;padding:2px 4px;overflow:auto;flex:1;min-height:60px;border-top:1px solid #22394a;border-bottom:1px solid #22394a}
+.xf-list li{display:flex;align-items:center;gap:6px;padding:1px 4px;border-radius:5px}.xf-list li:hover{background:#163548}
+.xf-list .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;border:0;padding:3px 2px;text-align:left;color:inherit;font:inherit;cursor:default}
+.xf-list .dir .n{cursor:pointer;color:#9fdcf0}.xf-list .dir .n:hover{background:none;text-decoration:underline}
+.xf-list .s{color:#8fb2c7;font-size:11px;white-space:nowrap}.xf-list .get{padding:1px 7px;font-size:12px}
+.xf-list .note{color:#9fc0d3;padding:8px;display:block}.xf-list .note.err{color:#ff9c9c}
+.xf-foot{display:flex;align-items:center;gap:8px;padding:6px 8px}.xf-foot small{color:#8fb2c7;font-size:11px}.xf-foot button{padding:3px 9px;font-size:12px}
+.xf-jobs{list-style:none;margin:0;padding:0 8px;max-height:35%;overflow:auto}.xf-jobs:not(:empty){padding-bottom:6px}
+.xf-jobs li{display:grid;grid-template-columns:1fr auto;gap:2px 6px;padding:4px 0;border-top:1px solid #1d3344}
+.xf-jobs .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xf-jobs .st{grid-column:1;color:#8fb2c7;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xf-jobs .st.err{color:#ff9c9c}.xf-jobs .st.ok{color:#8fe3b0}
+.xf-jobs progress{grid-column:1/-1;width:100%;height:4px}.xf-jobs button{grid-row:1/3;grid-column:2;align-self:center;padding:1px 7px;font-size:11px}
+#drop{position:fixed;left:0;right:0;bottom:0;top:var(--xf-top,96px);display:flex;align-items:center;justify-content:center;background:#0b3a4ccc;border:2px dashed #3fb6c9;color:#e5f1ff;font-size:16px;z-index:19;pointer-events:none;padding:20px;text-align:center}
+#files[aria-expanded="true"]{background:#205267;border-color:#3fb6c9}
+.hx-embed .xf{bottom:6px;right:6px}

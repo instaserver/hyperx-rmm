@@ -1,0 +1,9 @@
+[Unit]
+Description=HyperX RMM Ops collection cadence
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=hyperx-rmm-collect.service
+[Install]
+WantedBy=timers.target

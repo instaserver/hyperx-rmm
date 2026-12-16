@@ -1,0 +1,14 @@
+[Unit]
+Description=HyperX private privileged Update Center
+After=network-online.target
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /opt/hyperx-rmm/update-center/update_center.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+KillMode=control-group
+[Install]
+WantedBy=multi-user.target

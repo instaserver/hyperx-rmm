@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""HyperX RMM provisioning: lay out a Debian 13 server for HyperX RMM. Run as root by install.sh.
+
+Idempotent: running it again (for example after an upgrade) keeps keys, accounts, settings and data, and only
+replaces program files and unit files. Nothing here asks questions; the browser setup wizard does that.
+
+  provision.py install SOURCE_DIR    copy SOURCE_DIR (an unpacked release) into place and prepare the server
+  provision.py setup-url             print the setup wizard address and one-time code again
+"""
+import grp, json, os, pathlib, pwd, secrets, shutil, site, socket, subprocess, sys
+
+OPT = pathlib.Path('/opt/hyperx-rmm')
+ETC = pathlib.Path('/etc/hyperx-rmm')
+VAR = pathlib.Path('/var/lib/hyperx-rmm')
+UNITS = pathlib.Path('/etc/systemd/system')
+SBIN = pathlib.Path('/usr/local/sbin')
+LIBEXEC = pathlib.Path('/usr/local/libexec/hyperx-rmm')
+SETUP = ETC / 'setup'
+NPM = ETC / 'npm'
+SETUP_PORT = 8440
+
+# Program folders copied from the release (source path -> installed name).
+MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity', 'src/command': 'command',
+           'src/remote': 'remote', 'src/update-center': 'update-center', 'src/agent-release': 'agent-release',
+           'src/proxmox': 'proxmox', 'src/mirror-status': 'mirror-status', 'src/setup': 'setup', 'packaging/npm': 'npm-templates', 'installer': 'installer'}
+
+# System accounts: name -> (primary group, home, shell, supplementary groups)
+GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel')
+USERS = {
+    'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ()),
+    'hxremote-native': ('hxremote-native', str(VAR / 'remote'), '/usr/sbin/nologin', ('hxops-session',)),
+    'hxagent-release': ('hxagent-release', '/nonexistent', '/usr/sbin/nologin', ()),
+    'hxproxmox': ('hxops-proxmox', '/nonexistent', '/usr/sbin/nologin', ()),
+    # Agents log in as hxsentinel over SSH; every key in its authorized_keys carries a forced command.
+    'hxsentinel': ('hxsentinel', '/var/lib/hxsentinel', '/bin/sh', ()),
+}
+
+# Directories: path -> (owner, group, mode)
+DIRS = {
+    ETC: ('root', 'root', 0o755),
+    ETC / 'identity': ('root', 'root', 0o755),
+    ETC / 'identity' / 'directory': ('hxops-identity', 'hxops-session', 0o700),  # Active Directory / Entra ID settings
+    ETC / 'update-center': ('root', 'root', 0o700),
+    ETC / 'ops': ('root', 'root', 0o700),
+    ETC / 'ops-access': ('root', 'root', 0o755),
+    ETC / 'command': ('root', 'root', 0o755),
+    ETC / 'tls': ('root', 'root', 0o755),
+    ETC / 'compliance': ('root', 'root', 0o755),
+    ETC / 'integrations': ('root', 'root', 0o700),
+    ETC / 'agent-release': ('root', 'hxagent-release', 0o750),
+    ETC / 'remote': ('root', 'hxremote-native', 0o750),
+    ETC / 'remote' / 'managed': ('root', 'hxremote-native', 0o750),
+    SETUP: ('root', 'root', 0o700),
+    NPM: ('root', 'root', 0o700),
+    VAR: ('root', 'root', 0o755),
+    VAR / 'ops': ('root', 'root', 0o755),
+    VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
+    VAR / 'command': ('root', 'root', 0o700),
+    VAR / 'remote': ('hxremote-native', 'hxremote-native', 0o700),
+    VAR / 'remote' / 'audit': ('hxremote-native', 'hxremote-native', 0o700),
+    VAR / 'remote' / 'scripts': ('hxremote-native', 'hxremote-native', 0o700),
+    VAR / 'update-center': ('root', 'root', 0o700),
+    VAR / 'update-center' / 'github': ('root', 'root', 0o700),
+    VAR / 'update-center' / 'jobs': ('root', 'root', 0o700),
+    VAR / 'agent-release': ('root', 'hxagent-release', 0o750),
+    VAR / 'sentinel-state': ('root', 'root', 0o700),
+    VAR / 'npm': ('root', 'root', 0o700),
+    VAR / 'npm' / 'data': ('root', 'root', 0o700),
+    VAR / 'npm' / 'letsencrypt': ('root', 'root', 0o700),
+    pathlib.Path('/var/lib/hxsentinel'): ('hxsentinel', 'hxsentinel', 0o755),
+    pathlib.Path('/var/lib/hxsentinel/.ssh'): ('hxsentinel', 'hxsentinel', 0o700),
+    pathlib.Path('/var/lib/hxsentinel/inbox'): ('hxsentinel', 'hxsentinel', 0o700),
+    LIBEXEC: ('root', 'root', 0o755),
+}
+
+# Services that run once setup has finished, in start order. hyperx-rmm-setup runs only until then.
+SERVICES = ('hxops-identity.service', 'hyperx-rmm-collect.timer', 'hyperx-rmm-ops.service', 'hxagent-fleet.timer',
+            'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
+            'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service')
+
+NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
+
+
+def need(ok, msg):
+    if not ok:
+        raise SystemExit('HyperX RMM install: ' + msg)
+
+
+def run(*args, **kw):
+    return subprocess.run(args, check=True, **kw)
+
+
+def ids(user, group):
+    return pwd.getpwnam(user).pw_uid, grp.getgrnam(group).gr_gid
+
+
+def write(path, data, owner='root', group='root', mode=0o644):
+    """Atomically write data (str or bytes) with the given ownership and mode."""
+    path = pathlib.Path(path)
+    tmp = path.with_name('.' + path.name + '.' + secrets.token_hex(4))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data.encode() if isinstance(data, str) else data)
+            f.flush()
+            os.fchown(f.fileno(), *ids(owner, group))
+            os.fchmod(f.fileno(), mode)
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def compose_yaml(image=NPM_IMAGE):
+    """Docker Compose file for Nginx Proxy Manager. Host networking, so the RMM services stay on 127.0.0.1."""
+    return f"""# HyperX RMM: Nginx Proxy Manager. Written by the installer; changes are replaced on upgrade.
+services:
+  npm:
+    image: '{image}'
+    container_name: hyperx-rmm-npm
+    restart: unless-stopped
+    network_mode: host
+    env_file: {NPM}/npm.env
+    environment:
+      X_FRAME_OPTIONS: 'sameorigin'
+      DISABLE_IPV6: 'true'
+    volumes:
+      - {VAR}/npm/data:/data
+      - {VAR}/npm/letsencrypt:/etc/letsencrypt
+"""
+
+
+def npm_env(email, password):
+    """Initial administrator for Nginx Proxy Manager (skips its first-user screen). Root-only file."""
+    return f'INITIAL_ADMIN_EMAIL={email}\nINITIAL_ADMIN_PASSWORD={password}\n'
+
+
+def ensure_accounts():
+    for g in GROUPS:
+        if subprocess.run(['getent', 'group', g], capture_output=True).returncode:
+            run('groupadd', '--system', g)
+    for name, (group, home, shell, extra) in USERS.items():
+        if subprocess.run(['id', '-u', name], capture_output=True).returncode:
+            run('useradd', '--system', '--gid', group, '--home-dir', home, '--no-create-home', '--shell', shell, name)
+        if extra:
+            run('usermod', '-aG', ','.join(extra), name)
+
+
+def ensure_dirs():
+    for path, (owner, group, mode) in DIRS.items():
+        path.mkdir(parents=True, exist_ok=True)
+        os.chown(path, *ids(owner, group))
+        os.chmod(path, mode)
+
+
+def copy_program(src):
+    src = pathlib.Path(src)
+    OPT.mkdir(mode=0o755, exist_ok=True)
+    for rel, name in MODULES.items():
+        need((src / rel).is_dir(), 'release is missing ' + rel)
+        dest = OPT / name
+        stage = OPT / ('.' + name + '.new')
+        if stage.exists():
+            shutil.rmtree(stage)
+        shutil.copytree(src / rel, stage, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        for p in [stage, *stage.rglob('*')]:
+            os.chown(p, 0, 0, follow_symlinks=False)
+            if not p.is_symlink():
+                os.chmod(p, 0o755 if p.is_dir() or p.stat().st_mode & 0o111 else 0o644)
+        old = OPT / ('.' + name + '.old')
+        if old.exists():
+            shutil.rmtree(old)
+        if dest.exists():
+            dest.rename(old)
+        stage.rename(dest)
+        if old.exists():
+            shutil.rmtree(old)
+    write(OPT / 'VERSION', (src / 'VERSION').read_text() if (src / 'VERSION').exists() else 'development\n')
+    # The cumulative release's component versions and changelog, read by Update Center and the dashboard.
+    for name in ('RELEASE.json', 'CHANGELOG.md'):
+        if (src / name).exists():
+            write(OPT / name, (src / name).read_bytes())
+    # Every service imports hxsettings; a .pth file puts /opt/hyperx-rmm/common on the system path (works with -I).
+    site_dir = pathlib.Path(site.getsitepackages()[0])   # /usr/local/lib/python3.13/dist-packages on Debian 13
+    site_dir.mkdir(parents=True, exist_ok=True)
+    write(site_dir / 'hyperx_rmm.pth', str(OPT / 'common') + '\n')
+
+
+def install_units_and_commands(src):
+    src = pathlib.Path(src)
+    for unit in sorted((src / 'packaging/systemd').iterdir()):
+        write(UNITS / unit.name, unit.read_bytes())
+    for tool in sorted((src / 'packaging/bin').iterdir()):
+        dest = LIBEXEC / tool.name if tool.name.endswith('-snapshot') else SBIN / tool.name
+        write(dest, tool.read_bytes(), mode=0o755)
+    run('systemctl', 'daemon-reload')
+
+
+def keygen():
+    """Signing and SSH keys. Existing keys are never replaced."""
+    for path in (VAR / 'command' / 'command.key', ETC / 'agent-release' / 'signing.key'):
+        if not path.exists():
+            tmp = path.with_name('.' + path.name + '.new')
+            run('/usr/bin/openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:3072', '-out', str(tmp),
+                capture_output=True)
+            os.chown(tmp, 0, 0)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+    broker = VAR / 'remote' / 'id_ed25519'
+    if not broker.exists():
+        run('/usr/sbin/runuser', '-u', 'hxremote-native', '--', '/usr/bin/ssh-keygen', '-q', '-t', 'ed25519', '-N', '',
+            '-C', 'hyperx-rmm-remote', '-f', str(broker))
+    # Remote terminal: enrolled Linux agents grant the broker key short SSH leases (from this server only, and only
+    # where the host's sshd already allows root key logins). Turned off by setting "enabled" to false.
+    policy = ETC / 'remote' / 'trust-policy.json'
+    if not policy.exists():
+        pub = ' '.join(broker.with_suffix('.pub').read_text().split()[:2])
+        write(policy, json.dumps({'enabled': True, 'public_key': pub}, indent=2) + '\n', 'root', 'hxremote-native', 0o640)
+    # Windows shell and remote desktop through the agent: on for every enrolled Windows agent, like the Linux
+    # terminal. hxremote-winshell and hxremote-windesk narrow them to listed hosts or turn them off.
+    for name, policy in (('windows-shell.json', {'enabled': True, 'hosts': 'all'}),
+                         ('windows-desktop.json', {'enabled': True, 'hosts': 'all', 'banner': True, 'files': True,
+                                                   'clipboard': True})):
+        if not (ETC / 'remote' / name).exists():
+            write(ETC / 'remote' / name, json.dumps(policy, indent=2) + '\n')
+    auth = pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys')
+    if not auth.exists():
+        write(auth, '', 'hxsentinel', 'hxsentinel', 0o600)
+    lock = pathlib.Path('/var/lib/hxsentinel/.ssh/registry.lock')  # shared by root tools and the receiver
+    if not lock.exists():
+        write(lock, '', 'hxsentinel', 'hxsentinel', 0o600)
+    else:
+        u, g = ids('hxsentinel', 'hxsentinel')
+        os.chown(lock, u, g)
+    if not (ETC / 'ops' / 'sentinel-enrollment' / 'bootstrap').exists():
+        run('/usr/bin/python3', str(OPT / 'ops' / 'sentinel' / 'ctl.py'), 'export')
+
+
+def ensure_npm():
+    """Write the Compose file and start Nginx Proxy Manager. Its admin password is random and root-only."""
+    creds = NPM / 'admin.json'
+    if not creds.exists():
+        c = {'email': 'admin@example.com', 'password': secrets.token_urlsafe(24)}
+        write(creds, json.dumps(c, indent=2) + '\n', mode=0o600)
+        write(NPM / 'npm.env', npm_env(c['email'], c['password']), mode=0o600)
+    write(NPM / 'compose.yml', compose_yaml(), mode=0o600)
+    run(*compose_cmd(), '-f', str(NPM / 'compose.yml'), '-p', 'hyperx-rmm', 'up', '-d', '--pull', 'missing')
+
+
+def compose_cmd():
+    need(shutil.which('docker'), 'the docker command is missing (Debian 13 package docker-cli)')
+    if subprocess.run(['docker', 'compose', 'version'], capture_output=True).returncode == 0:
+        return ['docker', 'compose']
+    need(shutil.which('docker-compose'), 'Docker Compose is not installed')
+    return ['docker-compose']
+
+
+def ensure_setup():
+    """TLS certificate and one-time code for the setup wizard, then start it unless setup has finished."""
+    if (SETUP / 'complete').exists():
+        return
+    if not (SETUP / 'tls.key').exists():
+        name = socket.gethostname()
+        run('/usr/bin/openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '14', '-subj', '/CN=' + name,
+            '-addext', 'subjectAltName=DNS:' + name + ',IP:' + (primary_ip() or '127.0.0.1'),
+            '-keyout', str(SETUP / 'tls.key'), '-out', str(SETUP / 'tls.crt'), capture_output=True)
+        os.chmod(SETUP / 'tls.key', 0o600)
+    if not (SETUP / 'code').exists():
+        write(SETUP / 'code', secrets.token_urlsafe(18) + '\n', mode=0o600)
+    run('systemctl', 'enable', '--now', 'hyperx-rmm-setup.service')
+
+
+def primary_ip():
+    """The IPv4 address of the default route (no packets are sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(('192.0.2.1', 9))
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
+def fingerprint():
+    out = subprocess.run(['/usr/bin/openssl', 'x509', '-in', str(SETUP / 'tls.crt'), '-noout', '-fingerprint', '-sha256'],
+                         capture_output=True, text=True).stdout
+    return out.strip().split('=', 1)[-1]
+
+
+def setup_url():
+    if (SETUP / 'complete').exists():
+        print('Setup has finished. Open your Ops URL to sign in.')
+        return
+    code = (SETUP / 'code').read_text().strip()
+    print()
+    print('HyperX RMM is installed. Finish setup in a browser on your network:')
+    print()
+    print(f'    https://{primary_ip() or "<this-server-ip>"}:{SETUP_PORT}/?code={code}')
+    print()
+    print('Your browser will warn about the certificate once. Its SHA-256 fingerprint is:')
+    print('    ' + fingerprint())
+    print()
+    print('Show this again with:  hyperx-rmm-setup-url')
+
+
+def install(src):
+    need(os.geteuid() == 0, 'run as root')
+    ensure_accounts()
+    ensure_dirs()
+    copy_program(src)
+    install_units_and_commands(src)
+    write(SBIN / 'hyperx-rmm-setup-url', f'#!/bin/sh\nexec /usr/bin/python3 {OPT}/installer/provision.py setup-url\n', mode=0o755)
+    keygen()
+    ensure_npm()
+    if (SETUP / 'complete').exists():
+        # An upgrade: restart what was running so new program files take effect, and start services that are new in
+        # this release (enable --now leaves running ones alone).
+        run('systemctl', 'try-restart', *SERVICES)
+        run('systemctl', 'enable', '--now', *SERVICES)
+    ensure_setup()
+    setup_url()
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['install'] and len(sys.argv) == 3:
+        install(sys.argv[2])
+    elif sys.argv[1:] == ['setup-url']:
+        setup_url()
+    else:
+        raise SystemExit(__doc__)

@@ -1,0 +1,16 @@
+[Unit]
+Description=HyperX RMM first-run setup wizard (stops itself when setup finishes)
+After=network-online.target docker.service
+Wants=network-online.target
+ConditionPathExists=!/etc/hyperx-rmm/setup/complete
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /opt/hyperx-rmm/setup/setup.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+PrivateTmp=yes
+[Install]
+WantedBy=multi-user.target

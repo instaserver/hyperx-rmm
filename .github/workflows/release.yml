@@ -1,0 +1,73 @@
+name: Release
+
+# One cumulative HyperX RMM release, tagged v<VERSION> (for example v1.0.0-Build001), with
+#   hyperx-rmm-<VERSION>.tar.gz, hyperx-rmm-release.json (versions, changelog, checksum) and SHA256SUMS.
+#
+# * Push to main that changes VERSION: a general release, offered by every server's Update Center.
+# * Run this workflow by hand on any branch with "prerelease" ticked: a pre-release, shown only in Update Center's
+#   Pre-release section. When that branch merges unchanged, the main push promotes the same release (the archive is
+#   reproducible, so the tested archive is the released one). If the contents differ, the push fails: bump the build.
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: Publish as a pre-release (for testing before everyone gets it)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Checks
+        run: |
+          pip install aiohttp
+          python3 tools/check_lab_data.py
+          python3 tools/release.py check --strict
+          python3 -m unittest discover -s tests
+      - name: Build
+        run: python3 tools/build_release.py dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
+        run: |
+          v=$(cat VERSION)
+          sha=$(python3 -c "import json;print(json.load(open('dist/hyperx-rmm-release.json'))['package']['sha256'])")
+          python3 - "$v" > notes.md <<'EOF'
+          import sys; sys.path.insert(0, 'tools'); import release as R
+          v = sys.argv[1]
+          entry = next((n for ver, d, n in R.changelog() if ver == v), '')
+          print(entry + '\n\n---\nInstall or update from **Update Center** on your HyperX RMM server.\n\n'
+                'New server on Debian 13: download `hyperx-rmm-%s.tar.gz`, then run as root:\n\n'
+                '```\ntar xzf hyperx-rmm-%s.tar.gz && ./hyperx-rmm-%s/installer/install.sh\n```' % (v, v, v))
+          EOF
+          if gh release view "v$v" >/dev/null 2>&1; then
+            gh release download "v$v" -p hyperx-rmm-release.json -O old.json --clobber
+            old=$(python3 -c "import json;print(json.load(open('old.json'))['package']['sha256'])")
+            pre=$(gh release view "v$v" --json isPrerelease -q .isPrerelease)
+            if [ "$old" != "$sha" ]; then
+              echo "::error::v$v is already released with different contents. Run python3 tools/release.py bump for a new build."; exit 1
+            fi
+            if [ "$PRERELEASE" != "true" ] && [ "$pre" = "true" ]; then
+              gh release edit "v$v" --prerelease=false --latest --notes-file notes.md
+              echo "Promoted pre-release v$v to a general release"
+            else
+              echo "v$v already released with the same contents"
+            fi
+            exit 0
+          fi
+          flags="--latest"
+          if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; fi
+          gh release create "v$v" dist/hyperx-rmm-$v.tar.gz dist/hyperx-rmm-release.json dist/SHA256SUMS \
+            --title "HyperX RMM $v" --target "$GITHUB_SHA" --notes-file notes.md $flags

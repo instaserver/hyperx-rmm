@@ -1,0 +1,2 @@
+#!/bin/bash
+exec /usr/bin/python3 /opt/hyperx-rmm/update-center/update_center.py "$@"

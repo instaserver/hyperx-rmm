@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Manage which enrolled Windows agents may open the Ops remote desktop (Remote Native 2.5.0)."""
+import json, os, sys, tempfile
+sys.path.insert(0,'/opt/hyperx-rmm/remote')
+import windows_desktop as w
+def save(d):
+    fd,tmp=tempfile.mkstemp(dir=w.CONF,prefix='.windesk-')
+    try:
+        with os.fdopen(fd,'w') as f:json.dump(d,f,indent=2);f.write('\n');f.flush();os.fchmod(f.fileno(),0o644);os.fchown(f.fileno(),0,0);os.fsync(f.fileno())
+        os.replace(tmp,w.POLICY)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+def hosts(a):
+    for h in a:
+        if not w.NAME.fullmatch(h):sys.exit('Invalid host name: '+h)
+    return a
+def main(a):
+    if os.geteuid()!=0:sys.exit('Run as root')
+    d=w.load() if w.POLICY.exists() else {'enabled':False,'hosts':[],'banner':True}
+    d.setdefault('banner',True)
+    # HX WINDOWS AGENT FILES 2.6.0
+    if a==['status'] or not a:d.setdefault('files',True);d.setdefault('clipboard',True)
+    if a==['status'] or not a:print(json.dumps(dict(d,kill_switch=w.DISABLED.exists()),indent=2));return
+    if a[0] in ('allow','revoke') and len(a)>=2:
+        hosts(a[1:])
+        if d['hosts']=='all':
+            if a[0]=='allow':print('All enrolled Windows agents are already allowed');return
+            sys.exit('Policy allows all Windows agents; use "only HOST..." to switch to a list')
+        if a[0]=='allow':d['hosts']+=[h for h in a[1:] if h not in d['hosts']]
+        else:d['hosts']=[h for h in d['hosts'] if h not in a[1:]]
+        save(d);print(a[0],' '.join(a[1:]));return
+    if a==['all']:d['hosts']='all';save(d);print('All enrolled Windows agents allowed');return
+    if a[:1]==['only'] and len(a)>=2:d['hosts']=sorted(set(hosts(a[1:])));save(d);print('Only listed hosts allowed');return
+    if a==['enable']:d['enabled']=True;save(d);print('Remote desktop enabled for listed hosts');return
+    if a==['disable']:d['enabled']=False;save(d);print('Remote desktop disabled; open sessions close within seconds');return
+    if len(a)==2 and a[0] in ('files','clipboard') and a[1] in ('on','off'):d[a[0]]=a[1]=='on';save(d);print(('File transfer' if a[0]=='files' else 'Clipboard sync'),a[1],'(open sessions follow within seconds)');return
+    if a in (['banner','on'],['banner','off']):d['banner']=a[1]=='on';save(d);print('On-screen banner',a[1]);return
+    sys.exit('Usage: hxremote-windesk status | all | only HOST... | allow HOST... | revoke HOST... | enable | disable | banner on|off | files on|off | clipboard on|off')
+if __name__=='__main__':main(sys.argv[1:])

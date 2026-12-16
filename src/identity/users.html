@@ -1,0 +1,196 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · User Management</title><link rel="stylesheet" href="identity.css?v=3.2.0"><script defer src="identity.js?v=3.2.0"></script><script defer src="directory.js?v=1.0.0"></script></head><body class="users"><main>
+<header><div><small>IDENTITY & ACCESS</small><h1>Users</h1><p>Manage access to HyperX RMM: the dashboard, Command, Update Center and Remote.</p></div><div><a href="/updates/remote/audit.html" target="_blank" rel="noopener">Remote session audit ↗</a><button id="refresh" type="button">Refresh</button></div></header>
+<nav class="tabs" role="tablist" aria-label="User management"><button type="button" role="tab" aria-selected="true" data-tab="tab-users">Users</button><button type="button" role="tab" aria-selected="false" data-tab="tab-ad" data-admin>Active Directory</button><button type="button" role="tab" aria-selected="false" data-tab="tab-entra" data-admin>Entra ID</button></nav>
+
+<div id="tab-users">
+<p class="note warn" id="localwarn" hidden>There is no enabled local administrator. Create one: it is the way in when Active Directory or Entra ID cannot be reached.</p>
+<section class="panel" id="createpanel"><h2>Create local user</h2><p class="muted">Local users sign in with a password and an authenticator app. Keep at least one local administrator as the break-glass account. People from Active Directory or Entra ID get their account automatically at their first sign-in.</p><form id="create" class="create"><label>Username<input id="newname" required maxlength="32" autocomplete="off"></label><label>Initial password<input id="newpassword" type="password" required minlength="16" maxlength="256" autocomplete="new-password"></label><label>Role<select id="newrole"><option value="admin">Administrator</option><option value="viewer">Read-only</option></select></label><button type="submit">Add user</button></form></section>
+<section class="panel"><h2>Users & sessions</h2><p class="muted small"><b>Administrator</b>: everything. <b>Read-only</b>: sees every page, but cannot run commands, open remote sessions, install updates or change settings.</p><div class="tablewrap"><table><thead><tr><th>Username</th><th>Source</th><th>Role</th><th>Status</th><th>Two-factor</th><th>Sessions</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section class="panel" id="resetpanel" hidden><h2>Reset password</h2><form id="reset"><label>Account<input id="resetname" readonly></label><label>New password<input id="resetpassword" type="password" required minlength="16" maxlength="256" autocomplete="new-password"></label><button type="submit">Save & revoke sessions</button><button type="button" id="cancel">Cancel</button></form></section>
+<section class="panel" id="mfapanel" hidden><h2>Move two-factor sign-in to a new phone</h2><p>Enter a current code from your authenticator app (or a recovery code). You are signed out, and the next sign-in shows a new QR code to scan with the new phone.</p><form id="mfamove"><input id="mfaname" type="hidden"><label>Current code<input id="mfacode" inputmode="numeric" autocomplete="one-time-code" maxlength="14" required></label><button type="submit">Sign out and set up again</button><button type="button" id="mfacancel">Cancel</button></form></section>
+</div>
+
+<!-- HX RMM DIRECTORY 1.0.0: Active Directory wizard -->
+<div id="tab-ad" hidden>
+<section class="panel"><div class="status-line"><h2>Active Directory sign-in</h2><span id="ad-state" class="pill">Off</span></div>
+<p>People sign in to HyperX RMM with their Windows user name and password, then the code from their authenticator app. Their role comes from the Active Directory groups you map in step 5, nested groups included. HyperX RMM uses <b>one</b> read-only service account to look people up, and talks to the domain controllers only over LDAPS (port 636) or StartTLS (port 389).</p></section>
+
+<section class="panel step"><h2><span>1</span>Create the service account</h2>
+<p>A normal domain user is enough: it only reads the directory. It needs no administrator rights and no extra permissions.</p>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="ad1-gui">Active Directory Users and Computers (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="ad1-cli">PowerShell (CLI)</button></div>
+<div class="pane" id="ad1-gui"><ol class="howto">
+<li>On a domain controller, or a PC with the Remote Server Administration Tools, open <b>Active Directory Users and Computers</b>.</li>
+<li>Right-click the OU where you keep service accounts (or <b>Users</b>) and choose <b>New › User</b>.</li>
+<li>First name: <code>HyperX RMM</code>. User logon name: <code>svc-hxrmm</code>. Click <b>Next</b>.</li>
+<li>Enter a long random password (24 characters or more, for example from your password manager). Untick <b>User must change password at next logon</b>, tick <b>User cannot change password</b> and <b>Password never expires</b>. Click <b>Next</b>, then <b>Finish</b>.</li>
+<li>Double-click the new account, open the <b>Account</b> tab and tick <b>Account is sensitive and cannot be delegated</b>. Click <b>OK</b>.</li>
+<li>Write down its user principal name, for example <code>svc-hxrmm@example.com</code>. You need it and the password in step 4.</li>
+</ol></div>
+<div class="pane" id="ad1-cli" hidden><p>Run in PowerShell as a domain administrator, on a domain controller or a PC with RSAT. It asks for the password and prints the name to use in step 4.</p>
+<div class="code"><pre id="ad1-code">Import-Module ActiveDirectory
+$domain = (Get-ADDomain).DNSRoot
+$pw = Read-Host -AsSecureString "Password for svc-hxrmm (24+ characters)"
+New-ADUser -Name "HyperX RMM" -SamAccountName "svc-hxrmm" -UserPrincipalName "svc-hxrmm@$domain" `
+  -Description "HyperX RMM sign-in lookups (read only)" -AccountPassword $pw -Enabled $true `
+  -PasswordNeverExpires $true -CannotChangePassword $true -AccountNotDelegated $true
+"Service account: svc-hxrmm@$domain"
+"Base DN:         $((Get-ADDomain).DistinguishedName)"</pre><button type="button" class="small" data-copy="ad1-code">Copy</button></div></div>
+</section>
+
+<section class="panel step"><h2><span>2</span>Create the HyperX RMM groups</h2>
+<p>One group per role. Add people, or other groups (nesting works), to them.</p>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="ad2-gui">Active Directory Users and Computers (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="ad2-cli">PowerShell (CLI)</button></div>
+<div class="pane" id="ad2-gui"><ol class="howto">
+<li>Right-click the OU for your groups and choose <b>New › Group</b>.</li>
+<li>Group name: <code>HyperX RMM Administrators</code>. Group scope: <b>Global</b>. Group type: <b>Security</b>. Click <b>OK</b>.</li>
+<li>Do the same for <code>HyperX RMM Read-only</code>.</li>
+<li>Double-click each group, open <b>Members</b>, click <b>Add…</b> and add the people (or groups) who should have that role.</li>
+</ol><p class="muted small">Someone in both groups gets the higher role (Administrator). The primary group (usually <b>Domain Users</b>) cannot be mapped; use a normal group.</p></div>
+<div class="pane" id="ad2-cli" hidden><p>Replace <code>alice</code> and <code>bob</code> with the people's logon names.</p>
+<div class="code"><pre id="ad2-code">New-ADGroup -Name "HyperX RMM Administrators" -GroupScope Global -GroupCategory Security -Description "Full access to HyperX RMM"
+New-ADGroup -Name "HyperX RMM Read-only" -GroupScope Global -GroupCategory Security -Description "Read-only access to HyperX RMM"
+Add-ADGroupMember -Identity "HyperX RMM Administrators" -Members alice
+Add-ADGroupMember -Identity "HyperX RMM Read-only" -Members bob</pre><button type="button" class="small" data-copy="ad2-code">Copy</button></div></div>
+</section>
+
+<section class="panel step"><h2><span>3</span>Check that the domain controllers offer LDAPS</h2>
+<p>Domain controllers need a certificate for LDAPS. If you run Active Directory Certificate Services they usually have one already.</p>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="ad3-gui">On a Windows PC (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="ad3-cli">PowerShell and the RMM server (CLI)</button></div>
+<div class="pane" id="ad3-gui"><ol class="howto">
+<li>On a domain-joined PC, press <b>Win+R</b>, type <code>ldp</code> and press Enter.</li>
+<li>Choose <b>Connection › Connect…</b>. Server: your domain controller, for example <code>dc01.example.com</code>. Port: <code>636</code>. Tick <b>SSL</b>. Click <b>OK</b>.</li>
+<li>If the window shows <i>Established connection</i>, LDAPS works. If it fails, the domain controller has no valid certificate: on your certificate authority, let domain controllers enroll the <b>Kerberos Authentication</b> (or <b>Domain Controller</b>) template, then run <code>gpupdate /force</code> on the domain controller.</li>
+<li>If your domain uses its own certificate authority, export its certificate: open <b>certlm.msc</b> on a domain-joined PC, go to <b>Trusted Root Certification Authorities › Certificates</b>, right-click your CA › <b>All Tasks › Export…</b>, choose <b>Base-64 encoded X.509 (.CER)</b>. Open the file in Notepad and paste its text in step 4. (You can skip this: step 4 can also trust the domain controller's certificate by its fingerprint.)</li>
+</ol></div>
+<div class="pane" id="ad3-cli" hidden><p>On the domain controller, in PowerShell: show the LDAPS certificate and its SHA-256 fingerprint (compare it with what step 4 shows).</p>
+<div class="code"><pre id="ad3-code">Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.EnhancedKeyUsageList.FriendlyName -contains "Server Authentication" } |
+  ForEach-Object { [pscustomobject]@{ Subject = $_.Subject; Issuer = $_.Issuer; Expires = $_.NotAfter;
+    SHA256 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($_.RawData)) -replace "-") } } | Format-List</pre><button type="button" class="small" data-copy="ad3-code">Copy</button></div>
+<p>On the HyperX RMM server: check the port is open and see the certificate chain (replace the name with your domain controller).</p>
+<div class="code"><pre id="ad3-code2">timeout 5 bash -c '&lt;/dev/tcp/dc01.example.com/636' &amp;&amp; echo "port 636 open"
+openssl s_client -connect dc01.example.com:636 -showcerts &lt;/dev/null 2&gt;/dev/null | openssl x509 -noout -subject -issuer -enddate</pre><button type="button" class="small" data-copy="ad3-code2">Copy</button></div></div>
+</section>
+
+<section class="panel step"><h2><span>4</span>Connect</h2>
+<form id="ad-form" class="grid2" autocomplete="off">
+<label>Domain controllers<input id="ad-servers" placeholder="dc01.example.com dc02.example.com" spellcheck="false"><small class="hint">One or more, separated by spaces. LDAPS (636) by default; write <code>ldap://dc01.example.com</code> for StartTLS on port 389.</small></label>
+<label>Base DN<input id="ad-base" placeholder="DC=example,DC=com" spellcheck="false"><small class="hint">Where people are looked up. The whole domain, or an OU such as <code>OU=Staff,DC=example,DC=com</code>.</small></label>
+<label>Service account<input id="ad-user" placeholder="svc-hxrmm@example.com" spellcheck="false"></label>
+<label>Password<input id="ad-password" type="password" autocomplete="new-password"><small class="hint" id="ad-password-hint" hidden>Saved. Leave empty to keep it.</small></label>
+<label class="wide">CA certificate (optional, PEM)<textarea id="ad-ca" rows="4" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea><small class="hint" id="ad-ca-info"></small></label>
+</form>
+<div class="row"><button type="button" id="ad-test">Test connection</button><span id="ad-test-result" role="status"></span></div>
+<div id="ad-trust" class="note" hidden><p><b>The domain controller's certificate is not trusted yet.</b> Compare its fingerprint with the one from step 3 (CLI tab), then trust it, or paste your CA certificate above and test again.</p><dl id="ad-cert"></dl><button type="button" id="ad-trust-btn">Trust this certificate</button></div>
+</section>
+
+<section class="panel step"><h2><span>5</span>Map groups to roles</h2>
+<p>Type a group name and click <b>Find</b>. Only people in a mapped group can sign in.</p>
+<div id="ad-groups" class="maps"></div>
+<button type="button" class="secondary" id="ad-add">Add group</button>
+</section>
+
+<section class="panel step"><h2><span>6</span>Check a person</h2>
+<p>See whether someone could sign in, and with which role. No password needed.</p>
+<div class="row"><input id="ad-check-name" placeholder="alice or alice@example.com" spellcheck="false"><button type="button" id="ad-check">Check</button></div>
+<p id="ad-check-result" role="status"></p>
+</section>
+
+<section class="panel step"><h2><span>7</span>Save</h2>
+<p>After saving, sign out and sign in with a Windows account to try it. Local accounts keep working whatever happens to Active Directory.</p>
+<div class="row"><button type="button" id="ad-save-on">Save and turn on</button><button type="button" class="secondary" id="ad-save">Save, keep off</button><button type="button" class="secondary danger" id="ad-off">Turn off</button></div>
+<p id="ad-save-result" role="status"></p>
+</section>
+</div>
+
+<!-- HX RMM DIRECTORY 1.0.0: Entra ID wizard -->
+<div id="tab-entra" hidden>
+<section class="panel"><div class="status-line"><h2>Microsoft Entra ID sign-in</h2><span id="en-state" class="pill">Off</span></div>
+<p>Adds a <b>Sign in with Microsoft</b> button to the sign-in page. Microsoft checks the password and multifactor authentication; HyperX RMM checks the person's Entra ID groups for the role. You need <b>one</b> app registration and its client secret.</p>
+<p class="muted small">Redirect URI for this server: <code class="redirect"></code></p>
+<p class="note warn" id="en-secret-warn" hidden></p></section>
+
+<section class="panel step"><h2><span>1</span>Register HyperX RMM as an application</h2>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="en1-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="en1-cli">Azure CLI (CLI)</button></div>
+<div class="pane" id="en1-gui"><ol class="howto">
+<li>Open <a href="https://entra.microsoft.com" target="_blank" rel="noopener noreferrer">entra.microsoft.com</a> as an Application Administrator (or Global Administrator).</li>
+<li>Go to <b>Identity › Applications › App registrations</b> and click <b>New registration</b>.</li>
+<li>Name: <code>HyperX RMM</code>. Supported account types: <b>Accounts in this organizational directory only (Single tenant)</b>.</li>
+<li>Redirect URI: choose platform <b>Web</b> and enter <code class="redirect"></code>. Click <b>Register</b>.</li>
+<li>On the <b>Overview</b> page copy the <b>Application (client) ID</b> and the <b>Directory (tenant) ID</b>. You need both in step 5.</li>
+</ol></div>
+<div class="pane" id="en1-cli" hidden><p>Run in a terminal with the <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">Azure CLI</a>, or in Azure Cloud Shell (Bash). Keep the same terminal open for steps 2 to 4: they use <code>$APP</code>.</p>
+<div class="code"><pre id="en1-code"></pre><button type="button" class="small" data-copy="en1-code">Copy</button></div></div>
+</section>
+
+<section class="panel step"><h2><span>2</span>Create the client secret</h2>
+<p>This is the one credential HyperX RMM keeps for Entra ID. It is stored only on the RMM server (mode 0600).</p>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="en2-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="en2-cli">Azure CLI (CLI)</button></div>
+<div class="pane" id="en2-gui"><ol class="howto">
+<li>In the app registration open <b>Certificates &amp; secrets › Client secrets</b> and click <b>New client secret</b>.</li>
+<li>Description: <code>HyperX RMM</code>. Expires: <b>24 months</b>. Click <b>Add</b>.</li>
+<li>Copy the <b>Value</b> right away (it is shown only once). Not the <i>Secret ID</i>.</li>
+<li>Note the <b>Expires</b> date and put it in step 5 too: HyperX RMM warns you 30 days before it runs out.</li>
+</ol></div>
+<div class="pane" id="en2-cli" hidden><div class="code"><pre id="en2-code">EXPIRES=$(date -d '+2 years' +%F)
+SECRET=$(az ad app credential reset --id "$APP" --display-name "HyperX RMM" --end-date "$EXPIRES" --append --query password -o tsv)
+echo "Client secret: $SECRET"
+echo "Expires:       $EXPIRES"</pre><button type="button" class="small" data-copy="en2-code">Copy</button></div></div>
+</section>
+
+<section class="panel step"><h2><span>3</span>Groups and the groups claim</h2>
+<p>Create one security group per role and tell Entra ID to put group IDs in the sign-in token.</p>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="en3-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="en3-cli">Azure CLI (CLI)</button></div>
+<div class="pane" id="en3-gui"><ol class="howto">
+<li>In the app registration open <b>Token configuration</b>, click <b>Add groups claim</b>, tick <b>Security groups</b>, and under <b>ID</b> keep <b>Group ID</b>. Click <b>Add</b>.</li>
+<li>Go to <b>Identity › Groups › All groups › New group</b>. Group type: <b>Security</b>. Name: <code>HyperX RMM Administrators</code>. Add members, click <b>Create</b>.</li>
+<li>Do the same for <code>HyperX RMM Read-only</code>.</li>
+<li>Open each group and copy its <b>Object ID</b> for step 6. (Groups synced from on-premises Active Directory work too.)</li>
+</ol><p class="muted small">People in more than 200 groups get no group list in the token. For them, use an app role instead: in the app registration open <b>App roles › Create app role</b>, value <code>HyperXRMM.Admin</code>, then assign it in <b>Enterprise applications › HyperX RMM › Users and groups</b>, and map the value in step 6.</p></div>
+<div class="pane" id="en3-cli" hidden><p>Replace the user names with the people who should have each role.</p><div class="code"><pre id="en3-code">az ad app update --id "$APP" --set groupMembershipClaims=SecurityGroup
+ADM=$(az ad group create --display-name "HyperX RMM Administrators" --mail-nickname hyperx-rmm-admins --query id -o tsv)
+RO=$(az ad group create --display-name "HyperX RMM Read-only" --mail-nickname hyperx-rmm-readonly --query id -o tsv)
+az ad group member add --group "$ADM" --member-id "$(az ad user show --id alice@example.com --query id -o tsv)"
+az ad group member add --group "$RO" --member-id "$(az ad user show --id bob@example.com --query id -o tsv)"
+echo "HyperX RMM Administrators: $ADM"
+echo "HyperX RMM Read-only:      $RO"</pre><button type="button" class="small" data-copy="en3-code">Copy</button></div></div>
+</section>
+
+<section class="panel step"><h2><span>4</span>Permissions and multifactor authentication</h2>
+<p>HyperX RMM asks only for the person's sign-in name, display name and e-mail address. Grant that once for everyone, and let Entra ID require MFA: HyperX RMM does not ask for its own authenticator code after a Microsoft sign-in.</p>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="en4-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="en4-cli">Azure CLI (CLI)</button></div>
+<div class="pane" id="en4-gui"><ol class="howto">
+<li>In the app registration open <b>API permissions</b>, click <b>Add a permission › Microsoft Graph › Delegated permissions</b>, tick <b>openid</b>, <b>profile</b> and <b>email</b>, then <b>Add permissions</b>.</li>
+<li>Click <b>Grant admin consent for</b> your organization and confirm.</li>
+<li>Require MFA: <b>Protection › Conditional Access › New policy</b>. Users: the two HyperX RMM groups. Target resources: the <b>HyperX RMM</b> app. Grant: <b>Require multifactor authentication</b>. Turn it <b>On</b>. (Without Entra ID P1, turn on <b>Security defaults</b> instead.)</li>
+</ol></div>
+<div class="pane" id="en4-cli" hidden><p>Conditional Access has no simple CLI; create the MFA policy in the GUI tab, item 3.</p><div class="code"><pre id="en4-code">az ad app permission add --id "$APP" --api 00000003-0000-0000-c000-000000000000 --api-permissions \
+  37f7f235-527c-4136-accd-4a02d197296e=Scope 14dad69e-099b-42c9-810b-d002981feec1=Scope 64a6cdd6-aab1-4aaf-94b8-3cc8405e90d0=Scope
+az ad app permission admin-consent --id "$APP"</pre><button type="button" class="small" data-copy="en4-code">Copy</button></div></div>
+</section>
+
+<section class="panel step"><h2><span>5</span>Connect</h2>
+<form id="en-form" class="grid2" autocomplete="off">
+<label>Directory (tenant) ID<input id="en-tenant" placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false"></label>
+<label>Application (client) ID<input id="en-client" placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false"></label>
+<label>Client secret value<input id="en-secret" type="password" autocomplete="new-password"><small class="hint" id="en-secret-hint" hidden>Saved. Leave empty to keep it.</small></label>
+<label>Secret expires (optional)<input id="en-expires" type="date"></label>
+</form>
+<div class="row"><button type="button" id="en-test">Test connection</button><span id="en-test-result" role="status"></span></div>
+<p class="muted small">The RMM server must reach <code>login.microsoftonline.com</code> on port 443.</p>
+</section>
+
+<section class="panel step"><h2><span>6</span>Map groups to roles</h2>
+<p>Paste a group's <b>Object ID</b> (or an app role value) and give it a name you will recognise. Only people in a mapped group can sign in.</p>
+<div id="en-groups" class="maps"></div>
+<button type="button" class="secondary" id="en-add">Add group</button>
+</section>
+
+<section class="panel step"><h2><span>7</span>Save</h2>
+<p>After saving, open HyperX RMM in a private browser window and click <b>Sign in with Microsoft</b> to try it.</p>
+<div class="row"><button type="button" id="en-save-on">Save and turn on</button><button type="button" class="secondary" id="en-save">Save, keep off</button><button type="button" class="secondary danger" id="en-off">Turn off</button></div>
+<p id="en-save-result" role="status"></p>
+</section>
+</div>
+
+<p id="message" role="status"></p></main></body></html>
+<!-- HX OPS SECURITY 3.1.0 · HX RMM DIRECTORY 1.0.0 -->

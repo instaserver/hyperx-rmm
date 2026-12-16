@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Node maintenance</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="maintenance.css?v=1.0.0"><script defer src="maintenance.js?v=1.0.0"></script></head>
+<body><!-- HX NODE MAINTENANCE 1.0.0 --><main>
+<header><div><div class="eyebrow">HYPERX RMM / VIRTUALIZATION</div><h1>Node maintenance <small>1.0.0</small></h1><p>Update and restart the nodes of your Proxmox VE cluster one at a time while the guests keep running: they move to the other nodes first and come back afterwards.</p></div>
+<div class="head-right"><span id="chip-state" class="chip">Checking…</span><span id="chip-cluster" class="chip">Cluster</span></div></header>
+<p id="message" role="status"></p>
+
+<section class="panel" id="run">
+<h2>Run</h2>
+<p class="muted small" id="run-intro">First run the readiness checks. They only read: cluster, HA, agents, node health, backups, replication and room on the other nodes. Nothing changes until you start maintenance.</p>
+<div id="node-pick" class="node-pick"></div>
+<label class="inline"><input type="checkbox" id="force"> Restart nodes even without updates</label>
+<div class="row" id="run-buttons"></div>
+</section>
+
+<section class="panel" id="checks-panel" hidden><h2>Readiness checks</h2><div class="table-wrap"><table class="grid"><thead><tr><th>Check</th><th>Result</th><th>Detail</th></tr></thead><tbody id="checks"></tbody></table></div></section>
+<section class="panel" id="plans-panel" hidden><h2>What moves where</h2><div id="plans"></div></section>
+<section class="panel" id="results-panel" hidden><h2>Nodes</h2><div class="table-wrap"><table class="grid"><thead><tr><th>Node</th><th>Result</th><th>Updates</th></tr></thead><tbody id="results"></tbody></table></div></section>
+<section class="panel" id="events-panel" hidden><h2>Activity</h2><ol id="events" class="events"></ol></section>
+
+<section class="panel" id="settings">
+<h2>Settings</h2>
+<div class="form">
+<label>Shut down during maintenance (VM IDs, comma separated)<input id="s-shutdown" placeholder="104, 110"><small class="muted">Guests that cannot move to another node (for example with USB or PCI passthrough). They are shut down cleanly before their node is updated and started again afterwards. HA guests always move with HA.</small></label>
+<p class="muted small">Steps before and after a node's restart (stop Portainer stacks, check a file server's SMB share, run a script, start the stacks again): in <a href="/#patches" target="_top">Patch management › Patching actions</a>, create an action and add the node to its devices. Before steps run before the node's guests move; a failure leaves the node untouched. After steps run once the node and its guests are back; a failure stops the run before the next node.</p>
+<label class="inline"><input type="checkbox" id="s-copy"> Allow moving VMs whose local disks are not replicated by copying the disks (can take hours for large disks)</label>
+<label class="inline"><input type="checkbox" id="s-backups"> Require a good backup from the last 26 hours for every running guest</label>
+<label class="inline"><input type="checkbox" id="s-force"> Restart nodes even without updates (default for scheduled runs)</label>
+<label class="inline"><input type="checkbox" id="s-notify"> Send notices (start, end, stop) through Administration › Notifications</label>
+<h3>Schedule</h3>
+<label class="inline"><input type="checkbox" id="s-enabled"> Run automatically every week</label>
+<div class="row"><label>Day<select id="s-day"></select></label><label>Time (server time)<input id="s-time" placeholder="02:00" size="6"></label><label>Start window (minutes)<input id="s-window" type="number" min="5" max="120" size="5"></label></div>
+<label>Nodes (empty: every node)<input id="s-nodes" placeholder="pve1, pve2"></label>
+<p class="muted small">A scheduled run starts only if its readiness checks pass inside the start window.</p>
+<div class="row end"><button type="button" id="s-save">Save settings</button></div>
+</div>
+</section>
+
+<section class="panel"><h2>History</h2><div class="table-wrap"><table class="grid"><thead><tr><th>Time</th><th>Result</th><th>Message</th></tr></thead><tbody id="history"></tbody></table></div></section>
+</main></body></html>

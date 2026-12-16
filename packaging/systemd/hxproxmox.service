@@ -1,0 +1,40 @@
+[Unit]
+Description=HyperX RMM Proxmox connector (VM status and snapshots)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hxproxmox
+Group=hxops-proxmox
+ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/proxmox/hxproxmox.py serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+StateDirectory=hyperx-rmm/proxmox
+StateDirectoryMode=0700
+RuntimeDirectory=hyperx-proxmox
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

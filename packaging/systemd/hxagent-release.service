@@ -1,0 +1,21 @@
+[Unit]
+Description=HyperX RMM agent distribution (behind Nginx Proxy Manager)
+After=network-online.target
+[Service]
+User=hxagent-release
+Group=hxagent-release
+ExecStart=/usr/bin/python3 /opt/hyperx-rmm/agent-release/server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=HyperX mirror status: read-only collection
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/hyperx-mirror-status/hxmirror_status.py collect
+TimeoutStartSec=55
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/hyperx-mirror-status

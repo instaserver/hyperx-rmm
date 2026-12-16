@@ -1,0 +1,810 @@
+#!/usr/bin/env python3
+import json, os, pathlib, socket, subprocess, sys, time
+BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.0.0'
+IS_PVE=pathlib.Path('/usr/bin/pveversion').is_file()
+ENV={**os.environ,'LC_ALL':'C','DEBIAN_FRONTEND':'noninteractive'}
+def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()
+def send(key,obj):
+    subprocess.run(['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','ConnectTimeout=10','-o','ClearAllForwardings=yes','-i',str(key),'hxsentinel@__HX_SERVER__'],input=json.dumps(obj).encode(),timeout=40,check=True)
+def ensure():
+    key=BASE/'id_ed25519'; boot=BASE/'bootstrap'
+    if not key.exists(): subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-f',str(key)],check=True,timeout=20)
+    if boot.exists():
+        send(boot,dict(host=HOST,kind='linux',public_key=run(['ssh-keygen','-y','-f',str(key)])))
+        boot.unlink()
+    return key
+
+def safe(fn,default=None):
+    try: return fn()
+    except Exception: return default
+
+def cpu():
+    def snap():
+        a=list(map(int,pathlib.Path('/proc/stat').read_text().splitlines()[0].split()[1:9])); return sum(a),a[3]+a[4]
+    a,b=snap(); time.sleep(.3); c,d=snap(); return max(0,min(100,100*(1-(d-b)/(c-a)))) if c>a else None
+
+def memory():
+    m={l.split(':')[0]:int(l.split()[1]) for l in pathlib.Path('/proc/meminfo').read_text().splitlines()}; return 100*(1-m['MemAvailable']/m['MemTotal'])
+
+def disks():
+    # Only explicit local filesystems; never touch remote SMB/autofs mounts.
+    d={}
+    for l in pathlib.Path('/proc/self/mountinfo').read_text().splitlines():
+        left,right=l.split(' - ',1); t=right.split()[0]; path=left.split()[4].replace('\\040',' ')
+        if t in ('ext4','xfs','btrfs','zfs') and len(path)<=120 and len(d)<64:
+            v=safe(lambda:os.statvfs(path));
+            if v and v.f_blocks: d[path]=100*(1-v.f_bavail/v.f_blocks)
+    return d
+
+def network():
+    rx=tx=0
+    for l in pathlib.Path('/proc/net/dev').read_text().splitlines()[2:]:
+        name,vals=l.split(':'); a=vals.split()
+        if name.strip()!='lo': rx+=int(a[0]); tx+=int(a[8])
+    return dict(rx=rx,tx=tx)
+
+def services():
+    # HyperX RMM: report the well-known infrastructure services that are installed here (HyperX Ops listed them per
+    # lab host name).
+    names=['ssh.service']; known=['pveproxy','pvedaemon','pvestatd','pve-cluster','corosync','pve-ha-lrm','pve-ha-crm','watchdog-mux','proxmox-backup','proxmox-backup-proxy','proxmox-datacenter-api','docker','nginx']
+    roles={HOST:[n for n in known if any(pathlib.Path(d,n+'.service').exists() for d in ('/lib/systemd/system','/usr/lib/systemd/system','/etc/systemd/system'))]}
+    names+= [n if '.' in n else n+'.service' for n in roles.get(HOST,[])]
+    d={}
+    for n in names:
+        v=safe(lambda:run(['systemctl','show',n,'-p','LoadState','-p','ActiveState','--value'],3),'').splitlines()
+        d[n]='not-installed' if 'not-found' in v else 'running' if 'active' in v else 'stopped' if 'inactive' in v or 'failed' in v else 'unknown'
+    return d
+
+# Advanced telemetry v1: local, read-only, bounded samples; no process arguments.
+def advanced_snapshot():
+    import re
+    p=pathlib.Path
+    net={}; disk={}; procs={}
+    for line in p('/proc/net/dev').read_text().splitlines()[2:]:
+        name,raw=line.split(':',1); name=name.strip(); a=raw.split()
+        if name!='lo': net[name]=(int(a[0]),int(a[8]))
+    for line in p('/proc/diskstats').read_text().splitlines():
+        a=line.split(); n=a[2]
+        if len(a)>=14 and re.fullmatch(r'(sd[a-z]+|nvme\d+n\d+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|mmcblk\d+|dm-\d+|md\d+)',n):
+            disk[n]=tuple(map(int,a[3:14]))
+    for entry in list(p('/proc').iterdir())[:20000]:
+        if not entry.name.isdecimal(): continue
+        try:
+            s=(entry/'stat').read_text(); end=s.rfind(')'); a=s[end+2:].split(); name=s[s.index('(')+1:end]
+            procs[int(entry.name)]=(name,int(a[11])+int(a[12]),int(a[19]),max(0,int(a[21]))*os.sysconf('SC_PAGE_SIZE'))
+        except (OSError,ValueError,IndexError):continue
+        if len(procs)>=4096:break
+    return net,disk,procs
+
+def delta(a,b): return b-a if b>=a else None
+
+def advanced_rates(first,second,seconds,cores,hz):
+    n0,d0,p0=first;n1,d1,p1=second
+    out={'interfaces':[],'disk_io':[],'processes':[]}
+    if not .1<=seconds<=30:return out
+    for name,(rx,tx) in sorted(n1.items())[:64]:
+        if name not in n0:continue
+        a,b=n0[name]; x,y=delta(a,rx),delta(b,tx)
+        if x is not None and y is not None:out['interfaces'].append(dict(name=name,rx_mbps=x*8/seconds/1e6,tx_mbps=y*8/seconds/1e6))
+    for name,v in sorted(d1.items())[:64]:
+        if name not in d0:continue
+        dif=[delta(a,b) for a,b in zip(d0[name],v)];r,_,rs,rt,w,_,ws,wt,_,busy,_=dif
+        if any(x is None for x in (r,rs,rt,w,ws,wt,busy)):continue
+        out['disk_io'].append(dict(name=name,read_mbps=rs*512/seconds/1e6,write_mbps=ws*512/seconds/1e6,read_iops=r/seconds,write_iops=w/seconds,read_ms=rt/r if r else None,write_ms=wt/w if w else None))
+    rows=[]
+    for pid,(name,ticks,start,rss) in p1.items():
+        old=p0.get(pid)
+        if not old or old[2]!=start or ticks<old[1]:continue
+        rows.append(dict(name=''.join(c if 32<=ord(c)!=127 else '?' for c in name)[:120] or '?',pid=pid,cpu_pct=min(100,100*(ticks-old[1])/hz/seconds/cores),rss_mb=rss/1048576))
+    # Preserve top CPU and top memory consumers, deduplicated, not an exhaustive inventory.
+    picked={r['pid']:r for r in sorted(rows,key=lambda r:r['cpu_pct'],reverse=True)[:15]+sorted(rows,key=lambda r:r['rss_mb'],reverse=True)[:15]}
+    out['processes']=sorted(picked.values(),key=lambda r:r['cpu_pct'],reverse=True)
+    return out
+
+def advanced():
+    import re,shutil
+    out={'interfaces':[],'disk_io':[],'processes':[],'sensors':[],'gpus':[]}
+    try:
+        t=time.monotonic(); a=advanced_snapshot();time.sleep(1);b=advanced_snapshot();out.update(advanced_rates(a,b,time.monotonic()-t,os.cpu_count() or 1,os.sysconf('SC_CLK_TCK')))
+    except Exception:pass
+    for hw in sorted(pathlib.Path('/sys/class/hwmon').glob('hwmon*'))[:32]:
+        chip=safe(lambda:(hw/'name').read_text().strip(),'unknown')
+        for f in sorted(hw.glob('temp*_input'))[:16]:
+            try:
+                v=float(f.read_text())/1000; label=safe(lambda:(hw/(f.stem.replace('_input','')+'_label')).read_text().strip(),f.stem)
+                if -100<=v<=250 and len(out['sensors'])<64:out['sensors'].append(dict(name=(hw.name+' '+chip+' '+label)[:120],temp_c=v))
+            except (OSError,ValueError):pass
+    # PCI/DRM hardware as exposed to this OS, including VMs; do not install drivers.
+    for card in sorted(pathlib.Path('/sys/class/drm').glob('card*'))[:32]:
+        if not re.fullmatch(r'card\d+',card.name):continue
+        dev=card/'device'
+        if not dev.exists():continue
+        vendor=safe(lambda:(dev/'vendor').read_text().strip(),'unknown'); device=safe(lambda:(dev/'device').read_text().strip(),'unknown')
+        if vendor=='0x10de' and shutil.which('nvidia-smi'):continue
+        out['gpus'].append(dict(name=card.name+' '+vendor+':'+device,util_pct=safe(lambda:float((dev/'gpu_busy_percent').read_text())),vram_mb=safe(lambda:float((dev/'mem_info_vram_used').read_text())/1048576),temp_c=None))
+    if shutil.which('nvidia-smi'):
+        try:
+            text=run(['nvidia-smi','--query-gpu=index,name,utilization.gpu,memory.used,temperature.gpu','--format=csv,noheader,nounits'],4)
+            for line in text.splitlines()[:16]:
+                idx,name,u,m,t=[x.strip() for x in line.split(',')];out['gpus'].append(dict(name=(idx+' '+name)[:120],util_pct=safe(lambda:float(u)),vram_mb=safe(lambda:float(m)),temp_c=safe(lambda:float(t))))
+        except Exception:pass
+    return out
+
+# HX OS REPORT: operating system for All Devices. Read only: /etc/os-release and, on Proxmox hosts, dpkg-query.
+OS_RELEASE_KEYS={'ID':'id','NAME':'name','VERSION_ID':'version_id','PRETTY_NAME':'pretty'}
+OS_PRODUCTS=(('pve-manager','Proxmox VE'),('proxmox-backup-server','Proxmox Backup Server'),('proxmox-datacenter-manager','Proxmox Datacenter Manager'))
+def os_info(path='/etc/os-release'):
+    import shlex
+    clean=lambda v:''.join(c for c in v if c.isprintable()).strip()[:120]
+    out={}
+    for line in pathlib.Path(path).read_text(errors='replace').splitlines()[:200]:
+        k,sep,v=line.strip().partition('=')
+        if sep and k in OS_RELEASE_KEYS:
+            v=clean(' '.join(safe(lambda:shlex.split(v),[])))
+            if v:out[OS_RELEASE_KEYS[k]]=v
+    raw=safe(lambda:subprocess.run(['dpkg-query','-W','-f','${Package} ${db:Status-Abbrev} ${Version}\n']+[p for p,_ in OS_PRODUCTS],capture_output=True,text=True,timeout=5,env=ENV).stdout,'')
+    found={}
+    for line in (raw or '').splitlines():
+        p=line.split()
+        if len(p)==3 and p[1]=='ii':found[p[0]]=clean(p[2])[:32]
+    for pkg,name in OS_PRODUCTS:
+        if found.get(pkg):out.update(product=name,product_version=found[pkg]);break
+    return out
+
+def heartbeat():
+    ntp=safe(lambda:run(['/usr/bin/timedatectl','show','-p','NTPSynchronized','--value'],3))
+    checks={'Time synchronization':'healthy' if ntp=='yes' else 'warning' if ntp=='no' else 'unknown'}
+    if IS_PVE:
+        raw=safe(lambda:run(['zpool','list','-H','-o','name,health'],8))
+        if raw:
+            for l in raw.splitlines():
+                n,h=l.split()[:2]; checks['ZFS '+n]='healthy' if h=='ONLINE' else 'critical'
+        else: checks['ZFS pool health']='unknown'
+        status=safe(lambda:run(['zpool','status','-x'],8)); checks['ZFS reported errors']='unknown' if status is None else 'healthy' if status=='all pools are healthy' else 'critical'
+    # Optional SMART checks: explicit local device list, no disk auto-discovery or self-tests.
+    cfg=safe(lambda:json.loads((BASE/'smart-devices.json').read_text()),[])
+    import re
+    if isinstance(cfg,list):
+        for dev in cfg[:8]:
+            if isinstance(dev,str) and re.fullmatch(r'/dev/(sd[a-z]+|nvme[0-9]+(?:n[0-9]+)?)',dev):
+                def smart():
+                    args=['smartctl','-H','-j']+(['-n','standby'] if '/sd' in dev else [])+[dev]
+                    x=subprocess.run(args,capture_output=True,text=True,timeout=4); return json.loads(x.stdout).get('smart_status',{}).get('passed')
+                v=safe(smart); checks['SMART '+dev]='healthy' if v is True else 'critical' if v is False else 'unknown'
+    return dict(mode='heartbeat',version=VERSION,cpu=safe(cpu),memory=safe(memory),disks=safe(disks,{}),uptime=safe(lambda:float(pathlib.Path('/proc/uptime').read_text().split()[0])),services=services(),checks=checks,network=safe(network,{}),advanced=safe(advanced,{}),os=safe(os_info,{}))
+
+def patch():
+    r=dict(mode='patch',ok=False)
+    try:
+        subprocess.run(['apt-get','-o','APT::Update::Error-Mode=any','-o','Acquire::Retries=1','update'],env=ENV,timeout=900,check=True,stdout=subprocess.DEVNULL)
+        lines=[x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x]
+        r.update(ok=True,pending=len(lines),items=lines[:300],reboot=pathlib.Path('/run/reboot-required').exists())
+        try:patch_record(lines,True)
+        except Exception:print('Patch inventory not recorded',file=sys.stderr)
+    except Exception:
+        print('APT scan unsuccessful',file=sys.stderr)
+        try:patch_record([],False,'APT scan unsuccessful')
+        except Exception:pass
+    return r
+# HX Command: committed payload only. No shell or supplied executable/arguments.
+COMMAND_PUB='__HX_COMMAND_PEM_B64__'
+def command_transport(key,obj):
+    obj.update(host=HOST,kind='linux')
+    args=['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','ConnectTimeout=6','-o','ClearAllForwardings=yes','-i',str(key),'hxsentinel@__HX_SERVER__']
+    raw=subprocess.run(args,input=json.dumps(obj).encode(),capture_output=True,check=True,timeout=65 if obj.get('mode')=='command_wait' else 15).stdout
+    if len(raw)>65536:raise ValueError('Command response too large')
+    return json.loads(raw)
+def verify_command(env,now):
+    import base64,re,tempfile
+    raw=base64.b64decode(env['manifest'],validate=True);sig=base64.b64decode(env['signature'],validate=True)
+    if len(raw)>4096 or len(sig)!=384:raise ValueError('Command envelope invalid')
+    with tempfile.TemporaryDirectory(dir=BASE,prefix='.command-') as td:
+        p=pathlib.Path(td);(p/'pub').write_bytes(base64.b64decode(COMMAND_PUB,validate=True));(p/'sig').write_bytes(sig);(p/'manifest').write_bytes(raw)
+        subprocess.run(['/usr/bin/openssl','dgst','-sha256','-verify',str(p/'pub'),'-signature',str(p/'sig'),str(p/'manifest')],check=True,capture_output=True,timeout=5)
+    j=json.loads(raw)
+    if set(j)!={'schema','id','host','kind','action','issued','expires'} or j['schema']!='hx-command-v1' or j['host']!=HOST or j['kind']!='linux' or not isinstance(j['id'],str) or not re.fullmatch('[0-9a-f]{32}',j['id']) or not valid_action(j['action']) or type(j['issued']) is not int or type(j['expires']) is not int or not (j['issued']<=now+30 and now<j['expires']<=j['issued']+120):raise ValueError('Invalid command target, action or lifetime')
+    return j
+FIXED_ACTIONS={'diagnostics','services','patch_scan','patch_inventory','patch_status','service_inventory','process_inventory','time_health','agent_status','agent_logs','force_update','heartbeat_now','pve_node_status'}
+# Hosts marked as infrastructure in HyperX RMM Settings (protected_hosts), rendered into the payload when published.
+PROTECTED_HOST=r'__HX_PROTECTED_RE__'
+PROTECTED_SERVICE=r'(?i)(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)'
+def valid_action(action):
+    import re
+    if not isinstance(action,str):return False
+    if action in FIXED_ACTIONS:return True
+    if action.startswith(('patch_install:','patch_reboot:')):return bool((re.fullmatch(PATCH_INSTALL_RE,action) or re.fullmatch(PATCH_REBOOT_RE,action)) and not re.match(PATCH_LIFECYCLE_HOST,HOST) and not IS_PVE)
+    if action.startswith('pve_'):return IS_PVE and pve_wire(action) is not None
+    if action.startswith('process_stop:'):
+        m=re.fullmatch(r'process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})',action)
+        return bool(m and int(m[1])>1 and not re.match(PROTECTED_HOST,HOST) and not re.search(PROTECTED_SERVICE,m[3]) and not re.search(r'(?i)(?:init|bash|sh$|python|perl|ruby|node|java|sudo|login|cron|apt|dpkg|qemu|kvm|rsync)',m[3]))
+    verb,sep,name=action.partition(':')
+    return bool(sep and verb in ('service_start','service_stop','service_restart') and not re.match(PROTECTED_HOST,HOST) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}',name) and name.endswith('.service') and not re.search(PROTECTED_SERVICE,name))
+def component_status():
+    rows=[]
+    for n in ('hxagent-heartbeat.service','hxagent-patch.service','hxagent-update.service','hxagent-command.service','hxagent-update.timer'):
+        text=safe(lambda:run(['/usr/bin/systemctl','show',n,'-p','ActiveState','-p','SubState','-p','Result','-p','ExecMainStatus','-p','NextElapseUSecRealtime','-p','ExecMainExitTimestamp'],3))
+        rows.append(dict(unit=n,properties=dict(line.split('=',1) for line in (text or '').splitlines() if '=' in line),observed=text is not None))
+    return {'version':VERSION,'updates_disabled':(BASE/'updates.disabled').exists(),'components':rows,'retry':safe(lambda:json.loads((BASE/'update-retry.json').read_text()))}
+def request_component(unit):
+    if unit=='hxagent-update.service' and (BASE/'updates.disabled').exists():raise RuntimeError('Updates disabled')
+    state=run(['/usr/bin/systemctl','show',unit,'-p','ActiveState','--value'],3)
+    if state in ('active','activating','reloading','deactivating'):return {'request':'already active','component':unit}
+    subprocess.run(['/usr/bin/systemctl','start','--no-block',unit],check=True,timeout=10,capture_output=True)
+    return {'request':'accepted','component':unit,'completion':'Request accepted; inspect agent status / Fleet for completion'}
+def process_identity(pid):
+    import hashlib
+    p=pathlib.Path('/proc')/str(pid)
+    stat=(p/'stat').read_text().rsplit(')',1)[1].split()
+    status=(p/'status').read_text().splitlines()
+    uids=[int(x) for x in next(l for l in status if l.startswith('Uid:')).split()[1:]]
+    # Exclude privileged processes and system-managed services. Only non-root user processes.
+    if min(uids)<1000:raise ValueError('Privileged or system process')
+    cgroup=(p/'cgroup').read_text()
+    if '/system.slice/' in cgroup or '/init.scope' in cgroup:raise ValueError('System-managed process')
+    exe=os.readlink(p/'exe');name=pathlib.Path(exe).name
+    boot=pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    digest=hashlib.sha256(json.dumps([boot,pid,stat[19],uids,exe],separators=(',',':')).encode()).hexdigest()
+    return name,digest
+
+def stop_process(action):
+    import signal,select
+    if not valid_action(action):raise ValueError('Process action prohibited')
+    _,rawpid,identity,name=action.split(':');pid=int(rawpid)
+    if not hasattr(os,'pidfd_open') or not hasattr(signal,'pidfd_send_signal'):raise RuntimeError('Safe process handles unavailable')
+    fd=os.pidfd_open(pid)
+    try:
+        poller=select.poll();poller.register(fd,select.POLLIN)
+        if poller.poll(0):raise ProcessLookupError('Process exited')
+        if process_identity(pid)!=(name,identity):raise ValueError('Process identity changed; refresh inventory')
+        signal.pidfd_send_signal(fd,signal.SIGTERM)
+        exited=bool(poller.poll(3000))
+        return {'pid':pid,'executable':name,'request':'SIGTERM sent','exited':exited,'completion':'Exited' if exited else 'Still running; no forced kill performed'}
+    finally:os.close(fd)
+
+# HX NODE MAINTENANCE 1.10.0: Proxmox VE node actions for HyperX RMM rolling node maintenance. Proxmox VE hosts only.
+# Every change is a signed ticket that the server issues only while a maintenance run is waiting to send it.
+PVE_WIRES=(('plan',r'pve_plan:([0-9a-f]{32})'),('upgrade',r'pve_upgrade:([0-9a-f]{32})'),('reboot',r'pve_reboot:([0-9a-f]{32})'),
+           ('maint',r'pve_maint:([0-9a-f]{32}):(on|off)'),('guest',r'pve_guest:([0-9a-f]{32}):([1-9][0-9]{2,8}):(shutdown|start)'))
+PVE_SERVICES=('pve-cluster','corosync','pvedaemon','pveproxy','pvestatd','pve-ha-lrm','pve-ha-crm')
+def pve_wire(action):
+    import re
+    for name,rx in PVE_WIRES:
+        m=re.fullmatch(rx,action)
+        if m:return name,m.groups()
+    return None
+def pve_node():return socket.gethostname().split('.')[0]
+def pve_apt_plan(text):
+    import re
+    found=re.findall(r'^\s*(\d+) upgraded, (\d+) newly installed, (\d+) to remove and (\d+) not upgraded\.\s*$',text,re.M)
+    if len(found)!=1:raise RuntimeError('APT simulation summary missing or ambiguous')
+    up,new,rm,held=map(int,found[0])
+    if rm or re.search(r'^\s*Remv\s',text,re.M):raise RuntimeError('APT proposes package removals; review the node by hand')
+    if bool(up or new)!=bool(re.search(r'^\s*Inst\s',text,re.M)):raise RuntimeError('APT simulation lines disagree with its summary')
+    return dict(upgraded=up,installed=new,held=held,changes=up+new)
+def pve_op_last():
+    try:last=json.loads((BASE/'pve-op.json').read_text())
+    except (OSError,ValueError):return None
+    if last.get('state')=='running' and not pve_op_locked() and time.time()-(last.get('started') or 0)>120:last.update(state='failed',error='Stopped unexpectedly')
+    return last
+def pve_op_locked():
+    import fcntl
+    with (BASE/'pve-op.lock').open('a+b') as f:
+        try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return True
+        fcntl.flock(f,fcntl.LOCK_UN);return False
+def pve_node_status():
+    import re
+    out=dict(agent_version=VERSION,is_pve=IS_PVE,node=pve_node(),boot_id=safe(lambda:pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip()),
+             boot_epoch=patch_boot_epoch(),reboot_required=patch_reboot_pending(),kernel=os.uname().release,op=pve_op_last())
+    if not IS_PVE:return out
+    out['pveversion']=safe(lambda:run(['/usr/bin/pveversion'],20),'')[:200]
+    out['services']={n:(safe(lambda n=n:subprocess.run(['/usr/bin/systemctl','is-active',n+'.service'],capture_output=True,text=True,timeout=10).stdout.strip(),'unknown') or 'unknown') for n in PVE_SERVICES}
+    pools=safe(lambda:run(['/usr/sbin/zpool','list','-H','-o','name'],20).split(),None) if pathlib.Path('/usr/sbin/zpool').exists() else []
+    out['zfs']=None if pools is None else ('none' if not pools else safe(lambda:run(['/usr/sbin/zpool','status','-x'],30),'unknown')[:400])
+    out['dpkg_audit']=safe(lambda:subprocess.run(['/usr/bin/dpkg','--audit'],capture_output=True,text=True,timeout=60,env=ENV).stdout.strip(),'unknown')[:400]
+    q=safe(lambda:run(['/usr/bin/pvecm','status'],20),'')
+    out['quorate']=bool(re.search(r'^Quorate:\s+Yes\s*$',q,re.M))
+    return out
+def pve_action(action):
+    if action=='pve_node_status':return pve_node_status()
+    w=pve_wire(action)
+    if not IS_PVE or not w:raise ValueError('Node maintenance action prohibited')
+    name,g=w;run_id=g[0]
+    if name in ('plan','upgrade'):
+        if pve_op_locked():raise RuntimeError('A node maintenance step is still running')
+        atomic_json(BASE/'pve-op.json',dict(run=run_id,op=name,state='running',started=int(time.time()),ended=None,error=None,agent_version=VERSION))
+        subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-pve-%s-%s'%(name,run_id[:12]),'--description=HyperX RMM node maintenance '+name,
+                        '/usr/bin/python3',str(BASE/'agent.py'),'pveop',name,run_id],check=True,timeout=20,capture_output=True)
+        return dict(started=name,run=run_id)
+    if name=='maint':
+        p=subprocess.run(['/usr/sbin/ha-manager','crm-command','node-maintenance','enable' if g[1]=='on' else 'disable',pve_node()],capture_output=True,text=True,timeout=60,env=ENV)
+        if p.returncode!=0:raise RuntimeError('ha-manager: '+(p.stderr or p.stdout).strip()[-300:])
+        return dict(maintenance=g[1],node=pve_node())
+    if name=='reboot':
+        if pve_op_locked():raise RuntimeError('A node maintenance step is still running')
+        p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit=hx-pve-reboot-'+run_id[:12],'--description=HyperX RMM node maintenance restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True,text=True)
+        if p.returncode!=0 and 'already' not in (p.stderr or '').lower():raise RuntimeError('Restart could not be scheduled')
+        return dict(reboot='scheduled',delay_seconds=10,boot_epoch=patch_boot_epoch())
+    vmid=g[1];tool='/usr/sbin/qm' if pathlib.Path('/etc/pve/qemu-server/%s.conf'%vmid).exists() else '/usr/sbin/pct' if pathlib.Path('/etc/pve/lxc/%s.conf'%vmid).exists() else None
+    if not tool:raise RuntimeError('Guest %s is not on this node'%vmid)
+    args=[tool,'shutdown',vmid,'--timeout','170'] if g[2]=='shutdown' else [tool,'start',vmid]
+    if tool.endswith('/qm') and g[2]=='shutdown':args+=['--forceStop','0']
+    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-pve-guest-%s-%s'%(vmid,run_id[:8]),'--description=HyperX RMM node maintenance guest '+g[2]]+args,check=True,timeout=20,capture_output=True)
+    return dict(guest=int(vmid),request=g[2])
+def pve_op_run(name,run_id):
+    import fcntl
+    with (BASE/'pve-op.lock').open('a+b') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        st=dict(run=run_id,op=name,state='running',started=int(time.time()),ended=None,error=None,agent_version=VERSION)
+        atomic_json(BASE/'pve-op.json',st)
+        try:
+            if name=='plan':
+                p=subprocess.run(['/usr/bin/apt-get','-o','APT::Update::Error-Mode=any','update'],capture_output=True,text=True,timeout=600,env=ENV)
+                if p.returncode!=0:raise RuntimeError('apt-get update failed: '+(p.stderr or p.stdout)[-400:])
+                p=subprocess.run(['/usr/bin/apt-get','-s','dist-upgrade'],capture_output=True,text=True,timeout=180,env=ENV)
+                if p.returncode!=0:raise RuntimeError('APT simulation failed: '+(p.stderr or p.stdout)[-400:])
+                st['plan']=pve_apt_plan(p.stdout);st['plan']['reboot_required']=patch_reboot_pending();st['output']=p.stdout[-6000:]
+            else:
+                p=subprocess.run(['/usr/bin/apt-get','-y','--no-remove','-o','Dpkg::Options::=--force-confdef','-o','Dpkg::Options::=--force-confold','dist-upgrade'],
+                                 capture_output=True,text=True,timeout=5400,env={**ENV,'NEEDRESTART_MODE':'a'})
+                st['output']=(p.stdout+p.stderr)[-6000:]
+                if p.returncode!=0:raise RuntimeError('apt-get dist-upgrade failed (%d)'%p.returncode)
+                audit=subprocess.run(['/usr/bin/dpkg','--audit'],capture_output=True,text=True,timeout=60,env=ENV).stdout.strip()
+                if audit:raise RuntimeError('dpkg audit not clean after the upgrade: '+audit[:300])
+                st['reboot_required']=patch_reboot_pending()
+            st.update(state='done',ended=int(time.time()))
+        except Exception as e:
+            st.update(state='failed',ended=int(time.time()),error=str(e)[:600])
+        atomic_json(BASE/'pve-op.json',st)
+
+def command_action(action,r):
+    if action=='pve_node_status' or action.startswith('pve_'):return pve_action(action)
+    if action=='patch_inventory':return patch_inventory()
+    if action=='patch_status':return patch_status()
+    if action.startswith('patch_install:'):return patch_install(action)
+    if action.startswith('patch_reboot:'):return patch_reboot(action)
+    if action.startswith('process_stop:'):return stop_process(action)
+    if action=='service_inventory':
+        lines=run(['/usr/bin/systemctl','list-units','--type=service','--all','--no-legend','--no-pager','--plain'],12).splitlines()
+        rows=[]
+        for line in lines:
+            parts=line.split(None,4)
+            if len(parts)>=4:rows.append(dict(name=parts[0][:96],load=parts[1][:24],state=parts[2][:24],substate=parts[3][:24]))
+        return {'services':rows[:180],'total':len(rows),'truncated':len(rows)>180,'scope':'Loaded systemd service units'}
+    if action=='process_inventory':
+        lines=run(['/usr/bin/ps','-eo','pid=,pcpu=,rss=,comm=','--sort=-rss'],10).splitlines();rows=[]
+        for line in lines[:100]:
+            parts=line.split(None,3)
+            if len(parts)==4:
+                row=dict(pid=int(parts[0]),cpu_percent_lifetime=float(parts[1]),rss_kib=int(parts[2]),name=parts[3][:80])
+                identity=safe(lambda:process_identity(row['pid']))
+                if identity and valid_action(f'process_stop:{row["pid"]}:{identity[1]}:{identity[0]}'):row.update(executable=identity[0],identity=identity[1])
+                rows.append(row)
+        return {'processes':rows,'total':len(lines),'truncated':len(lines)>100,'scope':'Top 100 by RSS; CPU is lifetime average, not interval usage'}
+    if action=='time_health':
+        t=safe(lambda:run(['/usr/bin/timedatectl','show','-p','NTPSynchronized','-p','NTP','-p','Timezone'],5)); details=safe(lambda:run(['/usr/bin/timedatectl','timesync-status'],5))
+        chrony=safe(lambda:run(['/usr/bin/chronyc','tracking'],5)) if pathlib.Path('/usr/bin/chronyc').exists() else None
+        return {'system_time_epoch':time.time(),'time_status':t,'timesyncd':details,'chrony':chrony,'note':'Provider output; null means unavailable, not synchronized'}
+    if action=='agent_status':return component_status()
+    if action=='agent_logs':
+        # Only fixed agent unit status and recent known updater outcomes, no arbitrary log paths.
+        raw=run(['/usr/bin/journalctl','-u','hxagent-update.service','-n','40','--no-pager','-o','short-iso'],10)
+        rows=[]
+        for line in raw.splitlines():
+            for prefix in ('Agent updated to','New release available; agent busy','Update failed; current agent retained','Updates disabled','Enrollment incomplete'):
+                if prefix in line:rows.append(line[:line.index(prefix)]+prefix+(line[line.index(prefix)+len(prefix):][:30] if prefix=='Agent updated to' else ''));break
+        return {'update_events':rows[-25:],'components':component_status(),'scope':'Recognized updater outcomes; unrecognized messages omitted'}
+    if action=='heartbeat_now':return request_component('hxagent-heartbeat.service')
+    if action=='force_update':return {'request':'deferred until command lock released'}
+    if ':' in action and valid_action(action):
+        verb,name=action.split(':',1);state=run(['/usr/bin/systemctl','show',name,'-p','Id','-p','LoadState'],4)
+        properties=dict(l.split('=',1) for l in state.splitlines() if '=' in l)
+        if properties.get('Id')!=name or properties.get('LoadState')!='loaded':raise RuntimeError('Service not loaded or alias')
+        subprocess.run(['/usr/bin/systemctl',verb.removeprefix('service_'),'--no-block','--',name],check=True,timeout=10,capture_output=True)
+        return {'service':name,'operation':verb,'request':'accepted','completion':'Check service inventory for actual state'}
+    if action=='diagnostics':
+        if not 0<=time.time()-r.get('sampled',0)<=240:raise ValueError('Heartbeat cache stale')
+        return {k:r.get(k) for k in ('sampled','cpu','memory','uptime','disks','network','checks')}
+    if action=='services':return {'services':services()}
+    if action=='patch_scan':
+        state=run(['/usr/bin/systemctl','show','hxagent-patch.service','-p','ActiveState','--value'])
+        if state in ('active','activating','reloading','deactivating'):return {'scan':'already running or transitioning','completion':'See patch compliance after scan'}
+        subprocess.run(['/usr/bin/systemctl','start','--no-block','hxagent-patch.service'],check=True,timeout=10,capture_output=True)
+        return {'scan':'requested','completion':'Request accepted, not a completed scan'}
+    raise ValueError('Unsupported action')
+def atomic_json(path,obj):
+    import tempfile
+    with tempfile.NamedTemporaryFile(mode='w',dir=BASE,prefix='.command-data-',delete=False) as f:
+        json.dump(obj,f,allow_nan=False);f.flush();os.fsync(f.fileno());tmp=f.name
+    os.replace(tmp,path)
+
+# HX PATCH CENTER 1.8.0: Linux patch management (APT, exact package versions, signed tickets only)
+PATCH_LIST_MAX=120; PATCH_INSTALL_MAX=100
+PATCH_INSTALL_RE=r'patch_install:([0-9a-f]{32}):r([01]):([0-9a-f]{32}(?:,[0-9a-f]{32}){0,99})'
+PATCH_REBOOT_RE=r'patch_reboot:([0-9a-f]{32})'
+# Proxmox VE nodes are never patched through Patch Center (cluster and HA need a rolling, evacuating sequence).
+PATCH_LIFECYCLE_HOST=r'(?!)'
+PATCH_REBOOT_PKG=r'^(?:linux-(?:image|modules)|proxmox-kernel|pve-kernel|libc6$|systemd$|dbus$|libssl|openssl$|intel-microcode|amd64-microcode)'
+PATCH_LINE=r'([a-z0-9][a-z0-9+.-]*)/(\S+) (\S+) (\S+) \[upgradable from: (\S+)\]'
+def patch_id(name,version):
+    import hashlib
+    return hashlib.sha256((name+'='+version).encode()).hexdigest()[:32]
+def patch_boot_epoch():
+    for line in pathlib.Path('/proc/stat').read_text().splitlines():
+        if line.startswith('btime '):return int(line.split()[1])
+    return None
+def patch_reboot_pending():return pathlib.Path('/run/reboot-required').exists()
+def patch_disabled():return (BASE/'patches.disabled').exists()
+def patch_rows(lines):
+    import re
+    rows=[]
+    for line in lines:
+        m=re.fullmatch(PATCH_LINE,line.strip())
+        if not m:continue
+        name,archives,new,arch,old=m.groups();sec='security' in archives.lower()
+        rows.append(dict(i=patch_id(name,new),k='',t=(name+' '+old+' -> '+new)[:100],c='Security Updates' if sec else 'Updates',s='Security' if sec else '',m=0,
+                         r=1 if re.match(PATCH_REBOOT_PKG,name) else 0,d=0,p=0,name=name,version=new,current=old,archive=archives[:80]))
+    rows.sort(key=lambda x:(x['c']!='Security Updates',x['name']))
+    return rows
+def patch_record(lines,ok,error=''):
+    rows=patch_rows(lines) if ok else []
+    atomic_json(BASE/'patch-inventory.json',dict(available=True,ok=ok,scanned=int(time.time()),total=len(rows),error=error[:300],rows=rows))
+def patch_locked():
+    import fcntl
+    with (BASE/'patch-install.lock').open('a+b') as f:
+        try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return True
+        fcntl.flock(f,fcntl.LOCK_UN);return False
+def patch_inventory():
+    out=dict(available=False,agent_version=VERSION,reboot_pending=patch_reboot_pending(),boot_epoch=patch_boot_epoch(),disabled=patch_disabled())
+    try:inv=json.loads((BASE/'patch-inventory.json').read_text())
+    except (OSError,ValueError):return out
+    rows=inv.get('rows') or []
+    out.update(available=True,ok=inv.get('ok') is True,scanned=inv.get('scanned'),total=len(rows),truncated=len(rows)>PATCH_LIST_MAX,error=inv.get('error') or '',
+               updates=[{k:x[k] for k in ('i','k','t','c','s','m','r','d','p')} for x in rows[:PATCH_LIST_MAX]])
+    return out
+def patch_last():
+    try:last=json.loads((BASE/'patch-install.json').read_text())
+    except (OSError,ValueError):return None
+    if last.get('state') in ('starting','running') and not patch_locked() and time.time()-(last.get('started') or 0)>120:
+        last.update(state='interrupted',phase='done',error=last.get('error') or 'Installer stopped unexpectedly')
+    return last
+def patch_status():
+    last=patch_last()
+    return dict(agent_version=VERSION,running=patch_locked() or bool(last and last.get('state') in ('starting','running')),reboot_pending=patch_reboot_pending(),boot_epoch=patch_boot_epoch(),disabled=patch_disabled(),last=last)
+def patch_install(action):
+    import re
+    m=re.fullmatch(PATCH_INSTALL_RE,action)
+    if not m or re.match(PATCH_LIFECYCLE_HOST,HOST) or IS_PVE:raise ValueError('Patch action prohibited')
+    if patch_disabled():raise RuntimeError('Patching disabled on this endpoint')
+    if patch_status()['running']:raise RuntimeError('A patch installation is still running')
+    dep,reboot,ids=m[1],m[2],m[3].split(',')
+    try:rows={x['i']:x for x in json.loads((BASE/'patch-inventory.json').read_text()).get('rows') or []}
+    except (OSError,ValueError):rows={}
+    items=[dict(id=i,name=rows[i]['name'],version=rows[i]['version'],title=rows[i]['t']) if i in rows else dict(id=i) for i in ids]
+    atomic_json(BASE/'patch-plan.json',dict(deployment=dep,reboot='if_required' if reboot=='1' else 'never',items=items))
+    atomic_json(BASE/'patch-install.json',dict(deployment=dep,state='starting',phase='starting',started=int(time.time()),reboot_policy='if_required' if reboot=='1' else 'never',requested=len(ids),results=[],agent_version=VERSION))
+    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-patch-install-'+dep[:12],'--description=HyperX Patch Center install '+dep[:8],
+                    '/usr/bin/python3',str(BASE/'agent.py'),'patchinstall',dep],check=True,timeout=20,capture_output=True)
+    return dict(install='started',deployment=dep,updates=len(ids),reboot_policy='if_required' if reboot=='1' else 'never')
+def patch_reboot(action):
+    import re
+    m=re.fullmatch(PATCH_REBOOT_RE,action)
+    if not m or re.match(PATCH_LIFECYCLE_HOST,HOST) or IS_PVE:raise ValueError('Patch action prohibited')
+    if patch_disabled():raise RuntimeError('Patching disabled on this endpoint')
+    if patch_locked():raise RuntimeError('A patch installation is still running')
+    unit='hx-patch-reboot-'+m[1][:12]
+    p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit='+unit,'--description=HyperX Patch Center restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True,text=True)
+    if p.returncode!=0 and 'already' not in (p.stderr or '').lower():raise RuntimeError('Restart could not be scheduled')
+    return dict(reboot='scheduled' if p.returncode==0 else 'already_scheduled',delay_seconds=10,boot_epoch=patch_boot_epoch())
+def patch_installed(name):
+    p=subprocess.run(['/usr/bin/dpkg-query','-W','-f=${Status}\t${Version}',name],capture_output=True,text=True,timeout=20,env=ENV)
+    if p.returncode!=0:return None
+    status,_,version=p.stdout.partition('\t')
+    return version if status.endswith(' installed') else None
+def patch_ge(a,b):return subprocess.run(['/usr/bin/dpkg','--compare-versions',a,'ge',b],timeout=10).returncode==0
+def patch_install_run(dep):
+    import fcntl
+    with (BASE/'patch-install.lock').open('a+b') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        plan=json.loads((BASE/'patch-plan.json').read_text())
+        if plan.get('deployment')!=dep:raise RuntimeError('Plan does not match this deployment')
+        st=dict(deployment=dep,state='running',phase='installing',started=int(time.time()),ended=None,reboot_policy=plan['reboot'],requested=len(plan['items']),results=[],
+                reboot_required=False,reboot='none',error=None,agent_version=VERSION)
+        atomic_json(BASE/'patch-install.json',st)
+        results={};todo=[]
+        for x in plan['items']:
+            cur=patch_installed(x['name']) if x.get('name') else None
+            if not x.get('name') or cur is None or patch_ge(cur,x['version']):
+                results[x['id']]=dict(id=x['id'],kb='',title=x.get('title') or '',result='not_applicable',hresult=0,reboot=False)
+            else:todo.append(x)
+        if todo:
+            spec=[x['name']+'='+x['version'] for x in todo]
+            opts=['-o','Dpkg::Options::=--force-confdef','-o','Dpkg::Options::=--force-confold','-o','APT::Get::Upgrade-Allow-New=false']
+            env={**ENV,'NEEDRESTART_MODE':'a','APT_LISTCHANGES_FRONTEND':'none'}
+            sim=subprocess.run(['/usr/bin/apt-get','-s','install','--only-upgrade','--no-install-recommends',*spec],capture_output=True,text=True,timeout=600,env=env)
+            removes=[l.split()[1] for l in sim.stdout.splitlines() if l.startswith('Remv ')]
+            if sim.returncode!=0:st['error']='APT could not plan the upgrade (a version may no longer be available; scan again): '+((sim.stderr or sim.stdout).strip().splitlines() or [''])[-1][:200]
+            elif removes:st['error']='Refused: the upgrade would remove '+', '.join(removes[:8])
+            else:
+                st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
+                p=subprocess.run(['/usr/bin/apt-get','-y','-q','install','--only-upgrade','--no-install-recommends',*opts,*spec],capture_output=True,text=True,timeout=5400,env=env)
+                if p.returncode!=0:st['error']='apt-get exit '+str(p.returncode)+': '+((p.stderr or p.stdout).strip().splitlines() or [''])[-1][:200]
+            for x in todo:
+                cur=patch_installed(x['name']);ok=cur is not None and patch_ge(cur,x['version'])
+                results[x['id']]=dict(id=x['id'],kb='',title=x.get('title') or '',result='succeeded' if ok else 'failed',hresult=0,reboot=False)
+        st['results']=[results[x['id']] for x in plan['items']]
+        good=sum(r['result']=='succeeded' for r in st['results']);bad=sum(r['result']=='failed' for r in st['results'])
+        st['state']='failed' if bad and not good else 'partial' if bad else 'succeeded'
+        st['reboot_required']=patch_reboot_pending();st['ended']=int(time.time());st['phase']='done'
+        if st['reboot_required'] and plan['reboot']=='if_required':
+            p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit=hx-patch-reboot-'+dep[:12],'--description=HyperX Patch Center restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True)
+            st['reboot']='scheduled' if p.returncode==0 else 'failed';st['reboot_at']=st['ended']+10
+        elif st['reboot_required']:st['reboot']='required'
+        atomic_json(BASE/'patch-install.json',st)
+        # A fresh inventory so Patch Center sees what is left.
+        try:
+            lines=[x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x];patch_record(lines,True)
+        except Exception:pass
+
+NEXT_UPDATE_SIGNAL=0.0
+FALLBACK_CONFIGURED=False
+VERSION_PATTERN=r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})'
+def newer_release(v):
+    import re
+    return isinstance(v,str) and re.fullmatch(VERSION_PATTERN,v) and tuple(map(int,v.split('.')))>tuple(map(int,VERSION.split('.')))
+def configure_update_fallback():
+    global FALLBACK_CONFIGURED
+    if FALLBACK_CONFIGURED:return
+    timer=pathlib.Path('/etc/systemd/system/hxagent-update.timer')
+    service=pathlib.Path('/etc/systemd/system/hxagent-update.service')
+    expected_timer="[Unit]\nDescription=HyperX RMM Agent update cadence\n[Timer]\nOnCalendar=*-*-* *:*:00\nAccuracySec=1s\nPersistent=false\n[Install]\nWantedBy=timers.target\n"
+    expected_service="[Unit]\nDescription=HyperX RMM Agent signed update check\nAfter=network-online.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/python3 /opt/hyperx-agent/update.py\nTimeoutStartSec=300\nUMask=0077\n"
+    if timer.read_text()!=expected_timer or service.read_text()!=expected_service:raise RuntimeError('Existing updater unit differs; retaining schedule')
+    d=timer.with_name(timer.name+'.d');d.mkdir(mode=0o755,exist_ok=True)
+    drop=d/'90-hx-release-watch.conf';content="[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:00/2:00\n"
+    if drop.exists() and drop.read_text() not in (content,content.replace('00/2:00','00/15:00')):raise RuntimeError('Existing fallback configuration differs')
+    if drop.exists() and drop.read_text()==content:FALLBACK_CONFIGURED=True;return
+    temp=drop.with_suffix('.tmp');temp.write_text(content);os.chmod(temp,0o644);os.replace(temp,drop)
+    subprocess.run(['/usr/bin/systemctl','daemon-reload'],check=True,timeout=20,capture_output=True)
+    # Restart timer only, never stop an active update service.
+    subprocess.run(['/usr/bin/systemctl','restart','hxagent-update.timer'],check=True,timeout=20,capture_output=True)
+    FALLBACK_CONFIGURED=True
+
+def handle_release_hint(response,expected):
+    global NEXT_UPDATE_SIGNAL
+    import hashlib
+    if response.get('release_watch') is not True:return
+    if expected is None or hashlib.sha256((BASE/'agent.py').read_bytes()).digest()!=expected:return
+    if (BASE/'updates.disabled').exists():return
+    target=response.get('update_available')
+    if newer_release(target) and time.monotonic()>=NEXT_UPDATE_SIGNAL:
+        NEXT_UPDATE_SIGNAL=time.monotonic()+20
+        try:
+            result=request_component('hxagent-update.service');atomic_json(BASE/'update-retry.json',dict(target=target,attempt_epoch=time.time(),**result))
+        except Exception as e:
+            atomic_json(BASE/'update-retry.json',dict(target=target,attempt_epoch=time.time(),request='failed',error=type(e).__name__));raise
+        print('Stable release notification:',target,flush=True)
+    if not FALLBACK_CONFIGURED:
+        try:configure_update_fallback()
+        except Exception as e:print('Retaining existing update schedule:',type(e).__name__,file=sys.stderr,flush=True)
+
+def handle_tls(response):
+    # The server's current certificate for its HTTPS update channel, sent over the authenticated SSH channel when
+    # its certificate is not publicly trusted ('' once it is). update.py trusts it next to the public CAs.
+    import hashlib,ssl
+    t=response.get('tls')
+    if not isinstance(t,dict) or not isinstance(t.get('pem'),str) or not isinstance(t.get('sha256'),str):return
+    if t['pem']:
+        der=ssl.PEM_cert_to_DER_cert(t['pem'])
+        if len(der)>16384 or hashlib.sha256(der).hexdigest().upper()!=t['sha256']:raise ValueError('Certificate hint invalid')
+    new={'pem':t['pem'],'sha256':t['sha256']};path=BASE/'tls.json'
+    try:
+        if json.loads(path.read_text())==new:return
+    except (OSError,ValueError):pass
+    atomic_json(path,new);print('Server certificate trust updated',flush=True)
+
+def command_cycle(key,r=None,expected=None):
+    if pathlib.Path(__file__).resolve()!=BASE/'agent.py' or (BASE/'commands.disabled').exists():return
+    import fcntl,re,hashlib
+    with (BASE/'command.lock').open('a+b') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return
+        pending=BASE/'command-result.json';seen=BASE/'command-seen';seen.mkdir(mode=0o700,exist_ok=True)
+        if pending.exists():
+            old=json.loads(pending.read_text());reply=command_transport(key,old)
+            if reply.get('ok') is not True:raise RuntimeError('Prior result not acknowledged')
+            pending.unlink()
+        now=time.time()
+        for p in seen.iterdir():
+            if p.is_file() and not p.is_symlink() and now-p.stat().st_mtime>86400:p.unlink()
+        request={'mode':'command_wait','agent_version':VERSION,'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
+        response=command_transport(key,request);env=response.get('job');handle_tls(response)
+        if env is None:handle_release_hint(response,expected)
+        if env is None:return
+        jid=response.get('id')
+        if not isinstance(jid,str) or not re.fullmatch('[0-9a-f]{32}',jid):raise ValueError('Invalid delivery ID')
+        stage='verify'; accepted=False
+        try:
+            verified_at=time.time();j=verify_command(env,verified_at)
+            if j['id']!=jid:raise ValueError('Delivery ID mismatch')
+            stage='update_lock'
+            with (BASE/'update.lock').open('a+b') as update:
+                fcntl.flock(update,fcntl.LOCK_SH|fcntl.LOCK_NB)
+                if (BASE/'commands.disabled').exists() or (expected and hashlib.sha256((BASE/'agent.py').read_bytes()).digest()!=expected):raise RuntimeError('Agent changed or commands disabled')
+                stage='receipt';receipt=seen/jid
+                with receipt.open('x') as f:f.write(str(time.time()));f.flush();os.fsync(f.fileno())
+                fd=os.open(seen,os.O_DIRECTORY)
+                try:os.fsync(fd)
+                finally:os.close(fd)
+                stage='accept'
+                if command_transport(key,{'mode':'command_accept','id':jid}).get('ok') is not True:raise RuntimeError('Acceptance rejected')
+                accepted=True;stage='execute'
+                if j['action']=='diagnostics' and r is None:r=json.loads((BASE/'command-heartbeat.json').read_text())
+                data=command_action(j['action'],r or {})
+                if j['action']=='time_health':data['command_clock_difference_seconds']=verified_at-j['issued'];data['clock_note']='Relative receipt time includes transport delay and timestamp rounding'
+                result={'mode':'command_result','id':jid,'state':'completed','data':data}
+            if j['action']=='force_update':result['data']=request_component('hxagent-update.service')
+        except FileExistsError:
+            # Existing receipt means prior execution may be uncertain; do not overwrite its outcome.
+            raise
+        except Exception as e:
+            result={'mode':'command_result','id':jid,'state':'failed','data':{'stage':stage,'error':type(e).__name__,'execution_started':accepted}}
+        if len(json.dumps(result['data'],ensure_ascii=True,allow_nan=False,sort_keys=True))>32000:result={'mode':'command_result','id':jid,'state':'failed','data':{'stage':'result_size','error':'Result too large','execution_started':accepted}}
+        atomic_json(pending,result)
+        if command_transport(key,result).get('ok') is True:pending.unlink()
+        else:raise RuntimeError('Result not acknowledged')
+
+COMMAND_UNIT="""[Unit]
+Description=HyperX RMM Agent command channel
+After=network-online.target
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/hyperx-agent/agent.py command
+Restart=always
+RestartSec=2
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+"""
+def ensure_command_worker(r):
+    if pathlib.Path(__file__).resolve()!=BASE/'agent.py':return
+    if not (BASE/'updates.disabled').exists():
+        try:configure_update_fallback()
+        except Exception as e:print('Recovery schedule unchanged:',type(e).__name__,file=sys.stderr)
+    atomic_json(BASE/'command-heartbeat.json',{k:r.get(k) for k in ('sampled','cpu','memory','uptime','disks','network','checks','services')})
+    unit=pathlib.Path('/etc/systemd/system/hxagent-command.service')
+    if not unit.exists():
+        with unit.open('x') as f:f.write(COMMAND_UNIT)
+        os.chmod(unit,0o644)
+        subprocess.run(['/usr/bin/systemctl','daemon-reload'],check=True,timeout=20)
+    if unit.read_text()!=COMMAND_UNIT:raise RuntimeError('Existing command unit differs; not overwritten')
+    if subprocess.run(['/usr/bin/systemctl','is-enabled','--quiet','hxagent-command.service'],timeout=5).returncode!=0:
+        subprocess.run(['/usr/bin/systemctl','enable','hxagent-command.service'],check=True,timeout=20,capture_output=True)
+    if subprocess.run(['/usr/bin/systemctl','is-active','--quiet','hxagent-command.service'],timeout=5).returncode!=0:
+        subprocess.run(['/usr/bin/systemctl','start','--no-block','hxagent-command.service'],check=True,timeout=10,capture_output=True)
+
+def command_worker():
+    import hashlib
+    if pathlib.Path(__file__).resolve()!=BASE/'agent.py':return
+    expected=hashlib.sha256((BASE/'agent.py').read_bytes()).digest();key=BASE/'id_ed25519'
+    while hashlib.sha256((BASE/'agent.py').read_bytes()).digest()==expected:
+        if (BASE/'commands.disabled').exists():time.sleep(5);continue
+        try:command_cycle(key,expected=expected)
+        except Exception as e:print('Command channel:',type(e).__name__,file=sys.stderr,flush=True);time.sleep(3)
+        time.sleep(.2)
+
+# Native Remote: expiring, source-restricted authorization for the dedicated broker.
+REMOTE_PUBLIC_KEY='__HX_REMOTE_PUBLIC_KEY__'
+REMOTE_COMMENT='hyperx-native-managed-v1'
+REMOTE_AUTH_DIR=pathlib.Path('/root/.ssh')
+def remote_key(v):
+    import base64,struct
+    a=v.split(' ') if isinstance(v,str) else []
+    if len(a)!=2 or a[0]!='ssh-ed25519':raise ValueError('Invalid managed public key')
+    b=base64.b64decode(a[1],validate=True)
+    if len(b)!=51 or b[:19]!=struct.pack('>I',11)+b'ssh-ed25519'+struct.pack('>I',32):raise ValueError('Invalid managed key blob')
+    return 'ssh-ed25519 '+base64.b64encode(b).decode()
+PVE_AUTH_TARGET=pathlib.Path('/etc/pve/priv/authorized_keys')
+PVE_TOOL=pathlib.Path('/usr/bin/pveversion')
+def authorization_filename(directory):
+    # Only the two intended cluster nodes and the documented Proxmox symlink qualify.
+    import stat
+    directory=pathlib.Path(directory)
+    if directory.exists() or directory.is_symlink():
+        st=directory.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.geteuid() or st.st_mode&0o022:
+            raise ValueError('Unsafe SSH directory')
+    primary=directory/'authorized_keys'
+    if primary.is_symlink():
+        if not PVE_TOOL.is_file():
+            raise ValueError('Unrecognized authorized_keys symlink')
+        link=pathlib.Path(os.readlink(primary))
+        # Normalize the link text without traversing the cluster filesystem.
+        if pathlib.Path(os.path.normpath(directory/link))!=PVE_AUTH_TARGET:
+            raise ValueError('Unexpected Proxmox authorized_keys target')
+        return 'authorized_keys2'
+    return 'authorized_keys'
+def effective_authorization(vals,filename):
+    paths=set(vals.get('authorizedkeysfile',[''])[0].split())
+    if not paths & {'.ssh/'+filename,'/root/.ssh/'+filename,'%h/.ssh/'+filename}:
+        raise ValueError('Node-local '+filename+' not enabled in effective SSH policy')
+def managed_authorization(directory, line, filename='authorized_keys'):
+    if filename not in ('authorized_keys','authorized_keys2'):raise ValueError('Invalid SSH authorization file')
+    # Refuse symlinks and non-root-writable paths; preserve all unrelated entries.
+    import stat,tempfile
+    directory=pathlib.Path(directory); directory.mkdir(mode=0o700,exist_ok=True)
+    st=directory.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.geteuid() or st.st_mode&0o022:raise ValueError('Unsafe SSH directory')
+    path=directory/filename; previous=None; original=''
+    try:
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd,'r',encoding='utf-8') as f:
+            previous=os.fstat(f.fileno())
+            if not stat.S_ISREG(previous.st_mode) or previous.st_uid!=os.geteuid() or previous.st_nlink!=1 or previous.st_mode&0o022:raise ValueError('Unsafe authorized_keys')
+            original=f.read(1048577)
+        if len(original)>1048576:raise ValueError('authorized_keys too large')
+    except FileNotFoundError:pass
+    # Only remove exactly our own managed records, not other user-managed keys.
+    lines=[x for x in original.splitlines(keepends=True) if not (x.rstrip('\r\n').endswith(' '+REMOTE_COMMENT) and x.startswith('restrict,pty,from="__HX_SERVER_IP__",expiry-time="'))]
+    text=''.join(lines)
+    if line is not None:text+=('' if not text or text.endswith('\n') else '\n')+line+'\n'
+    if text==original:return
+    fd,tmp=tempfile.mkstemp(dir=directory,prefix='.hx-remote-')
+    try:
+        with os.fdopen(fd,'w') as f:f.write(text);f.flush();os.fchmod(f.fileno(),0o600);os.fsync(f.fileno())
+        try:current=path.lstat()
+        except FileNotFoundError:current=None
+        def version(s):return None if s is None else (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+        if version(current)!=version(previous):raise ValueError('authorized_keys changed concurrently')
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+def remote_provision(key):
+    import datetime,fcntl,re
+    if pathlib.Path(__file__).resolve()!=BASE/'agent.py' or os.geteuid()!=0:return
+    directory=REMOTE_AUTH_DIR
+    with (BASE/'remote-ssh.lock').open('a+b') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return
+        filename=authorization_filename(directory)
+        if (BASE/'remote-ssh.disabled').exists():
+            managed_authorization(directory,None,filename)
+            command_transport(key,dict(mode='remote_trust',phase='request',agent_version=VERSION,disabled=True));return
+        # Respect existing sshd policy. Never enable SSH or override root login/authentication settings.
+        config=run(['/usr/sbin/sshd','-T','-C','user=root,host=__HX_SERVER__,addr=__HX_SERVER_IP__'],5)
+        vals={}
+        for row in config.splitlines():
+            k,_,v=row.partition(' ');vals.setdefault(k,[]).append(v)
+        if vals.get('permitrootlogin',[''])[0] not in ('yes','prohibit-password','without-password') or vals.get('pubkeyauthentication',[''])[0]!='yes' or vals.get('authenticationmethods',['any'])[0] not in ('any','publickey'):raise ValueError('Existing SSH policy does not permit direct key-based root login')
+        if vals.get('permittty',[''])[0]!='yes' or vals.get('forcecommand',['none'])[0]!='none':raise ValueError('Existing SSH policy does not permit an interactive terminal')
+        effective_authorization(vals,filename)
+        if '/etc/ssh/ssh_host_ed25519_key' not in vals.get('hostkey',[]):raise ValueError('No configured Ed25519 host key')
+        hostkey=remote_key(' '.join(run(['/usr/bin/ssh-keygen','-y','-f','/etc/ssh/ssh_host_ed25519_key'],5).split()[:2]))
+        request=dict(mode='remote_trust',phase='request',agent_version=VERSION,host_key=hostkey)
+        r=command_transport(key,request.copy())
+        if r.get('allowed') is not True:
+            managed_authorization(directory,None,filename);return
+        pub=remote_key(REMOTE_PUBLIC_KEY);expiry=r.get('expires');token=r.get('token')
+        if r.get('public_key')!=pub or type(expiry) is not int or not time.time()+60<=expiry<=time.time()+630 or not isinstance(token,str) or not re.fullmatch('[0-9a-f]{32}',token):raise ValueError('Invalid remote authorization lease')
+        timestamp=datetime.datetime.fromtimestamp(expiry,datetime.timezone.utc).strftime('%Y%m%d%H%M%SZ')
+        if (BASE/'remote-ssh.disabled').exists():return
+        managed_authorization(directory,'restrict,pty,from="__HX_SERVER_IP__",expiry-time="'+timestamp+'" '+pub+' '+REMOTE_COMMENT,filename)
+        request.update(phase='installed',token=token)
+        if command_transport(key,request).get('ok') is not True:raise ValueError('Remote lease not acknowledged')
+        print('Native SSH managed lease renewed in '+filename,flush=True)
+
+if __name__=='__main__':
+    mode=sys.argv[1]
+    if mode=='patchinstall' and len(sys.argv)==3:patch_install_run(sys.argv[2]);sys.exit(0)
+    if mode=='pveop' and len(sys.argv)==4 and sys.argv[2] in ('plan','upgrade'):pve_op_run(sys.argv[2],sys.argv[3]);sys.exit(0)
+    if mode=='command':command_worker();sys.exit(0)
+    if mode not in ('heartbeat','patch'):sys.exit(2)
+    key=ensure() if mode=='heartbeat' else BASE/'id_ed25519'
+    r=heartbeat() if mode=='heartbeat' else patch();r.update(host=HOST,kind='linux',sampled=time.time());send(key,r)
+    if mode=='heartbeat':
+        try:ensure_command_worker(r)
+        except Exception as e:print('Command channel setup failed:',type(e).__name__,file=sys.stderr)
+        try:remote_provision(key)
+        except Exception as e:print('Native SSH provisioning:',str(e)[:160],file=sys.stderr)
+    if mode=='patch' and not r['ok']:sys.exit(1)

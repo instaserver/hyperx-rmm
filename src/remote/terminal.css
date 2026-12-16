@@ -1,0 +1,12 @@
+:root{color-scheme:dark;font:14px system-ui;color:#e5f1ff;background:#08131e}*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column}header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:linear-gradient(110deg,#173d50,#112333);border-bottom:1px solid #315366}h1{font-size:19px;margin:3px 0}small{color:#83dce9;letter-spacing:.12em;font-size:10px}#state{color:#91d9e6;font-size:12px}section{padding:24px;max-width:540px;margin:auto;width:100%}form{display:grid;gap:10px}input,button{font:inherit;border:1px solid #355568;background:#112d3d;color:#e5f1ff;border-radius:6px;padding:10px}button{cursor:pointer}button:hover{background:#205267}button:disabled{opacity:.5;cursor:default}main{flex:1;display:flex;flex-direction:column;min-height:0}nav{display:flex;flex-wrap:wrap;gap:7px;padding:8px;background:#102333}nav button{padding:6px 10px}#terminal{flex:1;min-height:0;padding:8px;background:#080e15;overflow:hidden}footer{font-size:11px;color:#9ab3c8;padding:9px;background:#102333}[hidden]{display:none!important}
+/* HX OPS UX 3.0.0 — slimmer chrome; compact strip when embedded in Ops */
+header{padding:7px 14px}h1{font-size:16px;margin:1px 0}
+nav{gap:5px;padding:5px 8px}nav button{padding:4px 10px}
+footer{padding:5px 10px;font-size:10px}
+.hx-embed header{padding:3px 10px;background:#0d1d2b;border-bottom-color:#22394a}
+.hx-embed header>div:first-child{display:none}
+.hx-embed #state{margin-left:auto;font-size:11px}
+.hx-embed nav{padding:3px 6px;gap:4px}
+.hx-embed nav button,.hx-embed nav input{padding:3px 9px;font-size:12px}
+.hx-embed footer{display:none}
+.hx-embed #terminal{padding:4px 6px}

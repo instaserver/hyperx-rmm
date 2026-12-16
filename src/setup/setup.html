@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HyperX RMM setup</title>
+<link rel="stylesheet" href="/setup.css">
+<script src="/setup.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Set up HyperX RMM</h1>
+  <p class="lead">Answer a few questions and HyperX RMM configures itself, including Nginx Proxy Manager. This page works only once.</p>
+
+  <form id="form" novalidate>
+    <section>
+      <h2>1. HyperX RMM URL</h2>
+      <label>Address people and agents use to reach HyperX RMM
+        <input name="ops_url" placeholder="https://ops.example.com" required autocomplete="off">
+      </label>
+      <p class="hint">Point this name at this server in your DNS first. Agent installers download from this address.
+        It starts with a self-signed certificate; you can switch to a trusted one later in Nginx Proxy Manager.</p>
+    </section>
+
+    <section>
+      <h2>2. This server and your network</h2>
+      <label>Server IP address <input name="server_ip" required></label>
+      <label>Server name shown in messages <input name="server_name"></label>
+      <label>Administrator networks
+        <textarea name="admin_networks" rows="2" placeholder="172.16.10.0/24"></textarea>
+      </label>
+      <p class="hint">Only computers in these networks can open HyperX RMM. Separate several with commas.</p>
+      <label>Agent networks (optional)
+        <textarea name="agent_networks" rows="2" placeholder="Same as administrator networks"></textarea>
+      </label>
+      <label>Agent DNS domain (optional) <input name="host_domain" placeholder="corp.example.com"></label>
+      <p class="hint">Added to agent names when this server connects to them, for example web01 becomes web01.corp.example.com.</p>
+    </section>
+
+    <section>
+      <h2>3. First administrator</h2>
+      <label>Username <input name="username" value="admin" autocomplete="username" required></label>
+      <label>Password (at least 20 characters) <input name="password" type="password" autocomplete="new-password" required></label>
+      <label>Password again <input name="password2" type="password" autocomplete="new-password" required></label>
+      <p class="hint">You'll set up two-factor sign-in with an authenticator app the first time you sign in.</p>
+    </section>
+
+    <p id="error" class="error" role="alert" hidden></p>
+    <button id="go" type="submit">Set up HyperX RMM</button>
+  </form>
+
+  <section id="progress" hidden>
+    <h2>Setting up</h2>
+    <ol id="steps"></ol>
+    <div id="done" hidden>
+      <p class="ok">HyperX RMM is ready.</p>
+      <p><a id="ops-link" class="button" href="#">Open HyperX RMM</a></p>
+      <h3>Nginx Proxy Manager</h3>
+      <p>Its admin page is <a id="npm-link" href="#"></a>. Save these details in your password manager now; this page closes in a minute.</p>
+      <p>E-mail: <code id="npm-email"></code><br>Password: <code id="npm-password"></code></p>
+      <p class="hint">They are also stored on the server in /etc/hyperx-rmm/npm/admin.json (root only).</p>
+
+      <h3>Trusted certificate (optional)</h3>
+      <p>The HyperX RMM URL uses a self-signed certificate for now, so browsers show a warning. Nginx Proxy Manager manages certificates: Let's Encrypt with HTTP or DNS validation (for example Cloudflare), or one you upload. HyperX RMM and its agents follow the change by themselves. Step-by-step guide: <a href="https://github.com/instaserver/hyperx-rmm/blob/main/docs/CERTIFICATES.md" target="_blank" rel="noopener">Use a trusted certificate</a>.</p>
+
+      <p><button id="finish" type="button">Finish and close setup</button></p>
+      <p class="hint">Setup also closes by itself in 30 minutes.</p>
+    </div>
+    <p id="failed" class="error" hidden>Setup stopped. Fix the problem above and press the button to try again.</p>
+    <button id="retry" type="button" hidden>Try again</button>
+  </section>
+</main>
+</body>
+</html>

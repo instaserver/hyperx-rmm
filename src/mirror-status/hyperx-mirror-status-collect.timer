@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the HyperX mirror status every 15 seconds
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=hyperx-mirror-status-collect.service
+[Install]
+WantedBy=timers.target

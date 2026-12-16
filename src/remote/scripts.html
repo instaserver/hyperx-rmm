@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · Script Library</title><link rel="stylesheet" href="scripts.css?v=1.0.0"><script defer src="scripts.js?v=1.0.0"></script></head><body><!-- HX SCRIPT LIBRARY 1.0.0 -->
+<main>
+<header><div><small>REMOTE MANAGEMENT</small><h1>Script Library</h1><p>Save PowerShell and Bash scripts and run them on one device or a group. Windows scripts run as SYSTEM through the HyperX agent, Linux scripts as root over the managed SSH trust. Every run is kept with its output and written to the remote session audit.</p></div>
+<nav class="tabs" role="tablist"><button type="button" role="tab" data-tab="scripts" aria-selected="true">Scripts</button><button type="button" role="tab" data-tab="groups" aria-selected="false">Host groups</button><button type="button" role="tab" data-tab="history" aria-selected="false">Run history</button><button type="button" id="refresh" class="ghost" title="Refresh">↻</button></nav></header>
+<p id="msg" role="status"></p>
+
+<section id="tab-scripts" class="cols">
+ <div class="panel list"><div class="row"><input id="s-search" type="search" placeholder="Find a script" autocomplete="off" aria-label="Find a script"><button type="button" id="s-new">New</button></div><ul id="s-list" class="items"></ul><p id="s-empty" class="muted" hidden>No scripts yet. Choose <b>New</b> to add one.</p></div>
+ <div class="stack">
+  <form id="s-form" class="panel" autocomplete="off"><div class="row head"><h2 id="s-title">New script</h2><span id="s-meta" class="muted"></span></div>
+   <div class="row"><label class="grow">Name<input id="s-name" maxlength="80" required placeholder="e.g. Restart print spooler"></label><label>Language<select id="s-shell"><option value="powershell">PowerShell (Windows)</option><option value="bash">Bash (Linux)</option></select></label></div>
+   <label>Description<input id="s-desc" maxlength="500" placeholder="What it does, when to use it"></label>
+   <label>Script<textarea id="s-body" spellcheck="false" wrap="off" rows="12" placeholder="Get-Service Spooler | Restart-Service -PassThru"></textarea></label>
+   <div class="row"><button type="submit" id="s-save">Save</button><button type="button" id="s-copy" class="secondary" disabled>Duplicate</button><button type="button" id="s-delete" class="danger" disabled>Delete</button><span id="s-size" class="muted push"></span></div>
+  </form>
+  <div class="panel" id="r-panel"><div class="row head"><h2>Run</h2><span id="r-note" class="muted">Save the script first.</span></div>
+   <div class="row"><label class="grow">Devices<select id="r-target"></select></label><label>Time limit<select id="r-timeout"><option value="60">1 min</option><option value="300">5 min</option><option value="600" selected>10 min</option><option value="1800">30 min</option><option value="3600">60 min</option></select></label></div>
+   <div class="row"><input id="r-filter" type="search" placeholder="Filter devices" aria-label="Filter devices"><button type="button" class="secondary" id="r-all">Select all ready</button><button type="button" class="secondary" id="r-none">Clear</button></div>
+   <div id="r-hosts" class="hosts"></div>
+   <div class="row"><button type="button" id="r-run" disabled>Run</button><span id="r-count" class="muted"></span></div>
+  </div>
+ </div>
+</section>
+
+<section id="tab-groups" class="cols" hidden>
+ <div class="panel list"><div class="row"><h2 class="grow">Host groups</h2><button type="button" id="g-new">New</button></div><ul id="g-list" class="items"></ul><p class="muted">Built in: <b>All Windows</b> and <b>All Linux</b> (every enrolled device of that platform).</p></div>
+ <form id="g-form" class="panel" autocomplete="off"><div class="row head"><h2 id="g-title">New group</h2><span id="g-meta" class="muted"></span></div>
+  <label>Name<input id="g-name" maxlength="60" required placeholder="e.g. File servers"></label>
+  <div class="row"><input id="g-filter" type="search" placeholder="Filter devices" aria-label="Filter devices"><span id="g-count" class="muted push"></span></div>
+  <div id="g-hosts" class="hosts"></div>
+  <div class="row"><button type="submit">Save group</button><button type="button" id="g-delete" class="danger" disabled>Delete</button></div>
+ </form>
+</section>
+
+<section id="tab-history" hidden>
+ <div class="panel" id="h-detail" hidden></div>
+ <div class="panel"><div class="row"><input id="h-search" type="search" placeholder="Script, device, user or target" aria-label="Search runs"><span id="h-summary" class="muted push"></span></div>
+  <div class="tablewrap"><table><thead><tr><th>Started</th><th>Script</th><th>Devices</th><th>User</th><th>Result</th><th>Duration</th></tr></thead><tbody id="h-rows"></tbody></table></div><p id="h-empty" class="muted" hidden>No runs yet.</p></div>
+</section>
+</main></body></html>

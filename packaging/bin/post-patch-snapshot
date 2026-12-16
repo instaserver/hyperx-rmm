@@ -1,0 +1,18 @@
+#!/usr/bin/python3 -I
+"""HyperX post-patch hook (Ops Proxmox 1.1.0): the update of HOSTNAME finished with STATE (Patch Center run state).
+Schedules that host's pre-patch snapshot for deletion (default 60 minutes later; kept if STATE is failed,
+interrupted or timed_out). Returns at once. Exit 0: recorded or nothing to do. 1: refused. 2: bad usage. 3: connector unreachable."""
+import json, os, re, socket, sys
+SOCK = os.environ.get('HXPX_SOCK', '/run/hyperx-proxmox/control.sock')
+if len(sys.argv) != 3 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,63}', sys.argv[1]) or not re.fullmatch(r'[a-z_]{1,32}', sys.argv[2]):
+    print('Usage: post-patch-snapshot HOSTNAME STATE'); sys.exit(2)
+try:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(45); s.connect(SOCK)
+        s.sendall(json.dumps({'action': 'postpatch', 'host': sys.argv[1].upper(), 'state': sys.argv[2], 'actor': 'Patch Center'}).encode() + b'\n')
+        with s.makefile('rb') as f: r = json.loads(f.readline(1024 * 1024))
+except (OSError, ValueError) as e:
+    print('Snapshot cleanup not scheduled: Proxmox connector not reachable (%s)' % str(e)[:120]); sys.exit(3)
+if r.get('error'):
+    print(('Snapshot cleanup not scheduled: ' + str(r['error']))[:200]); sys.exit(1)
+print(str(r.get('message', ''))[:200]); sys.exit(0)

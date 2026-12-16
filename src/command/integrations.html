@@ -1,0 +1,268 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.1.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script></head>
+<body><!-- HX INTEGRATIONS 1.1.0 --><main>
+<header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
+<p id="message" role="status"></p>
+
+<section class="cards" id="cards">
+<article class="card" id="card-portainer"><div class="card-head"><span class="card-logo" data-logo="portainer"></span><div><h2>Portainer</h2><p class="muted small">Stop and start Portainer stacks in patching actions, for example the stacks that use a file server's shares.</p></div><span class="tag" id="portainer-tag">Not connected</span></div>
+<div id="portainer-summary"></div>
+<div class="row end"><button type="button" class="secondary small" id="portainer-refresh" hidden>Refresh stacks</button><button type="button" class="secondary small" id="portainer-remove" hidden>Disconnect</button><button type="button" id="portainer-open">Connect Portainer</button></div></article>
+
+<article class="card" id="card-docker"><div class="card-head"><span class="card-logo" data-logo="docker"></span><div><h2>Docker hosts</h2><p class="muted small">Stop and start Docker containers and Compose projects on Linux devices that run Docker, without Portainer.</p></div><span class="tag" id="docker-tag">None</span></div>
+<div id="docker-summary"></div>
+<div class="row end"><button type="button" id="docker-open">Add a Docker host</button></div></article>
+
+<article class="card" id="card-proxmox"><div class="card-head"><span class="card-logo" data-logo="proxmox"></span><div><h2>Proxmox VE and Proxmox Backup Server</h2><p class="muted small">Snapshots before patching, Backup now, backup compliance, Install Agent on VMs, cluster and HA health. One API token for each, asked once.</p></div><span class="tag">Optional</span></div>
+<div class="row end"><a class="button secondary" href="/#proxmox-setup" target="_top">Status</a><a class="button" href="/#int-proxmox" target="_top">Open the Proxmox integration</a></div></article>
+<article class="card" id="card-synology"><div class="card-head"><span class="card-logo" data-logo="synology"></span><div><h2>Synology</h2><p class="muted small">Volume capacity and health and drive health of Synology NAS, on Storage &amp; backup and the overview. Read only.</p></div><span class="tag" id="synology-tag">None</span></div>
+<div id="synology-summary"></div>
+<div class="row end"><button type="button" id="synology-open">Add a Synology NAS</button></div></article>
+<article class="card" id="card-mirror"><div class="card-head"><span class="card-logo" data-logo="mirror"></span><div><h2>Package mirror</h2><p class="muted small">Health, synchronization and capacity of an offline package mirror (for example Proxmox Offline Mirror), read from its status address.</p></div><span class="tag" id="mirror-tag">Not connected</span></div>
+<div id="mirror-summary"></div>
+<div class="row end"><button type="button" class="secondary small" id="mirror-remove" hidden>Remove</button><button type="button" id="mirror-open">Connect a package mirror</button></div></article>
+</section>
+
+<!-- Portainer wizard -->
+<section class="wizard panel" id="pw" hidden aria-labelledby="pw-title">
+<div class="wiz-head"><h2 id="pw-title">Connect Portainer</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps" id="pw-steps"><li data-n="1">Before you start</li><li data-n="2">Portainer address</li><li data-n="3">Access token</li><li data-n="4">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>HyperX RMM uses Portainer's API to stop stacks before a device restarts and to start them again afterwards. It only reads your environments and stacks, and stops or starts the stacks you choose in a patching action. It never changes, redeploys or deletes a stack.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>Portainer CE or Business Edition 2.x</b>, reachable over <b>HTTPS</b> from the HyperX RMM server. Portainer listens on port <code>9443</code> by default. Allow that port from the RMM server in any firewall between them.</li>
+<li><b>An administrator account in Portainer</b>, to create an access token. On Portainer CE, use an administrator. On Business Edition, a user with the <i>Environment administrator</i> role on the environments you want to use also works.</li>
+<li><b>Stacks deployed through Portainer</b> (Docker Compose stacks). Stacks that were started outside Portainer show as <i>Limited</i>, and Portainer cannot stop or start them. For those, add the Docker host instead (the next card) and use the Docker container steps.</li>
+</ul>
+<h3>What is stored</h3>
+<p>The address and the access token are kept only on the RMM server, in <code>/etc/hyperx-rmm/integrations/portainer.json</code>, readable by root only. The token is never sent to your browser again. If Portainer uses a self-signed certificate, you compare and trust its fingerprint in step 4, and RMM accepts only that certificate.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<label class="field">Portainer address<input id="pw-url" type="url" placeholder="https://portainer.example.com:9443" autocomplete="off" spellcheck="false"></label>
+<ul class="hints">
+<li>Use the address you open Portainer with in your browser, including the port: <code>https://portainer.example.com:9443</code> or <code>https://192.0.2.20:9443</code>.</li>
+<li>Only HTTPS works. If you reach Portainer through Nginx Proxy Manager or another reverse proxy, use that HTTPS address (usually without a port).</li>
+<li>Leave out paths such as <code>/#!/home</code>: only the scheme, host and port.</li>
+</ul>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="pw-url-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<p>An access token lets HyperX RMM use the API as your Portainer user, without your password. Create one in either of these ways, then paste it below.</p>
+<div class="tabs mini" role="tablist" aria-label="How to create the token"><button type="button" role="tab" aria-selected="true" data-pane="pw-gui">In the Portainer web page (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="pw-cli">From a terminal (CLI)</button></div>
+<div class="pane" id="pw-gui">
+<ol class="howto">
+<li>Open <a id="pw-link" href="#" target="_blank" rel="noopener noreferrer">Portainer</a> and sign in with the administrator account.</li>
+<li>Click your <b>user name</b> at the top right, then <b>My account</b>.</li>
+<li>Scroll down to <b>Access tokens</b> and click <b>Add access token</b>.</li>
+<li>Enter a description such as <code>HyperX RMM</code>. Newer Portainer versions also ask for your password here. Click <b>Add access token</b>.</li>
+<li>Copy the token that is shown. It usually starts with <code>ptr_</code>. Portainer shows it <b>only once</b>. If you lose it, delete it and create a new one.</li>
+</ol>
+<p class="muted small">Don't see <b>Access tokens</b>? Portainer older than 2.11 has none. Update Portainer first. If you sign in through LDAP or OAuth, an administrator may have to allow access tokens under <b>Settings → Authentication</b>.</p>
+</div>
+<div class="pane" id="pw-cli" hidden>
+<p>Run this on any Linux or macOS computer that can reach Portainer and has <code>curl</code> and <code>python3</code>. The HyperX RMM server works too. It asks for the Portainer user name and password, signs in once, creates a token named <i>HyperX RMM</i> and prints it. Your password is not saved anywhere.</p>
+<div class="code"><pre id="pw-cli-code"></pre><button type="button" class="secondary small" data-copy="pw-cli-code">Copy</button></div>
+<p class="muted small"><code>-k</code> lets curl accept a self-signed certificate for this one command. HyperX RMM itself checks the certificate in step 4. If the last line shows an error such as <code>KeyError: 'jwt'</code>, the user name or password was wrong.</p>
+</div>
+<label class="field">Access token<span class="token-row"><input id="pw-token" type="password" placeholder="ptr_…" autocomplete="off" spellcheck="false"><button type="button" class="secondary small" id="pw-show">Show</button></span></label>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="pw-token-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<p>HyperX RMM now connects from the server to Portainer with this token and lists what it can see. Nothing is changed in Portainer.</p>
+<div class="row"><button type="button" id="pw-test">Test the connection</button></div>
+<div id="pw-result"></div>
+<div id="pw-cert" hidden></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="pw-save" disabled>Save and connect</button></div>
+</div>
+</section>
+
+<!-- Docker host wizard -->
+<section class="wizard panel" id="dw" hidden aria-labelledby="dw-title">
+<div class="wiz-head"><h2 id="dw-title">Add a Docker host</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps" id="dw-steps"><li data-n="1">Before you start</li><li data-n="2">Choose the device</li><li data-n="3">Check Docker</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>A Docker host is a Linux device with the HyperX agent that runs Docker. Patching actions can then stop containers or whole Docker Compose projects on it before a restart, and start them again afterwards. They start only the containers that were running before. Docker steps work like the service steps: RMM runs the <code>docker</code> command on the device over the same audited path as the Script Library. No Docker API port is opened and nothing new is installed.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>A Linux device with the HyperX agent</b> (All Agents → Add an agent). It appears in step 2 once it has reported.</li>
+<li><b>Docker Engine</b> on that device, with the <code>docker</code> command. For Compose projects, also the <code>docker compose</code> plugin.</li>
+<li>Remote access ready on the device. The agent sets this up by itself within a few minutes of enrolling, and the Linux terminal works when it is ready.</li>
+</ul>
+<div class="tabs mini" role="tablist" aria-label="How to prepare the device"><button type="button" role="tab" aria-selected="true" data-pane="dw-cli">On the device (CLI)</button><button type="button" role="tab" aria-selected="false" data-pane="dw-gui">In HyperX RMM (GUI)</button></div>
+<div class="pane" id="dw-cli">
+<p><b>1. Install Docker</b> (skip if it is already installed). On Debian 12 or 13, as root:</p>
+<div class="code"><pre id="dw-install">apt-get update && apt-get install -y docker.io docker-compose && systemctl enable --now docker</pre><button type="button" class="secondary small" data-copy="dw-install">Copy</button></div>
+<p class="muted small">For the newest Docker release, use Docker's own repository instead (docs.docker.com → Install → Debian). Either one works with HyperX RMM.</p>
+<p><b>2. Check it</b>. Both commands should print versions, and the last one lists your containers:</p>
+<div class="code"><pre id="dw-check">docker version --format '{{.Server.Version}}'; docker compose version --short; docker ps -a --format '{{.Names}}  {{.State}}  {{.Label "com.docker.compose.project"}}'</pre><button type="button" class="secondary small" data-copy="dw-check">Copy</button></div>
+<p><b>3. Enroll the agent</b> if the device has none yet: copy the Linux command from <b>All Agents → Add an agent</b> and run it on the device as root.</p>
+</div>
+<div class="pane" id="dw-gui" hidden>
+<ol class="howto">
+<li>Open <b>All Agents → Add an agent</b> in HyperX RMM, choose <b>Linux</b> and copy the install command.</li>
+<li>Run it on the Docker host as root. Within a minute or two the device appears under <b>All Agents → Linux</b>.</li>
+<li>Open the device and click <b>Terminal</b>. If it connects, remote access is ready.</li>
+<li>Already using Portainer for this Docker host? You can connect Portainer (the first card) and use its stack steps instead. Docker host steps also cover containers that Portainer shows as <i>Limited</i>.</li>
+</ol>
+</div>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<label class="field">Linux device<select id="dw-host"></select></label>
+<p class="muted small" id="dw-host-note"></p>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="dw-host-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<p>HyperX RMM runs a read-only check on <b id="dw-name"></b>. It runs <code>docker version</code>, <code>docker compose version</code> and <code>docker ps -a</code>, and changes nothing. The check appears in the Script Library history as "Integrations: check Docker".</p>
+<div class="row"><button type="button" id="dw-test">Check Docker</button></div>
+<div id="dw-result"></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="dw-save" disabled>Add Docker host</button></div>
+</div>
+</section>
+<!-- Synology wizard (Phase 5) -->
+<section class="wizard panel" id="sw" hidden aria-labelledby="sw-title">
+<div class="wiz-head"><h2 id="sw-title">Add a Synology NAS</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Create the account</li><li data-n="3">Name and address</li><li data-n="4">Sign-in</li><li data-n="5">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>HyperX RMM signs in to DSM every five minutes and reads the NAS model, the DSM version, every volume (status, used and total space) and every drive (status and temperature). Volumes appear on <b>Storage &amp; backup</b> with a capacity gauge and 30 days of history, and each NAS gets a card on the overview. A degraded or crashed volume, a failing drive or a full volume raises the overall health like any other alert. HyperX RMM never changes anything on the NAS.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>DSM 6.2 or DSM 7</b>, reachable over <b>HTTPS</b> from the HyperX RMM server. DSM answers HTTPS on port <code>5001</code> by default (Control Panel → Login Portal → DSM). Allow that port from the RMM server in any firewall between them.</li>
+<li><b>One DSM account for HyperX RMM</b>, a member of the <b>administrators</b> group. DSM shows volume and drive health only to administrators; there is no read-only role for it. Use a dedicated account (for example <code>hx-rmm</code>), not your own, so you can see its sign-ins in the DSM log and remove it at any time. Step 2 shows how to create it.</li>
+<li><b>Two-factor sign-in is fine.</b> If the account uses it (or DSM enforces it for administrators), the wizard asks for one code. DSM then trusts HyperX RMM as a device and does not ask again.</li>
+</ul>
+<h3>What is stored</h3>
+<p>The address, the user name, the password and the trusted-device token are kept only on the RMM server, in <code>/etc/hyperx-rmm/integrations/synology.json</code>, readable by root only. They are never sent back to your browser. If DSM uses its own self-signed certificate, you compare and trust its fingerprint in step 5, and RMM accepts only that certificate. You can add several NAS, one at a time.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<p>Create one DSM account for HyperX RMM in either of these ways. Skip this step if you already made one.</p>
+<div class="tabs mini" role="tablist" aria-label="How to create the account"><button type="button" role="tab" aria-selected="true" data-pane="sw-gui">In DSM (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="sw-cli">Over SSH on the NAS (CLI)</button></div>
+<div class="pane" id="sw-gui">
+<ol class="howto">
+<li>Sign in to DSM as an administrator and open <b>Control Panel → User &amp; Group</b> (DSM 6: <b>User</b>).</li>
+<li>On the <b>User</b> tab click <b>Create</b>. Name: <code>hx-rmm</code>. Description: <code>HyperX RMM monitoring</code>. Enter a long random password, tick <b>Disallow the user to change account password</b>, and leave <b>Send a notification mail</b> off. Click <b>Next</b>.</li>
+<li><b>Join groups:</b> tick <b>administrators</b>. Click <b>Next</b>.</li>
+<li><b>Assign shared folders permissions:</b> tick <b>No access</b> for every shared folder. HyperX RMM reads no files, so this keeps the account away from your data. Click <b>Next</b>.</li>
+<li>Click <b>Next</b> through quota, applications and speed limit without changes, then <b>Done</b>.</li>
+<li>Check <b>Control Panel → Login Portal → DSM</b> (DSM 6: <b>Network → DSM Settings</b>): the <b>HTTPS</b> port is set (5001 by default). Use that port in step 3.</li>
+<li>If <b>Control Panel → Security → Account → 2-Factor Authentication</b> enforces two-factor sign-in for administrators, sign in to DSM once as <code>hx-rmm</code> in a private browser window and set up the authenticator app. Keep the app at hand for step 5.</li>
+</ol>
+</div>
+<div class="pane" id="sw-cli" hidden>
+<p><b>1. Turn on SSH</b> on the NAS if it is off: <b>Control Panel → Terminal &amp; SNMP → Enable SSH service</b>. You can turn it off again afterwards.</p>
+<p><b>2. Sign in</b> from any computer with your DSM administrator account (replace the address):</p>
+<div class="code"><pre id="sw-ssh">ssh admin@nas01.example.com</pre><button type="button" class="secondary small" data-copy="sw-ssh">Copy</button></div>
+<p><b>3. Create the account</b> and add it to the administrators group. Paste this on the NAS. It asks for the new account's password (choose a long random one) and then for your own password (sudo):</p>
+<div class="code"><pre id="sw-create">read -rsp 'Password for hx-rmm: ' P; echo
+sudo synouser --add hx-rmm "$P" 'HyperX RMM monitoring' 0 '' 0 && sudo synogroup --memberadd administrators hx-rmm && echo 'hx-rmm created'
+unset P</pre><button type="button" class="secondary small" data-copy="sw-create">Copy</button></div>
+<p><b>4. Check it:</b></p>
+<div class="code"><pre id="sw-verify">synogroup --get administrators | grep -F '[hx-rmm]' && echo 'hx-rmm is an administrator'</pre><button type="button" class="secondary small" data-copy="sw-verify">Copy</button></div>
+<p class="muted small">Then set <b>No access</b> for every shared folder in DSM (GUI tab, step 4): DSM has no stable command for share permissions.</p>
+<p><b>Prefer the RMM server's terminal for the rest?</b> Instead of steps 3 to 5 of this wizard, run <code>sudo hxsynology add</code> on the HyperX RMM server. It asks the same questions, shows the certificate fingerprint and asks for the two-factor code when needed. <code>hxsynology list</code>, <code>hxsynology check NAS01</code> and <code>sudo hxsynology remove NAS01</code> do the rest.</p>
+</div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">Name in HyperX RMM<input id="sw-name" type="text" placeholder="NAS01" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">DSM address<input id="sw-url" type="url" placeholder="https://nas01.example.com:5001" autocomplete="off" spellcheck="false"></label>
+<ul class="hints">
+<li>The name is how the NAS appears on Storage &amp; backup, for example <code>NAS01</code>: letters, digits and dashes.</li>
+<li>The address is the one you open DSM with, with the <b>HTTPS</b> port: <code>https://nas01.example.com:5001</code> or <code>https://192.0.2.30:5001</code>. A QuickConnect address does not work.</li>
+<li>If you reach DSM through Nginx Proxy Manager or another reverse proxy, use that HTTPS address (usually without a port).</li>
+</ul>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="sw-url-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<label class="field">DSM user name<input id="sw-user" type="text" value="hx-rmm" autocomplete="off" spellcheck="false"></label>
+<label class="field">Password<span class="token-row"><input id="sw-pass" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="sw-show">Show</button></span></label>
+<p class="muted small" id="sw-pass-note" hidden>Leave the password empty to keep the one already stored for this NAS.</p>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="sw-user-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="5" hidden>
+<p>HyperX RMM now signs in to DSM from the server with this account and reads the NAS. Nothing is changed on the NAS.</p>
+<div id="sw-otp-field" hidden><label class="field">Two-factor code<input id="sw-otp" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code"><span class="muted small">Open the authenticator app for the <b id="sw-otp-user"></b> account and enter the current code, then click Test again.</span></label></div>
+<div class="row"><button type="button" id="sw-test">Test the connection</button></div>
+<div id="sw-result"></div>
+<div id="sw-cert" hidden></div>
+<label class="check-label"><input type="checkbox" id="sw-alerts" checked> Capacity alerts for this NAS: warning at 80 %, attention at 90 % used. Untick if its volumes are meant to run full (for example a backup target); volume and drive health still raise alerts.</label>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="sw-save" disabled>Save</button></div>
+</div>
+</section>
+
+<!-- Package mirror wizard (Phase 5) -->
+<section class="wizard panel" id="mw" hidden aria-labelledby="mw-title">
+<div class="wiz-head"><h2 id="mw-title">Connect a package mirror</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Status address</li><li data-n="3">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>A package mirror keeps copies of Debian, Ubuntu or Proxmox repositories for devices without Internet access (for example <b>Proxmox Offline Mirror</b>). HyperX RMM reads one <b>JSON status document</b> from the mirror every collection and shows its health, synchronization progress and disk use on <b>Monitoring → Package mirror</b>, <b>Storage &amp; backup</b> and the overview. Nothing is installed or changed on the mirror, and no password is needed.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>A Proxmox Offline Mirror host</b> (Debian with <code>proxmox-offline-mirror</code> and at least one mirror in <code>/etc/proxmox-offline-mirror.cfg</code>), reachable from the RMM server, and SSH access to it as root or a sudo user.</li>
+<li><b>The HyperX mirror status service</b> on that host. Proxmox Offline Mirror has no status API of its own, so HyperX RMM ships a small read-only one. It checks each mirror's newest snapshot (current, stale or expired), the sync job, the disk space and a running sync, every 15 seconds, and answers only the RMM server's address on port <code>61209</code>. Install it in either way:</li>
+</ul>
+<div class="tabs mini" role="tablist" aria-label="How to install the status service"><button type="button" role="tab" aria-selected="true" data-pane="mw-inst-rmm">From the RMM server (one command)</button><button type="button" role="tab" aria-selected="false" data-pane="mw-inst-host">On the mirror host</button></div>
+<div class="pane" id="mw-inst-rmm">
+<p>On the HyperX RMM server, run this (replace the host). It connects over SSH, asks for the password if no SSH key is set up, copies the service and installs it, and only this RMM server may read it. At the end it prints the status address for step 2.</p>
+<div class="code"><pre id="mw-inst-cmd">sudo hxmirror install-status root@mirror01.example.com</pre><button type="button" class="secondary small" data-copy="mw-inst-cmd">Copy</button></div>
+<p class="muted small">Options go after <code>--</code>: <code>-- --require-mount</code> when the mirror folder is a separate mount (a NAS share), <code>-- --sync-unit my-sync.service --sync-timer my-sync.timer</code> when your sync job has other names than <code>proxmox-mirror-sync</code>. Run it again later to update the service; settings are kept.</p>
+</div>
+<div class="pane" id="mw-inst-host" hidden>
+<p>On the mirror host as root, copy the service from the RMM server and install it (replace both addresses; the second is the RMM server's IP as the mirror sees it):</p>
+<div class="code"><pre id="mw-inst-host-cmd">scp -r root@rmm.example.com:/opt/hyperx-rmm/mirror-status /tmp/hx-mirror-status && sh /tmp/hx-mirror-status/install.sh --allow 192.0.2.10 && rm -rf /tmp/hx-mirror-status</pre><button type="button" class="secondary small" data-copy="mw-inst-host-cmd">Copy</button></div>
+<p class="muted small">Check it on the mirror host with <code>systemctl status hyperx-mirror-status-api</code> and <code>cat /var/lib/hyperx-mirror-status/status.json</code>. Another tool can serve the same JSON instead; the format is below.</p>
+</div>
+<details><summary class="small">Status format (for other mirror tools)</summary>
+<p class="small">At least one of <code>health</code>, <code>sync</code>, <code>repository_summary</code> or <code>storage</code>; every other field is optional:</p>
+<div class="code"><pre id="mw-format">{"health": "Healthy", "sync": "Idle", "repository_summary": "12 / 12",
+ "last_success": "2026-01-01 03:10", "next_sync": "2026-01-02 03:00",
+ "progress": {"elapsed": "4 min", "published": "3 / 12", "repository": "debian-security", "activity": "Downloading"},
+ "network": {"rx_label": "1.2 MB/s"},
+ "storage": {"used_bytes": 512000000000, "total_bytes": 2000000000000, "state": "OK"}}</pre><button type="button" class="secondary small" data-copy="mw-format">Copy</button></div>
+<p class="muted small">Health words such as Healthy, OK, Warning, Critical or Unavailable set the card's colour. When <code>repository_count</code>, <code>current_count</code>, <code>attention_count</code>, <code>repositories</code> and <code>generated_epoch</code> are present (the Proxmox Offline Mirror status format), HyperX RMM also checks that the counts agree and that the document is at most five minutes old.</p></details>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<label class="field">Name in HyperX RMM<input id="mw-name" type="text" placeholder="MIRROR01" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">Status address<input id="mw-url" type="url" placeholder="http://mirror01.example.com:61209/api/v1/status" autocomplete="off" spellcheck="false"></label>
+<div class="tabs mini" role="tablist" aria-label="How to check the address"><button type="button" role="tab" aria-selected="true" data-pane="mw-gui">In a browser (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="mw-cli">From the RMM server (CLI)</button></div>
+<div class="pane" id="mw-gui">
+<ol class="howto">
+<li>Open the status address in a browser on a computer in the same network. You should see JSON text with fields such as <code>health</code> and <code>sync</code>.</li>
+<li>If the browser cannot open it, check the address and port, and that the status service runs on the mirror host.</li>
+<li>Plain <code>http://</code> is accepted because the status document holds no secrets. Use <code>https://</code> if the mirror offers it.</li>
+</ol>
+</div>
+<div class="pane" id="mw-cli" hidden>
+<p>On the HyperX RMM server, check that the server itself reaches the address (a firewall may allow your computer but not the server):</p>
+<div class="code"><pre id="mw-curl"></pre><button type="button" class="secondary small" data-copy="mw-curl">Copy</button></div>
+<p>To connect the mirror from the terminal instead of this wizard, run <code>sudo hxmirror add</code> on the RMM server. <code>hxmirror show</code> reads the status now, <code>sudo hxmirror remove</code> disconnects it.</p>
+</div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="mw-url-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<p>HyperX RMM now reads the status address from the server and shows what it understood.</p>
+<div class="row"><button type="button" id="mw-test">Test the address</button></div>
+<div id="mw-result"></div>
+<div id="mw-cert" hidden></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="mw-save" disabled>Save and connect</button></div>
+</div>
+</section>
+</main></body></html>

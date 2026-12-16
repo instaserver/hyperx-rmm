@@ -1,0 +1,89 @@
+# Releases and updates
+
+HyperX RMM ships as **one cumulative release**. Each release carries every component. Installing it from Update
+Center brings all of them up to date at once. Nobody installs components one by one.
+
+## Versions
+
+A version reads `MAJOR.MINOR.PATCH-BuildNNN`, for example `1.0.0-Build001`.
+
+- The **build number** goes up by one with every release, pre-releases included.
+- Every **component** (platform, dashboard, sign-in, Command and Patch Center, remote access, Update Center, agent,
+  Proxmox, mirror status) has its own version in [`RELEASE.json`](../RELEASE.json). A component's version changes
+  only in a release that changes it. Its build number is the release it last changed in. Update Center lists the
+  components under the installed version and under every offered update.
+- The **RMM version moves at least as far as its largest component change**. If the agent gets a minor bump, RMM
+  gets at least a minor bump too.
+- HyperX RMM 1.0 starts every component at `1.0.0-Build001`.
+
+The agent also has an internal **update number** (`VERSION` in `linux-agent.py`, `version` in `windows-agent.ps1`;
+`1.0.0` in RMM 1.0). Installed agents accept a new payload only when this number is higher than their own, and
+features check it (for example node maintenance needs agent 1.0.0). It is never shown on screen: `agent_labels` in
+`RELEASE.json` maps it to the label the dashboard shows, such as `1.0.0-Build001`.
+
+`python3 tools/release.py check` (CI) enforces these rules. The release workflow runs it with `--strict`, which also
+refuses a release when a component's files changed without a new version.
+
+## Making a release
+
+```
+python3 tools/release.py changed                       # which components changed since the last release
+python3 tools/release.py bump                          # patch bumps, a new build number, a CHANGELOG.md entry
+python3 tools/release.py bump --component agent=minor  # pick the level per component (the RMM version follows)
+```
+
+When the agent changed, first raise its update number in both agent sources and `READY_VERSION` in
+`src/command/command.py`. `bump` refuses otherwise. Then write the new entry in `CHANGELOG.md`. Merge the pull
+request after that: when `VERSION` changes on `main`, the **Release** workflow publishes `v<VERSION>` with three
+assets:
+
+| Asset | Contents |
+| --- | --- |
+| `hyperx-rmm-<VERSION>.tar.gz` | The whole product. It is reproducible: the same files always give the same bytes |
+| `hyperx-rmm-release.json` | Version, component versions, the full changelog, and the archive's size and SHA-256 |
+| `SHA256SUMS` | Checksums of both files |
+
+## Pre-releases
+
+To test a build before everyone gets it, run the **Release** workflow by hand (Actions → Release → Run workflow)
+on the branch, with *prerelease* ticked. Servers list it only in Update Center's **Pre-release builds** section, so
+nobody is offered it as a normal update. When the branch merges unchanged, the push to `main` promotes that same
+release to a general release. If the contents changed, run `bump` again so the release gets a new build.
+
+A build can also be handed over as a file. Upload `hyperx-rmm-<VERSION>.tar.gz` under **Pre-release builds**,
+compare the SHA-256 the page shows with the one you were given, and install it.
+
+## What an install does
+
+Update Center downloads the archive and checks it three ways: the size and SHA-256 must agree between the manifest,
+`SHA256SUMS` and GitHub's own asset digest. Only releases made by the release workflow are accepted. It then starts
+`installer/upgrade.py` in its own systemd unit (`hyperx-rmm-upgrade-<job>`), which keeps running when the install
+restarts Update Center itself:
+
+1. **Checks**: the archive is a HyperX RMM release newer than the installed one, and every Python file compiles.
+   Command and Patch Center pause until the install ends.
+2. **Backup**: program files, units and commands that the install replaces go to `/var/lib/hyperx-rmm/backups`.
+   The newest three backups are kept. Settings, keys, accounts and data are never replaced, so they are not part
+   of the backup.
+3. **Install**: `installer/provision.py install` from the new release, the same as a fresh install.
+4. **Services running**: every service that ran before the install must run again within two minutes.
+5. **Agents published**: if the agent changed, the new agents are signed and published. Enrolled agents pick them
+   up on their own within a few minutes. This replaces the old *Publish agent update* button.
+
+If step 3 or 4 fails, the backup is put back and the services restart. The job ends as **Rolled back**.
+**Roll back** on the page (or `hyperx-rmm-upgrade rollback`) restores the newest backup by hand. Agents that
+already updated keep their newer version: agents never accept an older payload.
+
+From a shell, as root:
+
+```
+hyperx-rmm-upgrade install hyperx-rmm-<VERSION>.tar.gz
+hyperx-rmm-upgrade rollback
+hyperx-rmm-upgrade backups
+hyperx-rmm-upgrade publish-agents
+```
+
+## GitHub access
+
+The repository is public, so update checks and downloads need no token. Update Center's **GitHub access** section
+still accepts a read-only token, for a private fork or for higher GitHub rate limits.

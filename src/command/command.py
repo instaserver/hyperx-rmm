@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""HyperX Command: authenticated, fixed-action dispatch. Never executes operator shell input."""
+from contextlib import contextmanager
+import base64, hashlib, hmac, http.server, ipaddress, json, os, pathlib, pwd, re, secrets, socket, socketserver, sqlite3, struct, subprocess, sys, threading, time, urllib.parse
+ROOT=pathlib.Path('/var/lib/hyperx-rmm/command'); APP=pathlib.Path(__file__).resolve().parent
+from identity_session import identity as ops_identity, read_only as ops_read_only
+import hxsettings as HXS
+RELEASE_SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); AUTH=pathlib.Path('/etc/hyperx-rmm/update-center/auth.json'); ENABLED=ROOT/'enabled'; KEY=ROOT/'command.key'
+REG=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); MARK=HXS.UPDATE_INHIBIT
+FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json'); SOCKET='/run/hyperx-command/agent.sock'
+HOST=HXS.OPS_HOST; PREFIX='/updates/command/'; PROXY=HXS.PROXY; BIND=HXS.BIND; PORT=8447
+NETS=HXS.ADMIN_NETWORKS
+CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
+ACTIONS={'diagnostics':'Collect system diagnostics','services':'Collect service status','patch_scan':'Request existing patch scan','service_inventory':'List services','process_inventory':'List processes','time_health':'Time synchronization health','agent_status':'Agent component and updater status','agent_logs':'Agent task history / status','force_update':'Request signed agent update','heartbeat_now':'Request fresh heartbeat','service_start':'Start approved service','service_stop':'Stop approved service','service_restart':'Restart approved service','process_stop':'Stop approved Linux process'}
+ID=re.compile(r'[0-9a-f]{32}\Z'); NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
+LOCK=threading.RLock(); WAKE=threading.Condition(LOCK); CHANNELS={}; WAITERS={}; SESS={}; FAIL=[]
+RELEASE=pathlib.Path('/var/lib/hyperx-rmm/agent-release/current/release.json')
+VERSION_RE=re.compile(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z')
+HINTS={}; CHANNEL_VERSIONS={}; SERVICE_POLICY=pathlib.Path("/etc/hyperx-rmm/command/service-policy.json")
+SERVICE_NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}\Z")
+PROCESS_POLICY=pathlib.Path("/etc/hyperx-rmm/command/process-policy.json")
+PROCESS_NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\Z")
+PROCESS_WIRE=re.compile(r"process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})\Z")
+SERVICE_ACTIONS={"service_start","service_stop","service_restart"}
+BULK_ACTIONS={"diagnostics","services","service_inventory","process_inventory","time_health","agent_status","agent_logs","patch_scan","heartbeat_now","force_update"}
+WAIT_SECONDS=40; READY_VERSION="1.0.0"; READY_VERSIONS=(READY_VERSION,)
+class Error(Exception):pass
+def need(x,m):
+    if not x:raise Error(m)
+def read(p):return json.loads(p.read_text())
+def private(peer,h):
+    try:return peer==PROXY and h.get('Host')==HOST and not any(h.get(k) for k in CF) and all(any(ipaddress.ip_address(h.get(k,'')) in n for n in NETS) for k in ('X-HX-Client','X-HX-Transport'))
+    except ValueError:return False
+# HX private console workstation restriction v1
+ADMIN_CONFIG=pathlib.Path('/etc/hyperx-rmm/update-center/private-console.json')
+def admin_client(peer,headers):
+    try:
+        if not private(peer,headers):return False
+        allowed=read(ADMIN_CONFIG)['admin_ipv4']
+        if not isinstance(allowed,list) or not 1<=len(allowed)<=8:return False
+        ips=tuple(ipaddress.IPv4Network(a, strict=True) for a in allowed)
+        # A real-IP rewrite (e.g. tunnel or forwarded header) must not confer authorization.
+        client=str(ipaddress.IPv4Address(headers.get('X-HX-Client','')))
+        transport=str(ipaddress.IPv4Address(headers.get('X-HX-Transport','')))
+        return client==transport and any(ipaddress.IPv4Address(client) in n for n in ips)
+    except (OSError,ValueError,KeyError,TypeError):return False
+
+def registered():
+    # Strict parser shared with the existing forced-command registry.
+    sys.path.insert(0,'/opt/hyperx-rmm/ops/sentinel') if '/opt/hyperx-rmm/ops/sentinel' not in sys.path else None
+    import protocol
+    return protocol.enrolled()
+@contextmanager
+def db():
+    c=sqlite3.connect(ROOT/'jobs.sqlite3',timeout=5,isolation_level=None);c.row_factory=sqlite3.Row
+    try:yield c
+    finally:c.close()
+def setup():
+    with db() as c:c.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,host TEXT,kind TEXT,action TEXT,created REAL,expires REAL,actor TEXT,state TEXT,issued REAL,finished REAL,result TEXT)')
+def clean(c,now):
+    c.execute("UPDATE jobs SET state='expired',finished=? WHERE state='queued' AND expires<=?",(now,now))
+    c.execute("UPDATE jobs SET state='unknown',finished=? WHERE state IN ('dispatched','running') AND issued<?",(now,now-120))
+def available():
+    return ENABLED.is_file() and not MARK.exists()
+def fleet():
+    f=read(FLEET);need(f.get('collection_ok') is True and 0<=time.time()-f['sampled']<=60,'Fleet snapshot unavailable or stale'); r=registered()
+    return [dict(name=a['name'],kind=a['kind'],version=a.get('reported_version'),online=a.get('online') is True,target=a.get('target_version'),update_status=a.get('status'),last_seen=a.get('last_seen'),hints=HINTS.get((a['name'],a['kind']),{}),approved_services=approved_services(a['name'],a['kind']),approved_processes=approved_processes(a['name'],a['kind']),channel=channel_ready(a['name'],a['kind']),waiting=bool(WAITERS.get((a['name'],a['kind']))),ready=a.get('online') is True and a.get('reported_version') in READY_VERSIONS and r.get(a['name'])==a['kind'] and channel_ready(a['name'],a['kind']) and CHANNEL_VERSIONS.get((a['name'],a['kind']))==a.get('reported_version')) for a in f['agents'] if a['name'] in r]
+def channel_ready(host,kind):
+    with LOCK:return time.monotonic()-CHANNELS.get((host,kind),-1e9)<55
+def approved_services(host,kind):
+    # Default deny. Never offer cluster, directory, backup, mirror or central management service changes.
+    if HXS.protected(host):return []
+    try:
+        policy=read(SERVICE_POLICY);names=policy.get(host,[])
+        if not isinstance(names,list):return []
+        return sorted(set(n for n in names if service_allowed(n,kind)))[:40]
+    except (OSError,ValueError,TypeError,AttributeError):return []
+def service_allowed(name,kind):
+    if not isinstance(name,str) or not SERVICE_NAME.fullmatch(name):return False
+    if kind=='linux' and not name.endswith('.service'):return False
+    return not re.search(r'(?i)(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)',name)
+def approved_processes(host,kind):
+    if kind!='linux' or HXS.protected(host):return []
+    try:
+        names=read(PROCESS_POLICY).get(host,[])
+        return sorted(set(n for n in names if isinstance(n,str) and PROCESS_NAME.fullmatch(n) and service_allowed(n,'windows') and not re.search(r'(?i)(?:init|bash|sh$|python|perl|ruby|node|java|sudo|login|cron|apt|dpkg|qemu|kvm|rsync)',n)))[:40] if isinstance(names,list) else []
+    except (OSError,ValueError,TypeError,AttributeError):return []
+def mutation_allowed(host,kind,action):
+    if action.startswith('shell_open:'):return kind=='windows' and bool(windows_shell.WIRE.fullmatch(action)) and windows_shell.allowed(host)
+    if action.startswith('desktop_open:'):return kind=='windows' and bool(windows_desktop.WIRE.fullmatch(action)) and windows_desktop.allowed(host)
+    if action.startswith(('patch_install:','patch_reboot:')):return patch_center.allowed(host,kind,action)  # HX PATCH CENTER 1.0.0
+    if action.startswith('pve_'):return node_maintenance.allowed(host,kind,action)  # HX NODE MAINTENANCE 1.0.0
+    if ':' not in action:return True
+    if action.startswith('process_stop:'):
+        m=PROCESS_WIRE.fullmatch(action)
+        return bool(m and int(m[1])>1 and m[3] in approved_processes(host,kind))
+    return action.split(':',1)[1] in approved_services(host,kind)
+def create_many(hosts,action,confirm,actor,service=None,process=None):
+    need(isinstance(hosts,list) and 1<=len(hosts)<=25 and all(isinstance(h,str) and NAME.fullmatch(h) for h in hosts) and len(set(hosts))==len(hosts),'Invalid target selection')
+    need(isinstance(action,str) and action in ACTIONS,'Invalid action');need(confirm is True,'Confirm selected action')
+    need(len(hosts)==1 or action in BULK_ACTIONS,'Service changes require a single target')
+    with LOCK,db() as c:
+        need(available(),'Command execution disabled or maintenance/update active');agents={a['name']:a for a in fleet() if a['ready']}
+        now=time.time();clean(c,now);need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]+len(hosts)<=5000,'Command archive full')
+        c.execute('BEGIN IMMEDIATE')
+        try:
+            rows=[]
+            for host in hosts:
+                a=agents.get(host);need(a,'Target agent not ready (needs 1.4.6 or later, command channel online): '+host)
+                need(not c.execute("SELECT 1 FROM jobs WHERE host=? AND state IN ('queued','dispatched','running','unknown')",(host,)).fetchone(),'Target has active or uncertain job: '+host)
+                wire=action
+                if action in SERVICE_ACTIONS:
+                    need(service in a['approved_services'],'Service not approved for this endpoint');wire=action+':'+service
+                elif action=='process_stop':
+                    need(isinstance(process,dict) and set(process)=={'pid','identity','executable'},'Select an observed process')
+                    need(type(process['pid']) is int and isinstance(process['identity'],str) and isinstance(process['executable'],str),'Invalid process identity')
+                    wire=f"process_stop:{process['pid']}:{process['identity']}:{process['executable']}"
+                    need(mutation_allowed(host,a['kind'],wire),'Process not approved for this endpoint')
+                    # Only accept a row from a fresh successful inventory of this host.
+                    prior=c.execute("SELECT result FROM jobs WHERE host=? AND kind=? AND action='process_inventory' AND state='completed' AND finished>? ORDER BY finished DESC LIMIT 1",(host,a['kind'],now-120)).fetchone()
+                    need(prior and any(all(row.get(k)==v for k,v in process.items()) for row in json.loads(prior['result']).get('processes',[])),'Refresh the process inventory first')
+                elif service not in (None,''):raise Error('Unexpected service parameter')
+                j=secrets.token_hex(16);rows.append((j,host,a['kind'],wire,now,now+300,actor,'queued',None,None,None))
+            c.executemany('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',rows);c.execute('COMMIT')
+        except Exception:c.execute('ROLLBACK');raise
+        WAKE.notify_all();return [r[0] for r in rows]
+def create(host,action,confirm,actor):return create_many([host],action,confirm,actor)[0]
+def envelope(j,now):
+    raw=json.dumps(dict(schema='hx-command-v1',id=j['id'],host=j['host'],kind=j['kind'],action=j['action'],issued=int(now),expires=int(min(j['expires'],now+120))),separators=(',',':')).encode()
+    sig=subprocess.run(['/usr/bin/openssl','dgst','-sha256','-sign',str(KEY)],input=raw,capture_output=True,check=True,timeout=5).stdout
+    need(len(sig)==384,'Signing key invalid');return {k:base64.b64encode(v).decode() for k,v in [('manifest',raw),('signature',sig)]}
+def poll(host,kind):
+    with LOCK,db() as c:
+        now=time.time();clean(c,now)
+        if not available() or registered().get(host)!=kind:return {'job':None}
+        row=c.execute("SELECT * FROM jobs WHERE host=? AND kind=? AND state='queued' ORDER BY created LIMIT 1",(host,kind)).fetchone()
+        if not row:return {'job':None}
+        if not mutation_allowed(host,kind,row['action']):
+            c.execute("UPDATE jobs SET state='canceled',finished=? WHERE id=?",(now,row['id']));return {'job':None}
+        # Claim before returning. A lost response becomes unknown; never redeliver.
+        env=envelope(row,now);c.execute("UPDATE jobs SET state='dispatched',issued=? WHERE id=?",(now,row['id']));return {'job':env,'id':row['id']}
+# HX WINDOWS AGENT SHELL 2.4.0
+# The browser never reaches an agent directly. The broker asks for a shell over a local socket;
+# Command issues a signed, single-use shell_open ticket to that Windows agent; the agent connects
+# back over its enrolled SSH identity and Command hands that stream's descriptor to the broker.
+# HX WINDOWS AGENT DESKTOP 2.5.0: the same relay also carries agent remote desktop streams (desktop_open tickets).
+import windows_shell, windows_desktop
+import patch_center  # HX PATCH CENTER 1.0.0
+import node_maintenance  # HX NODE MAINTENANCE 1.0.0
+import integrations  # HX INTEGRATIONS 1.0.0
+SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
+SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; HANDED=set(); SHELL_WAIT=60
+def shell_request(conn,broker_uid):
+    token=None
+    try:
+        conn.settimeout(10);pid,uid,gid=struct.unpack('3i',conn.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12));need(uid==broker_uid,'Wrong peer')
+        raw=b''
+        while not raw.endswith(b'\n'):
+            b=conn.recv(4096);need(b and len(raw)+len(b)<=4096,'Invalid request');raw+=b
+        d=json.loads(raw);need(isinstance(d,dict) and set(d)=={'op','host','actor'} and d['op'] in ('open','desktop'),'Invalid request')
+        host=d['host'];actor=d['actor'];need(isinstance(host,str) and NAME.fullmatch(host),'Invalid host');need(isinstance(actor,str) and 0<len(actor)<=64 and actor.isprintable(),'Invalid operator')
+        ident=(host,'windows');desk=d['op']=='desktop';policy=windows_desktop if desk else windows_shell;wire=('desktop_open:' if desk else 'shell_open:')
+        with LOCK,db() as c:
+            now=time.time();clean(c,now)
+            need(available(),'Command execution disabled or maintenance/update active')
+            need(registered().get(host)=='windows','Not an enrolled Windows agent')
+            need(policy.allowed(host),('Remote desktop' if desk else 'Windows shell')+' not enabled for this host on '+HXS.SERVER_NAME)
+            need(channel_ready(host,'windows'),'Agent command channel not connected')
+            need(policy.agent_version_ok(CHANNEL_VERSIONS.get(ident)),'Agent 1.0.0 or later required')
+            need(desk or SHELL_CAPS.get(ident) is True,'Agent reports no ConPTY support (needs Windows 10 1809 / Server 2019 or later) or shell disabled on endpoint')
+            need(not desk or DESKTOP_CAPS.get(ident) is True,'Agent reports no remote desktop support (needs 64-bit Windows 8 / Server 2012 or later) or remote desktop disabled on endpoint')
+            need(sum(1 for p in SHELL_PENDING.values() if p['host']==host)<2,'Shell request already pending')
+            need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
+            token=secrets.token_hex(16);j=secrets.token_hex(16)
+            c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,'windows',wire+token,now,now+45,actor+(' via Remote desktop' if desk else ' via Remote shell'),'queued',None,None,None))
+            SHELL_PENDING[token]={'host':host,'job':j,'action':wire+token,'expires':now+SHELL_WAIT,'conn':conn,'done':threading.Event()}
+            WAKE.notify_all();done=SHELL_PENDING[token]['done']
+        conn.sendall(json.dumps({'queued':True,'job':j}).encode()+b'\n')
+        if done.wait(SHELL_WAIT):return
+        with LOCK,db() as c:
+            if SHELL_PENDING.pop(token,None) is None:
+                done.wait(5);return
+            c.execute("UPDATE jobs SET state='expired',finished=? WHERE id=? AND state='queued'",(time.time(),j))
+        conn.sendall(json.dumps({'error':'Agent did not connect within '+str(SHELL_WAIT)+' seconds'}).encode()+b'\n')
+    except Exception as e:
+        if token:
+            with LOCK:SHELL_PENDING.pop(token,None)
+        try:conn.sendall(json.dumps({'error':str(e)[:200] if isinstance(e,Error) else 'Shell request rejected'}).encode()+b'\n')
+        except OSError:pass
+    finally:conn.close()
+def shell_attach(host,kind,r,request):
+    need(kind=='windows' and isinstance(r,dict) and set(r)=={'mode','host','kind','token','agent_version'} and r['host']==host and r['kind']==kind,'Invalid shell attach')
+    token=r['token'];need(isinstance(token,str) and windows_shell.TOKEN.fullmatch(token) and windows_shell.agent_version_ok(r['agent_version']),'Invalid shell attach')
+    with LOCK,db() as c:
+        p=SHELL_PENDING.get(token)
+        need(p and p['host']==host and time.time()<p['expires'] and (windows_desktop if p['action'].startswith('desktop_open:') else windows_shell).allowed(host) and registered().get(host)==kind,'Shell ticket invalid or expired')
+        # Only an agent that received and accepted the signed ticket can present its token.
+        row=c.execute('SELECT state FROM jobs WHERE id=? AND host=? AND kind=? AND action=?',(p['job'],host,kind,p['action'])).fetchone()
+        need(row and row['state'] in ('dispatched','running','completed'),'Shell ticket not delivered')
+        SHELL_PENDING.pop(token)
+        HANDED.add(request)
+    try:socket.send_fds(p['conn'],[b'F'],[request.fileno()])
+    finally:p['done'].set()
+    return HANDED
+class ShellServer(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
+    daemon_threads=True;request_queue_size=16
+def start_shell_server():
+    broker_uid=BROKER_KEY.stat().st_uid;broker_gid=pwd.getpwuid(broker_uid).pw_gid
+    SHELL_DIR.mkdir(mode=0o750,exist_ok=True);os.chown(SHELL_DIR,0,broker_gid);os.chmod(SHELL_DIR,0o750);pathlib.Path(SHELL_SOCKET).unlink(missing_ok=True)
+    class H(socketserver.BaseRequestHandler):
+        def handle(self):shell_request(self.request,broker_uid)
+        def finish(self):pass
+    srv=ShellServer(SHELL_SOCKET,H)
+    # shell_request closes its own connection; never half-close a descriptor that may be shared.
+    srv.shutdown_request=lambda request:None
+    os.chown(SHELL_SOCKET,0,broker_gid);os.chmod(SHELL_SOCKET,0o660);threading.Thread(target=srv.serve_forever,daemon=True).start()
+def release_version(value):
+    if not isinstance(value,str) or not VERSION_RE.fullmatch(value):return None
+    return tuple(map(int,value.split('.')))
+def release_hint(kind,current):
+    # A hint contains no executable, URL or arguments. The existing updater independently verifies the release.
+    try:
+        if not release_version(current) or MARK.exists():return None
+        m=read(RELEASE); versions=m['versions']; target=versions[kind]
+        if m.get('schema')!=1 or set(versions)!={'linux','windows'} or versions['linux']!=versions['windows'] or not release_version(target):return None
+        if release_version(target)>release_version(current):return target
+    except (OSError,ValueError,KeyError,TypeError):pass
+    return None
+def wait_job(host,kind,current=None,watch=True):
+    # A bounded authenticated outbound connection is awakened by the broker.
+    deadline=time.monotonic()+WAIT_SECONDS;identity=(host,kind)
+    with WAKE:
+        if registered().get(host)!=kind:return {'job':None}
+        if WAITERS.get(identity):return {'job':None}
+        WAITERS[identity]=True
+        try:
+            while True:
+                if registered().get(host)!=kind:return {'job':None}
+                CHANNELS[identity]=time.monotonic()
+                CHANNEL_VERSIONS[identity]=current if release_version(current) else None
+                out=poll(host,kind) if current in READY_VERSIONS else {'job':None}
+                if out.get('job') is not None:return out
+                if watch and release_version(current):
+                    target=release_hint(kind,current)
+                    if target:
+                        prev=HINTS.get(identity,{})
+                        HINTS[identity]={'target':target,'count':prev.get('count',0)+1 if prev.get('target')==target else 1,'last':time.time()}
+                        return {'job':None,'release_watch':True,'update_available':target}
+                remaining=deadline-time.monotonic()
+                if remaining<=0:return {'job':None,'release_watch':True} if release_version(current) else {'job':None}
+                WAKE.wait(min(remaining,3))
+        finally:WAITERS.pop(identity,None)
+def accept(host,kind,r):
+    j=r.get('id');need(isinstance(j,str) and ID.fullmatch(j),'Invalid acceptance')
+    with LOCK,db() as c:
+        now=time.time();clean(c,now);need(available() and registered().get(host)==kind,'Execution no longer authorized')
+        row=c.execute('SELECT action FROM jobs WHERE id=? AND host=? AND kind=?',(j,host,kind)).fetchone()
+        if row:need(mutation_allowed(host,kind,row['action']),'Mutation approval revoked')
+        need(c.execute("UPDATE jobs SET state='running',issued=? WHERE id=? AND host=? AND kind=? AND state='dispatched' AND expires>?",(now,j,host,kind,now)).rowcount==1,'Job not available for acceptance');return {'ok':True}
+def result(host,kind,r):
+    j=r.get('id');state=r.get('state');data=r.get('data');need(isinstance(j,str) and ID.fullmatch(j) and state in ('completed','failed') and isinstance(data,dict),'Invalid result')
+    raw=json.dumps(data,ensure_ascii=True,allow_nan=False,sort_keys=True);need(len(raw)<=32768,'Result exceeds limit')
+    with LOCK,db() as c:
+        need(registered().get(host)==kind,'Revoked agent');row=c.execute('SELECT * FROM jobs WHERE id=? AND host=? AND kind=?',(j,host,kind)).fetchone();need(row,'Wrong job identity')
+        if row['state'] in ('completed','failed'):
+            need(row['state']==state and row['result']==raw,'Conflicting duplicate result');return {'ok':True}
+        need(row['state'] in ('dispatched','running','unknown','acknowledged'),'Job not dispatched');c.execute('UPDATE jobs SET state=?,finished=?,result=? WHERE id=?',(state,time.time(),raw,j))
+        if row['actor'].startswith(patch_center.ACTOR):patch_center.kick()  # follow Patch Center's own jobs right away
+        return {'ok':True}
+def acknowledge(j,confirm):
+    need(isinstance(j,str) and ID.fullmatch(j) and confirm=='INSPECTED','Invalid acknowledgement')
+    with LOCK,db() as c:
+        clean(c,time.time());need(c.execute("UPDATE jobs SET state='acknowledged' WHERE id=? AND state='unknown'",(j,)).rowcount==1,'Job is not uncertain')
+def maintenance_summary():
+    # Observational only: these are admission conditions, not a distributed maintenance lock.
+    with LOCK,db() as c:
+        clean(c,time.time())
+        counts={k:0 for k in ('queued','dispatched','running','unknown')}
+        for row in c.execute("SELECT state,count(*) AS n FROM jobs WHERE state IN ('queued','dispatched','running','unknown') GROUP BY state"):
+            counts[row['state']]=row['n']
+        return {'update_interlock':MARK.exists(),'command_enabled':ENABLED.is_file(),'jobs':counts,'advisory_only':True}
+def listing():
+    with LOCK,db() as c:
+        clean(c,time.time());rows=[dict(x) for x in c.execute('SELECT * FROM jobs ORDER BY created DESC LIMIT 100')]
+        for r in rows:r['result']=json.loads(r['result']) if r['result'] else None
+        return rows
+def tls_hint():
+    # Pinned certificate while the URL's certificate is not publicly trusted; '' means use normal validation only.
+    try:
+        import hxtls
+        r=hxtls.load()
+        return {'pem':r['pem'] if r else '','sha256':r['sha256'] if r else ''}
+    except Exception:return None
+class Agent(socketserver.StreamRequestHandler):
+    def handle(self):
+        self.request.settimeout(8)
+        try:
+            pid,uid,gid=struct.unpack('3i',self.request.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12));need(uid==pwd.getpwnam('hxsentinel').pw_uid,'Wrong peer')
+            raw=self.rfile.readline(65537);need(len(raw)<=65536 and raw.endswith(b'\n'),'Invalid request');d=json.loads(raw);host=d['host'];kind=d['kind'];r=d['request'];need(isinstance(host,str) and NAME.fullmatch(host) and kind in ('linux','windows'),'Invalid identity')
+            if r.get('mode')=='shell_attach':out=shell_attach(host,kind,r,self.request)
+            elif r.get('mode')=='command_poll':out={'job':None} # legacy agents only submit previous results
+            elif r.get('mode')=='command_wait':
+                if kind=='windows':SHELL_CAPS[(host,kind)]=r.get('shell_capable') is True;DESKTOP_CAPS[(host,kind)]=r.get('desktop_capable') is True
+                out=wait_job(host,kind,r.get('agent_version'),r.get('watch_updates',True) is True)
+                out['tls']=tls_hint()  # the HyperX RMM URL's certificate, delivered over the authenticated SSH channel
+            elif r.get('mode')=='remote_trust':
+                import remote_trust
+                sys.path.insert(0,'/opt/hyperx-rmm/ops/sentinel') if '/opt/hyperx-rmm/ops/sentinel' not in sys.path else None
+                import protocol
+                out=remote_trust.handle(host,kind,r,protocol.registry()[1])
+            elif r.get('mode')=='command_accept':out=accept(host,kind,r)
+            elif r.get('mode')=='command_result':out=result(host,kind,r)
+            else:raise Error('Invalid operation')
+        except Exception:out={'error':'Command request rejected'}
+        if out is not HANDED:self.wfile.write(json.dumps(out,allow_nan=False).encode()+b'\n')
+class AgentServer(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
+    daemon_threads=True;slots=threading.BoundedSemaphore(64);request_queue_size=64
+    def process_request(self,*args):
+        if not self.slots.acquire(False):self.shutdown_request(args[0]);return
+        try:super().process_request(*args)
+        except Exception:self.slots.release();raise
+    def process_request_thread(self,*args):
+        try:super().process_request_thread(*args)
+        finally:self.slots.release()
+    def shutdown_request(self,request):
+        # A shell stream handed to the broker must not be half-closed here.
+        with LOCK:handed=request in HANDED;HANDED.discard(request)
+        if handed:request.close()
+        else:super().shutdown_request(request)
+class Web(http.server.BaseHTTPRequestHandler):
+    def setup(self):super().setup();self.connection.settimeout(12)
+    def log_message(self,*args):pass
+    def reply(self,status,obj,mime='application/json'):
+        raw=obj if isinstance(obj,bytes) else json.dumps(obj,allow_nan=False).encode();self.send_response(status);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','SAMEORIGIN');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'");self.end_headers();self.wfile.write(raw)
+    def data(self,limit=8192):
+        need(not self.headers.get('Transfer-Encoding') and self.headers.get('Content-Type')=='application/json','Expected JSON');n=int(self.headers.get('Content-Length','0'));need(0<n<=limit,'Invalid request length');raw=self.rfile.read(n);need(len(raw)==n,'Incomplete body');d=json.loads(raw);need(isinstance(d,dict),'Expected object');return d
+    def do_GET(self):self.route(False)
+    def do_POST(self):self.route(True)
+    def route(self,post):
+        if not admin_client(self.client_address[0],self.headers):self.reply(403,{'error':'Private administrator workstation required'});return
+        actor=ops_identity(self.headers)
+        if not actor:self.reply(401,{'error':'Sign in to HyperX RMM'});return
+        if post and ops_read_only(actor):self.reply(403,{'error':'Read-only access: ask a HyperX RMM administrator to make this change'});return # HX RMM DIRECTORY 1.0.0
+        p=urllib.parse.urlsplit(self.path).path
+        try:
+            if not post and p in (PREFIX,PREFIX+'app.js',PREFIX+'style.css'):
+                f,m={PREFIX:('index.html','text/html; charset=utf-8'),PREFIX+'app.js':('app.js','application/javascript'),PREFIX+'style.css':('style.css','text/css')}[p];self.reply(200,(APP/f).read_bytes(),m);return
+            if p.startswith(PREFIX+'patches/'):patch_center.web(self,post,p,actor);return  # HX PATCH CENTER 1.0.0
+            if p.startswith(PREFIX+'maintenance/'):node_maintenance.web(self,post,p,actor);return  # HX NODE MAINTENANCE 1.0.0
+            if p.startswith(PREFIX+'integrations/'):integrations.web(self,post,p,actor,sys.modules[__name__],patch_center.broker_call,patch_center.in_use,patch_center.log_event);return  # HX INTEGRATIONS 1.0.0
+            need(self.headers.get('X-HX-Command')=='1','Request guard missing')
+            if post:need(self.headers.get('Origin')=='https://'+HOST,'Invalid origin')
+            if not post and p==PREFIX+'api/status':
+                try:agents=fleet();ready=available();fleet_error=None
+                except Exception:agents=[];ready=False;fleet_error='Fleet status unavailable; command history retained'
+                self.reply(200,{'enabled':ENABLED.exists(),'available':ready,'actions':ACTIONS,'agents':agents,'jobs':listing(),'bulk_actions':sorted(BULK_ACTIONS),'fleet_error':fleet_error,'maintenance':maintenance_summary()});return
+            if post and p==PREFIX+'api/enable':
+                d=self.data();need(d.get('confirm')=='PRIVATE ONLY','Verify external block before enabling');ENABLED.touch(mode=0o600);self.reply(200,{'ok':True});return
+            if post and p==PREFIX+'api/disable':
+                self.data()
+                with LOCK,db() as c:
+                    ENABLED.unlink(missing_ok=True);c.execute("UPDATE jobs SET state='canceled',finished=? WHERE state='queued'",(time.time(),));WAKE.notify_all()
+                self.reply(200,{'ok':True});return
+            if not post and p==PREFIX+'api/enrollment':
+                self.reply(200,{'enabled':(RELEASE_SECRET/'deployment.enabled').is_file()});return
+            if post and p in (PREFIX+'api/enrollment/enable',PREFIX+'api/enrollment/disable'):
+                # Agent enrollment downloads (/deploy/...). Enabling first checks the proxy route like the CLI does.
+                self.data();on=p.endswith('/enable')
+                if on and (RELEASE_SECRET/'deployment.enabled').is_file():self.reply(200,{'enabled':True});return
+                r=subprocess.run(['/usr/bin/python3','/opt/hyperx-rmm/agent-release/release.py']+(['enable-deployment','--confirm-private'] if on else ['disable-deployment']),capture_output=True,text=True,timeout=120)
+                if r.returncode:raise Error(('Enrollment could not be turned on: ' if on else 'Enrollment could not be turned off: ')+((r.stderr or r.stdout).strip().splitlines() or ['unknown error'])[-1][:240])
+                self.reply(200,{'enabled':(RELEASE_SECRET/'deployment.enabled').is_file()});return
+            if p==PREFIX+'api/compliance/endpoints':
+                # Extra TLS endpoints for the compliance page (the collector also watches every NPM certificate).
+                import hxcompliance
+                if post:
+                    d=self.data()
+                    try:items=hxcompliance.save(d.get('endpoints'))
+                    except ValueError as e:raise Error(str(e))
+                else:
+                    try:items=hxcompliance.load()
+                    except ValueError:items=[]
+                self.reply(200,{'endpoints':items});return
+            if post and p==PREFIX+'api/run':
+                d=self.data();self.reply(200,{'id':create(d.get('host'),d.get('action'),d.get('confirm'),actor['user']+' @ '+self.headers['X-HX-Client'])});return
+            if post and p==PREFIX+'api/bulk':
+                d=self.data();self.reply(200,{'ids':create_many(d.get('hosts'),d.get('action'),d.get('confirm'),actor['user']+' @ '+self.headers['X-HX-Client'],d.get('service'),d.get('process'))});return
+            if post and p==PREFIX+'api/ack':
+                d=self.data();acknowledge(d.get('id'),d.get('confirm'));self.reply(200,{'ok':True});return
+            self.reply(404,{'error':'Unknown route'})
+        except (Error,ValueError,KeyError,TypeError) as e:self.reply(400,{'error':str(e)[:300]})
+        except Exception:self.reply(503,{'error':'Command service unavailable; inspect journal'})
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads=True;slots=threading.BoundedSemaphore(12)
+    def process_request(self,*args):
+        if not self.slots.acquire(False):self.shutdown_request(args[0]);return
+        try:super().process_request(*args)
+        except Exception:self.slots.release();raise
+    def process_request_thread(self,*args):
+        try:super().process_request_thread(*args)
+        finally:self.slots.release()
+def main():
+    os.umask(0o077);setup();pathlib.Path(SOCKET).unlink(missing_ok=True)
+    with AgentServer(SOCKET,Agent) as agent:
+        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);node_maintenance.start(sys.modules[__name__]);Server((BIND,PORT),Web).serve_forever()
+if __name__=='__main__':main()

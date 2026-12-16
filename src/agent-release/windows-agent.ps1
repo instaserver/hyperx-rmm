@@ -1,0 +1,1982 @@
+param([ValidateSet('heartbeat','patch','command','shell','desktop','desktopcapture','patchinstall')][string]$Mode='heartbeat',[string]$ShellToken='',[string]$Pipe='')
+$ErrorActionPreference='Stop'
+$base=Join-Path $env:ProgramData 'HyperXAgent'
+$hostName=$env:COMPUTERNAME.ToUpperInvariant()
+$ssh=Join-Path $env:WINDIR 'System32\OpenSSH\ssh.exe'
+$keygen=Join-Path $env:WINDIR 'System32\OpenSSH\ssh-keygen.exe'
+$key=Join-Path $base 'id_ed25519'
+$boot=Join-Path $base 'bootstrap'
+$OutputEncoding=New-Object System.Text.UTF8Encoding($false)
+function Send-Report($identity,$data) {
+    $data | ConvertTo-Json -Depth 8 -Compress | & $ssh -F "$base\ssh_config" -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$base\known_hosts" -o "GlobalKnownHostsFile=$base\empty_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=2 -o ClearAllForwardings=yes -i $identity hxsentinel@__HX_SERVER__
+    if ($LASTEXITCODE -ne 0) { throw 'HyperX Agent SSH submission failed' }
+}
+function Protect-Key($file) {
+    & icacls.exe $file /inheritance:r /grant:r '*S-1-5-18:F' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Private key ACL failed' }
+    & icacls.exe $file /setowner '*S-1-5-18' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Private key ownership failed' }
+}
+# Advanced telemetry v1. Native CIM providers only; missing sensors remain unknown.
+function Get-HxAdvanced {
+    $a=@{interfaces=@();disk_io=@();processes=@();sensors=@();gpus=@()}
+    try {
+        foreach($n in @(Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface -OperationTimeoutSec 4 | Select-Object -First 64)) {
+            $a.interfaces+=@{name=([string]$n.Name).Substring(0,[Math]::Min(120,([string]$n.Name).Length));rx_mbps=[double]$n.BytesReceivedPersec*8/1e6;tx_mbps=[double]$n.BytesSentPersec*8/1e6}
+        }
+    }catch{}
+    try {
+        $raw0=@{}; foreach($d in @(Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -OperationTimeoutSec 4)){$raw0[$d.Name]=$d}
+        Start-Sleep -Milliseconds 1000
+        foreach($d in @(Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -OperationTimeoutSec 4 | Where-Object {$_.Name -ne '_Total'} | Select-Object -First 64)){
+            $b=$raw0[$d.Name];if(!$b -or !$d.Frequency_PerfTime){continue}
+            $dt=([double]$d.Timestamp_PerfTime-[double]$b.Timestamp_PerfTime)/[double]$d.Frequency_PerfTime;if($dt -le 0 -or $dt -gt 30){continue}
+            $read=[double]$d.DiskReadsPersec-[double]$b.DiskReadsPersec;$write=[double]$d.DiskWritesPersec-[double]$b.DiskWritesPersec
+            $rb=[double]$d.DiskReadBytesPersec-[double]$b.DiskReadBytesPersec;$wb=[double]$d.DiskWriteBytesPersec-[double]$b.DiskWriteBytesPersec
+            if([Math]::Min([Math]::Min($read,$write),[Math]::Min($rb,$wb)) -lt 0){continue}
+            $rbase=[double]$d.AvgDisksecPerRead_Base-[double]$b.AvgDisksecPerRead_Base;$wbase=[double]$d.AvgDisksecPerWrite_Base-[double]$b.AvgDisksecPerWrite_Base
+            $rt=[double]$d.AvgDisksecPerRead-[double]$b.AvgDisksecPerRead;$wt=[double]$d.AvgDisksecPerWrite-[double]$b.AvgDisksecPerWrite
+            $a.disk_io+=@{name=[string]$d.Name;read_mbps=$rb/$dt/1e6;write_mbps=$wb/$dt/1e6;read_iops=$read/$dt;write_iops=$write/$dt;read_ms=$(if($rbase -gt 0 -and $rt -ge 0){1000*$rt/$d.Frequency_PerfTime/$rbase}else{$null});write_ms=$(if($wbase -gt 0 -and $wt -ge 0){1000*$wt/$d.Frequency_PerfTime/$wbase}else{$null})}
+        }
+    }catch{}
+    try {
+        $rows=@(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -OperationTimeoutSec 5 | Where-Object {$_.IDProcess -gt 0 -and $_.Name -ne '_Total'})
+        $top=@((@($rows | Sort-Object PercentProcessorTime -Descending | Select-Object -First 15)+@($rows | Sort-Object WorkingSet -Descending | Select-Object -First 15)) | Sort-Object IDProcess -Unique)
+        foreach($p in $top){$a.processes+=@{name=[string]$p.Name;pid=[long]$p.IDProcess;cpu_pct=[Math]::Min(100,[double]$p.PercentProcessorTime/[Math]::Max(1,[Environment]::ProcessorCount));rss_mb=[double]$p.WorkingSet/1048576}}
+    }catch{}
+    try {
+        foreach($s in @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -OperationTimeoutSec 3 | Select-Object -First 16)){
+            $v=[double]$s.CurrentTemperature/10-273.15;if($v -ge -100 -and $v -le 250){$a.sensors+=@{name=('ACPI zone '+$s.InstanceName);temp_c=$v}}
+        }
+    }catch{}
+    try {
+        foreach($g in @(Get-CimInstance Win32_VideoController -OperationTimeoutSec 3 | Select-Object -First 16)){$a.gpus+=@{name=[string]$g.Name;util_pct=$null;vram_mb=$null;temp_c=$null}}
+    }catch{}
+    try {
+        # WDDM engine utilization by adapter LUID; busiest engine, not sum across engines.
+        $eng=@(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 4)
+        $groups=$eng | Where-Object {$_.Name -match 'luid_0x[0-9a-f]+_0x[0-9a-f]+_phys_\d+_eng_\d+'} | Group-Object -Property { if($_.Name -match '(luid_0x[0-9a-f]+_0x[0-9a-f]+_phys_\d+_eng_\d+)'){$Matches[1]} }
+        $adapters=@{};foreach($g in $groups){if($g.Name -match '^(.*)_eng_\d+$'){$id=$Matches[1];$v=[Math]::Min(100,[double](($g.Group|Measure-Object UtilizationPercentage -Sum).Sum));if(!$adapters.ContainsKey($id) -or $adapters[$id] -lt $v){$adapters[$id]=$v}}}
+        $mem=@{};try {foreach($m in @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -OperationTimeoutSec 3)){if($m.Name -match '(luid_0x[0-9a-f]+_0x[0-9a-f]+_phys_\d+)'){$mem[$Matches[1]]=[double]$m.DedicatedUsage/1048576}}}catch{}
+        foreach($id in @($adapters.Keys | Select-Object -First 16)){$a.gpus+=@{name=('WDDM '+$id);util_pct=$adapters[$id];vram_mb=$mem[$id];temp_c=$null}}
+    }catch{}
+    # Bound strings to protocol limits; no command lines, paths, usernames or environment variables.
+    foreach($keyName in @('interfaces','disk_io','processes','sensors','gpus')){foreach($row in $a[$keyName]){$name=([string]$row.name) -replace '[\x00-\x1f\x7f]','?';if(!$name){$name='Unknown'};$row.name=$name.Substring(0,[Math]::Min(120,$name.Length))}}
+    return $a
+}
+
+# HX Command. Fixed actions; never execute command text from the server.
+$commandPublic='__HX_COMMAND_XML_B64__'
+function Invoke-HxCommandTransport($body) {
+    $body.host=$hostName;$body.kind='windows'
+    $raw=($body | ConvertTo-Json -Depth 8 -Compress | & $ssh -F "$base\ssh_config" -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$base\known_hosts" -o "GlobalKnownHostsFile=$base\empty_hosts" -o ConnectTimeout=6 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ClearAllForwardings=yes -i $key hxsentinel@__HX_SERVER__ | Out-String)
+    if($LASTEXITCODE -ne 0 -or $raw.Length -gt 65536){throw 'Command transport failed'}
+    return ($raw|ConvertFrom-Json)
+}
+# Windows PowerShell 5.1 compatible, individually classified checks. No verification bypass.
+function Test-HxAction($action){
+    if($action -isnot [string]){return $false}
+    if($action -cmatch '^shell_open:[0-9a-f]{32}$'){return $true}
+    if($action -cmatch '^desktop_open:[0-9a-f]{32}$'){return $true}
+    # HX PATCH CENTER 1.8.0
+    if($action -cin @('patch_inventory','patch_status')){return $true}
+    if($action -cmatch '^patch_install:[0-9a-f]{32}:r[01]:[0-9a-f]{32}(?:,[0-9a-f]{32}){0,39}$'){return $true}
+    if($action -cmatch '^patch_reboot:[0-9a-f]{32}$'){return $true}
+    if($action -cin @('diagnostics','services','patch_scan','service_inventory','process_inventory','time_health','agent_status','agent_logs','force_update','heartbeat_now')){return $true}
+    # Hosts marked as infrastructure in HyperX RMM Settings (protected_hosts), rendered into the payload when published.
+    if($hostName -match '__HX_PROTECTED_RE__'){return $false}
+    if($action -cnotmatch '^service_(start|stop|restart):([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})$'){return $false}
+    return ($Matches[2] -notmatch '(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)')
+}
+function Get-HxComponentStatus {
+    $rows=@(foreach($name in @('HyperX Agent Heartbeat','HyperX Agent Patch','HyperX Agent Update','HyperX Agent Command')){
+        try {$task=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop;$info=Get-ScheduledTaskInfo -TaskName $name -TaskPath '\' -ErrorAction Stop
+            @{task=$name;state=[string]$task.State;last_result=[long]$info.LastTaskResult;last_run=[string]$info.LastRunTime;next_run=[string]$info.NextRunTime;observed=$true}
+        }catch{@{task=$name;observed=$false;error=$_.Exception.GetType().Name}}
+    })
+    $retry=$null;try{$retry=Get-Content -LiteralPath (Join-Path $base 'update-retry.json') -Raw|ConvertFrom-Json}catch{}
+    return @{agent_version="1.0.0";remote_shell=(Get-HxShellCapability);remote_desktop=(Get-HxDesktopCapability);updates_disabled=(Test-Path (Join-Path $base 'updates.disabled'));components=$rows;retry=$retry}
+}
+function Request-HxComponent([string]$name){
+    if($name -eq 'HyperX Agent Update' -and (Test-Path (Join-Path $base 'updates.disabled'))){throw 'Updates disabled'}
+    $task=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop
+    if($task.State -eq 'Running'){return @{request='already active';component=$name}}
+    Start-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop
+    return @{request='accepted';component=$name;completion='Inspect agent status / Fleet for completion'}
+}
+# HX PATCH CENTER 1.8.0
+# Windows patch management through the native Windows Update Agent (WUA) COM API. The existing
+# 'HyperX Agent Patch' task caches a detailed scan; an install runs in a separate SYSTEM process that is
+# started only by a signed patch_install ticket naming the exact update IDs and the restart policy.
+# Local kill switch: patches.disabled in the agent base (scans keep working; installs and restarts refuse).
+$script:HxPatchMaxRows=60
+function ConvertTo-HxAscii([string]$text,[int]$max){$t=([string]$text) -replace '[^\x20-\x7e]','?';if($t.Length -gt $max){$t=$t.Substring(0,$max)};return $t}
+function Write-HxPatchLog([string]$text){
+    try{
+        $log=Join-Path $base 'patch-install.log'
+        if((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 1MB){Move-Item -LiteralPath $log -Destination ($log+'.1') -Force}
+        [IO.File]::AppendAllText($log,([DateTime]::UtcNow.ToString('o')+' '+($text -replace '[\x00-\x1f\x7f]',' ')+"`r`n"),[Text.UTF8Encoding]::new($false))
+    }catch{}
+}
+function Get-HxUpdateId($u){return ([string]$u.Identity.UpdateID).Replace('-','').ToLowerInvariant()}
+function Get-HxKb($u){$k=@($u.KBArticleIDs);if($k.Count -gt 0 -and [string]$k[0] -match '^[0-9]{1,9}$'){return 'KB'+[string]$k[0]};return ''}
+function Test-HxRebootPending {
+    $r=$false
+    try{$r=[bool](New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired}catch{}
+    return [bool]($r -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'))
+}
+function Get-HxBootEpoch {
+    try{return [DateTimeOffset]::new((Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 5).LastBootUpTime).ToUnixTimeSeconds()}catch{return $null}
+}
+function Test-HxPatchRunning {
+    $f=$null
+    try{$f=[IO.File]::Open((Join-Path $base 'patch-install.lock'),'OpenOrCreate','ReadWrite','None');return $false}catch [IO.IOException]{return $true}finally{if($f){$f.Dispose()}}
+}
+function Get-HxUpdateRow($u){
+    $cls='';foreach($c in $u.Categories){if([string]$c.Type -eq 'UpdateClassification'){$cls=[string]$c.Name;break}}
+    $rb=0;try{$rb=[int]$u.InstallationBehavior.RebootBehavior}catch{}
+    $size=0;try{$size=[Math]::Round([double]$u.MaxDownloadSize/1MB,1)}catch{}
+    $pub=0;try{$pub=[DateTimeOffset]::new([DateTime]::SpecifyKind([DateTime]$u.LastDeploymentChangeTime,'Utc')).ToUnixTimeSeconds()}catch{}
+    $rank=switch -Regex ($cls){'^Security'{0};'^Critical'{1};'^Definition'{2};'^Update Rollups'{3};default{4}}
+    return @{i=(Get-HxUpdateId $u);k=(Get-HxKb $u);t=(ConvertTo-HxAscii ([string]$u.Title) 110);c=(ConvertTo-HxAscii $cls 40);s=(ConvertTo-HxAscii ([string]$u.MsrcSeverity) 16);m=$size;r=$rb;d=[int][bool]$u.IsDownloaded;p=$pub;rank=$rank}
+}
+function Save-HxPatchInventory($result){
+    $all=@(foreach($u in $result.Updates){Get-HxUpdateRow $u})
+    $rows=@($all|Sort-Object {$_.rank},{-$_.p}|Select-Object -First $script:HxPatchMaxRows|ForEach-Object{$_.Remove('rank');$_})
+    Write-HxCommandJson (Join-Path $base 'patch-inventory.json') @{ok=$true;scanned=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();total=$all.Count;truncated=($all.Count -gt $script:HxPatchMaxRows);updates=$rows;error=''}
+}
+function Save-HxPatchScanFailure([string]$reason){
+    $path=Join-Path $base 'patch-inventory.json';$prior=$null
+    try{if(Test-Path -LiteralPath $path){$prior=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json}}catch{}
+    $value=@{ok=$false;scanned=0;total=0;truncated=$false;updates=@();error=(ConvertTo-HxAscii $reason 200);attempted=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()}
+    if($prior -and $prior.ok -eq $true){$value.scanned=[long]$prior.scanned;$value.total=[int]$prior.total;$value.truncated=[bool]$prior.truncated;$value.updates=@($prior.updates)}
+    Write-HxCommandJson $path $value
+}
+function Get-HxPatchInventory {
+    $path=Join-Path $base 'patch-inventory.json'
+    $out=@{available=$false;agent_version='1.0.0';reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'))}
+    if(-not(Test-Path -LiteralPath $path)){$out.reason='No detailed scan yet';return $out}
+    $inv=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
+    $out.available=$true;$out.ok=[bool]$inv.ok;$out.scanned=[long]$inv.scanned;$out.total=[int]$inv.total;$out.truncated=[bool]$inv.truncated;$out.error=[string]$inv.error;$out.updates=@($inv.updates|Select-Object -First $script:HxPatchMaxRows)
+    return $out
+}
+function Get-HxPatchStatus {
+    $s=@{agent_version='1.0.0';running=(Test-HxPatchRunning);reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'));last=$null}
+    $p=Join-Path $base 'patch-install.json'
+    if(Test-Path -LiteralPath $p){try{$s.last=Get-Content -LiteralPath $p -Raw|ConvertFrom-Json}catch{$s.last_error='Unreadable install status'}}
+    if($s.last -and [string]$s.last.state -in @('starting','running') -and -not $s.running -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$s.last.started) -gt 120){$s.last.state='interrupted'}
+    return $s
+}
+function Start-HxPatchInstall([string]$action,[string]$jobId){
+    if(Test-Path (Join-Path $base 'patches.disabled')){throw 'Patching disabled on this endpoint'}
+    if($action -cnotmatch '^patch_install:([0-9a-f]{32}):r([01]):([0-9a-f]{32}(?:,[0-9a-f]{32}){0,39})$'){throw 'Invalid patch plan'}
+    $dep=$Matches[1];$reboot=if($Matches[2] -ceq '1'){'if_required'}else{'never'};$ids=@($Matches[3].Split(','))
+    if(@($ids|Sort-Object -Unique).Count -ne $ids.Count){throw 'Invalid patch plan'}
+    if(Test-HxPatchRunning){throw 'Another patch installation is running'}
+    $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    Write-HxCommandJson (Join-Path $base 'patch-plan.json') @{deployment=$dep;job=$jobId;reboot=$reboot;updates=$ids;issued=$now}
+    Write-HxCommandJson (Join-Path $base 'patch-install.json') @{deployment=$dep;state='starting';phase='starting';started=$now;reboot_policy=$reboot;requested=$ids.Count;results=@();agent_version='1.0.0'}
+    $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode patchinstall'
+    $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
+    Write-HxPatchLog ('start requested job='+$jobId+' deployment='+$dep+' updates='+$ids.Count+' reboot='+$reboot+' helper='+$p.Id)
+    return @{install='started';deployment=$dep;helper_pid=$p.Id;updates=$ids.Count;reboot_policy=$reboot}
+}
+function Request-HxPatchReboot([string]$dep){
+    if(Test-Path (Join-Path $base 'patches.disabled')){throw 'Patching disabled on this endpoint'}
+    if(Test-HxPatchRunning){throw 'A patch installation is still running'}
+    Start-Process -FilePath "$env:WINDIR\System32\shutdown.exe" -ArgumentList '/a' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue  # no stderr in this process; 1116 (nothing to abort) is fine
+    & "$env:WINDIR\System32\shutdown.exe" /r /t 10 /d p:2:17 /c ('HyperX Patch Center: restart requested by an administrator ('+$dep.Substring(0,8)+')')|Out-Null
+    $code=$LASTEXITCODE
+    if($code -ne 0 -and $code -ne 1190){throw 'Restart could not be scheduled'}
+    Write-HxPatchLog ('restart requested deployment='+$dep+' code='+$code)
+    return @{reboot=$(if($code -eq 1190){'already_scheduled'}else{'scheduled'});delay_seconds=10;boot_epoch=(Get-HxBootEpoch)}
+}
+function Invoke-HxPatchInstall {
+    $lock=[IO.File]::Open((Join-Path $base 'patch-install.lock'),'OpenOrCreate','ReadWrite','None')
+    try{
+        $plan=Get-Content -LiteralPath (Join-Path $base 'patch-plan.json') -Raw|ConvertFrom-Json
+        $dep=[string]$plan.deployment;if($dep -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid patch plan'}
+        $want=@{};foreach($i in @($plan.updates)){if([string]$i -cmatch '^[0-9a-f]{32}$'){$want[[string]$i]=$true}}
+        if($want.Count -lt 1 -or $want.Count -gt 40){throw 'Invalid patch plan'}
+        $rows=@{}
+        $st=@{deployment=$dep;state='running';phase='searching';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();ended=$null;reboot_policy=[string]$plan.reboot;requested=$want.Count;results=@();reboot_required=$false;reboot='none';error=$null;agent_version='1.0.0'}
+        $path=Join-Path $base 'patch-install.json'
+        Write-HxCommandJson $path $st
+        Write-HxPatchLog ('start deployment='+$dep+' updates='+$want.Count+' reboot='+$st.reboot_policy)
+        try{
+            if(Test-Path (Join-Path $base 'patches.disabled')){throw 'Patching disabled on this endpoint'}
+            $session=New-Object -ComObject Microsoft.Update.Session;$session.ClientApplicationID='HyperX Agent Patch Center'
+            $searcher=$session.CreateUpdateSearcher();$searcher.Online=$true
+            $found=$searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+            if([int]$found.ResultCode -notin @(2,3)){throw 'Windows Update search did not complete'}
+            $coll=New-Object -ComObject Microsoft.Update.UpdateColl
+            foreach($u in $found.Updates){
+                $id=Get-HxUpdateId $u
+                if($want.ContainsKey($id) -and -not $rows.ContainsKey($id)){
+                    if(-not $u.EulaAccepted){$u.AcceptEula()}
+                    [void]$coll.Add($u);$rows[$id]=@{id=$id;kb=(Get-HxKb $u);title=(ConvertTo-HxAscii ([string]$u.Title) 110);result='pending';hresult=0;reboot=$false}
+                }
+            }
+            foreach($id in @($want.Keys)){if(-not $rows.ContainsKey($id)){$rows[$id]=@{id=$id;kb='';title='';result='not_applicable';hresult=0;reboot=$false}}}
+            $st.results=@($rows.Values);Write-HxCommandJson $path $st
+            if($coll.Count -gt 0){
+                $st.phase='downloading';Write-HxCommandJson $path $st
+                $dl=$session.CreateUpdateDownloader();$dl.Updates=$coll;$dres=$dl.Download()
+                $inst=New-Object -ComObject Microsoft.Update.UpdateColl
+                for($i=0;$i -lt $coll.Count;$i++){
+                    $u=$coll.Item($i);$id=Get-HxUpdateId $u
+                    if($u.IsDownloaded){[void]$inst.Add($u)}else{$rows[$id].result='download_failed';try{$rows[$id].hresult=[int]$dres.GetUpdateResult($i).HResult}catch{}}
+                }
+                if($inst.Count -gt 0){
+                    $st.phase='installing';$st.results=@($rows.Values);Write-HxCommandJson $path $st
+                    $installer=$session.CreateUpdateInstaller();$installer.Updates=$inst
+                    try{$installer.ForceQuiet=$true}catch{};try{$installer.AllowSourcePrompts=$false}catch{}
+                    $ires=$installer.Install()
+                    for($i=0;$i -lt $inst.Count;$i++){
+                        $id=Get-HxUpdateId ($inst.Item($i));$r=$ires.GetUpdateResult($i)
+                        $rows[$id].result=switch([int]$r.ResultCode){2{'succeeded'}3{'succeeded_with_errors'}4{'failed'}5{'aborted'}default{'not_completed'}}
+                        $rows[$id].hresult=[int]$r.HResult;$rows[$id].reboot=[bool]$r.RebootRequired
+                    }
+                    if($ires.RebootRequired){$st.reboot_required=$true}
+                }
+            }
+            $good=@($rows.Values|Where-Object{$_.result -in @('succeeded','succeeded_with_errors','not_applicable')}).Count
+            $st.state=if($good -eq $rows.Count){'succeeded'}elseif($good -gt 0){'partial'}else{'failed'}
+        }catch{$st.state='failed';$st.error=ConvertTo-HxAscii ($_.Exception.GetType().Name+': '+$_.Exception.Message) 300;$st.hresult=[int]$_.Exception.HResult}
+        $st.results=@($rows.Values);$st.reboot_required=[bool]($st.reboot_required -or (Test-HxRebootPending))
+        $st.phase='done';$st.ended=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        if($st.reboot_required){
+            if($st.reboot_policy -ceq 'if_required' -and -not(Test-Path (Join-Path $base 'patches.disabled'))){
+                & "$env:WINDIR\System32\shutdown.exe" /r /t 10 /d p:2:17 /c ('HyperX Patch Center: restarting to finish Windows updates ('+$dep.Substring(0,8)+')')|Out-Null
+                $st.reboot=if($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1190){'scheduled'}else{'failed'};$st.reboot_at=$st.ended+10
+            }else{$st.reboot='required'}
+        }
+        Write-HxCommandJson $path $st
+        Write-HxPatchLog ('done deployment='+$dep+' state='+$st.state+' reboot='+$st.reboot+' results='+(@($rows.Values|ForEach-Object{$_.kb+'='+$_.result}) -join ','))
+        try{Start-ScheduledTask -TaskName 'HyperX Agent Patch' -TaskPath '\' -ErrorAction Stop}catch{}
+    }finally{$lock.Dispose()}
+}
+function Test-HxCommandEnvelope($envelope) {
+    $script:HxVerifyStep='envelope';$script:HxVerifyClock=$null
+    if($null -eq $envelope -or $envelope.manifest -isnot [string] -or $envelope.signature -isnot [string]){throw 'Invalid command envelope'}
+    if($envelope.manifest.Length -gt 5464 -or $envelope.signature.Length -ne 512){throw 'Invalid command envelope'}
+    [byte[]]$raw=[Convert]::FromBase64String($envelope.manifest)
+    [byte[]]$sig=[Convert]::FromBase64String($envelope.signature)
+    if($raw.Length -eq 0 -or $raw.Length -gt 4096 -or $sig.Length -ne 384){throw 'Invalid command envelope'}
+    $script:HxVerifyStep='public_key'
+    # Match the crypto provider already used by the Windows signed release updater.
+    $csp=[Security.Cryptography.CspParameters]::new(24)
+    $rsa=[Security.Cryptography.RSACryptoServiceProvider]::new(3072,$csp)
+    try {
+        $rsa.PersistKeyInCsp=$false
+        $rsa.FromXmlString([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($commandPublic)))
+        if($rsa.KeySize -ne 3072){throw 'Invalid command public key'}
+        $script:HxVerifyStep='signature'
+        [string]$oid=[Security.Cryptography.CryptoConfig]::MapNameToOID('SHA256')
+        if(-not $rsa.VerifyData($raw,$oid,$sig)){throw 'Invalid command signature'}
+    } finally {$rsa.Dispose()}
+    $script:HxVerifyStep='json'
+    $j=ConvertFrom-Json -InputObject ([Text.Encoding]::UTF8.GetString($raw)) -ErrorAction Stop
+    $script:HxVerifyStep='schema_fields'
+    if($null -eq $j -or $j -isnot [pscustomobject]){throw 'Invalid command object'}
+    $fields=@('schema','id','host','kind','action','issued','expires')
+    $properties=@(foreach($property in $j.PSObject.Properties){[string]$property.Name})
+    if($properties.Count -ne $fields.Count){throw 'Invalid command field count'}
+    foreach($field in $fields){if($properties -cnotcontains $field){throw 'Invalid command fields'}}
+    $script:HxVerifyStep='schema_version'
+    if($j.schema -isnot [string] -or $j.schema -cne 'hx-command-v1'){throw 'Invalid command schema'}
+    $script:HxVerifyStep='target_host'
+    if($j.host -isnot [string] -or $j.host -cne $hostName){throw 'Invalid command target host'}
+    $script:HxVerifyStep='target_platform'
+    if($j.kind -isnot [string] -or $j.kind -cne 'windows'){throw 'Invalid command target platform'}
+    $script:HxVerifyStep='job_id'
+    if($j.id -isnot [string] -or $j.id -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid command ID'}
+    $script:HxVerifyStep='action'
+    if($j.action -isnot [string] -or -not (Test-HxAction $j.action)){throw 'Invalid command action'}
+    $script:HxVerifyStep='timestamp_type'
+    if(($j.issued -isnot [int] -and $j.issued -isnot [long]) -or ($j.expires -isnot [int] -and $j.expires -isnot [long])){throw 'Invalid command timestamp type'}
+    [long]$issued=$j.issued;[long]$expires=$j.expires;[long]$now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    # Only report timestamps from an authenticated ticket, never unsigned inputs.
+    $script:HxVerifyClock=@{agent_epoch=$now;issued_epoch=$issued;expires_epoch=$expires}
+    $script:HxVerifyStep='issued_in_future'
+    if($issued -gt ($now+30)){throw 'Command issued too far in future'}
+    $script:HxVerifyStep='expired'
+    if($expires -le $now){throw 'Command ticket expired'}
+    $script:HxVerifyStep='ticket_lifetime'
+    if($issued -le 0 -or $expires -le $issued -or ($expires-$issued) -gt 120){throw 'Invalid command ticket lifetime'}
+    $script:HxVerifyStep='delivery_id'
+    return $j
+}
+# The server's current certificate for its HTTPS update channel, sent over the authenticated SSH channel while it
+# is not publicly trusted (empty once it is). The updater pins its SHA-256.
+function Invoke-HxTlsHint($response){
+    $t=$response.tls;if($null -eq $t -or $t.pem -isnot [string] -or $t.sha256 -isnot [string]){return}
+    if($t.pem){
+        $der=[Convert]::FromBase64String((($t.pem -replace '-----[A-Z ]+-----','') -replace '\s',''))
+        $h=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($der)) -replace '-',''
+        if($der.Length -gt 16384 -or $h -cne $t.sha256){throw 'Certificate hint invalid'}
+    }
+    $path=Join-Path $base 'tls.json'
+    if(Test-Path -LiteralPath $path){try{if(([IO.File]::ReadAllText($path)|ConvertFrom-Json).sha256 -ceq $t.sha256){return}}catch{}}
+    Write-HxCommandJson $path @{pem=[string]$t.pem;sha256=[string]$t.sha256}
+}
+function Write-HxCommandJson($path,$value) {
+    $temp=$path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+    [IO.File]::WriteAllText($temp,($value|ConvertTo-Json -Depth 8 -Compress),[Text.UTF8Encoding]::new($false))
+    $backup=$temp+'.previous'
+    try{if(Test-Path -LiteralPath $path){[IO.File]::Replace($temp,$path,$backup,$false)}else{[IO.File]::Move($temp,$path)}}finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Force};if(Test-Path -LiteralPath $backup){Remove-Item -LiteralPath $backup -Force}}
+}
+$script:HxUpdateAfter=0
+$script:HxFallbackConfigured=$false
+function Set-HxUpdateFallback {
+    if($script:HxFallbackConfigured){return}
+    $name='HyperX Agent Update'
+    $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $argsText="-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$base\update.ps1`""
+    $task=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop
+    if(@($task.Actions).Count -ne 1 -or $task.Actions[0].Execute -ine $exe -or $task.Actions[0].Arguments -cne $argsText -or $task.Principal.UserId -notin @('SYSTEM','NT AUTHORITY\SYSTEM','S-1-5-18') -or @($task.Triggers).Count -ne 1){throw 'Existing update task differs; retaining schedule'}
+    if($task.Triggers[0].Repetition.Interval -eq 'PT2M'){$script:HxFallbackConfigured=$true;return}
+    if($task.Triggers[0].Repetition.Interval -notin @('PT1M','PT15M')){throw 'Existing update interval differs; retaining schedule'}
+    if($task.State -eq 'Running'){return}
+    $trigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 2)
+    Set-ScheduledTask -TaskName $name -TaskPath '\' -Trigger $trigger -ErrorAction Stop|Out-Null
+    $script:HxFallbackConfigured=$true
+}
+function Invoke-HxReleaseHint($response,[string]$expected){
+    if($response.release_watch -ne $true -or (Get-FileHash -LiteralPath (Join-Path $base 'agent.ps1')).Hash -cne $expected -or (Test-Path (Join-Path $base 'updates.disabled'))){return}
+    $target=$response.update_available
+    $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();$tick=[Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency
+    if($target -is [string] -and $target -cmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -and [version]$target -gt [version]'1.0.0' -and $tick -ge $script:HxUpdateAfter){
+        $script:HxUpdateAfter=$tick+20
+        try{$result=Request-HxComponent 'HyperX Agent Update';$result.target=$target;$result.attempt_epoch=$now;Write-HxCommandJson (Join-Path $base 'update-retry.json') $result}catch{Write-HxCommandJson (Join-Path $base 'update-retry.json') @{target=$target;attempt_epoch=$now;request='failed';error=$_.Exception.GetType().Name};throw}
+        Write-Host ('Stable release notification: '+$target)
+    }
+    try{Set-HxUpdateFallback}catch{Write-Warning ('Retaining existing update schedule: '+$_.Exception.GetType().Name)}
+}
+function Invoke-HxCommandCycle([string]$expected) {
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1') -or (Test-Path (Join-Path $base 'commands.disabled'))){return}
+    $lock=$null
+    try{$lock=[IO.File]::Open((Join-Path $base 'command.lock'),'OpenOrCreate','ReadWrite','None')}catch [IO.IOException]{return}
+    try {
+        $pending=Join-Path $base 'command-result.json';$seen=Join-Path $base 'command-seen';[IO.Directory]::CreateDirectory($seen)|Out-Null
+        if(Test-Path $pending){$prior=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json;$body=@{};foreach($p in $prior.PSObject.Properties){$body[$p.Name]=$p.Value};$reply=Invoke-HxCommandTransport $body;if($reply.ok -ne $true){throw 'Prior result not acknowledged'};Remove-Item -LiteralPath $pending -Force}
+        Get-ChildItem -LiteralPath $seen -File | Where-Object {$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-1)} | Remove-Item -Force
+        $request=@{mode='command_wait';agent_version='1.0.0';shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
+        $delivery=Invoke-HxCommandTransport $request;Invoke-HxTlsHint $delivery;if($null -eq $delivery.job){Invoke-HxReleaseHint $delivery $expected;return}
+        $jid=[string]$delivery.id;if($jid -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid delivery ID'}
+        $stage='verify';$accepted=$false;$updateLock=$null;$out=@{mode='command_result';id=$jid;state='completed';data=@{}}
+        try {
+            $j=Test-HxCommandEnvelope $delivery.job;if($j.id -cne $jid){throw 'Delivery ID mismatch'}
+            $stage='update_lock';$updateLock=[IO.File]::Open((Join-Path $base 'update.lock'),'Open','Read','Read')
+            if((Test-Path (Join-Path $base 'commands.disabled')) -or (Get-FileHash -LiteralPath (Join-Path $base 'agent.ps1')).Hash -cne $expected){throw 'Agent changed or commands disabled'}
+            $stage='receipt';$receiptPath=Join-Path $seen $jid
+            if(Test-Path -LiteralPath $receiptPath){return} # prior execution may be uncertain
+            $receipt=[IO.File]::Open($receiptPath,'CreateNew','Write','None');try{$receipt.WriteByte(1);$receipt.Flush($true)}finally{$receipt.Dispose()}
+            $stage='accept';if((Invoke-HxCommandTransport @{mode='command_accept';id=$jid}).ok -ne $true){throw 'Acceptance rejected'}
+            $accepted=$true;$stage='execute'
+            switch -CaseSensitive ($j.action) {
+                'diagnostics' {
+                    $cache=Get-Content -LiteralPath (Join-Path $base 'command-heartbeat.json') -Raw|ConvertFrom-Json
+                    $age=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$cache.sampled
+                    if($age -lt 0 -or $age -gt 240){throw 'Heartbeat cache stale'}
+                    foreach($k in @('sampled','cpu','memory','uptime','disks','network','checks')){$out.data[$k]=$cache.$k}
+                }
+                'services' {
+                    $cache=Get-Content -LiteralPath (Join-Path $base 'command-heartbeat.json') -Raw|ConvertFrom-Json
+                    $names=@($cache.services.PSObject.Properties.Name);$out.data.services=@{}
+                    foreach($name in $names){try{$status=(Get-Service -Name $name -ErrorAction Stop).Status.ToString().ToLowerInvariant();$out.data.services[$name]=$status}catch{$out.data.services[$name]='unknown'}}
+                }
+                'patch_scan' {
+                    $task=Get-ScheduledTask -TaskName 'HyperX Agent Patch' -TaskPath '\' -ErrorAction Stop
+                    if($task.State -eq 'Running'){$out.data.scan='already running'}else{Start-ScheduledTask -TaskName 'HyperX Agent Patch' -TaskPath '\' -ErrorAction Stop;$out.data.scan='requested'}
+                    $out.data.completion='Request accepted, not a completed scan'
+                }
+                'patch_inventory' {$out.data=Get-HxPatchInventory}
+                'patch_status' {$out.data=Get-HxPatchStatus}
+                'service_inventory' {
+                    $all=@(Get-Service|Sort-Object Name);$out.data=@{services=@($all|Select-Object -First 80|ForEach-Object{@{name=$_.Name;state=[string]$_.Status;display_name=([string]$_.DisplayName).Substring(0,[Math]::Min(40,([string]$_.DisplayName).Length))}});total=$all.Count;truncated=($all.Count -gt 80);scope='Windows Service Control Manager'}
+                }
+                'process_inventory' {
+                    $all=@(Get-Process|Sort-Object WorkingSet64 -Descending);$out.data=@{processes=@($all|Select-Object -First 100|ForEach-Object{@{pid=$_.Id;name=$_.ProcessName;cpu_seconds=$_.CPU;rss_bytes=$_.WorkingSet64}});total=$all.Count;truncated=($all.Count -gt 100);scope='Top 100 by working set; CPU is cumulative seconds'}
+                }
+                'time_health' {
+                    $source=(& "$env:WINDIR\System32\w32tm.exe" /query /source|Out-String).Trim();$sourceCode=$LASTEXITCODE
+                    $status=(& "$env:WINDIR\System32\w32tm.exe" /query /status|Out-String).Trim();$statusCode=$LASTEXITCODE
+                    $out.data=@{source=$source;source_exit=$sourceCode;status=$status;status_exit=$statusCode;agent_epoch=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();command_clock_difference_seconds=([long]$script:HxVerifyClock.agent_epoch-[long]$j.issued);note='Clock difference includes command processing time'}
+                }
+                'agent_status' {$out.data=Get-HxComponentStatus}
+                'agent_logs' {
+                    $out.data=Get-HxComponentStatus;$out.data.scope='Scheduled task history metadata only; message text omitted';$out.data.events=@();$out.data.event_log_available=$false
+                    try{$log=Get-WinEvent -ListLog 'Microsoft-Windows-TaskScheduler/Operational' -ErrorAction Stop;$out.data.event_log_available=[bool]$log.IsEnabled
+                        if($log.IsEnabled){$out.data.events=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational';StartTime=(Get-Date).AddHours(-24)} -MaxEvents 300 -ErrorAction Stop|Where-Object{$_.Properties.Value -contains '\HyperX Agent Update' -or $_.Properties.Value -contains '\HyperX Agent Command' -or $_.Properties.Value -contains '\HyperX Agent Heartbeat' -or $_.Properties.Value -contains '\HyperX Agent Patch'}|Select-Object -First 40|ForEach-Object{@{id=$_.Id;level=$_.LevelDisplayName;time=[string]$_.TimeCreated;task=@($_.Properties.Value|Where-Object{$_ -is [string] -and $_ -match '^\\HyperX Agent (Update|Command|Heartbeat|Patch)$'})}})}
+                    }catch{$out.data.event_error=$_.Exception.GetType().Name}
+                }
+                'heartbeat_now' {$out.data=Request-HxComponent 'HyperX Agent Heartbeat'}
+                'force_update' {$out.data=@{request='deferred until command lock released'}}
+                default {
+                    if(-not(Test-HxAction $j.action)){throw 'Unsupported action'}
+                    if($j.action -cmatch '^patch_install:'){$stage='patch_start';$out.data=Start-HxPatchInstall $j.action $j.id;break}
+                    if($j.action -cmatch '^patch_reboot:([0-9a-f]{32})$'){$stage='patch_reboot';$out.data=Request-HxPatchReboot $Matches[1];break}
+                    if($j.action -cmatch '^shell_open:([0-9a-f]{32})$'){$stage='shell_start';$out.data=Start-HxAgentShell $Matches[1] $j.id;break}
+                    if($j.action -cmatch '^desktop_open:([0-9a-f]{32})$'){$stage='desktop_start';$out.data=Start-HxAgentDesktop $Matches[1] $j.id;break}
+                    $verb,$name=$j.action.Split(':',2);$svc=Get-Service -Name $name -ErrorAction Stop
+                    if($svc.Name -cne $name){throw 'Service name mismatch'}
+                    switch -CaseSensitive ($verb){'service_start'{Start-Service -InputObject $svc -ErrorAction Stop};'service_stop'{Stop-Service -InputObject $svc -ErrorAction Stop};'service_restart'{Restart-Service -InputObject $svc -ErrorAction Stop};default{throw 'Unsupported action'}}
+                    $out.data=@{service=$name;operation=$verb;state=[string](Get-Service -Name $name).Status}
+                }
+            }
+        }catch{
+            $out.state='failed';$out.data=@{stage=$stage;error=$_.Exception.GetType().Name;execution_started=$accepted;agent_version="1.0.0";hresult=[int]$_.Exception.HResult}
+            if($stage -eq 'verify'){
+                $out.data.verify_check=$script:HxVerifyStep
+                if($null -ne $script:HxVerifyClock){$out.data.clock=$script:HxVerifyClock}
+            }
+            Write-Warning ('Command failed at '+$stage+': '+$_.Exception.GetType().Name)
+        }finally{if($updateLock){$updateLock.Dispose()}}
+        if($out.state -eq 'completed' -and $j.action -eq 'force_update'){try{$out.data=Request-HxComponent 'HyperX Agent Update'}catch{$out.state='failed';$out.data=@{stage='trigger_update';error=$_.Exception.GetType().Name;execution_started=$true}}}
+        if(($out.data|ConvertTo-Json -Depth 8 -Compress).Length -gt 5000){if(($out.data|ConvertTo-Json -Depth 8 -Compress) -match '[^\x00-\x7f]' -or ($out.data|ConvertTo-Json -Depth 8 -Compress).Length -gt 25000){$out.state='failed';$out.data=@{stage='result_size';error='Result too large';execution_started=$accepted}}}
+        Write-HxCommandJson $pending $out
+        if((Invoke-HxCommandTransport $out).ok -eq $true){Remove-Item -LiteralPath $pending -Force}else{throw 'Result not acknowledged'}
+    }finally{$lock.Dispose()}
+}
+# HX WINDOWS AGENT SHELL 2.4.0
+# Interactive PowerShell for the Ops remote terminal. Started only by a signed Command
+# ticket carrying a one-time token; streams over the existing outbound agent SSH channel.
+# No listener, no account changes. Local kill switch: remote-shell.disabled in the agent base.
+$script:HxShellCapability=$null
+function Get-HxShellCapability {
+    if($null -ne $script:HxShellCapability){return $script:HxShellCapability}
+    $value='unsupported'
+    try{
+        # ConPTY requires Windows 10 1809 / Windows Server 2019 (build 17763) or later.
+        $build=[int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name CurrentBuildNumber -ErrorAction Stop).CurrentBuildNumber
+        if($build -ge 17763){$value='conpty'}
+    }catch{}
+    if(Test-Path (Join-Path $base 'remote-shell.disabled')){$value='disabled'}
+    $script:HxShellCapability=$value
+    return $value
+}
+function Write-HxShellLog([string]$text){
+    try{
+        $log=Join-Path $base 'remote-shell.log'
+        if((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 1MB){Move-Item -LiteralPath $log -Destination ($log+'.1') -Force}
+        [IO.File]::AppendAllText($log,([DateTime]::UtcNow.ToString('o')+' '+($text -replace '[\x00-\x1f\x7f]',' ')+"`r`n"),[Text.UTF8Encoding]::new($false))
+    }catch{}
+}
+function Start-HxAgentShell([string]$token,[string]$jobId){
+    if($token -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid shell token'}
+    if(Test-Path (Join-Path $base 'remote-shell.disabled')){throw 'Remote shell disabled on this endpoint'}
+    $script:HxShellCapability=$null
+    if((Get-HxShellCapability) -cne 'conpty'){throw 'Remote shell requires Windows 10 1809 / Server 2019 or later'}
+    $running=@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction Stop|Where-Object{$_.CommandLine -like '*-Mode shell -ShellToken *'})
+    if($running.Count -ge 4){throw 'Remote shell session limit reached on endpoint'}
+    $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode shell -ShellToken '+$token
+    $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
+    Write-HxShellLog ('start job='+$jobId+' token='+$token.Substring(0,8)+' helper='+$p.Id)
+    return @{shell='started';helper_pid=$p.Id;identity='NT AUTHORITY\SYSTEM'}
+}
+$script:HxShellSource=@'
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
+namespace HyperX {
+public static class AgentShell {
+    [StructLayout(LayoutKind.Sequential)] struct COORD { public short X; public short Y; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFO {
+        public int cb; public string lpReserved; public string lpDesktop; public string lpTitle;
+        public int dwX; public int dwY; public int dwXSize; public int dwYSize; public int dwXCountChars; public int dwYCountChars;
+        public int dwFillAttribute; public int dwFlags; public short wShowWindow; public short cbReserved2; public IntPtr lpReserved2;
+        public IntPtr hStdInput; public IntPtr hStdOutput; public IntPtr hStdError; }
+    [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public STARTUPINFO StartupInfo; public IntPtr lpAttributeList; }
+    [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess; public IntPtr hThread; public int dwProcessId; public int dwThreadId; }
+    [StructLayout(LayoutKind.Sequential)] struct IO_COUNTERS { public ulong a; public ulong b; public ulong c; public ulong d; public ulong e; public ulong f; }
+    [StructLayout(LayoutKind.Sequential)] struct JOBOBJECT_BASIC_LIMIT_INFORMATION {
+        public long PerProcessUserTimeLimit; public long PerJobUserTimeLimit; public uint LimitFlags; public UIntPtr MinimumWorkingSetSize; public UIntPtr MaximumWorkingSetSize;
+        public uint ActiveProcessLimit; public UIntPtr Affinity; public uint PriorityClass; public uint SchedulingClass; }
+    [StructLayout(LayoutKind.Sequential)] struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+        public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation; public IO_COUNTERS IoInfo; public UIntPtr ProcessMemoryLimit; public UIntPtr JobMemoryLimit; public UIntPtr PeakProcessMemoryUsed; public UIntPtr PeakJobMemoryUsed; }
+
+    [DllImport("kernel32.dll", SetLastError = true)] static extern int CreatePseudoConsole(COORD size, SafeFileHandle hInput, SafeFileHandle hOutput, uint dwFlags, out IntPtr phPC);
+    [DllImport("kernel32.dll")] static extern int ResizePseudoConsole(IntPtr hPC, COORD size);
+    [DllImport("kernel32.dll")] static extern void ClosePseudoConsole(IntPtr hPC);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CreatePipe(out SafeFileHandle hReadPipe, out SafeFileHandle hWritePipe, IntPtr lpPipeAttributes, int nSize);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr lpAttributeList, int dwAttributeCount, int dwFlags, ref IntPtr lpSize);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr lpAttributeList, uint dwFlags, IntPtr attribute, IntPtr lpValue, IntPtr cbSize, IntPtr lpPreviousValue, IntPtr lpReturnSize);
+    [DllImport("kernel32.dll")] static extern void DeleteProcThreadAttributeList(IntPtr lpAttributeList);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessW(string lpApplicationName, StringBuilder lpCommandLine, IntPtr lpProcessAttributes, IntPtr lpThreadAttributes, bool bInheritHandles, uint dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory, ref STARTUPINFOEX lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern uint ResumeThread(IntPtr hThread);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr hObject);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string lpName);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr hJob, int infoClass, ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info, int cbInfo);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+
+    const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+    const uint CREATE_SUSPENDED = 0x00000004;
+    const int STARTF_USESTDHANDLES = 0x00000100;
+    const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+    static readonly IntPtr PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = (IntPtr)0x00020016;
+    const string Ready = "HXSHELL1";
+
+    static string Quote(string a) {
+        if (a.Length > 0 && a.IndexOfAny(new char[] { ' ', '\t', '"' }) < 0) return a;
+        return "\"" + a.Replace("\"", "\\\"") + "\"";
+    }
+    static void ReadExactly(Stream s, byte[] buffer, int count) {
+        int done = 0;
+        while (done < count) { int n = s.Read(buffer, done, count - done); if (n <= 0) throw new EndOfStreamException(); done += n; }
+    }
+
+    // Returns a one-line summary for the endpoint log. Throws on setup failure.
+    public static string Run(string ssh, string[] sshArgs, string header, string shellPath, string shellArgs, string workDir, int maxSeconds) {
+        StringBuilder argText = new StringBuilder();
+        foreach (string a in sshArgs) { if (argText.Length > 0) argText.Append(' '); argText.Append(Quote(a)); }
+        ProcessStartInfo psi = new ProcessStartInfo(ssh, argText.ToString());
+        psi.UseShellExecute = false; psi.CreateNoWindow = true;
+        psi.RedirectStandardInput = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+        Process transport = Process.Start(psi);
+        transport.ErrorDataReceived += delegate (object sender, DataReceivedEventArgs e) { };
+        transport.BeginErrorReadLine();
+        Stream toServer = transport.StandardInput.BaseStream;
+        Stream fromServer = transport.StandardOutput.BaseStream;
+        IntPtr hPC = IntPtr.Zero; IntPtr job = IntPtr.Zero; IntPtr attrs = IntPtr.Zero;
+        PROCESS_INFORMATION pi = new PROCESS_INFORMATION();
+        SafeFileHandle inRead = null, inWrite = null, outRead = null, outWrite = null;
+        string reason = "unknown";
+        DateTime started = DateTime.UtcNow;
+        try {
+            byte[] h = Encoding.UTF8.GetBytes(header + "\n");
+            toServer.Write(h, 0, h.Length); toServer.Flush();
+            // Wait for the broker acknowledgement before creating any shell.
+            byte[] line = new byte[256]; int got = 0; bool ok = false;
+            ManualResetEvent acked = new ManualResetEvent(false);
+            Thread ackTimer = new Thread(delegate () { if (!acked.WaitOne(45000)) { try { if (!transport.HasExited) transport.Kill(); } catch { } } });
+            ackTimer.IsBackground = true; ackTimer.Start();
+            while (got < line.Length) {
+                int b = fromServer.ReadByte();
+                if (b < 0) break;
+                if (b == '\n') { ok = Encoding.ASCII.GetString(line, 0, got) == Ready; break; }
+                line[got++] = (byte)b;
+            }
+            acked.Set();
+            if (!ok) throw new InvalidOperationException("Broker did not accept the shell session");
+
+            if (!CreatePipe(out inRead, out inWrite, IntPtr.Zero, 0) || !CreatePipe(out outRead, out outWrite, IntPtr.Zero, 0)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            COORD size; size.X = 100; size.Y = 28;
+            int hr = CreatePseudoConsole(size, inRead, outWrite, 0, out hPC);
+            if (hr != 0) throw new Win32Exception(hr, "CreatePseudoConsole failed");
+
+            IntPtr attrSize = IntPtr.Zero;
+            InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref attrSize);
+            attrs = Marshal.AllocHGlobal(attrSize);
+            if (!InitializeProcThreadAttributeList(attrs, 1, 0, ref attrSize)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, hPC, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            STARTUPINFOEX si = new STARTUPINFOEX();
+            si.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
+            // Explicitly null std handles so the child binds to the pseudo console, not inherited pipes.
+            si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            si.lpAttributeList = attrs;
+
+            job = CreateJobObjectW(IntPtr.Zero, null);
+            if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION)))) throw new Win32Exception(Marshal.GetLastWin32Error());
+
+            StringBuilder cmd = new StringBuilder(Quote(shellPath) + " " + shellArgs);
+            if (!CreateProcessW(shellPath, cmd, IntPtr.Zero, IntPtr.Zero, false, EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED, IntPtr.Zero, workDir, ref si, out pi)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (!AssignProcessToJobObject(job, pi.hProcess)) { TerminateProcess(pi.hProcess, 1); throw new Win32Exception(Marshal.GetLastWin32Error()); }
+            ResumeThread(pi.hThread);
+            // The pseudo console owns these ends now.
+            inRead.Dispose(); inRead = null; outWrite.Dispose(); outWrite = null;
+
+            FileStream consoleIn = new FileStream(inWrite, FileAccess.Write, 1);
+            FileStream consoleOut = new FileStream(outRead, FileAccess.Read, 1);
+            ManualResetEvent finished = new ManualResetEvent(false);
+            string[] why = new string[1];
+            IntPtr pc = hPC;
+
+            Thread pumpOut = new Thread(delegate () {
+                byte[] buf = new byte[16384];
+                try { int n; while ((n = consoleOut.Read(buf, 0, buf.Length)) > 0) { toServer.Write(buf, 0, n); toServer.Flush(); } }
+                catch { }
+                lock (why) { if (why[0] == null) why[0] = "console closed"; }
+                finished.Set();
+            });
+            Thread pumpIn = new Thread(delegate () {
+                byte[] head = new byte[3]; byte[] body = new byte[65535];
+                try {
+                    while (true) {
+                        ReadExactly(fromServer, head, 3);
+                        int len = (head[1] << 8) | head[2];
+                        if (len > 0) ReadExactly(fromServer, body, len);
+                        if (head[0] == 0) { if (len > 0) { consoleIn.Write(body, 0, len); consoleIn.Flush(); } }
+                        else if (head[0] == 1 && len == 4) {
+                            int cols = (body[0] << 8) | body[1], rows = (body[2] << 8) | body[3];
+                            if (cols >= 20 && cols <= 400 && rows >= 5 && rows <= 160) { COORD c; c.X = (short)cols; c.Y = (short)rows; ResizePseudoConsole(pc, c); }
+                        }
+                        else if (head[0] == 2) { lock (why) { if (why[0] == null) why[0] = "closed by broker"; } break; }
+                        else { lock (why) { if (why[0] == null) why[0] = "protocol error"; } break; }
+                    }
+                } catch { lock (why) { if (why[0] == null) why[0] = "transport closed"; } }
+                finished.Set();
+            });
+            pumpOut.IsBackground = true; pumpIn.IsBackground = true;
+            pumpOut.Start(); pumpIn.Start();
+
+            IntPtr proc = pi.hProcess;
+            Thread exitWatch = new Thread(delegate () { WaitForSingleObject(proc, 0xFFFFFFFF); lock (why) { if (why[0] == null) why[0] = "shell exited"; } finished.Set(); });
+            exitWatch.IsBackground = true; exitWatch.Start();
+
+            if (!finished.WaitOne(TimeSpan.FromSeconds(maxSeconds))) { lock (why) { if (why[0] == null) why[0] = "maximum duration"; } }
+            reason = why[0];
+        } finally {
+            if (pi.hProcess != IntPtr.Zero) { TerminateProcess(pi.hProcess, 0); }
+            if (job != IntPtr.Zero) { CloseHandle(job); }   // kills any remaining child processes
+            if (hPC != IntPtr.Zero) { ClosePseudoConsole(hPC); }
+            if (attrs != IntPtr.Zero) { DeleteProcThreadAttributeList(attrs); Marshal.FreeHGlobal(attrs); }
+            if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+            if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+            foreach (SafeFileHandle x in new SafeFileHandle[] { inRead, inWrite, outRead, outWrite }) { if (x != null) { try { x.Dispose(); } catch { } } }
+            try { toServer.Close(); } catch { }
+            try { if (!transport.WaitForExit(5000)) transport.Kill(); } catch { }
+        }
+        return reason + " after " + Math.Round((DateTime.UtcNow - started).TotalSeconds) + "s";
+    }
+}
+}
+'@
+function Invoke-HxAgentShell([string]$token){
+    if($token -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid shell token'}
+    if(Test-Path (Join-Path $base 'remote-shell.disabled')){throw 'Remote shell disabled on this endpoint'}
+    if((Get-HxShellCapability) -cne 'conpty'){throw 'ConPTY unavailable'}
+    if(-not ('HyperX.AgentShell' -as [type])){Add-Type -TypeDefinition $script:HxShellSource -Language CSharp -ErrorAction Stop}
+    $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-i',$key,'hxsentinel@__HX_SERVER__')
+    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.0.0'}|ConvertTo-Json -Compress
+    $shell="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    Write-HxShellLog ('attach token='+$token.Substring(0,8))
+    $summary=[HyperX.AgentShell]::Run($ssh,$sshArgs,$header,$shell,'-NoLogo',"$env:SystemDrive\",7500)
+    Write-HxShellLog ('end token='+$token.Substring(0,8)+' '+$summary)
+}
+# HX WINDOWS AGENT DESKTOP 2.5.0
+# Browser remote desktop for Ops. Started only by a signed Command ticket carrying a one-time
+# token; streams over the existing outbound agent SSH channel like the agent shell. The session-0
+# helper starts a capture process as SYSTEM inside the interactive session (winsta0), which sees
+# the user desktop, lock/sign-in screen and UAC prompts. No listener, service, driver or account.
+# Local kill switch: remote-desktop.disabled in the agent base.
+# HX WINDOWS AGENT FILES 1.6.0: file transfer and clipboard sync ride the same session (remote-files.disabled /
+# remote-clipboard.disabled turn either off on this endpoint).
+$script:HxDesktopCapability=$null
+function Get-HxDesktopCapability {
+    if($null -ne $script:HxDesktopCapability){return $script:HxDesktopCapability}
+    $value='unsupported'
+    try{
+        # GDI capture and SendInput from the interactive session: Windows 8 / Server 2012 or later.
+        $build=[int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name CurrentBuildNumber -ErrorAction Stop).CurrentBuildNumber
+        if($build -ge 9200 -and [Environment]::Is64BitProcess -eq [Environment]::Is64BitOperatingSystem){$value='gdi'}
+    }catch{}
+    if(Test-Path (Join-Path $base 'remote-desktop.disabled')){$value='disabled'}
+    $script:HxDesktopCapability=$value
+    return $value
+}
+function Get-HxDesktopLog {
+    $log=Join-Path $base 'remote-desktop.log'
+    try{if((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 1MB){Move-Item -LiteralPath $log -Destination ($log+'.1') -Force}}catch{}
+    return $log
+}
+function Write-HxDesktopLog([string]$text){
+    try{[IO.File]::AppendAllText((Get-HxDesktopLog),([DateTime]::UtcNow.ToString('o')+' '+($text -replace '[\x00-\x1f\x7f]',' ')+"`r`n"),[Text.UTF8Encoding]::new($false))}catch{}
+}
+function Start-HxAgentDesktop([string]$token,[string]$jobId){
+    if($token -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid desktop token'}
+    if(Test-Path (Join-Path $base 'remote-desktop.disabled')){throw 'Remote desktop disabled on this endpoint'}
+    $script:HxDesktopCapability=$null
+    if((Get-HxDesktopCapability) -cne 'gdi'){throw 'Remote desktop requires 64-bit Windows 8 / Server 2012 or later'}
+    $running=@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction Stop|Where-Object{$_.CommandLine -like '*-Mode desktop -ShellToken *'})
+    if($running.Count -ge 2){throw 'Remote desktop session limit reached on endpoint'}
+    $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode desktop -ShellToken '+$token
+    $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
+    Write-HxDesktopLog ('start job='+$jobId+' token='+$token.Substring(0,8)+' helper='+$p.Id)
+    return @{desktop='started';helper_pid=$p.Id;identity='NT AUTHORITY\SYSTEM'}
+}
+$script:HxDesktopSource=@'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+namespace HyperX {
+// Wire format agent -> broker: [type u8][length u32 big-endian][payload].
+// Wire format broker -> agent: [kind u8][length u16 big-endian][payload] (same framing as the agent shell).
+public static class DeskWire {
+    public const byte Info = 1, Tile = 2, FrameEnd = 3, Status = 4, Sessions = 5;
+    public const int MaxPayload = 8 * 1024 * 1024;
+    public static byte[] Header(byte type, int length) {
+        return new byte[] { type, (byte)(length >> 24), (byte)(length >> 16), (byte)(length >> 8), (byte)length };
+    }
+    public static void Send(Stream s, object gate, byte type, byte[] payload, int count) {
+        lock (gate) {
+            byte[] h = Header(type, count);
+            s.Write(h, 0, 5);
+            if (count > 0) s.Write(payload, 0, count);
+            s.Flush();
+        }
+    }
+    public static void SendText(Stream s, object gate, byte type, string text) {
+        byte[] b = Encoding.UTF8.GetBytes(text);
+        Send(s, gate, type, b, b.Length);
+    }
+    public static void ReadExactly(Stream s, byte[] buffer, int count) {
+        int done = 0;
+        while (done < count) { int n = s.Read(buffer, done, count - done); if (n <= 0) throw new EndOfStreamException(); done += n; }
+    }
+    public static string Json(string s) {
+        if (s == null) return "null";
+        StringBuilder b = new StringBuilder("\"");
+        foreach (char c in s) {
+            if (c == '"' || c == '\\') { b.Append('\\'); b.Append(c); }
+            else if (c < 0x20 || c == 0x2028 || c == 0x2029 || c == 0x7f) b.Append("\\u" + ((int)c).ToString("x4"));
+            else b.Append(c);
+        }
+        return b.Append('"').ToString();
+    }
+}
+
+// Runs as SYSTEM in session 0. Owns the outbound agent SSH stream and keeps one capture
+// process alive in the interactive (console or chosen) session.
+public static class AgentDesktop {
+    [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; public bool bInheritHandle; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFO {
+        public int cb; public string lpReserved; public string lpDesktop; public string lpTitle;
+        public int dwX; public int dwY; public int dwXSize; public int dwYSize; public int dwXCountChars; public int dwYCountChars;
+        public int dwFillAttribute; public int dwFlags; public short wShowWindow; public short cbReserved2; public IntPtr lpReserved2;
+        public IntPtr hStdInput; public IntPtr hStdOutput; public IntPtr hStdError; }
+    [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess; public IntPtr hThread; public int dwProcessId; public int dwThreadId; }
+    [StructLayout(LayoutKind.Sequential)] struct IO_COUNTERS { public ulong a; public ulong b; public ulong c; public ulong d; public ulong e; public ulong f; }
+    [StructLayout(LayoutKind.Sequential)] struct JOBOBJECT_BASIC_LIMIT_INFORMATION {
+        public long PerProcessUserTimeLimit; public long PerJobUserTimeLimit; public uint LimitFlags; public UIntPtr MinimumWorkingSetSize; public UIntPtr MaximumWorkingSetSize;
+        public uint ActiveProcessLimit; public UIntPtr Affinity; public uint PriorityClass; public uint SchedulingClass; }
+    [StructLayout(LayoutKind.Sequential)] struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+        public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation; public IO_COUNTERS IoInfo; public UIntPtr ProcessMemoryLimit; public UIntPtr JobMemoryLimit; public UIntPtr PeakProcessMemoryUsed; public UIntPtr PeakJobMemoryUsed; }
+    [StructLayout(LayoutKind.Sequential)] struct WTS_SESSION_INFO { public int SessionId; public IntPtr pWinStationName; public int State; }
+    [StructLayout(LayoutKind.Sequential)] struct LUID { public uint Low; public int High; }
+    [StructLayout(LayoutKind.Sequential)] struct TOKEN_PRIVILEGES { public int Count; public LUID Luid; public int Attributes; }
+
+    [DllImport("kernel32.dll")] static extern uint WTSGetActiveConsoleSessionId();
+    [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSEnumerateSessionsW(IntPtr server, int reserved, int version, out IntPtr info, out int count);
+    [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytes);
+    [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr token, uint access, IntPtr attributes, int impersonation, int type, out IntPtr newToken);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int infoClass, ref uint info, int length);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool LookupPrivilegeValueW(string system, string name, out LUID luid);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES state, int length, IntPtr previous, IntPtr returned);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessAsUserW(IntPtr token, string application, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory, ref STARTUPINFO startup, out PROCESS_INFORMATION info);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CreatePipe(out IntPtr read, out IntPtr write, ref SECURITY_ATTRIBUTES attributes, int size);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetHandleInformation(IntPtr handle, uint mask, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern uint ResumeThread(IntPtr thread);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr process, uint code);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr attributes, string name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info, int length);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("sas.dll")] static extern void SendSAS(bool asUser);
+
+    const string Ready = "HXDESK1";
+    const uint CREATE_SUSPENDED = 0x4, CREATE_NO_WINDOW = 0x08000000;
+    const uint NO_SESSION = 0xFFFFFFFF;
+
+    sealed class Capture {
+        public uint Session; public IntPtr Process; public IntPtr Thread; public Stream ToChild; public Stream FromChild;
+        public volatile bool Exited; public DateTime Started = DateTime.UtcNow;
+    }
+
+    static readonly object gate = new object();     // serializes writes to the broker stream
+    static readonly object state = new object();
+    static Stream toServer;
+    static Capture current;
+    static string logPath;
+    static volatile uint selected;                  // 0 = follow the physical console
+    static volatile bool restart;
+    static byte[] lastConfig, operatorFrame, lastFeatures;
+    static volatile int features; static bool clipKill; static int clipToOperator, clipFromOperator;   // HX WINDOWS AGENT FILES 1.6.0
+    static string why;
+    static ManualResetEvent finished;
+
+    static void Log(string text) {
+        if (logPath == null) return;
+        try { lock (state) File.AppendAllText(logPath, DateTime.UtcNow.ToString("o") + " " + text.Replace('\r', ' ').Replace('\n', ' ') + "\r\n", new UTF8Encoding(false)); } catch { }
+    }
+    static void Finish(string reason) { lock (state) { if (why == null) why = reason; } finished.Set(); }
+    static void Status(string text) { try { DeskWire.SendText(toServer, gate, DeskWire.Status, text); } catch { Finish("transport closed"); } }
+    static string Quote(string a) {
+        if (a.Length > 0 && a.IndexOfAny(new char[] { ' ', '\t', '"' }) < 0) return a;
+        return "\"" + a.Replace("\"", "\\\"") + "\"";
+    }
+    static void EnablePrivilege(string name) {
+        IntPtr token;
+        if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) return; // ADJUST_PRIVILEGES | QUERY
+        try {
+            TOKEN_PRIVILEGES tp = new TOKEN_PRIVILEGES(); tp.Count = 1; tp.Attributes = 2;
+            if (LookupPrivilegeValueW(null, name, out tp.Luid)) AdjustTokenPrivileges(token, false, ref tp, Marshal.SizeOf(typeof(TOKEN_PRIVILEGES)), IntPtr.Zero, IntPtr.Zero);
+        } finally { CloseHandle(token); }
+    }
+    static string SessionString(int id, int infoClass) {
+        IntPtr buffer; int bytes;
+        if (!WTSQuerySessionInformationW(IntPtr.Zero, id, infoClass, out buffer, out bytes)) return "";
+        try { return Marshal.PtrToStringUni(buffer) ?? ""; } finally { WTSFreeMemory(buffer); }
+    }
+    // Interactive sessions with a window station that can be shown (active or connected), never session 0.
+    public static List<KeyValuePair<int, string>> ListSessions() {
+        List<KeyValuePair<int, string>> rows = new List<KeyValuePair<int, string>>();
+        IntPtr info; int count;
+        if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out info, out count)) return rows;
+        try {
+            int size = Marshal.SizeOf(typeof(WTS_SESSION_INFO));
+            for (int i = 0; i < count; i++) {
+                WTS_SESSION_INFO s = (WTS_SESSION_INFO)Marshal.PtrToStructure(new IntPtr(info.ToInt64() + (long)i * size), typeof(WTS_SESSION_INFO));
+                if (s.SessionId == 0 || (s.State != 0 && s.State != 1)) continue;
+                string station = Marshal.PtrToStringUni(s.pWinStationName) ?? "";
+                string user = SessionString(s.SessionId, 5), domain = SessionString(s.SessionId, 7);
+                string who = user.Length == 0 ? "" : (domain.Length > 0 ? domain + "\\" + user : user);
+                rows.Add(new KeyValuePair<int, string>(s.SessionId, "{\"id\":" + s.SessionId + ",\"station\":" + DeskWire.Json(station) + ",\"user\":" + DeskWire.Json(who) + ",\"state\":\"" + (s.State == 0 ? "active" : "connected") + "\"}"));
+            }
+        } finally { WTSFreeMemory(info); }
+        return rows;
+    }
+    static bool SessionListed(uint id) {
+        foreach (KeyValuePair<int, string> r in ListSessions()) if ((uint)r.Key == id) return true;
+        return false;
+    }
+
+    static Capture Start(uint session, string psExe, string agentPath, IntPtr job) {
+        SECURITY_ATTRIBUTES sa = new SECURITY_ATTRIBUTES(); sa.nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES)); sa.bInheritHandle = true;
+        IntPtr inRead, inWrite, outRead, outWrite, token = IntPtr.Zero, dup = IntPtr.Zero;
+        if (!CreatePipe(out inRead, out inWrite, ref sa, 0)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (!CreatePipe(out outRead, out outWrite, ref sa, 0)) { CloseHandle(inRead); CloseHandle(inWrite); throw new Win32Exception(Marshal.GetLastWin32Error()); }
+        // Only the child's ends are inherited.
+        SetHandleInformation(inWrite, 1, 0); SetHandleInformation(outRead, 1, 0);
+        PROCESS_INFORMATION pi = new PROCESS_INFORMATION();
+        try {
+            if (!OpenProcessToken(GetCurrentProcess(), 0xF01FF, out token)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (!DuplicateTokenEx(token, 0xF01FF, IntPtr.Zero, 2, 1, out dup)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            uint sid = session;
+            if (!SetTokenInformation(dup, 12, ref sid, 4)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            STARTUPINFO si = new STARTUPINFO(); si.cb = Marshal.SizeOf(typeof(STARTUPINFO)); si.lpDesktop = "winsta0\\default";
+            StringBuilder cmd = new StringBuilder(Quote(psExe) + " -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File " + Quote(agentPath) + " -Mode desktopcapture -Pipe " + inRead.ToInt64() + "," + outWrite.ToInt64());
+            if (!CreateProcessAsUserW(dup, psExe, cmd, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_NO_WINDOW, IntPtr.Zero, Environment.SystemDirectory, ref si, out pi)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (!AssignProcessToJobObject(job, pi.hProcess)) { TerminateProcess(pi.hProcess, 1); throw new Win32Exception(Marshal.GetLastWin32Error()); }
+            ResumeThread(pi.hThread);
+        } catch {
+            CloseHandle(inWrite); CloseHandle(outRead);
+            if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+            if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+            throw;
+        } finally {
+            CloseHandle(inRead); CloseHandle(outWrite);
+            if (dup != IntPtr.Zero) CloseHandle(dup);
+            if (token != IntPtr.Zero) CloseHandle(token);
+        }
+        Capture c = new Capture(); c.Session = session; c.Process = pi.hProcess; c.Thread = pi.hThread;
+        c.ToChild = new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(inWrite, true), FileAccess.Write, 1);
+        c.FromChild = new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(outRead, true), FileAccess.Read, 65536);
+        Thread pump = new Thread(delegate () { PumpFromCapture(c); });
+        pump.IsBackground = true; pump.Start();
+        return c;
+    }
+    static void PumpFromCapture(Capture c) {
+        byte[] head = new byte[7];
+        byte[] body = new byte[65536];
+        try {
+            DeskWire.ReadExactly(c.FromChild, head, 7);
+            if (Encoding.ASCII.GetString(head) != "HXCAP1\n") throw new InvalidDataException("capture handshake");
+            byte[] h = new byte[5];
+            while (true) {
+                DeskWire.ReadExactly(c.FromChild, h, 5);
+                int len = (h[1] << 24) | (h[2] << 16) | (h[3] << 8) | h[4];
+                if ((h[0] < DeskWire.Info || h[0] > DeskWire.Status) && h[0] != DeskClip.Text || len < 0 || len > DeskWire.MaxPayload) throw new InvalidDataException("capture frame");
+                if (len > body.Length) body = new byte[len];
+                DeskWire.ReadExactly(c.FromChild, body, len);
+                if (h[0] == DeskClip.Text) { if ((features & 2) == 0 || clipKill) continue; clipToOperator++; }
+                // Whole frames only: a capture restart never leaves a partial frame on the broker stream.
+                try { DeskWire.Send(toServer, gate, h[0], body, len); } catch { Finish("transport closed"); break; }
+            }
+        } catch { }
+        c.Exited = true;
+    }
+    static void Stop(Capture c) {
+        if (c == null) return;
+        try { c.ToChild.Close(); } catch { }
+        if (WaitForSingleObject(c.Process, 1500) != 0) TerminateProcess(c.Process, 0);
+        try { c.FromChild.Close(); } catch { }
+        CloseHandle(c.Thread); CloseHandle(c.Process);
+    }
+    static void Forward(byte kind, byte[] body, int len) {
+        Capture c = current;
+        if (c == null || c.Exited) return;
+        byte[] f = new byte[3 + len]; f[0] = kind; f[1] = (byte)(len >> 8); f[2] = (byte)len; Array.Copy(body, 0, f, 3, len);
+        try { lock (c) { c.ToChild.Write(f, 0, f.Length); c.ToChild.Flush(); } } catch { c.Exited = true; }
+    }
+    static void SendCtrlAltDel() {
+        try {
+            // SendSAS from a SYSTEM process needs SoftwareSASGeneration to include services (bit 1).
+            using (RegistryKey k = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System")) {
+                object v = k.GetValue("SoftwareSASGeneration"); int cur = v is int ? (int)v : 0;
+                if ((cur & 1) == 0) { k.SetValue("SoftwareSASGeneration", cur | 1, RegistryValueKind.DWord); Log("SoftwareSASGeneration set to " + (cur | 1)); }
+            }
+            SendSAS(false); Status("Ctrl+Alt+Del sent"); Log("ctrl-alt-del sent");
+        } catch (Exception e) { Status("Ctrl+Alt+Del failed: " + e.GetType().Name); }
+    }
+    static void PumpFromServer(Stream fromServer) {
+        byte[] head = new byte[3]; byte[] body = new byte[65535];
+        try {
+            while (true) {
+                DeskWire.ReadExactly(fromServer, head, 3);
+                int len = (head[1] << 8) | head[2];
+                if (len > 0) DeskWire.ReadExactly(fromServer, body, len);
+                byte k = head[0];
+                if (k == 2) { Finish("closed by broker"); return; }
+                else if (k == 14) ThreadPool.QueueUserWorkItem(delegate { SendCtrlAltDel(); });
+                else if (k == 18 && len == 4) {
+                    uint id = ((uint)body[0] << 24) | ((uint)body[1] << 16) | ((uint)body[2] << 8) | body[3];
+                    if (id == 0 || SessionListed(id)) { selected = id; restart = true; Log("session selected " + id); }
+                    else Status("Session " + id + " is not available");
+                }
+                else if (k == 20 && len == 1) {
+                    features = body[0]; DeskFiles.Enable((body[0] & 1) != 0);
+                    byte[] c = { (byte)(clipKill ? body[0] & 1 : body[0]) }; lastFeatures = c; Forward(20, c, 1);
+                    Log("features files=" + (body[0] & 1) + " clipboard=" + ((body[0] >> 1) & 1) + (clipKill ? " (clipboard disabled on endpoint)" : ""));
+                }
+                else if (k == 21) { if ((features & 2) != 0 && !clipKill) { Forward(21, body, len); if ((body[0] & 2) != 0) clipFromOperator++; } }
+                else if (k >= 22 && k <= 29) DeskFiles.Post(k, body, len);
+                else if (k >= 10 && k <= 19) {
+                    if (k == 15) { byte[] c = new byte[len]; Array.Copy(body, c, len); lastConfig = c; }
+                    if (k == 19) { byte[] c = new byte[len]; Array.Copy(body, c, len); operatorFrame = c; }
+                    Forward(k, body, len);
+                }
+                else { Finish("protocol error"); return; }
+            }
+        } catch { Finish("transport closed"); }
+    }
+
+    // Seconds a new or switching console session may refuse the capture process (sign-in, fast user switching).
+    const int SettleSeconds = 45;
+
+    // Returns a one-line summary for the endpoint log. Throws on setup failure.
+    public static string Run(string ssh, string[] sshArgs, string header, string psExe, string agentPath, int maxSeconds, string log) {
+        logPath = log; why = null; finished = new ManualResetEvent(false); selected = 0; restart = false; lastConfig = null; operatorFrame = null; current = null; lastFeatures = null; features = 0; clipToOperator = 0; clipFromOperator = 0;
+        clipKill = File.Exists(Path.Combine(Path.GetDirectoryName(agentPath), "remote-clipboard.disabled"));
+        StringBuilder argText = new StringBuilder();
+        foreach (string a in sshArgs) { if (argText.Length > 0) argText.Append(' '); argText.Append(Quote(a)); }
+        ProcessStartInfo psi = new ProcessStartInfo(ssh, argText.ToString());
+        psi.UseShellExecute = false; psi.CreateNoWindow = true;
+        psi.RedirectStandardInput = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+        Process transport = Process.Start(psi);
+        transport.ErrorDataReceived += delegate (object sender, DataReceivedEventArgs e) { };
+        transport.BeginErrorReadLine();
+        toServer = transport.StandardInput.BaseStream;
+        Stream fromServer = transport.StandardOutput.BaseStream;
+        IntPtr job = IntPtr.Zero;
+        DateTime started = DateTime.UtcNow;
+        int launches = 0; DateTime windowStart = DateTime.UtcNow;
+        try {
+            byte[] h = Encoding.UTF8.GetBytes(header + "\n");
+            toServer.Write(h, 0, h.Length); toServer.Flush();
+            byte[] line = new byte[256]; int got = 0; bool ok = false;
+            ManualResetEvent acked = new ManualResetEvent(false);
+            Thread ackTimer = new Thread(delegate () { if (!acked.WaitOne(45000)) { try { if (!transport.HasExited) transport.Kill(); } catch { } } });
+            ackTimer.IsBackground = true; ackTimer.Start();
+            while (got < line.Length) {
+                int b = fromServer.ReadByte();
+                if (b < 0) break;
+                if (b == '\n') { ok = Encoding.ASCII.GetString(line, 0, got) == Ready; break; }
+                line[got++] = (byte)b;
+            }
+            acked.Set();
+            if (!ok) throw new InvalidOperationException("Broker did not accept the desktop session");
+
+            EnablePrivilege("SeTcbPrivilege"); EnablePrivilege("SeAssignPrimaryTokenPrivilege"); EnablePrivilege("SeIncreaseQuotaPrivilege");
+            job = CreateJobObjectW(IntPtr.Zero, null);
+            if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+            limits.BasicLimitInformation.LimitFlags = 0x2000; // KILL_ON_JOB_CLOSE
+            if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION)))) throw new Win32Exception(Marshal.GetLastWin32Error());
+
+            DeskFiles.Start(toServer, gate, log, Path.GetDirectoryName(agentPath), new Func<uint>(delegate { Capture cc = current; return cc != null ? cc.Session : WTSGetActiveConsoleSessionId(); }));
+            Thread pumpIn = new Thread(delegate () { PumpFromServer(fromServer); });
+            pumpIn.IsBackground = true; pumpIn.Start();
+            Thread exitWatch = new Thread(delegate () { transport.WaitForExit(); Finish("transport closed"); });
+            exitWatch.IsBackground = true; exitWatch.Start();
+
+            string lastSessions = null; DateTime nextSessions = DateTime.MinValue; uint waitingFor = 0;
+            // A session that is still signing in (or just took over the console) refuses new processes for a few
+            // seconds ("Access is denied"). Keep retrying it quietly instead of using up the restart budget.
+            uint settling = 0; DateTime settleUntil = DateTime.MinValue;
+            DateTime deadline = started.AddSeconds(maxSeconds);
+            while (!finished.WaitOne(0)) {
+                if (DateTime.UtcNow >= deadline) { Finish("maximum duration"); break; }
+                uint pick = selected;
+                if (pick != 0 && !SessionListed(pick)) { selected = 0; pick = 0; Status("Selected session ended; following the console"); }
+                uint want = pick != 0 ? pick : WTSGetActiveConsoleSessionId();
+                Capture c = current;
+                bool need = c == null || c.Exited || c.Session != want || restart;
+                if (want == NO_SESSION || want == 0) {
+                    if (waitingFor != NO_SESSION) { Status("Waiting for an interactive console session"); waitingFor = NO_SESSION; }
+                    if (c != null) { current = null; Stop(c); }
+                } else if (need) {
+                    restart = false;
+                    if (c != null) { current = null; Stop(c); }
+                    if ((DateTime.UtcNow - windowStart).TotalSeconds > 60) { windowStart = DateTime.UtcNow; launches = 0; }
+                    if (++launches > 6) { Status("Screen capture keeps stopping; see remote-desktop.log on the endpoint"); Finish("capture failing"); break; }
+                    try {
+                        c = Start(want, psExe, agentPath, job); current = c; waitingFor = want;
+                        if (operatorFrame != null) Forward(19, operatorFrame, operatorFrame.Length);
+                        if (lastConfig != null) Forward(15, lastConfig, lastConfig.Length);
+                        if (lastFeatures != null) Forward(20, lastFeatures, 1);
+                        Log("capture started session=" + want + " launch=" + launches);
+                        settling = 0;
+                    } catch (Exception e) {
+                        if (settling != want) { settling = want; settleUntil = DateTime.UtcNow.AddSeconds(SettleSeconds); Log("capture waiting for session=" + want + " " + e.GetType().Name + ": " + e.Message); }
+                        if (DateTime.UtcNow < settleUntil) { launches--; Status("Waiting for session " + want + " to finish signing in"); finished.WaitOne(1000); }
+                        else { Log("capture start failed session=" + want + " " + e.GetType().Name + ": " + e.Message); Status("Could not start screen capture in session " + want + ": " + e.Message); }
+                    }
+                }
+                if (DateTime.UtcNow >= nextSessions) {
+                    nextSessions = DateTime.UtcNow.AddSeconds(3);
+                    StringBuilder j = new StringBuilder("{\"console\":" + (long)WTSGetActiveConsoleSessionId() + ",\"selected\":" + selected + ",\"capturing\":" + (current == null ? 0 : (long)current.Session) + ",\"sessions\":[");
+                    bool first = true;
+                    foreach (KeyValuePair<int, string> r in ListSessions()) { if (!first) j.Append(','); j.Append(r.Value); first = false; }
+                    string text = j.Append("]}").ToString();
+                    if (text != lastSessions) { lastSessions = text; try { DeskWire.SendText(toServer, gate, DeskWire.Sessions, text); } catch { Finish("transport closed"); } }
+                }
+                finished.WaitOne(400);
+            }
+        } finally {
+            DeskFiles.Stop();
+            Capture c = current; current = null;
+            Stop(c);
+            if (job != IntPtr.Zero) CloseHandle(job);   // kills anything the capture process left behind
+            try { toServer.Close(); } catch { }
+            try { if (!transport.WaitForExit(5000)) transport.Kill(); } catch { }
+        }
+        return (why ?? "ended") + " after " + Math.Round((DateTime.UtcNow - started).TotalSeconds) + "s uploads=" + DeskFiles.Saved + " downloads=" + DeskFiles.Sent + " clipboard_in=" + clipFromOperator + " clipboard_out=" + clipToOperator;
+    }
+}
+
+// HX WINDOWS AGENT FILES 1.6.0: file transfer inside the Ops remote desktop session.
+// Runs in the session-0 helper (SYSTEM), next to the outbound agent SSH stream; never in the browser's reach
+// except through the broker's validated messages. Local kill switch: remote-files.disabled in the agent base.
+// Broker -> agent: 22 list folder, 23 upload open, 24 upload data, 26 upload cancel, 27 download open,
+//                  28 download cancel, 29 download acknowledgement. Agent -> broker: 7 event (JSON), 8 download data.
+public static class DeskFiles {
+    public const byte Event = 7, Data = 8;
+    public const long MaxUpload = 4L * 1024 * 1024 * 1024;
+    const int MaxUploads = 4, MaxDownloads = 2, Chunk = 128 * 1024, Window = 4, MaxEntries = 3000;
+    sealed class Upload { public int Id; public string Temp, Dir, Name; public FileStream File; public long Size, Got, Reported; }
+    sealed class Download { public int Id; public string Path; public volatile bool Cancel; public volatile string Reason; public int Acked; public DateTime LastAck = DateTime.UtcNow; }
+    [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQueryUserToken(uint session, out IntPtr token);
+    [DllImport("shell32.dll")] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token, out IntPtr path);
+    [DllImport("ole32.dll")] static extern void CoTaskMemFree(IntPtr memory);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    static readonly Guid DesktopFolder = new Guid("B4BFCC3A-DB2C-424C-B029-7FE99A87C641");
+    static readonly Guid DocumentsFolder = new Guid("FDD39AD0-238F-46AF-ADB4-6C85480369C7");
+    static readonly Guid DownloadsFolder = new Guid("374DE290-123F-4565-9164-39C4925E467B");
+    static readonly char[] BadName = { '<', '>', ':', '"', '/', '\\', '|', '?', '*' };   // Windows rules, whatever the runtime reports
+    static readonly string[] Reserved = { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+
+    static Stream toServer; static object gate; static string logPath; static Func<uint> sessionOf;
+    static volatile bool enabled, stopping; static bool killSwitch;
+    static readonly Dictionary<int, Upload> uploads = new Dictionary<int, Upload>();
+    static readonly Dictionary<int, Download> downloads = new Dictionary<int, Download>();
+    static readonly Queue<byte[]> work = new Queue<byte[]>();
+    static readonly object logGate = new object();
+    public static int Saved, Sent;
+
+    public static void Start(Stream server, object writeGate, string log, string baseDir, Func<uint> session) {
+        toServer = server; gate = writeGate; logPath = log; sessionOf = session; enabled = false; stopping = false; Saved = 0; Sent = 0;
+        killSwitch = File.Exists(Path.Combine(baseDir, "remote-files.disabled"));
+        Thread t = new Thread(Worker); t.IsBackground = true; t.Start();
+    }
+    public static void Enable(bool on) {
+        enabled = on && !killSwitch;
+        if (!enabled) AbortAll(killSwitch && on ? "File transfer is disabled on this endpoint" : "File transfer turned off by policy on the RMM server");
+    }
+    public static void Stop() {
+        stopping = true;
+        lock (work) { work.Clear(); Monitor.PulseAll(work); }
+        AbortAll(null);
+    }
+    // Called by the server pump. Acknowledgements and cancels act at once; everything else is queued in order.
+    // A full queue blocks the pump, which slows the broker stream instead of buffering an upload in memory.
+    public static void Post(byte kind, byte[] body, int len) {
+        if (kind == 29 || kind == 28) { try { Control(kind, body, len); } catch { } return; }
+        byte[] m = new byte[len + 1]; m[0] = kind; Array.Copy(body, 0, m, 1, len);
+        lock (work) {
+            while (work.Count >= 64 && !stopping) Monitor.Wait(work, 500);
+            if (stopping) return;
+            work.Enqueue(m); Monitor.PulseAll(work);
+        }
+    }
+    static void Worker() {
+        while (true) {
+            byte[] m;
+            lock (work) {
+                while (work.Count == 0 && !stopping) Monitor.Wait(work, 1000);
+                if (stopping) return;
+                m = work.Dequeue(); Monitor.PulseAll(work);
+            }
+            try { Handle(m); } catch { }
+        }
+    }
+
+    static void Log(string text) {
+        try { lock (logGate) File.AppendAllText(logPath, DateTime.UtcNow.ToString("o") + " " + text.Replace('\r', ' ').Replace('\n', ' ') + "\r\n", new UTF8Encoding(false)); } catch { }
+    }
+    static void Emit(string json) { try { DeskWire.SendText(toServer, gate, Event, json); } catch { } }
+    static string Op(string op, int id, string state, string extra) {
+        return "{\"op\":\"" + op + "\",\"id\":" + id + ",\"state\":\"" + state + "\"" + (extra ?? "") + "}";
+    }
+    static void Fail(string op, int id, string error) { Emit(Op(op, id, "error", ",\"error\":" + DeskWire.Json(error))); }
+    static int U16(byte[] m, int i) { return (m[i] << 8) | m[i + 1]; }
+    static string Message(Exception e) {
+        if (e is UnauthorizedAccessException) return "Access denied";
+        if (e is PathTooLongException) return "Path too long";
+        if (e is FileNotFoundException || e is DirectoryNotFoundException) return "Not found";
+        return e.Message;
+    }
+
+    // Local drive paths only: no UNC, device or alternate data stream paths, no network drives.
+    public static string CheckPath(string p) {
+        if (p == null || p.Length < 3 || p.Length > 1024) throw new IOException("Invalid path");
+        foreach (char c in p) if (c < 32) throw new IOException("Invalid path");
+        if (!IsDrivePath(p)) throw new IOException("Only local drive paths such as C:\\ are allowed");
+        string full = Path.GetFullPath(p);
+        if (!IsDrivePath(full)) throw new IOException("Only local drive paths such as C:\\ are allowed");
+        DriveType t = new DriveInfo(full.Substring(0, 1)).DriveType;
+        if (t != DriveType.Fixed && t != DriveType.Removable) throw new IOException("Only local fixed or removable drives are allowed");
+        return full;
+    }
+    static bool IsDrivePath(string p) {
+        return p.Length >= 3 && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':' && (p[2] == '\\' || p[2] == '/') && p.IndexOf(':', 2) < 0;
+    }
+    public static string CheckName(string n) {
+        if (n == null || n.Length == 0 || n.Length > 255 || n == "." || n == ".." || n.EndsWith(".") || n.EndsWith(" ") || n.IndexOfAny(BadName) >= 0) throw new IOException("Invalid file name");
+        foreach (char c in n) if (c < 32) throw new IOException("Invalid file name");
+        string stem = n.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
+        if (Array.IndexOf(Reserved, stem) >= 0) throw new IOException("Reserved file name");
+        return n;
+    }
+    public static string Unique(string dir, string name) {
+        string path = Path.Combine(dir, name);
+        if (!File.Exists(path) && !Directory.Exists(path)) return path;
+        string stem = Path.GetFileNameWithoutExtension(name), ext = Path.GetExtension(name);
+        for (int i = 1; i < 1000; i++) {
+            path = Path.Combine(dir, stem + " (" + i + ")" + ext);
+            if (!File.Exists(path) && !Directory.Exists(path)) return path;
+        }
+        throw new IOException("Too many files named " + name);
+    }
+
+    static string UserFolder(Guid id) {
+        uint s = sessionOf == null ? 0 : sessionOf();
+        if (s == 0 || s == 0xFFFFFFFF) return null;
+        IntPtr token;
+        if (!WTSQueryUserToken(s, out token)) return null;   // nobody signed in to that session
+        try {
+            IntPtr p;
+            if (SHGetKnownFolderPath(id, 0, token, out p) != 0) return null;
+            try { return Marshal.PtrToStringUni(p); } finally { CoTaskMemFree(p); }
+        } catch { return null; } finally { CloseHandle(token); }
+    }
+    static string DefaultFolder() {
+        string d = UserFolder(DesktopFolder);
+        if (d != null && Directory.Exists(d)) return d;
+        string pub = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+        if (!string.IsNullOrEmpty(pub) && Directory.Exists(pub)) return pub;
+        return Path.GetPathRoot(Environment.SystemDirectory);
+    }
+    static string Places() {
+        StringBuilder b = new StringBuilder("[");
+        string[] names = { "Desktop", "Documents", "Downloads" }; Guid[] ids = { DesktopFolder, DocumentsFolder, DownloadsFolder };
+        for (int i = 0; i < ids.Length; i++) {
+            string p = UserFolder(ids[i]);
+            if (p == null || !Directory.Exists(p)) continue;
+            if (b.Length > 1) b.Append(',');
+            b.Append("{\"n\":" + DeskWire.Json(names[i]) + ",\"p\":" + DeskWire.Json(p) + "}");
+        }
+        string pub = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+        if (!string.IsNullOrEmpty(pub) && Directory.Exists(pub)) { if (b.Length > 1) b.Append(','); b.Append("{\"n\":\"Public Desktop\",\"p\":" + DeskWire.Json(pub) + "}"); }
+        foreach (DriveInfo d in DriveInfo.GetDrives()) {
+            try {
+                if (!d.IsReady || (d.DriveType != DriveType.Fixed && d.DriveType != DriveType.Removable)) continue;
+                string label = d.VolumeLabel;
+                if (b.Length > 1) b.Append(',');
+                b.Append("{\"n\":" + DeskWire.Json((label.Length > 0 ? label : "Local Disk") + " (" + d.Name.TrimEnd('\\') + ")") + ",\"p\":" + DeskWire.Json(d.RootDirectory.FullName) + "}");
+            } catch { }
+        }
+        return b.Append(']').ToString();
+    }
+    static long Ms(DateTime t) { return (long)(t.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
+    static void List(string requested) {
+        try {
+            if (!enabled) throw new IOException("File transfer is not enabled");
+            string dir = requested.Length == 0 ? DefaultFolder() : CheckPath(requested);
+            DirectoryInfo di = new DirectoryInfo(dir);
+            if (!di.Exists) throw new IOException("Folder not found");
+            List<FileSystemInfo> items = new List<FileSystemInfo>(); bool more = false;
+            foreach (FileSystemInfo f in di.EnumerateFileSystemInfos()) {
+                FileAttributes a = f.Attributes;
+                if ((a & FileAttributes.Hidden) != 0 && (a & FileAttributes.System) != 0) continue;
+                if (f.Name.EndsWith(".hxpart", StringComparison.OrdinalIgnoreCase)) continue;
+                if (items.Count >= MaxEntries) { more = true; break; }
+                items.Add(f);
+            }
+            items.Sort(delegate (FileSystemInfo x, FileSystemInfo y) {
+                bool dx = x is DirectoryInfo, dy = y is DirectoryInfo;
+                if (dx != dy) return dx ? -1 : 1;
+                return string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+            });
+            StringBuilder b = new StringBuilder("{\"op\":\"ls\",\"path\":" + DeskWire.Json(di.FullName) + ",\"parent\":" + DeskWire.Json(di.Parent == null ? "" : di.Parent.FullName) + ",\"more\":" + (more ? "true" : "false") + ",\"entries\":[");
+            bool first = true;
+            foreach (FileSystemInfo f in items) {
+                if (!first) b.Append(','); first = false;
+                FileInfo fi = f as FileInfo; long m = 0;
+                try { m = Ms(f.LastWriteTimeUtc); } catch { }
+                b.Append("{\"n\":" + DeskWire.Json(f.Name) + ",\"d\":" + (fi == null ? "true" : "false") + ",\"s\":" + (fi == null ? 0 : fi.Length) + ",\"m\":" + m + "}");
+            }
+            b.Append("],\"places\":" + Places() + "}");
+            Emit(b.ToString());
+        } catch (Exception e) {
+            Emit("{\"op\":\"ls\",\"path\":" + DeskWire.Json(requested) + ",\"error\":" + DeskWire.Json(Message(e)) + ",\"places\":" + Places() + "}");
+        }
+    }
+
+    static void Handle(byte[] m) {
+        int len = m.Length - 1;
+        switch (m[0]) {
+            case 22: if (len % 2 == 0 && len <= 2048) List(Encoding.Unicode.GetString(m, 1, len)); break;
+            case 23: Open(m); break;
+            case 24: Write(m); break;
+            case 26: if (len == 2) Cancel(U16(m, 1), "cancelled"); break;
+            case 27: Fetch(m); break;
+        }
+    }
+    static void Control(byte kind, byte[] body, int len) {
+        if (len < 2) return;
+        int id = U16(body, 0); Download d;
+        lock (downloads) { if (!downloads.TryGetValue(id, out d)) return; }
+        if (kind == 28) { d.Cancel = true; }
+        else if (len == 6) {
+            int seq = (body[2] << 24) | (body[3] << 16) | (body[4] << 8) | body[5];
+            lock (d) { if (seq + 1 > d.Acked) { d.Acked = seq + 1; d.LastAck = DateTime.UtcNow; } Monitor.PulseAll(d); }
+        }
+        lock (d) Monitor.PulseAll(d);
+    }
+
+    // 23: [id u16][size u64][name bytes u16][name UTF-16][folder UTF-16]
+    static void Open(byte[] m) {
+        if (m.Length < 1 + 12) return;
+        int id = U16(m, 1); long size = 0;
+        for (int i = 0; i < 8; i++) size = (size << 8) | m[3 + i];
+        int nameLen = U16(m, 11);
+        if (nameLen % 2 != 0 || 13 + nameLen > m.Length || (m.Length - 13 - nameLen) % 2 != 0) { Fail("up", id, "Invalid upload request"); return; }
+        Upload u = null;
+        try {
+            if (!enabled) throw new IOException("File transfer is not enabled");
+            lock (uploads) { if (uploads.ContainsKey(id) || uploads.Count >= MaxUploads) throw new IOException("Too many uploads at once"); }
+            if (size < 0 || size > MaxUpload) throw new IOException("File larger than 4 GB");
+            string name = CheckName(Encoding.Unicode.GetString(m, 13, nameLen));
+            string dir = CheckPath(Encoding.Unicode.GetString(m, 13 + nameLen, m.Length - 13 - nameLen));
+            if (!Directory.Exists(dir)) throw new IOException("Folder not found");
+            long free = new DriveInfo(dir.Substring(0, 1)).AvailableFreeSpace;
+            if (free < size + 64L * 1024 * 1024) throw new IOException("Not enough free space on " + dir.Substring(0, 2));
+            u = new Upload(); u.Id = id; u.Dir = dir; u.Name = name; u.Size = size;
+            u.Temp = Path.Combine(dir, "~hx" + id + "-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".hxpart");
+            u.File = new FileStream(u.Temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536);
+            try { File.SetAttributes(u.Temp, FileAttributes.Hidden); } catch { }
+            lock (uploads) uploads[id] = u;
+            Log("upload start id=" + id + " name=" + name + " folder=" + dir + " bytes=" + size);
+            Emit(Op("up", id, "open", null));
+            if (size == 0) Complete(u);
+        } catch (Exception e) {
+            if (u != null) { lock (uploads) uploads.Remove(id); Discard(u); }
+            Log("upload refused id=" + id + " " + Message(e));
+            Fail("up", id, Message(e));
+        }
+    }
+    // 24: [id u16][data]
+    static void Write(byte[] m) {
+        if (m.Length < 4) return;
+        int id = U16(m, 1); Upload u; int n = m.Length - 3;
+        lock (uploads) { if (!uploads.TryGetValue(id, out u)) return; }   // cancelled or failed: drop the rest
+        try {
+            if (u.Got + n > u.Size) throw new IOException("More data than announced");
+            u.File.Write(m, 3, n); u.Got += n;
+            if (u.Got == u.Size) Complete(u);
+            else if (u.Got - u.Reported >= 512 * 1024) { u.Reported = u.Got; Emit(Op("up", id, "progress", ",\"bytes\":" + u.Got)); }
+        } catch (Exception e) { lock (uploads) uploads.Remove(id); Discard(u); Log("upload failed id=" + id + " " + Message(e)); Fail("up", id, Message(e)); }
+    }
+    static void Complete(Upload u) {
+        u.File.Flush(true); u.File.Close();
+        string target = null;
+        for (int attempt = 0; ; attempt++) {
+            target = Unique(u.Dir, u.Name);
+            try { File.Move(u.Temp, target); break; } catch (IOException) { if (attempt >= 3) throw; }
+        }
+        try { File.SetAttributes(target, FileAttributes.Archive); } catch { }
+        lock (uploads) uploads.Remove(u.Id);
+        Saved++;
+        Log("upload saved id=" + u.Id + " path=" + target + " bytes=" + u.Size);
+        Emit(Op("up", u.Id, "done", ",\"bytes\":" + u.Size + ",\"path\":" + DeskWire.Json(target)));
+    }
+    static void Discard(Upload u) {
+        try { if (u.File != null) u.File.Close(); } catch { }
+        try { File.Delete(u.Temp); } catch { }
+    }
+    static void Cancel(int id, string state) {
+        Upload u;
+        lock (uploads) { if (!uploads.TryGetValue(id, out u)) return; uploads.Remove(id); }
+        Discard(u); Log("upload " + state + " id=" + id + " after " + u.Got + " bytes");
+        Emit(Op("up", id, state, null));
+    }
+
+    // 27: [id u16][path UTF-16]
+    static void Fetch(byte[] m) {
+        if (m.Length < 3) return;
+        int id = U16(m, 1);
+        FileStream f = null; Download d = null;
+        try {
+            if (!enabled) throw new IOException("File transfer is not enabled");
+            if ((m.Length - 3) % 2 != 0) throw new IOException("Invalid path");
+            string path = CheckPath(Encoding.Unicode.GetString(m, 3, m.Length - 3));
+            if (Directory.Exists(path)) throw new IOException("Folders cannot be downloaded; download the files inside it");
+            lock (downloads) { if (downloads.ContainsKey(id) || downloads.Count >= MaxDownloads) throw new IOException("Too many downloads at once"); }
+            f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, Chunk);
+            d = new Download(); d.Id = id; d.Path = path;
+            lock (downloads) downloads[id] = d;
+            Log("download start id=" + id + " path=" + path + " bytes=" + f.Length);
+            Emit(Op("dl", id, "open", ",\"name\":" + DeskWire.Json(Path.GetFileName(path)) + ",\"size\":" + f.Length));
+            FileStream file = f; Download job = d; f = null;
+            Thread t = new Thread(delegate () { Pump(job, file); }); t.IsBackground = true; t.Start();
+        } catch (Exception e) {
+            if (f != null) f.Close();
+            if (d != null) lock (downloads) downloads.Remove(id);
+            Log("download refused id=" + id + " " + Message(e));
+            Fail("dl", id, Message(e));
+        }
+    }
+    static void Pump(Download d, FileStream f) {
+        long total = 0; int seq = 0; string end = "done", error = null;
+        try {
+            byte[] buf = new byte[6 + Chunk];
+            buf[0] = (byte)(d.Id >> 8); buf[1] = (byte)d.Id;
+            while (true) {
+                lock (d) {
+                    while (seq - d.Acked >= Window && !d.Cancel && !stopping && enabled) {
+                        if ((DateTime.UtcNow - d.LastAck).TotalSeconds > 60) throw new IOException("Browser stopped acknowledging");
+                        Monitor.Wait(d, 1000);
+                    }
+                }
+                if (d.Cancel) { if (d.Reason != null) { end = "error"; error = d.Reason; } else end = "cancelled"; break; }
+                if (stopping || !enabled) { end = "error"; error = "File transfer stopped"; break; }
+                int n = f.Read(buf, 6, Chunk);
+                if (n <= 0) break;
+                buf[2] = (byte)(seq >> 24); buf[3] = (byte)(seq >> 16); buf[4] = (byte)(seq >> 8); buf[5] = (byte)seq;
+                DeskWire.Send(toServer, gate, Data, buf, 6 + n);
+                total += n; seq++;
+            }
+        } catch (Exception e) { end = "error"; error = Message(e); }
+        finally { try { f.Close(); } catch { } lock (downloads) downloads.Remove(d.Id); }
+        if (end == "done") { Sent++; Emit(Op("dl", d.Id, "done", ",\"bytes\":" + total)); }
+        else if (end == "cancelled") Emit(Op("dl", d.Id, "cancelled", null));
+        else Fail("dl", d.Id, error);
+        Log("download " + end + " id=" + d.Id + " path=" + d.Path + " bytes=" + total + (error != null ? " " + error : ""));
+    }
+    static void AbortAll(string reason) {
+        List<Upload> ups; List<Download> downs;
+        lock (uploads) { ups = new List<Upload>(uploads.Values); uploads.Clear(); }
+        lock (downloads) { downs = new List<Download>(downloads.Values); }
+        foreach (Upload u in ups) { Discard(u); Log("upload aborted id=" + u.Id + " after " + u.Got + " bytes"); if (reason != null) Fail("up", u.Id, reason); }
+        foreach (Download d in downs) { d.Reason = reason ?? "Session ended"; d.Cancel = true; lock (d) Monitor.PulseAll(d); }
+    }
+}
+
+// HX WINDOWS AGENT FILES 1.6.0: clipboard sync inside the capture process (SYSTEM in the interactive session,
+// same window station as the signed-in user). Text only, both directions, only on the normal desktop (never the
+// sign-in, lock or UAC secure desktop), and only changes made after the session starts are sent to Ops.
+// Local kill switch: remote-clipboard.disabled in the agent base (enforced by the helper).
+public static class DeskClip {
+    public const byte Text = 6;
+    public const int MaxChars = 1000000;
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    static Stream output; static object gate; static Func<string> desktop;
+    static volatile bool on; static uint lastSeq; static string lastText;
+    static StringBuilder incoming;
+    static string pending;
+    static readonly AutoResetEvent wake = new AutoResetEvent(false);
+
+    public static void Start(Stream o, object g, Func<string> desk) {
+        output = o; gate = g; desktop = desk;
+        Thread t = new Thread(Loop); t.IsBackground = true; t.SetApartmentState(ApartmentState.STA); t.Start();
+    }
+    public static void Enable(bool value) {
+        if (value && !on) lastSeq = GetClipboardSequenceNumber();   // baseline: earlier clipboard content is not sent
+        on = value; wake.Set();
+    }
+    // 21: [flags u8: 1 first, 2 last][UTF-16 text]
+    public static void Receive(byte[] m) {
+        int len = m.Length - 2;
+        if (len < 0 || len % 2 != 0) return;
+        byte f = m[1];
+        if ((f & 1) != 0 || incoming == null) incoming = new StringBuilder();
+        if (incoming.Length + len / 2 > MaxChars) { incoming = null; Status("Clipboard text too large (over 1,000,000 characters)"); return; }
+        incoming.Append(Encoding.Unicode.GetString(m, 2, len));
+        if ((f & 2) != 0) { string t = incoming.ToString(); incoming = null; lock (wake) pending = t; wake.Set(); }
+    }
+    static void Status(string text) { try { DeskWire.SendText(output, gate, DeskWire.Status, text); } catch { } }
+    static void Loop() {
+        while (true) {
+            wake.WaitOne(400);
+            string set; lock (wake) { set = pending; pending = null; }
+            if (!on) continue;
+            bool normal = desktop() == "Default";
+            if (set != null) {
+                if (!normal) Status("Clipboard is not available on the sign-in or secure desktop");
+                else if (set.Length > 0) {
+                    try { Clipboard.SetDataObject(set, true, 10, 100); lastText = set; lastSeq = GetClipboardSequenceNumber(); }
+                    catch (Exception e) { Status("Could not set the remote clipboard: " + e.GetType().Name); }
+                }
+            }
+            if (!normal) continue;
+            uint seq = GetClipboardSequenceNumber();
+            if (seq == lastSeq) continue;
+            string text = null;
+            try { if (Clipboard.ContainsText()) text = Clipboard.GetText(TextDataFormat.UnicodeText); }
+            catch { continue; }   // another program holds the clipboard: try again on the next tick
+            lastSeq = seq;
+            if (string.IsNullOrEmpty(text) || text == lastText) continue;
+            if (text.Length > MaxChars) { Status("Remote clipboard larger than 1,000,000 characters; not copied"); continue; }
+            lastText = text;
+            byte[] b = Encoding.UTF8.GetBytes(text);
+            try { DeskWire.Send(output, gate, Text, b, b.Length); } catch { return; }
+        }
+    }
+}
+
+// Runs as SYSTEM inside the interactive session (winsta0). Captures the input desktop
+// (Default, Winlogon/UAC secure desktop or lock screen) with GDI and injects input there.
+public static class DesktopCapture {
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public int dwFlags; }
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int cbSize; public int flags; public IntPtr hCursor; public POINT pt; }
+    [StructLayout(LayoutKind.Sequential)] struct ICONINFO { public bool fIcon; public int xHotspot; public int yHotspot; public IntPtr hbmMask; public IntPtr hbmColor; }
+    [StructLayout(LayoutKind.Sequential)] struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Explicit)] struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION u; }
+    delegate bool MonitorEnum(IntPtr monitor, IntPtr hdc, ref RECT rect, IntPtr data);
+
+    [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] static extern bool SetThreadDesktop(IntPtr desktop);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr obj, int index, StringBuilder info, int length, out int needed);
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnum callback, IntPtr data);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+    [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO info);
+    [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
+    [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr hdc, int x, int y, IntPtr icon, int w, int h, int step, IntPtr brush, int flags);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code, uint type);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER bmi, uint usage, out IntPtr bits, IntPtr section, uint offset);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
+    [DllImport("gdi32.dll")] static extern bool StretchBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int sw, int sh, uint rop);
+    [DllImport("gdi32.dll")] static extern int SetStretchBltMode(IntPtr hdc, int mode);
+    [DllImport("gdi32.dll")] static extern bool SetBrushOrgEx(IntPtr hdc, int x, int y, IntPtr previous);
+    [DllImport("gdi32.dll")] static extern bool GdiFlush();
+    [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(uint pid, out uint session);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
+
+    const uint SRCCOPY = 0x00CC0020, CAPTUREBLT = 0x40000000;
+    public const int TileSize = 64;
+
+    static Stream input, output;
+    static readonly object gate = new object();
+    static readonly Queue<byte[]> queue = new Queue<byte[]>();
+    static readonly AutoResetEvent wake = new AutoResetEvent(false);
+    static volatile bool stop;
+    static string bannerText; static Thread bannerThread;
+
+    // Settings (worker thread only).
+    static int fps = 12, quality = 60, scale = 100, monitor = 0;
+    static int seq, acked, buttons;
+    static bool full = true, infoDirty = true;
+    static RECT area; static int fw, fh;
+    static List<RECT> monitors = new List<RECT>();
+    static int primaryIndex;
+    static string desktopName = "";
+    static IntPtr memDC, dib, bits;
+    static int dibW, dibH;
+    static int[] cur, prev;
+    static ImageCodecInfo jpeg;
+    static DateTime nextStatus = DateTime.MinValue;
+
+    public static int Run(long readHandle, long writeHandle) {
+        input = new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(new IntPtr(readHandle), true), FileAccess.Read, 65536);
+        output = new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(new IntPtr(writeHandle), true), FileAccess.Write, 65536);
+        try { if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware(); } catch { try { SetProcessDPIAware(); } catch { } }
+        foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpeg = c;
+        byte[] hello = Encoding.ASCII.GetBytes("HXCAP1\n");
+        output.Write(hello, 0, hello.Length); output.Flush();
+        DeskClip.Start(output, gate, new Func<string>(delegate { return desktopName; }));
+        Thread reader = new Thread(ReadLoop); reader.IsBackground = true; reader.Start();
+        int code = 0;
+        Thread worker = new Thread(delegate () {
+            try { Loop(); }
+            catch (Exception e) { code = 4; try { DeskWire.SendText(output, gate, DeskWire.Status, "Capture error: " + e.GetType().Name + ": " + e.Message); } catch { } }
+        });
+        worker.IsBackground = true; worker.Start(); worker.Join();
+        return code;
+    }
+    static void ReadLoop() {
+        byte[] head = new byte[3];
+        try {
+            while (true) {
+                DeskWire.ReadExactly(input, head, 3);
+                int len = (head[1] << 8) | head[2];
+                byte[] m = new byte[1 + len]; m[0] = head[0];
+                if (len > 0) { byte[] body = new byte[len]; DeskWire.ReadExactly(input, body, len); Array.Copy(body, 0, m, 1, len); }
+                lock (queue) { if (queue.Count < 4096) queue.Enqueue(m); }
+                wake.Set();
+            }
+        } catch { }
+        stop = true; wake.Set();
+    }
+
+    static string DesktopName(IntPtr desk) {
+        StringBuilder b = new StringBuilder(256); int needed;
+        return GetUserObjectInformationW(desk, 2, b, b.Capacity * 2, out needed) ? b.ToString() : "";
+    }
+    static void SyncDesktop() {
+        IntPtr d = OpenInputDesktop(0, false, 0x10000000);
+        if (d == IntPtr.Zero) return;
+        string name = DesktopName(d);
+        if (name != desktopName && SetThreadDesktop(d)) {
+            desktopName = name; full = true; infoDirty = true;   // keep the handle open while attached
+        } else CloseDesktop(d);
+    }
+    static void Monitors() {
+        List<RECT> found = new List<RECT>(); int primary = 0;
+        MonitorEnum cb = delegate (IntPtr m, IntPtr hdc, ref RECT r, IntPtr data) {
+            MONITORINFO mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+            if (GetMonitorInfoW(m, ref mi)) { if ((mi.dwFlags & 1) != 0) primary = found.Count; found.Add(mi.rcMonitor); }
+            return true;
+        };
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, cb, IntPtr.Zero);
+        GC.KeepAlive(cb);
+        if (found.Count == 0) { RECT r; r.Left = 0; r.Top = 0; r.Right = GetSystemMetrics(0); r.Bottom = GetSystemMetrics(1); found.Add(r); primary = 0; }
+        RECT want;
+        if (monitor == 255) { want.Left = GetSystemMetrics(76); want.Top = GetSystemMetrics(77); want.Right = want.Left + GetSystemMetrics(78); want.Bottom = want.Top + GetSystemMetrics(79); }
+        else {
+            // 0 = primary monitor, 1..15 = monitor N in enumeration order.
+            int idx = monitor == 0 || monitor > found.Count ? primary : monitor - 1;
+            if (monitor > found.Count) monitor = 0;
+            want = found[idx];
+        }
+        int w = Math.Max(1, (want.Right - want.Left) * scale / 100), h = Math.Max(1, (want.Bottom - want.Top) * scale / 100);
+        bool changed = want.Left != area.Left || want.Top != area.Top || want.Right != area.Right || want.Bottom != area.Bottom || w != fw || h != fh || found.Count != monitors.Count;
+        monitors = found; primaryIndex = primary; area = want; fw = w; fh = h;
+        if (changed) { full = true; infoDirty = true; }
+    }
+    static void SendInfo() {
+        uint session; ProcessIdToSessionId(GetCurrentProcessId(), out session);
+        StringBuilder b = new StringBuilder();
+        b.Append("{\"w\":" + fw + ",\"h\":" + fh + ",\"x\":" + area.Left + ",\"y\":" + area.Top + ",\"sw\":" + (area.Right - area.Left) + ",\"sh\":" + (area.Bottom - area.Top));
+        b.Append(",\"monitor\":" + monitor + ",\"primary\":" + primaryIndex + ",\"scale\":" + scale + ",\"quality\":" + quality + ",\"fps\":" + fps + ",\"session\":" + session + ",\"desktop\":" + DeskWire.Json(desktopName) + ",\"monitors\":[");
+        for (int i = 0; i < monitors.Count; i++) { RECT r = monitors[i]; if (i > 0) b.Append(','); b.Append("{\"x\":" + r.Left + ",\"y\":" + r.Top + ",\"w\":" + (r.Right - r.Left) + ",\"h\":" + (r.Bottom - r.Top) + "}"); }
+        b.Append("]}");
+        DeskWire.SendText(output, gate, DeskWire.Info, b.ToString());
+        infoDirty = false;
+    }
+    static void Throttled(string text) {
+        if (DateTime.UtcNow < nextStatus) return;
+        nextStatus = DateTime.UtcNow.AddSeconds(3);
+        DeskWire.SendText(output, gate, DeskWire.Status, text);
+    }
+    static void EnsureBuffers(IntPtr screen) {
+        if (memDC != IntPtr.Zero && dibW == fw && dibH == fh) return;
+        if (dib != IntPtr.Zero) DeleteObject(dib);
+        if (memDC != IntPtr.Zero) DeleteDC(memDC);
+        memDC = CreateCompatibleDC(screen);
+        BITMAPINFOHEADER bi = new BITMAPINFOHEADER(); bi.biSize = 40; bi.biWidth = fw; bi.biHeight = -fh; bi.biPlanes = 1; bi.biBitCount = 32;
+        dib = CreateDIBSection(screen, ref bi, 0, out bits, IntPtr.Zero, 0);
+        if (dib == IntPtr.Zero) throw new Win32Exception("CreateDIBSection failed");
+        SelectObject(memDC, dib); dibW = fw; dibH = fh;
+        cur = new int[fw * fh]; prev = new int[fw * fh]; full = true;
+    }
+    static bool Grab() {
+        IntPtr screen = GetDC(IntPtr.Zero);
+        if (screen == IntPtr.Zero) return false;
+        try {
+            EnsureBuffers(screen);
+            int sw = area.Right - area.Left, sh = area.Bottom - area.Top; bool ok;
+            if (sw == fw && sh == fh) ok = BitBlt(memDC, 0, 0, fw, fh, screen, area.Left, area.Top, SRCCOPY | CAPTUREBLT);
+            else { SetStretchBltMode(memDC, 4); SetBrushOrgEx(memDC, 0, 0, IntPtr.Zero); ok = StretchBlt(memDC, 0, 0, fw, fh, screen, area.Left, area.Top, sw, sh, SRCCOPY | CAPTUREBLT); }
+            if (!ok) return false;
+            CURSORINFO ci = new CURSORINFO(); ci.cbSize = Marshal.SizeOf(typeof(CURSORINFO));
+            if (GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && ci.hCursor != IntPtr.Zero) {
+                ICONINFO ii;
+                if (GetIconInfo(ci.hCursor, out ii)) {
+                    if (ii.hbmMask != IntPtr.Zero) DeleteObject(ii.hbmMask);
+                    if (ii.hbmColor != IntPtr.Zero) DeleteObject(ii.hbmColor);
+                    int cx = (int)((long)(ci.pt.X - area.Left) * fw / sw) - ii.xHotspot, cy = (int)((long)(ci.pt.Y - area.Top) * fh / sh) - ii.yHotspot;
+                    DrawIconEx(memDC, cx, cy, ci.hCursor, 0, 0, 0, IntPtr.Zero, 3);
+                }
+            }
+            GdiFlush();
+            Marshal.Copy(bits, cur, 0, fw * fh);
+            return true;
+        } finally { ReleaseDC(IntPtr.Zero, screen); }
+    }
+
+    public delegate void TileSink(int x, int y, int w, int h, byte[] jpegBytes);
+    // Compares 64x64 tiles with the previous frame and emits each horizontal run of changed tiles as one JPEG.
+    public static int EncodeChanges(int[] now, int[] before, int width, int height, bool everything, int q, ImageCodecInfo codec, TileSink sink) {
+        int cols = (width + TileSize - 1) / TileSize, rows = (height + TileSize - 1) / TileSize, sent = 0;
+        bool[] dirty = new bool[cols];
+        EncoderParameters ep = new EncoderParameters(1); ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)q);
+        for (int ty = 0; ty < rows; ty++) {
+            int y0 = ty * TileSize, th = Math.Min(TileSize, height - y0);
+            for (int tx = 0; tx < cols; tx++) {
+                if (everything) { dirty[tx] = true; continue; }
+                int x0 = tx * TileSize, tw = Math.Min(TileSize, width - x0); bool d = false;
+                for (int y = y0; y < y0 + th && !d; y++) {
+                    int i = y * width + x0, end = i + tw;
+                    for (; i < end; i++) if (now[i] != before[i]) { d = true; break; }
+                }
+                dirty[tx] = d;
+            }
+            for (int tx = 0; tx < cols; ) {
+                if (!dirty[tx]) { tx++; continue; }
+                int start = tx; while (tx < cols && dirty[tx]) tx++;
+                int x0 = start * TileSize, w = Math.Min(tx * TileSize, width) - x0;
+                sink(x0, y0, w, th, Jpeg(now, width, x0, y0, w, th, codec, ep)); sent++;
+            }
+        }
+        return sent;
+    }
+    static byte[] Jpeg(int[] px, int width, int x0, int y0, int w, int h, ImageCodecInfo codec, EncoderParameters ep) {
+        using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb)) {
+            BitmapData bd = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+            try { for (int r = 0; r < h; r++) Marshal.Copy(px, (y0 + r) * width + x0, new IntPtr(bd.Scan0.ToInt64() + (long)r * bd.Stride), w); }
+            finally { bmp.UnlockBits(bd); }
+            using (MemoryStream ms = new MemoryStream()) { bmp.Save(ms, codec, ep); return ms.ToArray(); }
+        }
+    }
+    static void SendTile(int x, int y, int w, int h, byte[] data) {
+        byte[] p = new byte[8 + data.Length];
+        p[0] = (byte)(x >> 8); p[1] = (byte)x; p[2] = (byte)(y >> 8); p[3] = (byte)y; p[4] = (byte)(w >> 8); p[5] = (byte)w; p[6] = (byte)(h >> 8); p[7] = (byte)h;
+        Array.Copy(data, 0, p, 8, data.Length);
+        DeskWire.Send(output, gate, DeskWire.Tile, p, p.Length);
+    }
+
+    static INPUT Mouse(uint flags, uint data) { INPUT i = new INPUT(); i.type = 0; i.u.mi.dwFlags = flags; i.u.mi.mouseData = data; return i; }
+    static INPUT Key(ushort vk, ushort scan, uint flags) { INPUT i = new INPUT(); i.type = 1; i.u.ki.wVk = vk; i.u.ki.wScan = scan; i.u.ki.dwFlags = flags; return i; }
+    static void Inject(List<INPUT> list) { if (list.Count > 0) SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT))); }
+    static void MoveTo(int x, int y) {
+        if (fw <= 0 || fh <= 0) return;
+        x = Math.Min(Math.Max(x, 0), fw - 1); y = Math.Min(Math.Max(y, 0), fh - 1);
+        int sw = area.Right - area.Left, sh = area.Bottom - area.Top;
+        SetCursorPos(area.Left + (int)((long)x * sw / fw), area.Top + (int)((long)y * sh / fh));
+    }
+    static readonly uint[] Down = { 0x2, 0x8, 0x20, 0x80, 0x80 }, Up = { 0x4, 0x10, 0x40, 0x100, 0x100 };
+    static void Apply(byte[] m) {
+        int len = m.Length - 1; byte k = m[0];
+        switch (k) {
+            case 10: {
+                if (len != 5) return;
+                MoveTo((m[1] << 8) | m[2], (m[3] << 8) | m[4]);
+                int b = m[5] & 31; List<INPUT> list = new List<INPUT>();
+                for (int i = 0; i < 5; i++) {
+                    int bit = 1 << i; if (((b ^ buttons) & bit) == 0) continue;
+                    bool press = (b & bit) != 0;
+                    list.Add(Mouse(press ? Down[i] : Up[i], i == 3 ? 1u : i == 4 ? 2u : 0u));
+                }
+                buttons = b; Inject(list); break;
+            }
+            case 11: {
+                if (len != 8) return;
+                MoveTo((m[1] << 8) | m[2], (m[3] << 8) | m[4]);
+                short dy = (short)((m[5] << 8) | m[6]), dx = (short)((m[7] << 8) | m[8]);
+                List<INPUT> list = new List<INPUT>();
+                if (dy != 0) list.Add(Mouse(0x0800, unchecked((uint)(int)dy)));
+                if (dx != 0) list.Add(Mouse(0x1000, unchecked((uint)(int)dx)));
+                Inject(list); break;
+            }
+            case 12: {
+                if (len != 2 || m[1] == 0) return;
+                ushort vk = m[1]; uint flags = ((m[2] & 1) == 0 ? 2u : 0u) | ((m[2] & 2) != 0 ? 1u : 0u);
+                List<INPUT> list = new List<INPUT>(); list.Add(Key(vk, (ushort)MapVirtualKeyW(vk, 0), flags)); Inject(list); break;
+            }
+            case 13: {
+                if (len < 2 || len % 2 != 0) return;
+                List<INPUT> list = new List<INPUT>();
+                for (int i = 1; i + 1 < m.Length; i += 2) {
+                    ushort ch = (ushort)(m[i] | (m[i + 1] << 8));
+                    if (ch == '\r') continue;
+                    if (ch == '\n' || ch == '\t') { ushort vk = ch == '\n' ? (ushort)0x0D : (ushort)0x09; list.Add(Key(vk, 0, 0)); list.Add(Key(vk, 0, 2)); continue; }
+                    list.Add(Key(0, ch, 4)); list.Add(Key(0, ch, 6));
+                }
+                Inject(list); break;
+            }
+            case 15: {
+                if (len != 4) return;
+                quality = Math.Min(95, Math.Max(10, (int)m[1])); fps = Math.Min(30, Math.Max(1, (int)m[2]));
+                monitor = m[3] == 255 ? 255 : Math.Min(15, (int)m[3]); scale = Math.Min(100, Math.Max(25, (int)m[4]));
+                full = true; infoDirty = true; Monitors(); break;
+            }
+            case 16: full = true; infoDirty = true; acked = seq; break;
+            case 17: {
+                if (len != 4) return;
+                int s = (m[1] << 24) | (m[2] << 16) | (m[3] << 8) | m[4];
+                if (s <= seq && s > acked) acked = s; break;
+            }
+            case 20: if (len == 1) DeskClip.Enable((m[1] & 2) != 0); break;
+            case 21: DeskClip.Receive(m); break;
+            case 19: {
+                if (len < 1) return;
+                bool banner = (m[1] & 1) != 0; string who = len > 1 ? Encoding.UTF8.GetString(m, 2, Math.Min(len - 1, 128)) : "";
+                if (banner && bannerThread == null) ShowBanner(who); break;
+            }
+        }
+    }
+    static void Loop() {
+        try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+        DateTime nextFrame = DateTime.UtcNow, nextDesk = DateTime.MinValue, nextMon = DateTime.MinValue;
+        while (!stop) {
+            DateTime now = DateTime.UtcNow;
+            if (now >= nextDesk) { SyncDesktop(); nextDesk = now.AddMilliseconds(250); }
+            while (true) {
+                byte[] m; lock (queue) { if (queue.Count == 0) break; m = queue.Dequeue(); }
+                try { Apply(m); } catch { }
+            }
+            if (now >= nextMon || infoDirty) { Monitors(); nextMon = now.AddSeconds(2); }
+            if (infoDirty) SendInfo();
+            if (now >= nextFrame && seq - acked < 2) {
+                nextFrame = now.AddMilliseconds(1000 / fps);
+                if (!Grab()) Throttled("Screen not available (" + (desktopName.Length > 0 ? desktopName : "unknown") + " desktop, session disconnected or display off)");
+                else {
+                    int sent = EncodeChanges(cur, prev, fw, fh, full, quality, jpeg, SendTile);
+                    full = false;
+                    if (sent > 0) {
+                        seq++; byte[] s = { (byte)(seq >> 24), (byte)(seq >> 16), (byte)(seq >> 8), (byte)seq };
+                        DeskWire.Send(output, gate, DeskWire.FrameEnd, s, 4);
+                    }
+                    int[] t = prev; prev = cur; cur = t;
+                }
+            }
+            int wait = (int)Math.Max(1, Math.Min(40, (nextFrame - DateTime.UtcNow).TotalMilliseconds));
+            wake.WaitOne(wait);
+        }
+    }
+
+    static void ShowBanner(string who) {
+        bannerText = "HyperX remote session" + (who.Length > 0 ? " · " + who : "") + " can see and control this screen";
+        bannerThread = new Thread(delegate () { try { Application.Run(new Banner(bannerText)); } catch { } });
+        bannerThread.IsBackground = true; bannerThread.SetApartmentState(ApartmentState.STA); bannerThread.Start();
+    }
+    sealed class Banner : Form {
+        readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        public Banner(string text) {
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
+            BackColor = Color.FromArgb(150, 28, 28); Opacity = 0.88;
+            Label l = new Label(); l.Text = text; l.ForeColor = Color.White; l.Font = new Font("Segoe UI", 9f, FontStyle.Bold); l.Dock = DockStyle.Fill; l.TextAlign = ContentAlignment.MiddleCenter;
+            Controls.Add(l);
+            Size s = TextRenderer.MeasureText(text, l.Font);
+            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            Size = new Size(s.Width + 28, s.Height + 10);
+            Location = new Point(screen.Left + (screen.Width - Width) / 2, screen.Top);
+            timer.Interval = 2000; timer.Tick += delegate { SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); }; timer.Start();
+        }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams {
+            get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x08000000 | 0x80 | 0x8 | 0x20 | 0x80000; return cp; }
+        }
+        protected override void OnHandleCreated(EventArgs e) {
+            base.OnHandleCreated(e);
+            // Keep the notice out of the operator's picture where Windows supports it (2004+).
+            try { SetWindowDisplayAffinity(Handle, 0x11); } catch { }
+        }
+    }
+}
+}
+'@
+function Import-HxDesktop {
+    if(-not ('HyperX.AgentDesktop' -as [type])){Add-Type -TypeDefinition $script:HxDesktopSource -Language CSharp -ReferencedAssemblies System.Drawing,System.Windows.Forms -ErrorAction Stop}
+}
+function Invoke-HxAgentDesktop([string]$token){
+    if($token -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid desktop token'}
+    if(Test-Path (Join-Path $base 'remote-desktop.disabled')){throw 'Remote desktop disabled on this endpoint'}
+    if((Get-HxDesktopCapability) -cne 'gdi'){throw 'Remote desktop unsupported'}
+    Import-HxDesktop
+    $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-o','Compression=no','-i',$key,'hxsentinel@__HX_SERVER__')
+    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.0.0'}|ConvertTo-Json -Compress
+    $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    Write-HxDesktopLog ('attach token='+$token.Substring(0,8))
+    $summary=[HyperX.AgentDesktop]::Run($ssh,$sshArgs,$header,$exe,(Join-Path $base 'agent.ps1'),7500,(Get-HxDesktopLog))
+    Write-HxDesktopLog ('end token='+$token.Substring(0,8)+' '+$summary)
+}
+function Invoke-HxDesktopCapture([string]$pipe){
+    if($pipe -cnotmatch '^([1-9][0-9]{0,9}),([1-9][0-9]{0,9})$'){throw 'Invalid capture pipe'}
+    $read=[long]$Matches[1];$write=[long]$Matches[2]
+    Import-HxDesktop
+    return [HyperX.DesktopCapture]::Run($read,$write)
+}
+function Start-HxCommandWorker {
+    $expected=(Get-FileHash -LiteralPath (Join-Path $base 'agent.ps1')).Hash
+    while((Get-FileHash -LiteralPath (Join-Path $base 'agent.ps1')).Hash -ceq $expected){
+        if(Test-Path (Join-Path $base 'commands.disabled')){Start-Sleep -Seconds 5;continue}
+        try{Invoke-HxCommandCycle $expected}catch{Write-Warning ('Command channel: '+$_.Exception.GetType().Name);Start-Sleep -Seconds 3}
+        Start-Sleep -Milliseconds 200
+    }
+}
+function Initialize-HxCommandWorker($report) {
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){return}
+    if(-not(Test-Path (Join-Path $base 'updates.disabled'))){try{Set-HxUpdateFallback}catch{Write-Warning ('Recovery schedule unchanged: '+$_.Exception.GetType().Name)}}
+    $cache=@{};foreach($k in @('sampled','cpu','memory','uptime','disks','network','checks','services')){$cache[$k]=$report[$k]}
+    Write-HxCommandJson (Join-Path $base 'command-heartbeat.json') $cache
+    $name='HyperX Agent Command';$exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe";$argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode command'
+    $task=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue
+    if(!$task){
+        $action=New-ScheduledTaskAction -Execute $exe -Argument $argsText
+        $trigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+        $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
+        Register-ScheduledTask -TaskName $name -TaskPath '\' -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -ErrorAction Stop|Out-Null
+        $task=Get-ScheduledTask -TaskName $name -TaskPath '\'
+    }
+    if(@($task.Actions).Count -ne 1 -or $task.Actions[0].Execute -ine $exe -or $task.Actions[0].Arguments -cne $argsText -or $task.Principal.UserId -notin @('SYSTEM','NT AUTHORITY\SYSTEM','S-1-5-18')){throw 'Existing command task differs; not overwritten'}
+    if($task.State -ne 'Running'){Start-ScheduledTask -TaskName $name -TaskPath '\'}
+}
+if($Mode -eq 'command'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    Start-HxCommandWorker;exit 0
+}
+if($Mode -eq 'shell'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxAgentShell $ShellToken;exit 0}catch{Write-HxShellLog ('failed token='+([string]$ShellToken).Substring(0,[Math]::Min(8,([string]$ShellToken).Length))+' '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
+}
+if($Mode -eq 'desktop'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxAgentDesktop $ShellToken;exit 0}catch{Write-HxDesktopLog ('failed token='+([string]$ShellToken).Substring(0,[Math]::Min(8,([string]$ShellToken).Length))+' '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
+}
+if($Mode -eq 'desktopcapture'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{$code=Invoke-HxDesktopCapture $Pipe;exit ([int]$code)}catch{Write-HxDesktopLog ('capture failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 4}
+}
+
+# HX PATCH CENTER 1.8.0: the install helper started by a signed patch_install ticket.
+if($Mode -eq 'patchinstall'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxPatchInstall;exit 0}catch{Write-HxPatchLog ('failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
+}
+
+if ($Mode -eq 'heartbeat') {
+    if (-not (Test-Path $key)) {
+        $p=Start-Process -FilePath $keygen -ArgumentList ('-q -t ed25519 -N "" -f "'+$key+'"') -NoNewWindow -Wait -PassThru
+        if ($p.ExitCode -ne 0 -or -not (Test-Path $key)) { throw 'SSH key creation failed' }
+        Protect-Key $key
+    }
+    if (Test-Path "$boot.next") { Move-Item -LiteralPath "$boot.next" -Destination $boot -Force }
+    if (Test-Path $boot) {
+        Protect-Key $boot
+        $pub=(& $keygen -y -f $key | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { throw 'Public key derivation failed' }
+        Send-Report $boot @{host=$hostName;kind='windows';public_key=$pub}
+        Remove-Item $boot -Force
+    }
+    $r=@{mode='heartbeat';version='1.0.0';cpu=$null;memory=$null;uptime=$null;disks=@{};services=@{};checks=@{};network=@{}}
+    try { $loads=@(Get-CimInstance Win32_Processor | Where-Object {$null -ne $_.LoadPercentage});if($loads.Count){$r.cpu=[double](($loads | Measure-Object LoadPercentage -Average).Average)} } catch {}
+    try { $os=Get-CimInstance Win32_OperatingSystem; if($os.TotalVisibleMemorySize -gt 0){$r.memory=100*(1-$os.FreePhysicalMemory/$os.TotalVisibleMemorySize)}; $r.uptime=[math]::Max(0,((Get-Date)-$os.LastBootUpTime).TotalSeconds) } catch {}
+    if($os){try { $r.os=@{caption=([string]$os.Caption).Trim();version=[string]$os.Version;build=[string]$os.BuildNumber};$dv=[string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).DisplayVersion;if($dv){$r.os.display_version=$dv} } catch {}}  # HX OS REPORT: operating system for All Devices
+    try { Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { if($_.Size -gt 0){$r.disks[[string]$_.DeviceID]=100*(1-$_.FreeSpace/$_.Size)} } } catch {}
+    try { $n=Get-NetAdapterStatistics | Where-Object {$_.Name -notlike '*Loopback*'}; $r.network.rx=[double](($n | Measure-Object ReceivedBytes -Sum).Sum);$r.network.tx=[double](($n | Measure-Object SentBytes -Sum).Sum) } catch {}
+    $names=@('EventLog','Schedule','LanmanServer')
+    # HyperX RMM: roles are detected on the host (HyperX Ops chose them by lab host name).
+    $isDomainController=$false; try { $isDomainController=[int](Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4 } catch {}
+    if($isDomainController) { $names+=@('NTDS','DNS','Netlogon','DFSR','KDC') }
+    if(Get-Service -Name CertSvc -ErrorAction SilentlyContinue) { $names+=@('CertSvc') }
+    if(Get-WindowsFeature -Name RDS-RD-Server -ErrorAction SilentlyContinue | Where-Object Installed) { $names+=@('TermService') }
+    foreach($name in $names) {
+        try { $s=Get-Service -Name $name -ErrorAction Stop; $r.services[$name]=if($s.Status -eq 'Running'){'running'}elseif($s.Status -eq 'Stopped'){'stopped'}else{'unknown'} } catch { $r.services[$name]='not-installed' }
+    }
+    if($isDomainController) {
+        $r.checks['AD replication']='unknown'; $r.checks['AD DNS SRV']='unknown'; $r.checks['SYSVOL and NETLOGON shares']='unknown'
+        try { Import-Module ActiveDirectory -ErrorAction Stop; $rep=@(Get-ADReplicationPartnerMetadata -Target $env:COMPUTERNAME -Scope Server -ErrorAction Stop); if($rep.Count -gt 0){$r.checks['AD replication']=if(@($rep | Where-Object {$_.LastReplicationResult -ne 0 -or $_.ConsecutiveReplicationFailures -gt 0}).Count){'critical'}else{'healthy'}} } catch {}
+        try { $domain=(Get-CimInstance Win32_ComputerSystem).Domain; $ans=@(Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$domain" -Type SRV -Server 127.0.0.1 -DnsOnly -ErrorAction Stop); $r.checks['AD DNS SRV']=if(@($ans | Where-Object {$_.Type -eq 'SRV'}).Count){'healthy'}else{'critical'} } catch { $r.checks['AD DNS SRV']='unknown' }
+        try { $shares=@(Get-SmbShare -ErrorAction Stop | Select-Object -ExpandProperty Name); $r.checks['SYSVOL and NETLOGON shares']=if('SYSVOL' -in $shares -and 'NETLOGON' -in $shares){'healthy'}else{'critical'} } catch {}
+    }
+} else {
+    $r=@{mode='patch';ok=$false}
+    try {
+        $session=New-Object -ComObject Microsoft.Update.Session; $searcher=$session.CreateUpdateSearcher(); $searcher.Online=$true
+        $result=$searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+        if([int]$result.ResultCode -ne 2){throw 'Incomplete WUA scan'}
+        $titles=@(); foreach($u in $result.Updates){if($titles.Count -lt 300){$t=[string]$u.Title; $t=$t -replace '[\x00-\x1f\x7f]',' '; $titles+= $t.Substring(0,[Math]::Min(400,$t.Length))}}
+        try{Save-HxPatchInventory $result}catch{Write-Warning 'Detailed patch inventory not saved'}
+        $sys=New-Object -ComObject Microsoft.Update.SystemInfo
+        $r.ok=$true; $r.pending=[int]$result.Updates.Count; $r.reboot=[bool]($sys.RebootRequired -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'));$r.items=$titles
+    } catch {Write-Warning 'WUA scan unsuccessful';try{Save-HxPatchScanFailure ($_.Exception.GetType().Name+': '+$_.Exception.Message)}catch{}}
+}
+if($Mode -eq 'heartbeat'){
+    $r.checks['Time synchronization']='unknown'
+    try{$ts=(& "$env:WINDIR\System32\w32tm.exe" /query /status|Out-String);if($LASTEXITCODE -eq 0){if($ts -match 'Free-running System Clock|Local CMOS Clock|(?m)^Stratum:\s+0\b|(?m)^Leap Indicator:\s+3\b'){$r.checks['Time synchronization']='warning'}elseif($ts -match '(?m)^Stratum:\s+(?:[1-9]|1[0-5])\b' -and $ts -match '(?m)^Leap Indicator:\s+0\b' -and $ts -match '(?m)^Source:\s+\S'){$r.checks['Time synchronization']='healthy'}}}catch{}
+}
+if($Mode -eq 'heartbeat'){try{$r.advanced=Get-HxAdvanced}catch{}}
+$r.host=$hostName;$r.kind='windows';$r.sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+Send-Report $key $r
+if($Mode -eq 'heartbeat'){[IO.File]::WriteAllText((Join-Path $base 'heartbeat.ok'),[string]$r.sampled)}elseif(-not $r.ok){exit 1}
+
+if($Mode -eq 'heartbeat' -and $PSCommandPath -eq (Join-Path $base 'agent.ps1')){
+    try {Initialize-HxCommandWorker $r}catch{Write-Warning ('Command channel setup failed: '+$_.Exception.GetType().Name)}
+}
+
+# HyperX Ops ran a native-OpenSSH password pilot on one named Windows Server host. HyperX RMM uses the agent shell on
+# every Windows host, so the pilot is off; the function stays so callers keep working.
+function Invoke-HxWindowsSshPilot {
+    return
+}
+if ($Mode -eq 'heartbeat' -and $PSCommandPath -eq (Join-Path $base 'agent.ps1')) {
+    try { Invoke-HxWindowsSshPilot } catch { Write-Warning ('Windows SSH pilot: '+$_.Exception.Message) }
+}

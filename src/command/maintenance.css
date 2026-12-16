@@ -1,0 +1,14 @@
+/* HX NODE MAINTENANCE 1.0.0 */
+.panel{border-radius:10px;margin:0 0 12px}
+.node-pick{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0}
+label.inline{display:flex;align-items:center;gap:6px;margin:6px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:8px 0}.row.end{justify-content:flex-end}
+.form label{display:block;margin:8px 0}.form label input:not([type=checkbox]),.form select{display:block;margin-top:4px}
+.form #s-shutdown,.form #s-nodes{width:min(420px,100%)}
+.form h3{font-size:14px;margin:14px 0 4px}
+td.pass{color:var(--ok)}td.fail{color:#f87171}
+.events{list-style:none;margin:0;padding:0;max-height:420px;overflow:auto;font-family:ui-monospace,monospace;font-size:12px}
+.events li{padding:3px 0;border-bottom:1px solid #1f3a4b;white-space:pre-wrap;word-break:break-word}
+.events time{color:var(--muted);margin-right:8px}
+.plan{margin:6px 0 10px}.plan h3{font-size:13px;margin:6px 0 2px}.plan ul{margin:2px 0 0 18px;padding:0}
+.confirm{width:220px}
