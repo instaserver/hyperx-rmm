@@ -1,4 +1,4 @@
-"""Package version comparison for Vulnerability Intelligence: Debian/Ubuntu (dpkg), RPM and Windows build numbers.
+"""Package version comparison for Vulnerability Intelligence: Debian/Ubuntu (dpkg), RPM, Alpine (apk) and Windows build numbers.
 
 compare(kind, a, b) returns -1, 0 or 1. Standard library only, so it runs on the server without dpkg or rpm.
 """
@@ -89,6 +89,33 @@ def rpm_compare(a, b):
     return _rpmvercmp(va, vb) or (_rpmvercmp(ra, rb) if ra and rb else 0)
 
 
+# ---------------------------------------------------------------------------------------------- apk (Alpine)
+_APK = re.compile(r'(\d+(?:\.\d+)*)([a-z]?)((?:_(?:alpha|beta|pre|rc|cvs|svn|git|hg|p)\d*)*)(?:~[0-9a-f]+)?(?:-r(\d+))?')
+_APK_SUFFIX = {'alpha': -4, 'beta': -3, 'pre': -2, 'rc': -1, '': 0, 'cvs': 1, 'svn': 2, 'git': 3, 'hg': 4, 'p': 5}
+
+
+def _apk_key(v):
+    m = _APK.fullmatch(v.strip())
+    if not m: raise ValueError('Not an apk version: ' + str(v)[:60])
+    nums = [int(x) for x in m.group(1).split('.')]
+    suffixes = [(_APK_SUFFIX[s.rstrip('0123456789')], int(s[len(s.rstrip('0123456789')):] or 0)) for s in m.group(3).split('_')[1:]]
+    return nums, ord(m.group(2)) if m.group(2) else 0, suffixes, int(m.group(4) or 0)
+
+
+def apk_compare(a, b):
+    """Alpine package versions: numbers, an optional letter, _alpha.._rc (before the release) or _p and friends (after
+    it), then the package revision -rN."""
+    na, la, sa, ra = _apk_key(a); nb, lb, sb, rb = _apk_key(b)
+    for x, y in zip(na, nb):
+        if x != y: return -1 if x < y else 1
+    if len(na) != len(nb): return -1 if len(na) < len(nb) else 1
+    if la != lb: return -1 if la < lb else 1
+    for i in range(max(len(sa), len(sb))):
+        x = sa[i] if i < len(sa) else (0, 0); y = sb[i] if i < len(sb) else (0, 0)
+        if x != y: return -1 if x < y else 1
+    return (ra > rb) - (ra < rb)
+
+
 # ---------------------------------------------------------------------------------------------- Windows builds
 def build_tuple(v):
     """'10.0.20348.2966' -> (10, 0, 20348, 2966). Missing parts count as 0; a bad value gives None."""
@@ -106,5 +133,6 @@ def build_compare(a, b):
 def compare(kind, a, b):
     if kind in ('dpkg', 'deb', 'Debian', 'Ubuntu'): return dpkg_compare(a, b)
     if kind == 'rpm': return rpm_compare(a, b)
+    if kind == 'apk': return apk_compare(a, b)
     if kind == 'build': return build_compare(a, b)
     raise ValueError('Unknown version scheme: ' + str(kind))

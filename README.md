@@ -44,7 +44,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🔒 **Security posture** | Read-only checks on every device: antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🧾 **Software inventory** | Installed packages and programs, OS update level and hardware of every device, with a fleet-wide "where is it installed?" search |
-| 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each |
+| 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each. Also covers Proxmox VE/Backup Server and Synology DSM advisories, the images on Docker hosts, and air-gapped sites through signed offline bundles |
 | 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
 | 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT) |

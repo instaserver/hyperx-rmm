@@ -58,5 +58,7 @@ Server. Sentinel raises an incident when it fails or gets old. See [BACKUP.md](B
 
 Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` (every 15 minutes, `ops/vuln/hxvuln.py`)
 collects it into `/var/lib/hyperx-rmm/ops/inventory.db` and, when the Vulnerability feeds integration is on, downloads
-the public feeds, matches them on the server and writes `vulnerabilities.json` for the dashboard. See
-[VULNERABILITIES.md](VULNERABILITIES.md).
+the public feeds, matches them on the server and writes `vulnerabilities.json` for the dashboard. Vendor advisories
+for Proxmox and Synology are read by `hxadvisories.py`; container images on Docker hosts are read through the Remote
+broker's action socket (`hxcontainers.py`, the Script Library path); `hxbundle.py` signs and checks offline feed bundles.
+See [VULNERABILITIES.md](VULNERABILITIES.md).

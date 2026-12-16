@@ -275,15 +275,31 @@ def collect(cap, timeout=40):
     """Storage rows for every configured NAS. A NAS that cannot be read gives one Unknown row with the reason."""
     systems = settings()['systems']
     if not systems: return []
-    out = {}
+    out = {}; seen = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(systems))) as ex:
         futs = {n: ex.submit(read_one, n, v) for n, v in systems.items()}
         for n, f in futs.items():
-            try: out[n] = rows(n, systems[n], f.result(timeout=timeout), cap)
+            try:
+                info = f.result(timeout=timeout); out[n] = rows(n, systems[n], info, cap)
+                seen[n] = dict(model=info.get('model', ''), firmware=info.get('firmware', ''), checked=info.get('checked'))
             except Exception as e:
                 msg = str(e) if isinstance(e, Problem) else type(e).__name__
                 out[n] = [cap('Synology', n, status='Unknown', detail='DSM not read: ' + msg[:180])]
+    remember(seen)
     return [r for n in sorted(out) for r in out[n]]
+
+
+def remember(seen, path=None):
+    """Model and DSM version of each NAS from the last read, for Vulnerability Intelligence (Synology advisories).
+    Keeps the previous value of a NAS that could not be read this time. Holds no address or credentials."""
+    path = path or pathlib.Path(os.environ.get('HX4_STATE', '/var/lib/hyperx-rmm/ops')) / 'synology-systems.json'
+    try:
+        try: old = json.loads(path.read_text()).get('systems') or {}
+        except (OSError, ValueError, AttributeError): old = {}
+        names = set(settings()['systems'])
+        data = {n: v for n, v in {**old, **seen}.items() if n in names and isinstance(v, dict)}
+        tmp = path.with_name('.' + path.name + '.tmp'); tmp.write_text(json.dumps(dict(systems=data))); os.chmod(tmp, 0o644); os.replace(tmp, path)
+    except OSError: pass
 
 
 # ---------------------------------------------------------------------------------------------- command line

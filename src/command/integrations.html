@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.1.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.0.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.1.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
 <header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
@@ -23,7 +23,7 @@
 <article class="card" id="card-sso"><div class="card-head"><span class="card-logo" data-logo="sso"></span><div><h2>Single sign-on (OpenID Connect)</h2><p class="muted small">Sign in to HyperX RMM with authentik, Keycloak, Okta, Microsoft Entra ID or another OpenID Connect provider. A group claim gives the role (Administrator or Read-only); local accounts stay as the break-glass way in.</p></div><span class="tag">Optional</span></div>
 <p class="muted small">The wizard is in <b>User Management › OpenID Connect</b>, next to Active Directory and Entra ID, with a GUI and a CLI way to do each step at the provider.</p>
 <div class="row end"><a class="button" href="/#users" target="_top">Open User Management</a></div></article><!-- HX RMM OIDC 1.0.0 -->
-<article class="card" id="card-vuln"><div class="card-head"><span class="card-logo" data-logo="shield"></span><div><h2>Vulnerability feeds</h2><p class="muted small">Compare the software your agents report with public CVE feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS), and alert on new vulnerabilities with the proposed fix. Feeds are downloaded whole: device names and package lists stay on this server.</p></div><span class="tag" id="vuln-tag">Off</span></div>
+<article class="card" id="card-vuln"><div class="card-head"><span class="card-logo" data-logo="shield"></span><div><h2>Vulnerability feeds</h2><p class="muted small">Compare the software your agents report with public CVE feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS, Proxmox and Synology advisories), including the images your Docker hosts run, and alert on new vulnerabilities with the proposed fix. Feeds are downloaded whole: device names and package lists stay on this server.</p></div><span class="tag" id="vuln-tag">Off</span></div>
 <div id="vuln-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="vuln-off" hidden>Turn off</button><button type="button" class="secondary small" id="vuln-run" hidden>Check now</button><a class="button secondary" href="/#vulnerabilities" target="_top" id="vuln-page" hidden>Open Vulnerabilities</a><button type="button" id="vuln-open">Turn on</button></div></article>
 <article class="card" id="card-ups"><div class="card-head"><span class="card-logo" data-logo="ups"></span><div><h2>UPS (Network UPS Tools)</h2><p class="muted small">Battery and power status of your UPS from a NUT server, alerts when one goes on battery, and an ordered shutdown plan that runs only once an administrator approved it.</p></div><span class="tag" id="ups-tag">None</span></div>
@@ -292,7 +292,13 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <li><b>Microsoft</b> (<code>api.msrc.microsoft.com</code>): the monthly security update documents. Windows is compared by build number, so any later cumulative update counts as fixed.</li>
 <li><b>CISA KEV</b> (<code>www.cisa.gov</code>, with the copy on <code>raw.githubusercontent.com</code> as fallback): CVEs known to be exploited, with CISA's due date. These are always critical.</li>
 <li><b>FIRST EPSS</b> (<code>epss.empiricalsecurity.com</code>): the daily probability that a CVE is exploited in the next 30 days.</li>
+<li><b>Proxmox advisories</b> (<code>forum.proxmox.com</code>): the official Proxmox VE and Backup Server security advisories, for hosts whose agent reports a Proxmox product. Read at most every 12 hours.</li>
+<li><b>Synology advisories</b> (<code>www.synology.com</code>): Synology's Product Security Advisories, compared with the DSM version of each NAS under Integrations &gt; Synology. Read at most every 12 hours.</li>
 </ul>
+<h3>Container images</h3>
+<p>On each Docker host (Integrations &gt; Docker hosts), HyperX RMM reads the operating system packages inside the images your containers use, through the same audited Script Library path as the Docker host check, and checks them with OSV.dev (Debian, Ubuntu and Alpine images). It creates a stopped container from each new image, copies out the package list and removes it again. Nothing inside a running container is touched, and no image is pulled or changed. Each image is read once; new images are read at the next scan (every 6 hours).</p>
+<h3>No internet access?</h3>
+<p>Turn on <b>offline mode</b> in the next step: the server then downloads nothing, and the feeds come from a <b>signed bundle</b> made on a computer with internet access and copied over. See <code>hyperx-rmm-vuln bundle help</code> on the server.</p>
 <p class="muted small">The server needs outbound HTTPS to these addresses. Nothing is ever installed or changed on a device by this feature: fixes are proposed, and you approve and run them in Patch management.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
@@ -303,6 +309,15 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <label class="check-label"><input type="checkbox" id="vw-kev" checked> CISA KEV: known exploited vulnerabilities</label>
 <label class="check-label"><input type="checkbox" id="vw-epss" checked> FIRST EPSS: probability of exploitation</label>
 <label class="check-label"><input type="checkbox" id="vw-hide" checked> Leave out CVEs the distribution marks as unimportant or negligible</label>
+<label class="check-label"><input type="checkbox" id="vw-proxmox" checked> Proxmox advisories: Proxmox VE and Backup Server hosts</label>
+<label class="check-label"><input type="checkbox" id="vw-synology" checked> Synology advisories: DSM on each NAS under Integrations &gt; Synology</label>
+<label class="check-label"><input type="checkbox" id="vw-docker" checked> Container images on Docker hosts (checked with OSV.dev)</label>
+<details id="vw-offline-box"><summary>Offline mode: sites without internet access</summary>
+<p class="small">The server downloads nothing. Make a signed bundle on a computer with internet access and import it on this server. The NVD lookup is off in offline mode.</p>
+<label class="check-label"><input type="checkbox" id="vw-offline"> Use only imported signed bundles (offline mode)</label>
+<p class="muted small" id="vw-bundle-note"></p>
+<div class="code"><pre id="vw-bundle-cli"></pre></div>
+</details>
 <details><summary>Optional: NVD scores for CVEs that have none</summary>
 <p class="small">Most CVEs already carry a score from the distribution or Microsoft. For the rest, HyperX RMM can ask the NVD, one CVE at a time. Without an API key the NVD allows about 5 requests every 30 seconds, so the first check can take a while. A free key from <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener noreferrer">nvd.nist.gov</a> raises that limit.</p>
 <label class="check-label"><input type="checkbox" id="vw-nvd"> Look up missing scores at the NVD</label>
@@ -321,7 +336,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <label class="field">Low<input id="vw-sla-low" type="number" min="1" max="365" value="180"></label>
 </fieldset>
 <p class="muted small">A known exploited CVE uses the CISA due date when that is sooner. Past the target, the Vulnerabilities page marks it overdue. Nothing is installed automatically.</p>
-<p class="muted small">Attribution: vulnerability data from OSV.dev, the Microsoft Security Response Center, the CISA Known Exploited Vulnerabilities catalog and FIRST EPSS (first.org/epss). This product uses the NVD API but is not endorsed or certified by the NVD.</p>
+<p class="muted small">Attribution: vulnerability data from OSV.dev, the Microsoft Security Response Center, the CISA Known Exploited Vulnerabilities catalog, FIRST EPSS (first.org/epss), the Proxmox security advisories (forum.proxmox.com) and Synology Product Security Advisories (synology.com). This product uses the NVD API but is not endorsed or certified by the NVD.</p>
 <div id="vw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="vw-save">Save and turn on</button></div>
 </div>
