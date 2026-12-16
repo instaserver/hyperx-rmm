@@ -113,9 +113,9 @@ class LinuxAgent(unittest.TestCase):
     def test_send_once_an_hour(self):
         g = linux_agent(); t = pathlib.Path(tempfile.mkdtemp()) / 'posture.sent'
         self.assertTrue(g['posture_due'](t))
-        t.write_text('1.0.0 %d' % int(__import__('time').time())); self.assertFalse(g['posture_due'](t))
+        t.write_text(g['VERSION'] + ' %d' % int(__import__('time').time())); self.assertFalse(g['posture_due'](t))
         t.write_text('0.9.0 %d' % int(__import__('time').time())); self.assertTrue(g['posture_due'](t))
-        t.write_text('1.0.0 1000'); self.assertTrue(g['posture_due'](t))
+        t.write_text(g['VERSION'] + ' 1000'); self.assertTrue(g['posture_due'](t))
 
     def test_read_only(self):
         src = (ROOT / 'src/agent-release/linux-agent.py').read_text()

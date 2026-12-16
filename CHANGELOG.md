@@ -3,6 +3,31 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.3.0-Build004 — 2026-12-16
+
+- Carries everything from the 1.2.0-Build003 pre-release: web remote desktop fix with an RDP session open, software
+  inventory and Vulnerability Intelligence, third-party application patching, Cluster & replication and warning
+  thresholds, uptime probes and longer metric history, OpenID Connect sign-in, security posture, notification
+  channels, self-backup and restore, audit log, device groups/tags/custom fields, Read-only view, UPS monitoring.
+- REST API (/api/v1) with scoped, expiring tokens that read and ask for approval; signed outbound webhooks.
+- Custom roles scoped to device groups, and four-eyes approval for scripts, commands, patch installs and restarts.
+- Automation workflows (triggers, conditions, notify, tag, checks, approval requests; never change a device alone).
+- Scheduled PDF and CSV reports by e-mail.
+- Browser push alerts and phone approvals with a two-factor step-up; one Approvals page for Patch Center updates,
+  four-eyes requests and REST API requests.
+- Device documentation (notes, runbooks, links, attachments) and an encrypted secrets vault for scripts.
+- Remote access extras: session recording and player, consent prompt for the signed-in user, Wake-on-LAN,
+  multi-monitor remote desktop.
+- Enterprise integrations: SIEM export, ticketing (Jira, ServiceNow, Zendesk, webhook), read-only Intune and Entra ID.
+- Network devices: SNMP v2c/v3 monitoring and read-only network scans from a Linux agent.
+- Vulnerability coverage for Proxmox VE, Synology DSM and Docker images; signed offline feed bundles.
+- Configuration checks: CVE detection templates, 57 baseline checks with drift alerts, compliance view.
+- Security review fixes: only Administrators save scripts that read vault secrets; patching actions need Edit
+  scripts; a saved password, token or SNMP community is no longer kept when its server address or account changes;
+  browser CSV exports escape spreadsheet formulas.
+- Agents: update number 1.2.0 (configuration facts, network scans, Wake-on-LAN, consent prompt). Agents on 1.0.0
+  and 1.1.0 keep working until they update themselves, within a few minutes of the install.
+
 ## 1.1.0-Build002 — 2026-12-16
 
 - Settings → Networks: change the administrator and agent networks from the dashboard. Saving updates every

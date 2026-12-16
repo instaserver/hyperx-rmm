@@ -25,7 +25,7 @@ PROCESS_NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\Z")
 PROCESS_WIRE=re.compile(r"process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})\Z")
 SERVICE_ACTIONS={"service_start","service_stop","service_restart"}
 BULK_ACTIONS={"diagnostics","services","service_inventory","process_inventory","time_health","agent_status","agent_logs","patch_scan","heartbeat_now","force_update"}
-WAIT_SECONDS=40; READY_VERSION="1.0.0"; READY_VERSIONS=(READY_VERSION,)
+WAIT_SECONDS=40; READY_VERSION="1.2.0"; READY_VERSIONS=("1.0.0","1.1.0",READY_VERSION) # agents stay usable in the minutes before they update
 class Error(Exception):pass
 def need(x,m):
     if not x:raise Error(m)
