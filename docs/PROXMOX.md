@@ -12,6 +12,7 @@ status** shows the same connection read-only: versions, nodes, token rights and 
 | VM card on every agent that runs as a Proxmox VM: status, snapshots, recent backups | All Devices › host |
 | Snapshots: take, delete, delete all; automatic snapshot before patching and clean-up after | VM card, Patch Center |
 | Backup now to Proxmox Backup Server | VM card |
+| Verify Backup Now: verify the newest backup when Proxmox Backup Server never verified it | VM card |
 | Open-snapshot badge in All Devices, refreshed about every 12 seconds | All Devices |
 | Proxmox VMs without the HyperX Agent, with **Install Agent** through the QEMU guest agent | All Devices |
 | Backup compliance: last good backup of each VM and container, failed backup tasks of the last 7 days | Protection › Patch & backup compliance |
@@ -50,6 +51,21 @@ proxmox-backup-manager acl update / Audit --auth-id hyperx-rmm@pbs
 proxmox-backup-manager user generate-token hyperx-rmm@pbs rmm
 proxmox-backup-manager acl update / Audit --auth-id 'hyperx-rmm@pbs!rmm'
 ```
+
+Optional, for **Verify Backup Now** on the VM card: Proxmox VE cannot start a verification, so the backup server token
+does it and needs `Datastore.Verify` on the datastore (or its namespace). The smallest built-in role with it is
+`DatastoreReader`, which can also read (restore) backups, so it is not part of the setup above. When the newest backup
+of a VM was never verified and the token lacks the privilege, the card names it and shows the two commands, for
+example:
+
+```
+proxmox-backup-manager acl update /datastore/store1 DatastoreReader --auth-id hyperx-rmm@pbs
+proxmox-backup-manager acl update /datastore/store1 DatastoreReader --auth-id 'hyperx-rmm@pbs!rmm'
+```
+
+The button appears only for the newest backup of a VM, only while it has no verification result, and only for people
+whose role includes the **Proxmox** permission (Read-only users do not see it). The click is recorded in the audit log
+as `proxmox.verify` and the result as `backup.verify` (service `proxmox`). The VM is not touched while it runs.
 
 Backup storages configured in Proxmox VE (type `pbs`) are matched to the connected backup server by address; storages
 that point at another backup server are listed but not checked.
