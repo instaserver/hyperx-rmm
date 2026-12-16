@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.1.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.1.0"><script defer src="/hx-brand.js?v=1.0.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.0.0"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
 <header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
@@ -20,6 +20,12 @@
 <article class="card" id="card-mirror"><div class="card-head"><span class="card-logo" data-logo="mirror"></span><div><h2>Package mirror</h2><p class="muted small">Health, synchronization and capacity of an offline package mirror (for example Proxmox Offline Mirror), read from its status address.</p></div><span class="tag" id="mirror-tag">Not connected</span></div>
 <div id="mirror-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="mirror-remove" hidden>Remove</button><button type="button" id="mirror-open">Connect a package mirror</button></div></article>
+<article class="card" id="card-sso"><div class="card-head"><span class="card-logo" data-logo="sso"></span><div><h2>Single sign-on (OpenID Connect)</h2><p class="muted small">Sign in to HyperX RMM with authentik, Keycloak, Okta, Microsoft Entra ID or another OpenID Connect provider. A group claim gives the role (Administrator or Read-only); local accounts stay as the break-glass way in.</p></div><span class="tag">Optional</span></div>
+<p class="muted small">The wizard is in <b>User Management › OpenID Connect</b>, next to Active Directory and Entra ID, with a GUI and a CLI way to do each step at the provider.</p>
+<div class="row end"><a class="button" href="/#users" target="_top">Open User Management</a></div></article><!-- HX RMM OIDC 1.0.0 -->
+<article class="card" id="card-vuln"><div class="card-head"><span class="card-logo" data-logo="shield"></span><div><h2>Vulnerability feeds</h2><p class="muted small">Compare the software your agents report with public CVE feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS), and alert on new vulnerabilities with the proposed fix. Feeds are downloaded whole: device names and package lists stay on this server.</p></div><span class="tag" id="vuln-tag">Off</span></div>
+<div id="vuln-summary"></div>
+<div class="row end"><button type="button" class="secondary small" id="vuln-off" hidden>Turn off</button><button type="button" class="secondary small" id="vuln-run" hidden>Check now</button><a class="button secondary" href="/#vulnerabilities" target="_top" id="vuln-page" hidden>Open Vulnerabilities</a><button type="button" id="vuln-open">Turn on</button></div></article>
 </section>
 
 <!-- Portainer wizard -->
@@ -263,6 +269,57 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <div id="mw-result"></div>
 <div id="mw-cert" hidden></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="mw-save" disabled>Save and connect</button></div>
+</div>
+</section>
+<!-- Vulnerability feeds wizard (HX VULNERABILITY INTELLIGENCE 1.0) -->
+<section class="wizard panel" id="vw" hidden aria-labelledby="vw-title">
+<div class="wiz-head"><h2 id="vw-title">Vulnerability feeds</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">How it works</li><li data-n="2">Feeds</li><li data-n="3">Alerts and save</li></ol>
+<div class="wiz-step" data-step="1">
+<p>Every agent sends its installed packages (Linux) or programs, Windows build and installed updates (Windows) after each patch scan. With the feeds on, HyperX RMM compares that inventory with public vulnerability data every 15 minutes and lists each CVE that affects a device, with how sure it is, how urgent it is and the proposed fix.</p>
+<h3>What leaves this server</h3>
+<ul class="check-list">
+<li><b>Nothing about your devices.</b> The feeds are downloaded whole from their public addresses, and the comparison runs on this server. Device names, package lists and findings are never sent anywhere.</li>
+<li>Only if you turn on the optional <b>NVD</b> feed: the CVE numbers that have no score yet are looked up one by one at <code>services.nvd.nist.gov</code>.</li>
+</ul>
+<h3>The feeds</h3>
+<ul class="check-list">
+<li><b>OSV.dev</b> (<code>osv-vulnerabilities.storage.googleapis.com</code>): Debian, Ubuntu, Rocky Linux and AlmaLinux advisories with the fixed package version, so backported fixes are recognised. Debian is about 90 MB, an Ubuntu release about 150 MB, refreshed every 6 hours only when it changed.</li>
+<li><b>Microsoft</b> (<code>api.msrc.microsoft.com</code>): the monthly security update documents. Windows is compared by build number, so any later cumulative update counts as fixed.</li>
+<li><b>CISA KEV</b> (<code>www.cisa.gov</code>, with the copy on <code>raw.githubusercontent.com</code> as fallback): CVEs known to be exploited, with CISA's due date. These are always critical.</li>
+<li><b>FIRST EPSS</b> (<code>epss.empiricalsecurity.com</code>): the daily probability that a CVE is exploited in the next 30 days.</li>
+</ul>
+<p class="muted small">The server needs outbound HTTPS to these addresses. Nothing is ever installed or changed on a device by this feature: fixes are proposed, and you approve and run them in Patch management.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+<div class="wiz-step" data-step="2" hidden>
+<label class="check-label"><input type="checkbox" id="vw-osv" checked> OSV.dev: Linux packages (Debian, Ubuntu, Rocky Linux, AlmaLinux)</label>
+<label class="check-label"><input type="checkbox" id="vw-msrc" checked> Microsoft: Windows builds</label>
+<label class="field">Microsoft history<select id="vw-months"><option value="3">3 months</option><option value="6" selected>6 months</option><option value="12">12 months</option><option value="24">24 months</option></select></label>
+<label class="check-label"><input type="checkbox" id="vw-kev" checked> CISA KEV: known exploited vulnerabilities</label>
+<label class="check-label"><input type="checkbox" id="vw-epss" checked> FIRST EPSS: probability of exploitation</label>
+<label class="check-label"><input type="checkbox" id="vw-hide" checked> Leave out CVEs the distribution marks as unimportant or negligible</label>
+<details><summary>Optional: NVD scores for CVEs that have none</summary>
+<p class="small">Most CVEs already carry a score from the distribution or Microsoft. For the rest, HyperX RMM can ask the NVD, one CVE at a time. Without an API key the NVD allows about 5 requests every 30 seconds, so the first check can take a while. A free key from <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener noreferrer">nvd.nist.gov</a> raises that limit.</p>
+<label class="check-label"><input type="checkbox" id="vw-nvd"> Look up missing scores at the NVD</label>
+<label class="field">NVD API key (optional)<span class="token-row"><input id="vw-key" type="password" autocomplete="off" spellcheck="false" placeholder="Leave empty to keep the current key"><button type="button" class="secondary small" id="vw-key-clear">Remove key</button></span></label>
+<p class="muted small" id="vw-key-note"></p>
+</details>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">Send an alert for new vulnerabilities at or above<select id="vw-notify"><option value="critical">Critical (known exploited, or CVSS 9 and above)</option><option value="high" selected>High and critical</option><option value="medium">Medium and above</option><option value="low">Every new vulnerability</option><option value="off">Never (only show them on the page)</option></select></label>
+<p class="small">Alerts go to the channels under Administration &gt; Notifications. They list each new CVE, the devices and the proposed fix. Vulnerabilities without a vendor fix yet are listed on the page, and alert only when they are known to be exploited.</p>
+<fieldset class="vw-sla"><legend>Fix-by targets (days from when a vulnerability is first found)</legend>
+<label class="field">Critical<input id="vw-sla-critical" type="number" min="1" max="365" value="7"></label>
+<label class="field">High<input id="vw-sla-high" type="number" min="1" max="365" value="30"></label>
+<label class="field">Medium<input id="vw-sla-medium" type="number" min="1" max="365" value="90"></label>
+<label class="field">Low<input id="vw-sla-low" type="number" min="1" max="365" value="180"></label>
+</fieldset>
+<p class="muted small">A known exploited CVE uses the CISA due date when that is sooner. Past the target, the Vulnerabilities page marks it overdue. Nothing is installed automatically.</p>
+<p class="muted small">Attribution: vulnerability data from OSV.dev, the Microsoft Security Response Center, the CISA Known Exploited Vulnerabilities catalog and FIRST EPSS (first.org/epss). This product uses the NVD API but is not endorsed or certified by the NVD.</p>
+<div id="vw-result"></div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="vw-save">Save and turn on</button></div>
 </div>
 </section>
 </main></body></html>

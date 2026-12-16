@@ -1,9 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · User Management</title><link rel="stylesheet" href="identity.css?v=3.2.0"><script defer src="identity.js?v=3.2.0"></script><script defer src="directory.js?v=1.0.0"></script></head><body class="users"><main>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · User Management</title><link rel="stylesheet" href="identity.css?v=3.2.0"><script defer src="identity.js?v=3.2.0"></script><script defer src="directory.js?v=1.0.0"></script><script defer src="oidc.js?v=1.0.0"></script></head><body class="users"><main>
 <header><div><small>IDENTITY & ACCESS</small><h1>Users</h1><p>Manage access to HyperX RMM: the dashboard, Command, Update Center and Remote.</p></div><div><a href="/updates/remote/audit.html" target="_blank" rel="noopener">Remote session audit ↗</a><button id="refresh" type="button">Refresh</button></div></header>
-<nav class="tabs" role="tablist" aria-label="User management"><button type="button" role="tab" aria-selected="true" data-tab="tab-users">Users</button><button type="button" role="tab" aria-selected="false" data-tab="tab-ad" data-admin>Active Directory</button><button type="button" role="tab" aria-selected="false" data-tab="tab-entra" data-admin>Entra ID</button></nav>
+<nav class="tabs" role="tablist" aria-label="User management"><button type="button" role="tab" aria-selected="true" data-tab="tab-users">Users</button><button type="button" role="tab" aria-selected="false" data-tab="tab-ad" data-admin>Active Directory</button><button type="button" role="tab" aria-selected="false" data-tab="tab-entra" data-admin>Entra ID</button><button type="button" role="tab" aria-selected="false" data-tab="tab-oidc" data-admin>OpenID Connect</button></nav>
 
 <div id="tab-users">
-<p class="note warn" id="localwarn" hidden>There is no enabled local administrator. Create one: it is the way in when Active Directory or Entra ID cannot be reached.</p>
+<p class="note warn" id="localwarn" hidden>There is no enabled local administrator. Create one: it is the way in when Active Directory, Entra ID or the sign-in provider cannot be reached.</p>
 <section class="panel" id="createpanel"><h2>Create local user</h2><p class="muted">Local users sign in with a password and an authenticator app. Keep at least one local administrator as the break-glass account. People from Active Directory or Entra ID get their account automatically at their first sign-in.</p><form id="create" class="create"><label>Username<input id="newname" required maxlength="32" autocomplete="off"></label><label>Initial password<input id="newpassword" type="password" required minlength="16" maxlength="256" autocomplete="new-password"></label><label>Role<select id="newrole"><option value="admin">Administrator</option><option value="viewer">Read-only</option></select></label><button type="submit">Add user</button></form></section>
 <section class="panel"><h2>Users & sessions</h2><p class="muted small"><b>Administrator</b>: everything. <b>Read-only</b>: sees every page, but cannot run commands, open remote sessions, install updates or change settings.</p><div class="tablewrap"><table><thead><tr><th>Username</th><th>Source</th><th>Role</th><th>Status</th><th>Two-factor</th><th>Sessions</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <section class="panel" id="resetpanel" hidden><h2>Reset password</h2><form id="reset"><label>Account<input id="resetname" readonly></label><label>New password<input id="resetpassword" type="password" required minlength="16" maxlength="256" autocomplete="new-password"></label><button type="submit">Save & revoke sessions</button><button type="button" id="cancel">Cancel</button></form></section>
@@ -189,6 +189,189 @@ az ad app permission admin-consent --id "$APP"</pre><button type="button" class=
 <p>After saving, open HyperX RMM in a private browser window and click <b>Sign in with Microsoft</b> to try it.</p>
 <div class="row"><button type="button" id="en-save-on">Save and turn on</button><button type="button" class="secondary" id="en-save">Save, keep off</button><button type="button" class="secondary danger" id="en-off">Turn off</button></div>
 <p id="en-save-result" role="status"></p>
+</section>
+</div>
+
+<!-- HX RMM OIDC 1.0.0: generic OpenID Connect wizard -->
+<div id="tab-oidc" hidden>
+<section class="panel"><div class="status-line"><h2>OpenID Connect sign-in</h2><span id="oc-state" class="pill">Off</span></div>
+<p>Adds a <b id="oc-button-preview">Sign in with single sign-on</b> button to the sign-in page, for authentik, Keycloak, Okta, Microsoft Entra ID or any other OpenID Connect provider. The provider checks the password and multifactor authentication; HyperX RMM reads the person's groups from the sign-in token for the role. You need <b>one</b> application (client) at the provider and its client secret.</p>
+<p class="muted small">Redirect URI for this server: <code class="oidc-redirect"></code></p>
+<p class="note">Local accounts always keep working, so a local administrator with two-factor sign-in is the way in when the provider is unreachable. On the server, <code>python3 /opt/hyperx-rmm/identity/hxoidc.py disable</code> turns this sign-in off.</p></section>
+
+<section class="panel step"><h2><span>1</span>Choose your provider</h2>
+<div class="providers" role="radiogroup" aria-label="Provider">
+<label><input type="radio" name="oc-provider" value="authentik"> authentik</label>
+<label><input type="radio" name="oc-provider" value="keycloak"> Keycloak</label>
+<label><input type="radio" name="oc-provider" value="okta"> Okta</label>
+<label><input type="radio" name="oc-provider" value="entra"> Microsoft Entra ID</label>
+<label><input type="radio" name="oc-provider" value="other" checked> Other provider</label>
+</div>
+<p class="note" data-prov="entra">The <b>Entra ID</b> tab is made for Entra ID: it reads group object IDs and warns before the client secret expires. Use this generic way only if you want one setup for every provider. Both can be on at the same time, but each needs its own redirect URI on the app registration.</p>
+</section>
+
+<section class="panel step"><h2><span>2</span>Create the application at the provider</h2>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="oc2-gui">Provider console (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="oc2-cli">Command line (CLI)</button></div>
+<div class="pane" id="oc2-gui">
+<ol class="howto" data-prov="authentik">
+<li>Open the authentik <b>Admin interface</b> and go to <b>Applications › Applications</b>. Click <b>Create with provider</b> (called <b>Create with wizard</b> in older versions).</li>
+<li>Application: name <code>HyperX RMM</code>, slug <code>hyperx-rmm</code>. Click <b>Next</b>.</li>
+<li>Provider type: <b>OAuth2/OpenID Provider</b>. Click <b>Next</b>.</li>
+<li>Authorization flow: <b>default-provider-authorization-implicit-consent</b>. Client type: <b>Confidential</b>.</li>
+<li>Redirect URIs: <b>Strict</b>, <code class="oidc-redirect"></code>.</li>
+<li>Signing key: choose a certificate, for example <b>authentik Self-signed Certificate</b>, so the sign-in token is signed with RS256.</li>
+<li>Copy the <b>Client ID</b> and the <b>Client Secret</b>, then click <b>Submit</b>.</li>
+<li>Open the new provider: <b>OpenID Configuration Issuer</b> is the issuer URL for step 4, such as <code>https://authentik.example.com/application/o/hyperx-rmm/</code>.</li>
+</ol>
+<ol class="howto" data-prov="keycloak">
+<li>Open the Keycloak <b>Admin Console</b> and choose the realm your people sign in to (not <b>master</b>, unless that is where they are).</li>
+<li>Go to <b>Clients</b> and click <b>Create client</b>. Client type: <b>OpenID Connect</b>. Client ID: <code>hyperx-rmm</code>. Click <b>Next</b>.</li>
+<li>Turn <b>Client authentication</b> on. Authentication flow: tick only <b>Standard flow</b>. Click <b>Next</b>.</li>
+<li>Valid redirect URIs: <code class="oidc-redirect"></code>. Leave Web origins empty. Click <b>Save</b>.</li>
+<li>Open the <b>Credentials</b> tab and copy the <b>Client secret</b>.</li>
+<li>The issuer URL for step 4 is <code>https://keycloak.example.com/realms/REALM</code> (your server and realm name). Older Keycloak versions (before 17) put <code>/auth</code> before <code>/realms</code>.</li>
+</ol>
+<ol class="howto" data-prov="okta">
+<li>Open the Okta <b>Admin Console</b> and go to <b>Applications › Applications</b>. Click <b>Create App Integration</b>.</li>
+<li>Sign-in method: <b>OIDC - OpenID Connect</b>. Application type: <b>Web Application</b>. Click <b>Next</b>.</li>
+<li>Name: <code>HyperX RMM</code>. Grant type: <b>Authorization Code</b> only.</li>
+<li>Sign-in redirect URIs: <code class="oidc-redirect"></code>. Remove the sign-out redirect URI.</li>
+<li>Assignments: <b>Limit access to selected groups</b> and choose the groups from step 3 (you can add them later). Click <b>Save</b>.</li>
+<li>On the <b>General</b> tab copy the <b>Client ID</b> and the <b>Client secret</b>.</li>
+<li>The issuer URL for step 4 is your Okta address, such as <code>https://example.okta.com</code> (the org authorization server).</li>
+</ol>
+<ol class="howto" data-prov="entra">
+<li>Create the app registration, client secret and API permissions exactly as on the <b>Entra ID</b> tab, steps 1, 2 and 4, but use this redirect URI: <code class="oidc-redirect"></code>. (Adding it to an existing HyperX RMM app registration also works: <b>Authentication › Add URI</b>.)</li>
+<li>The issuer URL for step 4 is <code>https://login.microsoftonline.com/TENANT-ID/v2.0</code>, with your <b>Directory (tenant) ID</b>.</li>
+</ol>
+<ol class="howto" data-prov="other">
+<li>Create a <b>confidential</b> (server-side, web) application or client with the <b>authorization code</b> flow. HyperX RMM always uses PKCE (S256).</li>
+<li>Redirect URI: <code class="oidc-redirect"></code>.</li>
+<li>Allow the scopes <code>openid profile email</code>, and add the person's groups to the ID token or the user info answer as a claim (usually called <code>groups</code>).</li>
+<li>Copy the <b>client ID</b> and <b>client secret</b>. The issuer URL for step 4 is the address in front of <code>/.well-known/openid-configuration</code>.</li>
+</ol>
+</div>
+<div class="pane" id="oc2-cli" hidden>
+<div data-prov="authentik"><p>authentik has no command-line tool for creating applications (its API changes between versions), so create it in the GUI tab. Then check from any terminal that the issuer answers (replace the address with yours):</p>
+<div class="code"><pre id="oc2-authentik">curl -fsS https://authentik.example.com/application/o/hyperx-rmm/.well-known/openid-configuration | python3 -m json.tool | grep -E '"(issuer|authorization_endpoint|token_endpoint)"'</pre><button type="button" class="small" data-copy="oc2-authentik">Copy</button></div></div>
+<div data-prov="keycloak"><p>Run on the Keycloak server (or any computer with Keycloak's <code>bin</code> folder). Replace the address and realm with yours; the first command asks for the Keycloak administrator password. Keep the terminal open for step 3: it uses <code>$KC</code>, <code>$REALM</code> and <code>$CID</code>.</p>
+<div class="code"><pre id="oc2-keycloak">KC=/opt/keycloak/bin/kcadm.sh
+REALM=example
+$KC config credentials --server https://keycloak.example.com --realm master --user admin
+CID=$($KC create clients -r "$REALM" -s clientId=hyperx-rmm -s enabled=true -s protocol=openid-connect \
+  -s publicClient=false -s standardFlowEnabled=true -s directAccessGrantsEnabled=false \
+  -s 'redirectUris=["<span class="oidc-redirect"></span>"]' -i)
+echo "Client ID:     hyperx-rmm"
+echo "Client secret: $($KC get "clients/$CID/client-secret" -r "$REALM" --fields value --format csv --noquotes)"
+echo "Issuer:        https://keycloak.example.com/realms/$REALM"</pre><button type="button" class="small" data-copy="oc2-keycloak">Copy</button></div></div>
+<div data-prov="okta"><p>Uses the Okta management API with an API token (<b>Security › API › Tokens › Create token</b>; delete it when you are done). Needs <code>curl</code> and <code>python3</code>. Keep the terminal open for step 3.</p>
+<div class="code"><pre id="oc2-okta">OKTA=https://example.okta.com
+read -rsp 'Okta API token: ' TOKEN; echo
+H=(-H "Authorization: SSWS $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json')
+APPJSON=$(curl -fsS -X POST "$OKTA/api/v1/apps" "${H[@]}" -d '{"name":"oidc_client","label":"HyperX RMM","signOnMode":"OPENID_CONNECT",
+ "credentials":{"oauthClient":{"token_endpoint_auth_method":"client_secret_basic"}},
+ "settings":{"oauthClient":{"application_type":"web","grant_types":["authorization_code"],"response_types":["code"],
+  "redirect_uris":["<span class="oidc-redirect"></span>"]}}}')
+APP=$(echo "$APPJSON" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+echo "$APPJSON" | python3 -c 'import json,sys;c=json.load(sys.stdin)["credentials"]["oauthClient"];print("Client ID:     "+c["client_id"]);print("Client secret: "+c["client_secret"])'
+echo "Issuer:        $OKTA"</pre><button type="button" class="small" data-copy="oc2-okta">Copy</button></div></div>
+<div data-prov="entra"><p>Run in a terminal with the Azure CLI, or in Azure Cloud Shell (Bash). Then run steps 2 and 4 of the <b>Entra ID</b> tab's CLI in the same terminal.</p>
+<div class="code"><pre id="oc2-entra">az login
+APP=$(az ad app create --display-name "HyperX RMM" --sign-in-audience AzureADMyOrg \
+  --web-redirect-uris "<span class="oidc-redirect"></span>" --query appId -o tsv)
+az ad sp create --id "$APP" >/dev/null
+echo "Client ID: $APP"
+echo "Issuer:    https://login.microsoftonline.com/$(az account show --query tenantId -o tsv)/v2.0"</pre><button type="button" class="small" data-copy="oc2-entra">Copy</button></div></div>
+<div data-prov="other"><p>Most providers have their own tool; follow its documentation. Check from any terminal that the issuer answers (replace the address with yours):</p>
+<div class="code"><pre id="oc2-other">curl -fsS https://sso.example.com/.well-known/openid-configuration | python3 -m json.tool | grep -E '"(issuer|authorization_endpoint|token_endpoint|jwks_uri)"'</pre><button type="button" class="small" data-copy="oc2-other">Copy</button></div></div>
+</div>
+</section>
+
+<section class="panel step"><h2><span>3</span>Groups and the group claim</h2>
+<p>Create one group per role, add the people, and make sure the provider puts the groups in the sign-in token.</p>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="oc3-gui">Provider console (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="oc3-cli">Command line (CLI)</button></div>
+<div class="pane" id="oc3-gui">
+<ol class="howto" data-prov="authentik">
+<li>Go to <b>Directory › Groups</b> and create <code>HyperX RMM Administrators</code> and <code>HyperX RMM Read-only</code>. Add the people on each group's <b>Users</b> tab.</li>
+<li>Nothing else is needed: authentik's <code>profile</code> scope puts the group names in the <code>groups</code> claim. Map them by name in step 5.</li>
+<li>Optional: on the application's <b>Policy / Group / User Bindings</b> tab bind both groups, so nobody else even reaches HyperX RMM.</li>
+</ol>
+<ol class="howto" data-prov="keycloak">
+<li>Go to <b>Groups</b> and create <code>HyperX RMM Administrators</code> and <code>HyperX RMM Read-only</code>. Add people at <b>Users › (person) › Groups › Join group</b>.</li>
+<li>Go to <b>Clients › hyperx-rmm › Client scopes</b> and open <b>hyperx-rmm-dedicated</b>. Click <b>Configure a new mapper</b> (or <b>Add mapper › By configuration</b>) and choose <b>Group Membership</b>.</li>
+<li>Name and Token Claim Name: <code>groups</code>. <b>Full group path</b>: Off. <b>Add to ID token</b> and <b>Add to userinfo</b>: On. Click <b>Save</b>.</li>
+<li>To use realm roles instead, map the claim <code>realm_access.roles</code> in step 4.</li>
+</ol>
+<ol class="howto" data-prov="okta">
+<li>Go to <b>Directory › Groups › Add group</b> and create <code>HyperX RMM Administrators</code> and <code>HyperX RMM Read-only</code>. Add the people, and assign both groups to the HyperX RMM app (<b>Assignments › Assign › Assign to Groups</b>).</li>
+<li>In the app open <b>Sign On</b>, and under <b>OpenID Connect ID Token</b> click <b>Edit</b>. Groups claim type: <b>Filter</b>. Groups claim filter: <code>groups</code>, <b>Starts with</b>, <code>HyperX RMM</code>. Click <b>Save</b>.</li>
+<li>Keep the scope <code>groups</code> in step 4 (it is filled in for Okta).</li>
+</ol>
+<ol class="howto" data-prov="entra">
+<li>Follow step 3 of the <b>Entra ID</b> tab: groups claim with <b>Group ID</b>, and one security group per role. Map each group's <b>Object ID</b> in step 5. App roles arrive in the <code>roles</code> claim: to use them, set the group claim to <code>roles</code> in step 4.</li>
+</ol>
+<ol class="howto" data-prov="other">
+<li>Create one group per role in the provider and add the people.</li>
+<li>Add the groups to the ID token (or the user info answer) as a list of names or IDs. Enter the claim's name in step 4, for example <code>groups</code>, <code>roles</code> or a nested one such as <code>realm_access.roles</code>.</li>
+</ol>
+</div>
+<div class="pane" id="oc3-cli" hidden>
+<div data-prov="authentik"><p>Create the groups in the GUI tab (no command-line tool).</p></div>
+<div data-prov="keycloak"><p>In the terminal from step 2. Replace the user names with the people who should have each role.</p>
+<div class="code"><pre id="oc3-keycloak">$KC create "clients/$CID/protocol-mappers/models" -r "$REALM" -s name=groups -s protocol=openid-connect \
+  -s protocolMapper=oidc-group-membership-mapper -s 'config."claim.name"=groups' -s 'config."full.path"=false' \
+  -s 'config."id.token.claim"=true' -s 'config."access.token.claim"=false' -s 'config."userinfo.token.claim"=true'
+ADM=$($KC create groups -r "$REALM" -s 'name=HyperX RMM Administrators' -i)
+RO=$($KC create groups -r "$REALM" -s 'name=HyperX RMM Read-only' -i)
+add() { U=$($KC get users -r "$REALM" -q username="$1" -q exact=true --fields id --format csv --noquotes)
+        $KC update "users/$U/groups/$2" -r "$REALM" -s realm="$REALM" -s userId="$U" -s groupId="$2" -n; }
+add alice "$ADM"
+add bob "$RO"</pre><button type="button" class="small" data-copy="oc3-keycloak">Copy</button></div></div>
+<div data-prov="okta"><p>In the terminal from step 2. Replace the logins with the people who should have each role. Set the groups claim filter in the GUI tab, item 2 (the API has no simple call for it).</p>
+<div class="code"><pre id="oc3-okta">group() { curl -fsS -X POST "$OKTA/api/v1/groups" "${H[@]}" -d "{\"profile\":{\"name\":\"$1\"}}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])'; }
+ADM=$(group "HyperX RMM Administrators"); RO=$(group "HyperX RMM Read-only")
+for G in "$ADM" "$RO"; do curl -fsS -X PUT "$OKTA/api/v1/apps/$APP/groups/$G" "${H[@]}" -d '{}' >/dev/null; done
+member() { U=$(curl -fsS "$OKTA/api/v1/users/$1" "${H[@]}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+           curl -fsS -X PUT "$OKTA/api/v1/groups/$2/users/$U" "${H[@]}"; }
+member alice@example.com "$ADM"
+member bob@example.com "$RO"</pre><button type="button" class="small" data-copy="oc3-okta">Copy</button></div></div>
+<div data-prov="entra"><p>Use the CLI of step 3 on the <b>Entra ID</b> tab, in the terminal from step 2.</p></div>
+<div data-prov="other"><p>Follow your provider's documentation.</p></div>
+</div>
+</section>
+
+<section class="panel step"><h2><span>4</span>Connect</h2>
+<div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="oc4-gui">This page (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="oc4-cli">RMM server (CLI)</button></div>
+<div class="pane" id="oc4-gui">
+<form id="oc-form" class="grid2" autocomplete="off">
+<label class="wide">Issuer URL<input id="oc-issuer" placeholder="https://sso.example.com/application/o/hyperx-rmm/" spellcheck="false"></label>
+<label>Client ID<input id="oc-client" spellcheck="false"></label>
+<label>Client secret<input id="oc-secret" type="password" autocomplete="new-password"><small class="hint" id="oc-secret-hint" hidden>Saved. Leave empty to keep it.</small></label>
+<label>Button name<input id="oc-label" maxlength="40" placeholder="Keycloak"><small class="hint">The sign-in page shows "Sign in with" and this name.</small></label>
+<label>Scopes<input id="oc-scopes" spellcheck="false" placeholder="openid profile email"></label>
+<label>Group claim<input id="oc-claim" spellcheck="false" placeholder="groups"><small class="hint">Nested claims with dots, such as realm_access.roles</small></label>
+<label>User name claim<input id="oc-user" spellcheck="false" placeholder="preferred_username"><small class="hint">Gives the HyperX RMM account name (the part before @).</small></label>
+<label class="wide">CA certificate (only for a provider whose certificate is from your own CA)<textarea id="oc-ca" rows="3" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea><small class="hint" id="oc-ca-info"></small></label>
+<label class="wide check"><input type="checkbox" id="oc-mfa"><span>Refuse sign-ins that the provider does not report as multifactor (the <code>amr</code> claim must say <code>mfa</code> or name two kinds of factor). Turn on only after checking that your provider sends <code>amr</code>.</span></label>
+</form>
+<div class="row"><button type="button" id="oc-test">Test connection</button><span id="oc-test-result" role="status"></span></div>
+<p class="muted small">The test reads the provider's OpenID configuration and signing keys and checks the client ID and secret. Nothing is changed at the provider. The RMM server needs outbound HTTPS to the provider.</p>
+</div>
+<div class="pane" id="oc4-cli" hidden><p>Run on the RMM server as root. It asks for the client secret, tests the connection, and saves only if the test passes. It uses the values typed in the GUI tab and the group mappings of step 5.</p>
+<div class="code"><pre id="oc4-code"></pre><button type="button" class="small" data-copy="oc4-code">Copy</button></div>
+<p class="muted small">Other commands: <code>hxoidc.py status</code>, <code>hxoidc.py test</code>, <code>hxoidc.py enable</code>, <code>hxoidc.py disable</code>.</p></div>
+</section>
+
+<section class="panel step"><h2><span>5</span>Map groups to roles</h2>
+<p>Enter each group <b>exactly as the provider sends it</b> in the group claim: the name for authentik, Keycloak and Okta, the object ID for Entra ID. Only people in a mapped group can sign in; the higher role wins.</p>
+<div id="oc-groups" class="maps"></div>
+<button type="button" class="secondary" id="oc-add">Add group</button>
+</section>
+
+<section class="panel step"><h2><span>6</span>Save</h2>
+<p>After saving, open HyperX RMM in a private browser window and click the new sign-in button to try it. People get their HyperX RMM account at their first sign-in.</p>
+<div class="row"><button type="button" id="oc-save-on">Save and turn on</button><button type="button" class="secondary" id="oc-save">Save, keep off</button><button type="button" class="secondary danger" id="oc-off">Turn off</button></div>
+<p id="oc-save-result" role="status"></p>
 </section>
 </div>
 
