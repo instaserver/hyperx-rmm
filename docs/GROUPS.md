@@ -14,6 +14,10 @@ All Agents › **Groups & tags** organises devices three ways:
 All devices has a group filter, a tag filter and a Tags column. The device page shows the device's tags, groups and
 custom fields in the Summary tab.
 
+![Groups & tags](assets/groups-page.png)
+
+![Tags, groups and custom fields on a device page](assets/groups-device.png)
+
 ## Rule conditions
 
 | Compare | Conditions | Example |
