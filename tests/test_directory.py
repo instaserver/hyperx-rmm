@@ -188,7 +188,7 @@ class Sessions(unittest.TestCase):
 
     def test_services_enforce_read_only(self):
         for f in ('src/ops/ops4.py', 'src/command/command.py', 'src/update-center/update_center.py', 'src/remote/broker.py'):
-            self.assertIn('ops_read_only(', (ROOT / f).read_text(), f)
+            self.assertIn('hxrbac.gate(', (ROOT / f).read_text(), f)   # HX RMM ROLES 1.0.0: Read-only is refused there too
 
 
 @unittest.skipUnless(aiohttp, 'aiohttp not installed')

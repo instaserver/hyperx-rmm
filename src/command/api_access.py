@@ -1,8 +1,9 @@
 """HyperX RMM API access 1.0.0 in HyperX Command: API tokens, approval requests and webhooks.
 
 Served by hxcommand under /updates/command/api-access/ (Administration > API & webhooks in the dashboard), after the
-same private-network, administrator-workstation and sign-in checks as every Command page. Read-only users can look;
-only administrators can make or revoke a token, decide a request or change a webhook (hxcommand refuses their POSTs).
+same private-network, administrator-workstation and sign-in checks as every Command page. Everyone signed in can
+look. Tokens and webhooks are Administrator-only; deciding a request needs the permission of the action itself for the
+request's devices (hxrbac.classify), checked by hxcommand's role gate before this module sees the POST.
 Every POST is in the audit log (hxcommand records it); token secrets and webhook addresses are not.
 
 An approved request runs here, in-process, through Patch management's own checks, as the administrator who approved

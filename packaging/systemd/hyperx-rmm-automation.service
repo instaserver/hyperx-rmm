@@ -1,0 +1,18 @@
+[Unit]
+Description=HyperX RMM automation workflows: notify, open incidents, tag, read-only checks and approval requests
+After=network-online.target
+[Service]
+Type=oneshot
+# Root because the notification settings are root only. Workflows never change a device: scripts, patches and
+# snapshots wait for an administrator to approve them on the Automation page.
+ExecStart=/usr/bin/python3 /opt/hyperx-rmm/common/hxautomation.py run
+TimeoutStartSec=110
+UMask=0007
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hyperx-rmm/automation /var/lib/hyperx-rmm/groups -/var/lib/hyperx-rmm/notify
+InaccessiblePaths=-/etc/hyperx-rmm/agent-release/signing.key -/etc/hyperx-rmm/ops/sentinel-enrollment
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

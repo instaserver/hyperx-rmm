@@ -17,6 +17,7 @@ Ops user, workstation, device, script name, start, end and result, and kept with
 """
 import asyncio, base64, hashlib, json, logging, math, os, pathlib, re, secrets, socket, sqlite3, struct, time
 from aiohttp import web
+import hxvault  # HX SECRETS VAULT 1.0.0: secrets put in front of a script at run time (src/common/hxvault.py)
 
 MARK = 'HX SCRIPT LIBRARY 1.0.0'
 APP = pathlib.Path(__file__).resolve().parent
@@ -135,6 +136,7 @@ class Library:
         self.runs = {}            # run id -> {'cancel': asyncio.Event, 'hosts': set, 'tasks': [...]}
         self.busy = {}            # host -> run id
         self.slots = None; self.error = None
+        self.masks = {}           # (run id, host) -> function that masks secret values in output (HX SECRETS VAULT 1.0.0)
         try:
             setup()
         except Exception as e:  # never stop the Remote broker (terminals, desktops) because of the library
@@ -459,6 +461,9 @@ class Library:
             self.runs.pop(rid, None)
 
     def update(self, rid, host, **f):
+        mask = self.masks.get((rid, host))
+        if mask and 'output' in f:
+            f['output'] = mask(f['output'])
         cols = ','.join(f'{k}=?' for k in f)
         with db() as c:
             c.execute(f'UPDATE run_hosts SET {cols} WHERE run_id=? AND host=?', (*f.values(), rid, host))
@@ -475,12 +480,26 @@ class Library:
         result = {'state': 'error', 'code': None, 'message': '', 'output': b''}
         try:
             shell = self.route(host)
+            body = script['body']
             if shell != script['shell']:
                 result['message'] = 'Device is no longer reachable for ' + SHELLS[script['shell']] + ' (offline, trust expired or policy changed)'
-            elif shell == 'bash':
-                await self.run_linux(rid, host, script['body'], timeout, cancel, result)
+                return
+            # HX SECRETS VAULT 1.0.0: the secrets this script mentions, read (and audited) for this device only. The
+            # run history keeps the script as written; the values are masked in the output that is kept.
+            names = hxvault.references(body)
+            if names:
+                try:
+                    values = await asyncio.to_thread(hxvault.release, names, operator, client, host, script['name'], rid)
+                except hxvault.Error as e:
+                    result['message'] = str(e)[:300]
+                    return
+                self.masks[(rid, host)] = hxvault.masker(values)
+                body = hxvault.prepare(shell, body, values)
+                del values
+            if shell == 'bash':
+                await self.run_linux(rid, host, body, timeout, cancel, result)
             else:
-                await self.run_windows(rid, host, script['body'], timeout, operator, cancel, result)
+                await self.run_windows(rid, host, body, timeout, operator, cancel, result)
         except asyncio.CancelledError:
             result.update(state='cancelled', message='Stopped')
             raise
@@ -494,6 +513,7 @@ class Library:
             label = {'success': 'exit 0', 'failed': f"exit {result['code']}", 'timeout': 'timed out', 'cancelled': 'cancelled'}.get(result['state'], 'failure')
             if audit:
                 audit.end(sid, 'script', host, operator, fake, time.time() - started, label, script=script['name'], run=rid)
+            self.masks.pop((rid, host), None)
             LOG.info('Script run device done run=%s host=%s state=%s exit=%s duration=%ss bytes=%s', rid, host, result['state'], result['code'],
                      round(time.time() - started), result.get('bytes', len(out)))
 
@@ -737,9 +757,11 @@ async def body(r, limit=MAX_BODY * 2 + 4096):
         if len(data) > limit:
             raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=len(data))
     try:
-        return json.loads(data)
+        d = json.loads(data)
     except ValueError:
         raise web.HTTPBadRequest(text='Invalid JSON')
+    r['hx_body'] = d   # for the audit record (the stream can be read only once)
+    return d
 
 
 def routes(app, prefix, broker, g):
@@ -778,6 +800,33 @@ def routes(app, prefix, broker, g):
         return web.Response(body=data, content_type='text/plain', charset='utf-8',
                             headers={'Content-Disposition': f'attachment; filename="{r.query["host"]}-{safe}-{r.query["id"]}.txt"'})
 
+    # HX SECRETS VAULT 1.0.0: names and descriptions only; a value is never sent back. Administrators only.
+    def admin_only(r):
+        import hxrbac  # HX RMM ROLES 1.0.0: custom roles do not see the vault either
+        if not hxrbac.is_admin(g['ops_identity'](r.headers)):
+            raise Refused('Only an Administrator can see the secrets vault')
+
+    async def vault_list(r, d, op):
+        admin_only(r)
+        return {'secrets': hxvault.listing(), 'status': hxvault.status(), 'limits': {'value': hxvault.MAX_VALUE}}
+
+    async def vault_save(r, d, op):
+        need(isinstance(d, dict) and set(d) <= {'name', 'secret', 'description'}, 'Invalid request')
+        try:
+            return await asyncio.to_thread(hxvault.put, d.get('name'), d.get('secret'), d.get('description', ''), op)
+        except hxvault.Error as e:
+            raise Refused(str(e))
+
+    async def vault_delete(r, d, op):
+        need(isinstance(d, dict), 'Invalid request')
+        try:
+            return hxvault.delete(d.get('name'))
+        except hxvault.Error as e:
+            raise Refused(str(e))
+
+    app.router.add_get(p + 'vault', wrap(vault_list))
+    app.router.add_post(p + 'vault', wrap(vault_save, True))
+    app.router.add_post(p + 'vault/delete', wrap(vault_delete, True))
     for path, fn in (('state', state), ('runs', runs), ('run', run), ('script', script)):
         app.router.add_get(p + path, wrap(fn))
     app.router.add_get(p + 'output', output)

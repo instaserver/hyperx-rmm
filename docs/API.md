@@ -10,8 +10,8 @@ Nothing is ever fixed automatically.
 
 ## Tokens
 
-Make a token in **Administration › API & webhooks › New token** (administrators only; Read-only users can look at
-the page but not change it).
+Make a token in **Administration › API & webhooks › New token**. Tokens and webhooks are for Administrators only;
+other roles can look at the page but not change it ([ROLES.md](ROLES.md)).
 
 | Setting | Meaning |
 | --- | --- |
@@ -69,8 +69,10 @@ curl -H "Authorization: Bearer hxr_..." -H "Content-Type: application/json" \
 ```
 
 The answer is `202 Accepted` with the request in state `pending`. It appears under **Waiting for approval** in
-Administration › API & webhooks (and as an `approval.requested` webhook, for receivers that cover every device). An
-administrator approves or rejects it, with an optional note. An approved request runs at once, as that administrator,
+Administration › API & webhooks (and as an `approval.requested` webhook, for receivers that cover every device). A
+person approves or rejects it, with an optional note. Deciding needs the permission of the action itself for the
+request's devices (Patch approval, Patch install or Restart), and a role that needs four-eyes approval for that
+permission gets it here too. An approved request runs at once, as that administrator,
 through Patch management's own checks (a run already in progress, nothing approved to install, and so on); if Patch
 management refuses, the request ends as `failed` with the reason. The devices are checked against the token's groups
 again at that moment. States: `pending`, `approved`, `rejected`, `failed`, `expired` (after 7 days), `canceled` (the

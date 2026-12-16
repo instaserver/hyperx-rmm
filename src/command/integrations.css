@@ -39,3 +39,6 @@ a.button{display:inline-flex;align-items:center;box-sizing:border-box;font-size:
 .up-step{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:#0c1f2e;display:flex;flex-direction:column;gap:6px}
 .up-step .row,#up-state .row{flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px}.up-step .up-name{min-width:260px}.up-step select[multiple]{min-width:260px;min-height:110px}
 .up-armed{border-color:#b45309;background:#2a1b06}.up-dev{display:inline-block;margin:0 10px 0 0}
+/* Enterprise integrations 1.0.0: SIEM export, ticketing, Intune and Entra ID */
+.ent-inline{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}.ent-bar{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
+#card-tickets h3,#card-intune h3{font-size:13px;margin:8px 0 2px}

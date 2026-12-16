@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # HyperX RMM software inventory and Vulnerability Intelligence.
 #   hyperx-rmm-vuln run        collect the inventory and check for vulnerabilities now (as the timer does)
+#   hyperx-rmm-vuln images     the same, and read the container images on every Docker host again now
 #   hyperx-rmm-vuln status     show the state of each feed from the last check
+#   hyperx-rmm-vuln bundle     offline feed bundles for servers without internet access (bundle help)
 case "${1:-}" in
   run) exec systemctl start hyperx-rmm-vuln.service ;;
+  images) exec /usr/bin/python3 /opt/hyperx-rmm/ops/vuln/hxvuln.py images ;;
   status) exec /usr/bin/python3 /opt/hyperx-rmm/ops/vuln/hxvuln.py status ;;
-  *) echo "Usage: hyperx-rmm-vuln run|status" >&2; exit 2 ;;
+  bundle) shift; exec /usr/bin/python3 /opt/hyperx-rmm/ops/vuln/hxvuln.py bundle "$@" ;;
+  *) echo "Usage: hyperx-rmm-vuln run|images|status|bundle" >&2; exit 2 ;;
 esac

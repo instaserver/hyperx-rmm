@@ -258,6 +258,18 @@ class ThroughPatchManagement(Base):
         self.assertEqual(done['state'], 'failed')   # nothing approved yet: Patch management refuses
 
 
+class Roles(Base):
+    def test_permissions(self):
+        import hxrbac
+        t, _ = self.token('request')
+        r = hxapi.create_request(t, {'kind': 'patch.reboot', 'params': {'host': 'FS01'}}, '192.0.2.10', None, PATCHES)
+        p = '/updates/command/api-access/api/'
+        self.assertEqual(hxrbac.classify('command', p + 'decide', {'id': r['id'], 'approve': True}), ('restart', ['FS01']))
+        self.assertEqual(hxrbac.classify('command', p + 'token_create', {'name': 'x'}), ('admin', []))
+        self.assertEqual(hxrbac.classify('command', p + 'webhook_save', {}), ('admin', []))
+        self.assertEqual(hxrbac.classify('command', p + 'decide', {'id': 'nope'}), ('settings', []))
+
+
 class Packaging(unittest.TestCase):
     def test_wired(self):
         import provision, setup, npm_api
