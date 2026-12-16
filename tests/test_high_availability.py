@@ -278,7 +278,7 @@ class RelayEndToEnd(unittest.TestCase):
         self.pub = (self.dir / 'id_ed25519.pub').read_text().split()[1]
         H.put_relay({'host': 'GW01', 'address': '192.0.2.10', 'port': 8022, 'networks': ['127.0.0.0/8'], 'agents': ['FS01']}, 'on', None, 'a')
 
-    def run_hub(self, key):
+    def run_hub(self, key, fenced=True):
         loop = asyncio.new_event_loop(); ready = threading.Event(); box = {}
 
         async def echo(r, w):           # stands in for sshd
@@ -291,7 +291,8 @@ class RelayEndToEnd(unittest.TestCase):
 
         async def start():
             e = await asyncio.start_server(echo, '127.0.0.1', 0)
-            h = await asyncio.start_server(lambda r, w: relay_hub.handle(r, w, key_of=lambda host: key, ssh_port=e.sockets[0].getsockname()[1]),
+            h = await asyncio.start_server(lambda r, w: relay_hub.handle(r, w, key_of=lambda host: key, ssh_port=e.sockets[0].getsockname()[1],
+                                                                             ssh_host='127.0.0.1', fenced=lambda: fenced),
                                            '127.0.0.1', 0)
             box['port'] = h.sockets[0].getsockname()[1]; box['servers'] = (e, h); ready.set()
         threading.Thread(target=lambda: (loop.run_until_complete(start()), loop.run_forever()), daemon=True).start()
@@ -338,6 +339,72 @@ class RelayEndToEnd(unittest.TestCase):
         g = linux_agent(self.dir)
         with self.assertRaisesRegex(ConnectionError, '403'):
             g['relay_link'](self.dir / 'id_ed25519', connect=lambda addr, t: socket.create_connection(('127.0.0.1', hub), 5))
+
+
+    def test_hub_refuses_links_until_sshd_is_fenced(self):
+        # HX SECURITY REVIEW 1.4.0: without the sshd drop-in, a relay would open the server's whole sshd to its site.
+        hub = self.run_hub(self.pub, fenced=False)
+        g = linux_agent(self.dir)
+        with self.assertRaisesRegex(ConnectionError, '403'):
+            g['relay_link'](self.dir / 'id_ed25519', connect=lambda addr, t: socket.create_connection(('127.0.0.1', hub), 5))
+
+    def test_sshd_dropin_check(self):
+        self.assertEqual(relay_hub.SSH_HOST, '127.0.0.2')
+        d = pathlib.Path(tempfile.mkdtemp()) / 'relay.conf'
+        self.assertFalse(relay_hub.sshd_fenced(d))
+        d.write_text('Match LocalAddress 127.0.0.2\n    AllowUsers hxsentinel\n')
+        self.assertFalse(relay_hub.sshd_fenced(d))          # key logins only, too
+        import provision
+        d.write_text(provision.RELAY_SSHD)
+        self.assertTrue(relay_hub.sshd_fenced(d))
+        self.assertNotIn('127.0.0.1', provision.RELAY_SSHD)
+
+
+class RelaySshd(unittest.TestCase):
+    """HX SECURITY REVIEW 1.4.0: the installer's sshd drop-in for relayed connections."""
+
+    def setUp(self):
+        import provision
+        self.P = provision
+        self.dir = pathlib.Path(tempfile.mkdtemp()); self.sshd = self.dir / 'sshd'; self.sshd.write_text('')
+        self.path = self.dir / 'hyperx-rmm-relay.conf'
+        self.calls = []
+
+    def runner(self, ok):
+        def run(args, **kw):
+            self.calls.append(args)
+            return mock.Mock(returncode=0 if ok or args[0] != str(self.sshd) else 1)
+        return run
+
+    def test_installed_and_sshd_reloaded(self):
+        with mock.patch.object(self.P, 'write', lambda p, d, **kw: pathlib.Path(p).write_text(d)):
+            self.assertTrue(self.P.ensure_relay_sshd(self.path, str(self.sshd), self.runner(True)))
+            self.assertEqual(self.path.read_text(), self.P.RELAY_SSHD)
+            self.assertIn(['systemctl', 'try-reload-or-restart', 'ssh.service'], self.calls)
+            self.calls.clear()
+            self.assertTrue(self.P.ensure_relay_sshd(self.path, str(self.sshd), self.runner(True)))
+            self.assertNotIn(['systemctl', 'try-reload-or-restart', 'ssh.service'], self.calls)   # unchanged: no reload
+        self.assertTrue(relay_hub.sshd_fenced(self.path))
+
+    def test_refused_by_sshd_is_removed(self):
+        with mock.patch.object(self.P, 'write', lambda p, d, **kw: pathlib.Path(p).write_text(d)):
+            self.assertFalse(self.P.ensure_relay_sshd(self.path, str(self.sshd), self.runner(False)))
+        self.assertFalse(self.path.exists())
+        self.assertFalse(relay_hub.sshd_fenced(self.path))
+
+    @unittest.skipUnless(os.path.exists('/usr/sbin/sshd') and os.geteuid() == 0, 'needs OpenSSH server')
+    def test_real_sshd_limits_the_relay_address(self):
+        d = pathlib.Path('/etc/ssh/sshd_config.d')
+        if not d.is_dir():
+            self.skipTest('no sshd_config.d')
+        f = d / 'hyperx-rmm-relay-test.conf'; f.write_text(self.P.RELAY_SSHD); self.addCleanup(f.unlink)
+        def conf(laddr):
+            out = subprocess.run(['/usr/sbin/sshd', '-T', '-C', 'user=root,host=x,addr=192.0.2.5,laddr=%s,lport=22' % laddr],
+                                 capture_output=True, text=True).stdout
+            return dict(l.split(' ', 1) for l in out.splitlines() if ' ' in l)
+        relay, other = conf('127.0.0.2'), conf('192.0.2.1')
+        self.assertEqual(relay['allowusers'], 'hxsentinel'); self.assertEqual(relay['passwordauthentication'], 'no')
+        self.assertEqual(relay['permitrootlogin'], 'no'); self.assertNotIn('allowusers', other)
 
 
 class Standby(unittest.TestCase):

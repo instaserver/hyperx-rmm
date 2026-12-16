@@ -136,6 +136,11 @@ For a remote site whose agents cannot reach the server directly, or should not e
 - Each site connection becomes one stream over the link, and the server's relay hub (`hxrelay.service`) connects it to
   the local SSH server. The relay never sees inside: agents still log in with their own keys and check the server's
   pinned host key end to end. A relay can only pass connections on, not read or change them.
+- The hub reaches SSH on its own loopback address, `127.0.0.2`. The installer adds
+  `/etc/ssh/sshd_config.d/hyperx-rmm-relay.conf`, so connections to that address can only log in as the agent account
+  (`hxsentinel`) with a key, with no terminal or forwarding. Nobody at a relay's site can try a password or another
+  account on this server through the relay. The hub refuses links while that file is missing; run the installer
+  again to put it back (it keeps the file only if `sshd -t` accepts it).
 - Agents you assign to the relay get the relay's address first in their list. One relay per agent; a relay never
   relays itself.
 - The relay's public address must be in **Settings › Networks › Agent networks**, like every agent. The relay port
