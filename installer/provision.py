@@ -67,6 +67,7 @@ DIRS = {
     VAR / 'update-center' / 'jobs': ('root', 'root', 0o700),
     VAR / 'agent-release': ('root', 'hxagent-release', 0o750),
     VAR / 'sentinel-state': ('root', 'root', 0o700),
+    VAR / 'vuln': ('root', 'root', 0o700),  # Vulnerability Intelligence: feed downloads and findings
     VAR / 'npm': ('root', 'root', 0o700),
     VAR / 'npm' / 'data': ('root', 'root', 0o700),
     VAR / 'npm' / 'letsencrypt': ('root', 'root', 0o700),
@@ -79,7 +80,8 @@ DIRS = {
 # Services that run once setup has finished, in start order. hyperx-rmm-setup runs only until then.
 SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.timer', 'hyperx-rmm-ops.service', 'hxagent-fleet.timer',
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
-            'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service')
+            'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
+            'hyperx-rmm-vuln.timer')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 
