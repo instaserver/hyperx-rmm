@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.3.0-Build004.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.4.0-Build005.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,11 +25,51 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.3.0-Build004/hyperx-rmm-1.3.0-Build004.tar.gz && tar xzf hyperx-rmm-1.3.0-Build004.tar.gz && ./hyperx-rmm-1.3.0-Build004/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.4.0-Build005/hyperx-rmm-1.4.0-Build005.tar.gz && tar xzf hyperx-rmm-1.4.0-Build005.tar.gz && ./hyperx-rmm-1.4.0-Build005/installer/install.sh
 ```
 <!-- /install-command -->
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
+
+## New in 1.4.0-Build005
+
+Built for MSPs and for sites that cannot go down:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**🏢 [Clients and sites](docs/CLIENTS.md)**<br>
+Multi-tenancy: put devices under clients and sites, limit a role to its clients (the server enforces it on every
+page and API), switch clients from the header, and scope API tokens, webhooks, reports and SIEM events per client.
+
+**🛟 [High availability](docs/HIGH-AVAILABILITY.md)**<br>
+A warm standby restored every hour from the encrypted self-backup, with lag alerts and a promote that a person runs.
+Agents carry fallback addresses and switch on their own, checking the same pinned host key.
+
+**🛰️ [Agent relays](docs/HIGH-AVAILABILITY.md)**<br>
+One Linux agent at a remote site carries the other agents over a single outbound HTTPS link. The relay never sees
+inside, and it can reach the server only as the agent account.
+
+</td>
+<td width="50%" valign="top">
+
+**🏠 [Home Assistant, OPNsense, pfSense, UniFi and TrueNAS](docs/APPLIANCES.md)**<br>
+Read-only integrations: versions and pending updates, gateways, devices and clients, pools and alerts, each with a
+setup wizard and alerts.
+
+**✅ [Verify Backup Now](docs/PROXMOX.md)**<br>
+Verify a VM's newest Proxmox Backup Server backup from the device page when it was never verified.
+
+**📊 Disk performance charts**<br>
+The device page's Performance tab: CPU and memory history, and throughput, IOPS and latency for every disk.
+
+**📚 Documentation site**<br>
+Every guide in `docs/`, published as a searchable site on GitHub Pages.
+
+</td>
+</tr>
+</table>
 
 ## New in 1.3.0-Build004
 

@@ -9,7 +9,7 @@ their own, but every patch, script or change on a device needs a person's approv
 
 ## Done
 
-Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, except E3 and E4 (next release).
+Merged into `main`. Everything here is in 1.4.0-Build005 or an earlier release.
 
 | ID | Feature | Pull request |
 | --- | --- | --- |
@@ -42,6 +42,10 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, 
 | O8 | Remote access extras: session recording, user consent prompt, Wake-on-LAN, multi-monitor | #28 |
 | V3 | Proxmox, Synology and Docker image advisories, offline feed bundle | #27 |
 | | Security review of the 1.3.0 wave: vault, role and stored-credential fixes | #29 |
+| | Security review of the 1.4.0 wave: agent relays reach SSH only as the agent account | #39 |
+| | Performance tab: CPU, memory and disk performance charts on the device page | #34 |
+| | Proxmox: Verify Backup Now | #36 |
+| | A documentation site built from `docs/` | #32 |
 | | Read-only users no longer see change controls | #4 |
 | | Cluster & replication: clickable VMs, per-VM replication interval, warning thresholds in Settings | #9 |
 | | Settings › Networks: change administrator and agent networks after setup | #2 |
@@ -49,6 +53,4 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, 
 
 ## Later
 
-| ID | Feature |
-| --- | --- |
-| | A documentation site built from `docs/` |
+Nothing planned yet beyond this list. New ideas start as an issue.
