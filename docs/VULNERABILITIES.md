@@ -106,6 +106,9 @@ one message per check: each CVE, its level and reasons, the devices and the prop
 once more if it later becomes known exploited. Findings without a vendor fix are listed on the page but alert only
 when they are known to be exploited.
 
+Once a day, if any finding is past its fix-by date, one reminder lists the overdue findings with their proposed fix.
+Accepted risks are left out of every alert.
+
 ### Commands
 
 ```

@@ -205,6 +205,12 @@ class Matching(unittest.TestCase):
         data = H.snapshot(con, res, cov, status, {}, {}, [self.web], self.cfg, later, accepted=({}, []))
         self.assertEqual(data['summary']['overdue'], 1)
         self.assertEqual(H.notify(con, data['cves'], self.cfg, later, send), 'sent')
+        # Once a day, a reminder lists what is overdue.
+        rem = []
+        path = TMP / 'state' / 'reminder.json'
+        self.assertEqual(H.overdue_reminder(data, self.cfg, later, lambda s, b, severity=None: rem.append(s) or 'ok', path), 'ok')
+        self.assertIn('1 vulnerability past the fix-by date on 1 device', rem[0])
+        self.assertIsNone(H.overdue_reminder(data, self.cfg, later + 3600, lambda s, b, severity=None: rem.append(s), path))
         # A CISA due date earlier than the target wins.
         self.assertLess(H.due_date(NOW, 'low', dict(due=time.strftime('%Y-%m-%d', time.localtime(NOW + 3 * 86400))), self.cfg['sla']), NOW + 4 * 86400)
 

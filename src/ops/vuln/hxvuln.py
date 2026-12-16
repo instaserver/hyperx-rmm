@@ -673,6 +673,30 @@ def notify(con, rows, cfg, now, send=None):
     con.commit(); return outcome
 
 
+def overdue_reminder(data, cfg, now, send=None, path=None):
+    """At most once a day: one message listing findings past their fix-by date, so they do not go quiet after the first alert."""
+    if cfg['notify'] == 'off': return None
+    path = path or (STATE / 'reminder.json')
+    try: last = json.loads(path.read_text()).get('sent', 0)
+    except (OSError, ValueError): last = 0
+    if now - last < 23 * 3600: return None
+    late = [(c, h) for c in data['cves'] for h in c['hosts'] if h.get('overdue')]
+    if not late: return None
+    late.sort(key=lambda x: (x[1]['due'], -LEVELS.index(x[0]['level'])))
+    hosts = sorted({h['host'] for _, h in late})
+    subject = 'HyperX RMM: %d vulnerabilit%s past the fix-by date on %d device%s' % (len(late), 'y' if len(late) == 1 else 'ies', len(hosts), '' if len(hosts) == 1 else 's')
+    lines = ['%s [%s] %s on %s: due %s. %s' % (c['cve'], c['level'].upper(), h['package'], h['host'], time.strftime('%Y-%m-%d', time.localtime(h['due'])), h['fix']['text']) for c, h in late[:30]]
+    if len(late) > 30: lines.append('... and %d more. See Protection > Vulnerabilities (Status: Overdue).' % (len(late) - 30))
+    lines += ['', 'Nothing has been changed on any device. Approve the fixes in Patch management, or record an accepted risk with a reason and an end date.']
+    if send is None:
+        import hxnotify
+        send = hxnotify.send
+    try: outcome = send(subject, '\n'.join(lines), severity='warning')
+    except TypeError: outcome = send(subject, '\n'.join(lines))
+    atomic(path, json.dumps(dict(sent=now, count=len(late))), 0o600)
+    return outcome
+
+
 def protected(name):
     try:
         import hxsettings
@@ -761,6 +785,9 @@ def run(now=None):
         con = vuln_db(); record(con, results, set(results), now)
         data = snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now)
         outcome = notify(con, data['cves'], cfg, now)
+        try: reminder = overdue_reminder(data, cfg, now)
+        except Exception as e: reminder = 'failed: ' + str(e)[:200]
+        if reminder: outcome = (outcome + '; ' if outcome else '') + 'overdue reminder: ' + str(reminder)
         con.close()
         atomic(FEEDS / 'status.json', json.dumps(dict(checked=now, feeds=status, notified=outcome)), 0o600)
         s = data['summary']
