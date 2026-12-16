@@ -802,8 +802,9 @@ def routes(app, prefix, broker, g):
 
     # HX SECRETS VAULT 1.0.0: names and descriptions only; a value is never sent back. Administrators only.
     def admin_only(r):
-        if g['ops_read_only'](g['ops_identity'](r.headers)):
-            raise Refused('Read-only access cannot see the secrets vault')
+        import hxrbac  # HX RMM ROLES 1.0.0: custom roles do not see the vault either
+        if not hxrbac.is_admin(g['ops_identity'](r.headers)):
+            raise Refused('Only an Administrator can see the secrets vault')
 
     async def vault_list(r, d, op):
         admin_only(r)

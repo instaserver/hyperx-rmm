@@ -11,6 +11,7 @@ import windows_desktop
 # HX OPS SECURITY 3.1.0
 import session_audit
 import hxaudit # HX RMM AUDIT 1.0.0
+import hxrbac # HX RMM ROLES 1.0.0
 # HX SCRIPT LIBRARY 1.0.0
 import script_library
 # HX REMOTE EXTRAS 1.0.0: opt-in recording, end-user consent
@@ -293,7 +294,13 @@ class Broker:
   peer=r.transport.get_extra_info('peername')[0] if r.transport and r.transport.get_extra_info('peername') else ''
   if not private(peer,r.headers):raise web.HTTPForbidden()
   if not self.session(r)[0]:raise web.HTTPUnauthorized(text="Sign in to HyperX RMM")
-  if (r.method not in ('GET','HEAD') or r.path.endswith('/ws')) and ops_read_only(ops_identity(r.headers)):raise web.HTTPForbidden(text='Read-only access: ask a HyperX RMM administrator to make this change') # HX RMM DIRECTORY 1.0.0
+  if r.method not in ('GET','HEAD') or r.path.endswith('/ws'): # HX RMM ROLES 1.0.0: permissions, device scope and four-eyes approval
+   body=None
+   if r.method not in ('GET','HEAD') and r.content_type=='application/json':
+    try:body=await r.json()
+    except Exception:body=None
+   refusal=hxrbac.gate(ops_identity(r.headers),'remote',r.path,body,query=dict(r.query),client=r.headers.get('X-HX-Client',''))
+   if refusal:return web.json_response(refusal.json(),status=refusal.status,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
   if r.method not in ('GET','HEAD') or r.path.endswith('/ws'):
    if r.headers.get('Origin')!=ORIGIN:raise web.HTTPForbidden(text='Invalid origin')
   resp=await handler(r)
@@ -552,7 +559,7 @@ class Broker:
   return web.json_response({'sessions':await asyncio.to_thread(session_audit.sessions)})
  # HX REMOTE EXTRAS 1.0.0: recordings show screens and terminal output, so Read-only users never see them.
  def admin_only(self,r):
-  if ops_read_only(ops_identity(r.headers)):raise web.HTTPForbidden(text='Recordings are for HyperX RMM administrators')
+  if not hxrbac.is_admin(ops_identity(r.headers)):raise web.HTTPForbidden(text='Recordings are for HyperX RMM administrators')
  async def session_settings(self,r):
   return web.json_response(await asyncio.to_thread(session_policy.summary))
  async def recordings(self,r):

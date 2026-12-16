@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import base64, hashlib, hmac, http.server, ipaddress, json, os, pathlib, pwd, re, secrets, socket, socketserver, sqlite3, struct, subprocess, sys, threading, time, urllib.parse
 ROOT=pathlib.Path('/var/lib/hyperx-rmm/command'); APP=pathlib.Path(__file__).resolve().parent
 from identity_session import identity as ops_identity, read_only as ops_read_only
+import hxrbac # HX RMM ROLES 1.0.0
 import hxsettings as HXS
 import hxaudit  # HX RMM AUDIT 1.0.0
 RELEASE_SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); AUTH=pathlib.Path('/etc/hyperx-rmm/update-center/auth.json'); ENABLED=ROOT/'enabled'; KEY=ROOT/'command.key'
@@ -398,7 +399,9 @@ class Web(http.server.BaseHTTPRequestHandler):
         if not admin_client(self.client_address[0],self.headers):self.reply(403,{'error':'Private administrator workstation required'});return
         actor=ops_identity(self.headers)
         if not actor:self.reply(401,{'error':'Sign in to HyperX RMM'});return
-        if post and ops_read_only(actor):self.reply(403,{'error':'Read-only access: ask a HyperX RMM administrator to make this change'});return # HX RMM DIRECTORY 1.0.0
+        if post: # HX RMM ROLES 1.0.0: the role's permissions, device scope and four-eyes approval decide every change
+            refusal=hxrbac.gate(actor,'command',urllib.parse.urlsplit(self.path).path,hxrbac.peek_json(self),client=self.headers.get('X-HX-Client',''))
+            if refusal:self.reply(refusal.status,refusal.json());return
         p=urllib.parse.urlsplit(self.path).path
         try:
             if not post and p in (PREFIX,PREFIX+'app.js',PREFIX+'style.css'):

@@ -270,7 +270,7 @@ class BrokerDesktop(unittest.TestCase):
                    mock.patch.object(b, 'desktop_route', lambda *a: True),
                    mock.patch.object(b, 'desktop_features', lambda *a: None),
                    mock.patch.object(b, 'request_agent_shell', lambda *a: ours),
-                   mock.patch.object(b, 'ops_read_only', lambda *a: False),
+                   mock.patch.object(b, 'ops_read_only', lambda *a: False), mock.patch.object(b.hxrbac, 'gate', lambda *a, **k: None),
                    mock.patch.object(b.Broker, 'session', lambda self, r: ('t', (time.monotonic() + 600, 'admin'))),
                    mock.patch.object(b.windows_desktop, 'banner', lambda *a: True),
                    mock.patch.object(b.session_policy, 'safe', lambda *a: pol),
@@ -391,6 +391,13 @@ class CommandRelay(unittest.TestCase):
         self.assertFalse(self.c.mutation_allowed('FS01', 'linux', row['action']))
         with self.assertRaises(self.c.Error):
             self.c.wake_plan('WS01')
+
+
+class Roles(unittest.TestCase):
+    def test_classification(self):
+        import hxrbac
+        self.assertEqual(hxrbac.classify('remote', '/updates/remote/recordings/0123456789abcdef/delete', {}, {}), ('admin', []))
+        self.assertEqual(hxrbac.classify('command', '/updates/command/api/wake', {'host': 'WS01'}, {}), ('commands', ['WS01']))
 
 
 class Docs(unittest.TestCase):
