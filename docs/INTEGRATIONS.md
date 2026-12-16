@@ -76,13 +76,18 @@ The wizard has three steps:
 The list is stored in `/etc/hyperx-rmm/integrations/docker.json` (root only, mode 0600). **Remove** is refused while a
 patching action still has Docker steps on that host.
 
+With Vulnerability Intelligence on, the images that the containers on each Docker host use are also checked for known
+vulnerabilities, read the same way (read only); see
+[VULNERABILITIES.md](VULNERABILITIES.md#container-images-on-docker-hosts).
+
 ## Synology
 
 Shows the health and capacity of one or more Synology NAS: every volume on **Storage & backup** (status, used and
 total space, 30 days of capacity history), a drive-health row per NAS, and one card per NAS on the overview. A
 degraded or crashed volume or a failing drive is critical; a volume 80 % full is a warning and 90 % is critical. Read
 only: HyperX RMM never changes anything on the NAS. Two-factor sign-in, several NAS and a capacity-alert switch per NAS
-are supported.
+are supported. With Vulnerability Intelligence on, each NAS's DSM version is also compared with Synology's security
+advisories ([VULNERABILITIES.md](VULNERABILITIES.md#how-a-device-is-checked)).
 
 **What you need:** DSM 6.2 or 7 reachable over HTTPS from the RMM server (port 5001 by default), and **one DSM account
 in the administrators group**. DSM gives volume and drive health only to administrators; there is no read-only role.
