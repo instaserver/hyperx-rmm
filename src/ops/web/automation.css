@@ -1,0 +1,31 @@
+/* HX AUTOMATION 1.0: Management › Automation. */
+.au-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.au-msg{font-size:12px;color:var(--muted)}
+.au-ok{color:var(--healthy)}
+.au-err,.au-msg.au-err{color:var(--critical)}
+.au-danger:hover{border-color:var(--critical);color:#ffd5dd}
+.au-inline{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:6px 0}
+.au-inline input:not([type=checkbox]),.au-inline select{min-height:36px;min-width:0}
+.au-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:600}
+.au-check{display:flex;align-items:center;gap:6px;font-size:13px;min-height:36px}
+.au-days{display:flex;flex-wrap:wrap;gap:8px;min-height:36px;align-items:center}
+.au-days label{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--text);font-weight:500}
+.au-editor{padding:18px;margin:0 0 16px}
+.au-editor h3{margin:0 0 8px;font-size:16px}
+.au-editor h4{margin:18px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#cdeaf5;display:flex;align-items:center;gap:6px}
+.au-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px}
+.au-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;padding:8px 10px;border:1px solid #203849;border-radius:8px;background:#081b29}
+.au-x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;min-height:36px;padding:0 6px;margin-left:auto}
+.au-x:hover,.au-x:focus-visible{color:var(--critical)}
+.au-buttons{margin-top:16px}
+.au-sim{margin-top:10px;font-size:13px}
+.au-sim ul{margin:6px 0;padding-left:20px}
+.au-approval{padding:14px 16px;margin:0 0 10px;border-left:3px solid var(--warning)}
+.au-approval-what{font-weight:700;margin-bottom:4px}
+.au-rowact{white-space:nowrap}
+.au-rowact .button{margin:2px 4px 2px 0;min-height:32px}
+.au-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--border)}
+.au-critical{color:var(--critical);border-color:var(--critical)}
+.au-warning{color:var(--warning);border-color:var(--warning)}
+.au-healthy{color:var(--healthy);border-color:var(--healthy)}
+@media(max-width:850px){.au-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.au-row{flex-direction:column;align-items:stretch}.au-x{margin-left:0;align-self:flex-end}}
