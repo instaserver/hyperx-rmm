@@ -42,3 +42,7 @@ a.button{display:inline-flex;align-items:center;box-sizing:border-box;font-size:
 /* Enterprise integrations 1.0.0: SIEM export, ticketing, Intune and Entra ID */
 .ent-inline{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}.ent-bar{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
 #card-tickets h3,#card-intune h3{font-size:13px;margin:8px 0 2px}
+/* Appliance integrations 1.0.0: Home Assistant, OPNsense and pfSense, UniFi Network, TrueNAS */
+.appl-row{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0;background:#0c1f2e;display:flex;flex-direction:column;gap:4px}
+.appl-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.appl-acts{flex-wrap:wrap;justify-content:flex-start;gap:6px}
+.appl-row details summary{cursor:pointer}.bad-text{color:#fecaca}

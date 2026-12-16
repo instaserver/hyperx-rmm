@@ -306,3 +306,5 @@ html:has(.hx-ra-focus){overflow:hidden}
 #hx-networks label small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
 #hx-networks textarea{display:block;width:100%;max-width:520px;margin-top:6px;font-family:ui-monospace,monospace;resize:vertical}
 #hx-net-status:empty{display:none}
+/* HX DEVICE PERFORMANCE 1.0.0 */
+.hd-perf-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px}.hd-perf-bar label,.hd-io-pick{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);font-weight:600}.hd-perf-bar .muted{margin:0}.hd-io-pick{margin-left:auto}.hd-io-pick select{max-width:260px}.hd-io-charts{margin-top:4px}#hd-chart .hxh-chart{border:0;background:none;padding:0}.hd-perf-now{margin:18px 0 10px}:is(#hd-chart,#hd-io) .hxh-tip{white-space:nowrap}.hx-enterprise.hx-ux3 #hd-chart svg{max-height:none}@media(max-width:1100px){.hd-io-charts{grid-template-columns:1fr}}
