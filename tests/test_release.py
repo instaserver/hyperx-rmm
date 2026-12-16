@@ -74,6 +74,17 @@ class Versions(unittest.TestCase):
         R.bump(root=self.r)
         self.assertIn('v1.0.1-Build002/hyperx-rmm-1.0.1-Build002.tar.gz', (self.r / 'README.md').read_text())
 
+    def test_current_release_banner_names_the_release(self):
+        v = (ROOT / 'VERSION').read_text().strip()
+        self.assertIn(f'**Current release: {v}.**', (ROOT / 'README.md').read_text())
+        ok = R.install_command(R.load(self.r)['version'])
+        (self.r / 'README.md').write_text(f'> **Current release: 0.0.1-Build001.**\n<!-- install-command -->\n```\n{ok}\n```\n<!-- /install-command -->\n')
+        with self.assertRaisesRegex(R.Bad, 'Current release'):
+            R.check(root=self.r)
+        (self.r / 'src/ops/ops.py').write_text('A=2\n')
+        R.bump(root=self.r)
+        self.assertIn('**Current release: 1.0.1-Build002.**', (self.r / 'README.md').read_text())
+
     def test_every_released_file_has_a_component(self):
         R.fingerprints(R.load())  # raises when a file belongs to no component
 

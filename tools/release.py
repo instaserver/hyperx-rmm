@@ -32,6 +32,7 @@ PLACEHOLDER = '(describe the changes)'
 REPO = 'instaserver/hyperx-rmm'
 # The install command shown in these files (between the markers) always names the current release.
 INSTALL_DOCS = ('README.md', 'docs/INSTALL.md')
+CURRENT_BANNER = re.compile(r'(\*\*Current release: )([^*]+?)(\.\*\*)')
 INSTALL_BLOCK = re.compile(r'(<!-- install-command -->\n[ ]*```\n[ ]*)(.*?)(\n[ ]*```\n[ ]*<!-- /install-command -->)', re.S)
 # Files that belong to the release as a whole, not to a component.
 PRODUCT_FILES = ('VERSION', 'README.md', 'LICENSE', 'RELEASE.json', 'CHANGELOG.md')
@@ -148,7 +149,8 @@ def set_install_command(version, root=ROOT):
         if p.exists():
             text = p.read_text()
             new, n = INSTALL_BLOCK.subn(lambda m: m.group(1) + install_command(version) + m.group(3), text)
-            if n:
+            new, b = CURRENT_BANNER.subn(lambda m: m.group(1) + version + m.group(3), new)
+            if n or b:
                 p.write_text(new)
 
 
@@ -201,6 +203,7 @@ def check(strict=False, root=ROOT):
         if (root / rel).exists():
             blocks = INSTALL_BLOCK.findall((root / rel).read_text())
             need(blocks and all(b[1] == install_command(v) for b in blocks), f'{rel}: the install command must name {v} (run: python3 tools/release.py bump, or copy it from {INSTALL_DOCS[0]})')
+            need(all(b[1] == v for b in CURRENT_BANNER.findall((root / rel).read_text())), f'{rel}: "Current release" must name {v}')
     log = changelog(root)
     need(log and log[0][0] == v, f'CHANGELOG.md must start with "## {v}"')
     if log and log[0][0] == v:
