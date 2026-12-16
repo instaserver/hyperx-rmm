@@ -5,6 +5,9 @@ Administration) has one page per integration (Proxmox VE & Backup Server, Portai
 mirror) and **All integrations**, which shows them together. Open the page of the one to add. Each one has a wizard that explains every step, with a **GUI** tab (do it in a web page) and a **CLI** tab (do it
 from a terminal) wherever both are possible.
 
+**Single sign-on (OpenID Connect)** also has a card there. Its wizard lives in **User Management › OpenID Connect**,
+next to Active Directory and Entra ID; see [DIRECTORY.md](DIRECTORY.md).
+
 Patching actions use them for four extra steps:
 
 | Step | Needs | What it does |

@@ -290,11 +290,11 @@ class SentinelIncident(unittest.TestCase):
         con = collector.open_db(':memory:'); cfg = dict(collector.DEFAULT, expected={})
         bad = ('critical', 'The last backup failed: disk full')
         for i in range(2):
-            out, changes = collector.build(con, cfg, {}, {}, {}, {}, {}, [], 1000 + i, bad)
+            out, changes = collector.build(con, cfg, {}, {}, {}, {}, {}, [], 1000 + i, backup=bad)
         self.assertIn('rmm:self-backup', [x['key'] for x in out['incidents']])
         self.assertTrue(any(c[0] == 'rmm:self-backup' and c[3].startswith('Opened') for c in changes))
         for i in range(2):
-            out, changes = collector.build(con, cfg, {}, {}, {}, {}, {}, [], 2000 + i, ('healthy', 'Last backup 1 hours ago'))
+            out, changes = collector.build(con, cfg, {}, {}, {}, {}, {}, [], 2000 + i, backup=('healthy', 'Last backup 1 hours ago'))
         self.assertNotIn('rmm:self-backup', [x['key'] for x in out['incidents']])
 
 
