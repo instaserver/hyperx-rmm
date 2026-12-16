@@ -64,7 +64,7 @@ def advance(con,observations,now):
     for key,subject,lev,msg in changes:con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,key,subject,lev,msg))
     return changes
 
-def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now):
+def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,backup=None):
     obs={};hosts=[]; suppress=active_maintenance(lc,now)
     def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s)
     expected={**cfg['expected'],**registered}
@@ -109,6 +109,8 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now):
     for r in endpoints:
         muted=False
         r['maintenance']=muted; add('https:'+r['name'],r['name'],r['level'],r['status'],muted)
+    # HyperX RMM's own backup (hxbackup): critical when the last run failed or the newest backup is too old.
+    if backup:add('rmm:self-backup','HyperX RMM self-backup',backup[0],backup[1])
     changes=advance(con,obs,now)
     con.execute('DELETE FROM metrics WHERE ts<?',(int(now-31*86400),));con.execute('DELETE FROM events WHERE ts<?',(now-90*86400,))
     con.execute("DELETE FROM incidents WHERE state='clear' AND last<?",(now-90*86400,))
@@ -136,7 +138,10 @@ def main():
     comp=load(ROOT/'compliance.json');lc={}
     with cf.ThreadPoolExecutor(max_workers=8) as pool:endpoints=list(pool.map(probe,cfg['endpoints'].items()))
     now=time.time()
-    with open_db(STATE/'history.sqlite3') as con: result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now)
+    try:
+        import hxbackup; backup=hxbackup.health(hxbackup.read_status(),now)
+    except Exception: backup=('unknown','Self-backup status unavailable')
+    with open_db(STATE/'history.sqlite3') as con: result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,backup)
     prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
     if changes and cfg.get('notify') is True:
         try:result['notification']=notify(changes)

@@ -386,6 +386,7 @@ FILES['/sentinel.css']=('sentinel.css','text/css; charset=utf-8')
 # HX Agent Fleet 1.0.0 — read-only sanitized snapshot
 FILES['/fleet.js']=('fleet.js','application/javascript; charset=utf-8')
 FILES['/networks.js']=('networks.js','application/javascript; charset=utf-8')
+FILES['/backups.js']=('backups.js','application/javascript; charset=utf-8'); FILES['/backups.css']=('backups.css','text/css; charset=utf-8')
 FILES['/fleet.css']=('fleet.css','text/css; charset=utf-8')
 # HX OPS HOSTS 1.0.0 BEGIN
 # HX OPS HOSTS 1.0.0: Virtualization hosts overview. Read-only Proxmox node status plus the last 15 minutes of each

@@ -14,6 +14,7 @@ from identity_session import identity as ops_identity, read_only as ops_read_onl
 import releases as RL
 import hxsettings as HXS
 import hxnetworks
+import backup_api as BK
 
 ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
 VAR = pathlib.Path('/var/lib/hyperx-rmm'); APP = pathlib.Path(__file__).resolve().parent
@@ -128,6 +129,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
             if path == '/updates/api/networks':
                 self.networks(post, actor); return
+            if path == '/updates/api/backup':
+                self.backup(post, actor); return
             if RL.route(self, post, path, u, actor):
                 return
             self.reply(404, {'error': 'Unknown route'})
@@ -151,6 +154,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(202, {'job': job}); return
         self.reply(200, {'current': hxnetworks.current(), 'job': hxnetworks.latest_job(), 'client': client,
                          'limits': {'admin': hxnetworks.ADMIN_LIMIT, 'agents': hxnetworks.AGENT_LIMIT}})
+
+
+    def backup(self, post, actor):
+        """Administration › Backups: self-backup status, Back up now, settings and copy targets (backup_api)."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        data = {}
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            data = self.data()
+        try:
+            status, body = BK.handle(post, data, actor)
+        except (BK.B.Problem, BK.T.Problem) as e:
+            raise Error(str(e)) from None
+        self.reply(status, body)
 
 
 class Server(http.server.ThreadingHTTPServer):
