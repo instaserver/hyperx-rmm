@@ -81,14 +81,16 @@ with or endorsed by Proxmox Server Solutions GmbH. The Proxmox logo comes from [
 ## Sign in with Active Directory and Entra ID
 
 People sign in to HyperX RMM with the account they already have: their on-premises Active Directory account, their
-Microsoft Entra ID account, or a local account. Their role comes from their directory groups at every sign-in, so
-access follows the directory. Set it up on the **Active Directory** and **Entra ID** tabs of the **Users** page: each is a
-step-by-step wizard with a GUI and a CLI way to do every step on the Microsoft side.
+Microsoft Entra ID account, an account at any OpenID Connect provider (authentik, Keycloak, Okta and others), or a
+local account. Their role comes from their directory groups at every sign-in, so
+access follows the directory. Set it up on the **Active Directory**, **Entra ID** and **OpenID Connect** tabs of the **Users** page:
+each is a step-by-step wizard with a GUI and a CLI way to do every step on the directory or provider side.
 
 | | |
 | --- | --- |
 | 🏢 **Active Directory** | LDAPS or StartTLS only, one read-only service account, nested groups; `name`, `DOMAIN\name` or `name@domain`, then the HyperX RMM authenticator code |
 | ☁️ **Entra ID** | *Sign in with Microsoft* through OpenID Connect with PKCE; roles from groups or app roles; multifactor stays with Entra ID Conditional Access |
+| 🔑 **OpenID Connect** | *Sign in with authentik, Keycloak, Okta* or any other OpenID Connect provider; one group claim gives the role; signed tokens checked against the provider's keys |
 | 👥 **Two roles** | **Administrator** can do everything; **Read-only** sees every page but cannot run commands, open remote sessions, install updates or change settings |
 | 🧯 **Break-glass** | Local accounts always keep working, and the last local administrator can be neither disabled nor demoted |
 
