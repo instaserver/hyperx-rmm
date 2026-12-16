@@ -45,6 +45,10 @@ def pct(v):
 def text(v,default='Unknown'):
     return str(v)[:240] if isinstance(v,(str,int,float)) and not isinstance(v,bool) else default
 def level(v,warning=80): return 'unknown' if v is None else 'critical' if v>=90 else 'warning' if v>=warning else 'healthy'
+def alert_level(v,kind):
+    # Settings -> Warnings & thresholds: kind is cpu, memory or disk (device resources) or capacity (storage).
+    import hxalerts
+    return hxalerts.tiered(v,'storage.capacity_warning','storage.capacity_critical') if kind=='capacity' else hxalerts.tiered(v,'resource.%s_warning'%kind,'resource.%s_critical'%kind)
 def state(v):
     s=str(v).lower()
     if s == '🔵 replication in progress': return 'healthy'
@@ -85,7 +89,7 @@ def homepage(e):
 def cap(kind,name,used=None,total=None,status='OK',usage=None,detail=''):
     used,total=number(used),number(total); usage=pct(usage)
     if usage is None and total and used is not None and used<=total: usage=round(100*used/total,2)
-    return dict(kind=kind,name=text(name),used=used,total=total,percent=usage,status=text(status),level=worst([level(usage),state(status)]),detail=text(detail,''))
+    return dict(kind=kind,name=text(name),used=used,total=total,percent=usage,status=text(status),level=worst([alert_level(usage,'capacity'),state(status)]),detail=text(detail,''))
 def pve_extra(e):
     out={'storage':[],'guests':None,'status':'Unknown'}
     if not pve_endpoints(): return out
@@ -155,7 +159,7 @@ def scrub(d,ts,now):
     servers=[]
     for r in d.get('servers',[]):
         cpu,ram,disk=[pct(r.get(k)) for k in ('cpu','memory','disk')]
-        lev=worst([level(cpu,75),level(ram),level(disk),state(r.get('status'))]); servers.append(dict(name=text(r.get('name')),status=text(r.get('status')),level=lev,cpu=cpu,memory=ram,disk=disk,disk_mount=text(r.get('disk_mount'))))
+        lev=worst([alert_level(cpu,'cpu'),alert_level(ram,'memory'),alert_level(disk,'disk'),state(r.get('status'))]); servers.append(dict(name=text(r.get('name')),status=text(r.get('status')),level=lev,cpu=cpu,memory=ram,disk=disk,disk_mount=text(r.get('disk_mount'))))
     jobs=[]
     for r in p.get('replication_jobs',[]):
         lev=r.get('level'); lev=lev if lev in ('healthy','warning','critical','disabled','unknown','unconfigured') else 'unknown'
@@ -166,7 +170,8 @@ def scrub(d,ts,now):
                 and r.get('running') is True and number(r.get('fail_count')) == 0
                 and number(r.get('last_sync')) and r['last_sync'] != '0'):
             lev = 'replicating'
-        jobs.append({**{k:text(r.get(k),'—') for k in ('name','vm_name','vmid','id','source','target','schedule','status','last_sync_label','label')},'level':lev,'last_sync':number(r.get('last_sync')),'age_seconds':number(r.get('age_seconds'))})
+        jobs.append({**{k:text(r.get(k),'—') for k in ('name','vm_name','vmid','id','source','target','schedule','status','last_sync_label','label')},'level':lev,'last_sync':number(r.get('last_sync')),'age_seconds':number(r.get('age_seconds')),
+                     'expected_seconds':number(r.get('expected_seconds')),'expected_source':r.get('expected_source') if r.get('expected_source') in ('default','template','vm') else None,'template':r.get('template') is True,'note':text(r.get('note'),'')})
     for job in jobs:
         if job['level']=='replicating':
             job['status']='Replication in progress'
@@ -306,8 +311,9 @@ def snapshot():
         elif not s.get('storage_epoch') or not 0<=now-s['storage_epoch']<=600: s['storage']=[]; s['guests']=None; s['containers']=None; s['overall']=worst([s['overall'],'unknown'])
         for r in s['servers']:
             if r.get('telemetry_source')=='HyperX RMM Agent' and r.get('metric_epoch') is not None and not 0<=now-r['metric_epoch']<=s.get('agent_heartbeat_seconds',240):
-                r.update(cpu=None,memory=None,disk=None,disk_mount='Unknown',level='critical',status='Agent stale',metric_epoch=None)
-                s['overall']=worst([s['overall'],'critical'])
+                import hxalerts
+                lev=hxalerts.level('agent.offline'); r.update(cpu=None,memory=None,disk=None,disk_mount='Unknown',level=lev,status='Agent stale',metric_epoch=None)
+                if lev!='healthy': s['overall']=worst([s['overall'],lev])
         if not s['fresh'] or not 0<=now-(number(s.get('hosts_epoch')) or 0)<=HOSTS_MAX_AGE: s['hosts']=[]; s['hosts_state']='Proxmox host data stale' if s.get('hosts_epoch') else s.get('hosts_state','Not collected yet') # HX OPS HOSTS 1.0.0
         s['events']=[dict(x) for x in con.execute('SELECT ts,severity,subject,message FROM events ORDER BY id DESC LIMIT 40')]
         s['series']=[dict(x) for x in con.execute('SELECT DISTINCT name,metric FROM metrics ORDER BY name,metric')]
@@ -386,6 +392,7 @@ FILES['/sentinel.css']=('sentinel.css','text/css; charset=utf-8')
 # HX Agent Fleet 1.0.0 — read-only sanitized snapshot
 FILES['/fleet.js']=('fleet.js','application/javascript; charset=utf-8')
 FILES['/networks.js']=('networks.js','application/javascript; charset=utf-8')
+FILES['/alerts.js']=('alerts.js','application/javascript; charset=utf-8')
 FILES['/fleet.css']=('fleet.css','text/css; charset=utf-8')
 # HX OPS HOSTS 1.0.0 BEGIN
 # HX OPS HOSTS 1.0.0: Virtualization hosts overview. Read-only Proxmox node status plus the last 15 minutes of each
@@ -430,7 +437,7 @@ def hosts_row(api,name,online,now):
         last=next((p for p in reversed(row['series']) if p['net_in'] is not None or p['net_out'] is not None),None)
         if last: row.update(net_in=last['net_in'],net_out=last['net_out'])
     if isinstance(st,dict):
-        row['status']='Online'; row['level']=worst([level(row['cpu'],75),level(row['memory'])]+(['unknown'] if not row['series'] else []))
+        row['status']='Online'; row['level']=worst([alert_level(row['cpu'],'cpu'),alert_level(row['memory'],'memory')]+(['unknown'] if not row['series'] else []))
     elif row['series']: row['status']='Node status unavailable'
     return row
 def hosts_collect(e,old,now):
@@ -528,6 +535,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raw=json.dumps({'pinned':bool(r),'sha256':r['sha256'] if r else '','spki_sha256':r['spki_sha256'] if r else '','npm_url':'http://'+HXS.SERVER_IP+':81' if HXS.SERVER_IP else ''}).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/sentinel':
                 raw=(ROOT/'sentinel.json').read_bytes(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/alerts': # Settings -> Warnings & thresholds (read; Update Center saves)
+                import hxalerts
+                raw=json.dumps(hxalerts.public()).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/status': raw=json.dumps(snapshot(),ensure_ascii=False,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/history':
                 q=urllib.parse.parse_qs(u.query); raw=json.dumps(history(q.get('name',[''])[0],q.get('metric',[''])[0],int(q.get('days',['1'])[0])),allow_nan=False).encode(); mime='application/json'

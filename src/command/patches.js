@@ -61,6 +61,7 @@ function hostRow(h){
 function hostDetail(h){
  const tr=el('tr','detail'),td=el('td');td.colSpan=10;tr.append(td);const inv=h.inventory;
  if(inv){
+  if(inv.apps&&(Object.keys(inv.apps.sources||{}).length||inv.apps.error))td.append(el('p','muted small','Third-party applications: '+(Object.entries(inv.apps.sources||{}).map(([k,v])=>(SRC[k]||k)+(v?'':' (not read)')).join(', ')||'none found')+(inv.apps.scanned?' · checked '+ago(inv.apps.scanned):'')+(inv.apps.error?' · '+inv.apps.error:'')));
   const meta=el('p','muted small',`Scanned ${when(inv.scanned)} · fetched ${ago(inv.fetched)} · ${inv.total} pending reported${inv.truncated?' (the 60 most important are listed)':''}`+(inv.error?' · last scan error: '+inv.error:'')+(inv.boot_epoch?' · last boot '+when(inv.boot_epoch):''));td.append(meta);
   if(inv.updates.length){const t=el('table','grid inner'),tb=el('tbody');t.append(tb);for(const id of inv.updates){const u=S.updates.find(x=>x.id===id);if(!u)continue;const r=el('tr');cell(r,u.kb||'—');cell(r,u.title);cell(r,u.classification);cell(r,approvalTag(u));cell(r,eligibility(u,ringOf(h.ring)));tb.append(r);}td.append(t);}else td.append(el('p','','No pending updates.'));
  }else if(h.legacy){td.append(el('p','muted small',`Summary scan from agent ${h.version||'?'} (${ago(h.legacy.sampled)}). Update the agent for approvals and installs.`));const ul=el('ul');for(const t of h.legacy.items||[])ul.append(el('li','',t));td.append(ul);}
@@ -73,6 +74,7 @@ function renderHosts(){
  if(!rows.length){const tr=el('tr');const td=cell(tr,S.hosts.length?'No hosts match the filter.':'No agents reported yet.','muted');td.colSpan=10;rows.push(tr);}
  tb.replaceChildren(...rows);selCounts();}
 
+const SRC={winget:'winget',flatpak:'Flatpak',snap:'Snap'};
 function approvalTag(u){return u.approval==='approved'?tag('Approved','ok'):u.approval==='declined'?tag('Declined',''):tag('Needs review','warn');}
 function eligibility(u,ring){
  if(u.approval!=='approved')return '—';if(!ring)return 'Install now only';
@@ -80,17 +82,17 @@ function eligibility(u,ring){
 function renderUpdates(){
  const q=$('update-search').value.trim().toLowerCase(),cf=$('update-class').value,af=$('update-state').value,tb=$('updates-table').tBodies[0],rows=[];
  for(const u of S.updates){
-  if(q&&!(u.kb.toLowerCase().includes(q)||u.title.toLowerCase().includes(q)))continue;if(cf&&u.classification!==cf)continue;if(af&&u.approval!==af)continue;
+  if(q&&!(u.kb.toLowerCase().includes(q)||u.title.toLowerCase().includes(q)||(u.source||'').includes(q)))continue;if(cf&&u.classification!==cf)continue;if(af&&u.approval!==af)continue;
   const tr=el('tr'),cb=el('input');cb.type='checkbox';cb.checked=selUpdates.has(u.id);cb.setAttribute('aria-label','Select '+(u.kb||u.title));
   cb.addEventListener('change',()=>{cb.checked?selUpdates.add(u.id):selUpdates.delete(u.id);selCounts();});cell(tr,cb,'check');
-  cell(tr,u.kb||'—');const t=cell(tr,u.title,'title');t.title=u.title+(u.published?' · published '+when(u.published):'');
+  cell(tr,u.kb||(u.source?SRC[u.source]||u.source:'—'));const t=cell(tr,u.title,'title');t.title=u.title+(u.published?' · published '+when(u.published):'');
   cell(tr,u.classification);cell(tr,u.severity||'—');cell(tr,mb(u.size));const hc=cell(tr,String(u.hosts.length));hc.title=u.hosts.join(', ');
   const a=cell(tr,approvalTag(u));if(u.approved_by)a.title=u.approval+' by '+u.approved_by+' · '+when(u.approved_at);
   cell(tr,u.approval==='approved'?S.rings.filter(r=>r.hosts.some(x=>u.hosts.includes(x))).map(r=>eligibility(u,r)).join(' · ')||'No ringed host':'—','small');
   rows.push(tr);}
  if(!rows.length){const tr=el('tr');const td=cell(tr,S.updates.length?'No updates match the filter.':'No pending updates reported by 1.7.0 agents.','muted');td.colSpan=9;rows.push(tr);}
  tb.replaceChildren(...rows);selCounts();
- if(!document.querySelector('#auto-classes input:focus')&&!dirty.has('auto')){$('auto-classes').replaceChildren(...S.classes.filter(c=>c!=='Upgrades').map(c=>{const l=el('label','check-label'),i=el('input');i.type='checkbox';i.value=c;i.checked=S.auto_approve.includes(c);i.addEventListener('change',()=>dirty.add('auto'));l.append(i,' '+c);return l;}));}}
+ if(!document.querySelector('#auto-classes input:focus')&&!dirty.has('auto')){$('auto-classes').replaceChildren(...S.classes.filter(c=>!(S.manual||['Upgrades']).includes(c)).map(c=>{const l=el('label','check-label'),i=el('input');i.type='checkbox';i.value=c;i.checked=S.auto_approve.includes(c);i.addEventListener('change',()=>dirty.add('auto'));l.append(i,' '+c);return l;}));}}
 
 function ringCard(r,isNew){
  const f=el('form','ring'),key=isNew?'__new':r.name;f.dataset.ring=key;
