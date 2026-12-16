@@ -486,6 +486,21 @@ FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
 def groups_meta():
     import hxgroups
     return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}
+# HX AUTOMATION 1.0: workflows (src/common/hxautomation.py). The engine runs as root on hyperx-rmm-automation.timer;
+# the dashboard saves workflows and records approval decisions in the shared store.
+FILES['/automation.js']=('automation.js','application/javascript; charset=utf-8')
+FILES['/automation.css']=('automation.css','text/css; charset=utf-8')
+def automation_view(read_only):
+    import hxautomation, hxgroups
+    out=hxautomation.snapshot()
+    try: out['groups']=[{'id':g['id'],'name':g['name'],'kind':g['kind']} for g in hxgroups.snapshot()['groups']]
+    except Exception: out['groups']=[]
+    try:
+        import hxprobes
+        out['probes']=[{'id':x['id'],'name':x['name']} for x in hxprobes.load().get('probes',[])]
+    except Exception: out['probes']=[]
+    out['read_only']=read_only
+    return out
 # HX POSTURE 1.0: security posture page.
 FILES['/posture.js']=('posture.js','application/javascript; charset=utf-8')
 FILES['/posture.css']=('posture.css','text/css; charset=utf-8')
@@ -558,6 +573,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxgroups.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Device groups store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def automation_post(self,actor):
+        # HX AUTOMATION 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
+        import hxautomation
+        host=HXS.OPS_HOST.lower()
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Automation')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=65536
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the automation action
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxautomation.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxautomation.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Automation store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def docs_post(self,actor):
         # HX DEVICE DOCS 1.0.0. Same-origin only (the custom header cannot be sent cross-site). JSON changes, or one raw
         # file (application/octet-stream, up to 10 MB) for /api/docs/upload?host=...&name=...
@@ -609,6 +638,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if ops_read_only(actor): self.lifecycle_reply({'error':'Read-only access: ask a HyperX RMM administrator to make this change'},403); return # HX RMM DIRECTORY 1.0.0
         if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
         if self.path=='/api/groups': self.groups_post(actor); return # HX DEVICE GROUPS 1.0.0
+        if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
         self.send_error(404)
     def do_GET(self):
@@ -634,6 +664,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     else: out={'members':hxgroups.preview(json.loads(urllib.parse.parse_qs(u.query).get('rules',['null'])[0][:16384]))}
                 except ValueError as e: self.lifecycle_reply({'error':str(e)[:300] if isinstance(e,hxgroups.Error) else 'Invalid rules'},400); return
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/automation': # HX AUTOMATION 1.0
+                raw=json.dumps(automation_view(local or ops_read_only(ops_identity(self.headers))),allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/docs/file': # HX DEVICE DOCS 1.0.0
                 self.docs_file(u); return
             elif u.path in ('/api/docs','/api/docs/counts'): # HX DEVICE DOCS 1.0.0: Read-only users read documentation too
