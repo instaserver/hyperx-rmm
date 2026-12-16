@@ -486,6 +486,9 @@ FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
 def groups_meta():
     import hxgroups
     return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}
+# HX API ACCESS 1.0.0: Administration > API & webhooks (served data comes from HyperX Command).
+FILES['/api.js']=('api.js','application/javascript; charset=utf-8')
+FILES['/api.css']=('api.css','text/css; charset=utf-8')
 # HX AUTOMATION 1.0: workflows (src/common/hxautomation.py). The engine runs as root on hyperx-rmm-automation.timer;
 # the dashboard saves workflows and records approval decisions in the shared store.
 FILES['/automation.js']=('automation.js','application/javascript; charset=utf-8')

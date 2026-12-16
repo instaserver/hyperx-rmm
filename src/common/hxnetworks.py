@@ -7,6 +7,8 @@ services that read them. It runs as root, either from the console or from Settin
 starts it in its own systemd unit, because the change restarts Update Center too).
 
   hyperx-rmm-networks show
+  hyperx-rmm-networks publish     render the proxy host's locations again with the current networks (run by upgrades,
+                                  so locations that are new in a release, such as /api/v1, reach Nginx Proxy Manager)
   hyperx-rmm-networks set --admin "172.16.10.0/24 172.16.20.0/24" [--agents "172.16.10.0/24"]
 
 Only the console command can fix a lockout: the web page refuses a change that would shut out the browser using it.
@@ -233,6 +235,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog='hyperx-rmm-networks', description='Show or change the HyperX RMM networks.')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('show', help='show the administrator and agent networks')
+    sub.add_parser('publish', help='render the proxy host configuration again with the current networks')
     s = sub.add_parser('set', help='change the networks (also fixes a lockout)')
     s.add_argument('--admin', help='administrator networks, e.g. "172.16.10.0/24 172.16.20.0/24"')
     s.add_argument('--agents', help='agent networks (unchanged when left out)')
@@ -248,6 +251,17 @@ def main(argv=None):
         return 0
     if a.cmd == 'run':
         return 0 if run_job(a.job)['state'] == 'done' else 1
+    if a.cmd == 'publish':
+        c = current()
+        for attempt in range(6):   # right after an upgrade Nginx Proxy Manager may still be starting
+            try:
+                publish_proxy(c['admin'], c['agents'])
+                print('Nginx Proxy Manager: proxy host locations updated')
+                return 0
+            except (OSError, RuntimeError, ValueError) as e:
+                why = str(e)[:300]
+                time.sleep(10 if attempt < 5 else 0)
+        sys.exit('Nginx Proxy Manager not updated: ' + why + '. Run hyperx-rmm-networks publish again later.')
     if not a.admin and not a.agents:
         p.error('give --admin, --agents or both')
     c = current()
