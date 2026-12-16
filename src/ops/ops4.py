@@ -548,7 +548,7 @@ def report_download(q):
     items=hxreports.files(report,[fmt])
     if len(items)==1: return items[0]
     return hxreports.bundle(items,'hyperx-reports-csv-'+time.strftime('%Y-%m-%d')+'.zip')
-PROXMOX_POST=('snapshot','delete','setup','settings','link','forget','pbs_setup','pbs_forget')
+PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
     def lifecycle_reply(self, obj, status=200):

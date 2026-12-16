@@ -568,7 +568,8 @@ check('Back to the only PBS storage', call({'action': 'vm', 'host': 'DASH01'})['
 
 # ------------------------------------------------------------------------------------------- 2.0.0: Proxmox Backup Server
 PBS_TOKEN = 'hyperx-rmm@pbs!rmm'; PBS_SECRET = '9a8b7c6d-1e2f-4a3b-8c9d-0123456789cd'
-PBSM = {'perms': {'/': {'Datastore.Audit': True, 'Sys.Audit': True}}}
+PBSM = {'perms': {'/': {'Datastore.Audit': True, 'Sys.Audit': True}}, 'verifies': [], 'perm_paths': [], 'verify_fail': False, 'verify_hold': 1.0}
+PBS_TASKS = {}
 NOW = int(time.time())
 
 
@@ -576,12 +577,42 @@ class PBSHandler(PVEHandler):
     def route(self, method):
         if self.headers.get('Authorization') != 'PBSAPIToken=%s:%s' % (PBS_TOKEN, PBS_SECRET):
             return self.out(401, 'authentication failure')
-        check('PBS is only read', method == 'GET', (method, self.path))
         u = urllib.parse.urlsplit(self.path); p = u.path[len('/api2/json'):]
+        check('PBS is only read, except Verify Backup Now', method == 'GET' or (method == 'POST' and re.fullmatch(r'/admin/datastore/[^/]+/verify', p)), (method, self.path))
         if p == '/version':
             return self.out(200, {'version': '4.0.1'})
         if p == '/access/permissions':
+            PBSM['perm_paths'].append(urllib.parse.parse_qs(u.query).get('path', [''])[0])
             return self.out(200, PBSM['perms'])
+        m = re.fullmatch(r'/admin/datastore/([^/]+)/verify', p)
+        if m and method == 'POST':
+            form = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers.get('Content-Length', '0'))).decode()))
+            if not any(isinstance(v, dict) and v.get('Datastore.Verify') for k, v in PBSM['perms'].items() if k in ('/', '/datastore', '/datastore/' + m[1])):
+                return self.out(403, 'permission check failed')
+            PBSM['verifies'].append((m[1], form))
+            upid = 'UPID:pbs:%08X:00000000:00000000:%08X:verify_snapshot:%s:%s:' % (secrets.randbits(32), int(time.time()), m[1], PBS_TOKEN)
+            fail, hold = PBSM['verify_fail'], PBSM['verify_hold']
+            PBS_TASKS[upid] = {'end': time.time() + hold, 'exit': 'verification failed - please check the log for details' if fail else 'OK'}
+            vmid = int(form['backup-id'])
+
+            def finish():
+                time.sleep(hold)
+                for b in BACKUPS_M.get(vmid, []):
+                    if b['ctime'] == int(form['backup-time']):
+                        b['verification'] = {'state': 'failed' if fail else 'ok'}
+            threading.Thread(target=finish, daemon=True).start()
+            return self.out(200, upid)
+        m = re.fullmatch(r'/nodes/localhost/tasks/([^/]+)/(status|log)', p)
+        if m:
+            t = PBS_TASKS[urllib.parse.unquote(m[1])]
+            if m[2] == 'status':
+                return self.out(200, {'status': 'running'} if time.time() < t['end'] else {'status': 'stopped', 'exitstatus': t['exit']})
+            lines = ['verify store1:vm/104/x', '  check qemu-server.conf.blob']
+            if time.time() > t['end'] - 0.5:
+                lines.append('  check drive-scsi0.img.fidx')
+            if time.time() >= t['end'] and t['exit'] != 'OK':
+                lines += ['can\'t verify chunk, load failed - store1/.chunks/abcd: No such file or directory', 'verification failed - please check the log for details']
+            return self.out(200, [{'n': i + 1, 't': x} for i, x in enumerate(lines)])
         if p == '/admin/datastore':
             return self.out(200, [{'store': 'store1'}, {'store': 'store2'}])
         if p == '/status/datastore-usage':
@@ -590,7 +621,9 @@ class PBSHandler(PVEHandler):
             return self.out(200, [{'backup-type': 'vm', 'backup-id': '104', 'backup-time': NOW - 3600, 'size': 5 << 30, 'verification': {'state': 'ok'}},
                                   {'backup-type': 'vm', 'backup-id': '110', 'backup-time': NOW - 86400 * 3, 'size': 5 << 30},
                                   {'backup-type': 'ct', 'backup-id': '120', 'backup-time': NOW - 7200, 'size': 1 << 30, 'verification': {'state': 'failed'}},
-                                  {'backup-type': 'host', 'backup-id': 'x', 'backup-time': NOW, 'size': 9}])
+                                  {'backup-type': 'host', 'backup-id': 'x', 'backup-time': NOW, 'size': 9}] +
+                                 [{'backup-type': 'vm', 'backup-id': '104', 'backup-time': b['ctime'], 'files': [{'filename': f} for f in ('index.json.blob', 'qemu-server.conf.blob', 'drive-scsi0.img.fidx', 'client.log.blob')]}
+                                  for b in BACKUPS_M.get(104, []) if b['storage'] == 'PBS1' and urllib.parse.parse_qs(u.query).get('backup-id') == ['104']])
         return self.out(404, 'no such path')
 
 
@@ -666,12 +699,104 @@ check('PBS: disconnect removes its secret only', r.get('ok') and 'pbs' not in js
 r = call({'action': 'pbs_setup', 'endpoint': PEP, 'token_id': PBS_TOKEN, 'secret': PBS_SECRET, 'trust': {PEP: FP}})
 check('PBS: connect again', r.get('ok'), r)
 
+# ------------------------------------------------------------------------------------------- Verify Backup Now
+AUDIT = []
+px.audit_record = lambda *a: AUDIT.append(a)
+px.VERIFY_EVERY = 0.2
+check('PBS commands name the verify role per datastore', "acl update /datastore/DATASTORE DatastoreReader --auth-id 'hyperx-rmm@pbs!rmm'" in call({'action': 'status'})['pbs_commands']['verify'])
+saved_perms = PVE['perms']
+PVE['perms'] = {'/': {'Sys.Audit': 1}, '/vms': {'VM.Audit': 1, 'VM.Snapshot': 1, 'VM.Backup': 1}, '/storage/PBS1': {'Datastore.AllocateSpace': 1, 'Datastore.Audit': 1}}
+px.PERMS.update(at=0, data=None); px.BACKUPS.clear(); px.PBS_PERMS.clear()
+BACKUPS_M[104] = [{'storage': 'PBS1', 'ctime': NOW - 86400, 'volid': 'PBS1:backup/vm/104/a', 'vmid': 104, 'size': 1 << 30, 'verification': {'state': 'ok'}},
+                  {'storage': 'PBS1', 'ctime': NOW - 60, 'volid': 'PBS1:backup/vm/104/b', 'vmid': 104, 'size': 1 << 30}]
+bk = call({'action': 'vm', 'host': 'DASH01'})['backup']
+vf = bk['verify']
+check('Verify: offered for the newest backup that was never verified', vf and vf['time'] == NOW - 60 and bk['recent'][0]['verified'] is None, bk)
+check('Verify: without Datastore.Verify the privilege, path and command are named',
+      vf['allowed'] is False and vf['missing'] == ['Datastore.Verify on /datastore/store1'] and "acl update /datastore/store1 DatastoreReader --auth-id 'hyperx-rmm@pbs!rmm'" in vf['command']
+      and 'acl update /datastore/store1 DatastoreReader --auth-id hyperx-rmm@pbs\n' in vf['command'] and '/datastore/store1' in PBSM['perm_paths'], vf)
+
+
+def verify_job(when, actor='chris'):
+    j = call({'action': 'verify', 'host': 'DASH01', 'time': when, 'actor': actor})
+    for _ in range(80):
+        jj = call({'action': 'job', 'id': j['id']}) if j.get('id') else j
+        if jj.get('state') != 'running':
+            break
+        time.sleep(0.1)
+    return j, jj
+
+
+j, jj = verify_job(NOW - 60)
+check('Verify: refused without the privilege, naming it', jj['state'] == 'failed' and 'Datastore.Verify on /datastore/store1' in jj['error'] and 'DatastoreReader' in jj['error'] and not PBSM['verifies'], jj)
+check('Verify: the job belongs to the VM card even when refused', any(x['id'] == j['id'] for x in call({'action': 'vm', 'host': 'DASH01'})['jobs']))
+check('Verify: request must name the backup', 'error' in call({'action': 'verify', 'host': 'DASH01'}) and 'error' in call({'action': 'verify', 'host': 'DASH01', 'time': 'x'}))
+PBSM['perms'] = {'/': {'Datastore.Audit': True, 'Sys.Audit': True}, '/datastore/store1': {'Datastore.Audit': True, 'Datastore.Verify': True, 'Datastore.Read': True}}
+px.PBS_PERMS.clear(); px.BACKUPS.clear()
+vf = call({'action': 'vm', 'host': 'DASH01'})['backup']['verify']
+check('Verify: allowed with DatastoreReader on the datastore', vf['allowed'] is True and vf['missing'] == [] and vf['command'] is None and vf['datastore'] == 'store1', vf)
+_, jj = verify_job(NOW - 3600)
+check('Verify: an older backup than the newest is refused', jj['state'] == 'failed' and 'newer backup' in jj['error'] and not PBSM['verifies'], jj)
+j = call({'action': 'verify', 'host': 'DASH01', 'time': NOW - 60, 'actor': 'chris'})
+check('Verify: job starts', j.get('state') == 'running' and j['kind'] == 'verify', j)
+seen = []
+for _ in range(80):
+    jj = call({'action': 'job', 'id': j['id']})
+    seen.append((jj.get('percent'), jj.get('detail')))
+    if jj['state'] != 'running':
+        break
+    time.sleep(0.1)
+check('Verify: runs on the datastore for exactly that snapshot, even if already verified meanwhile',
+      PBSM['verifies'][-1] == ('store1', {'backup-type': 'vm', 'backup-id': '104', 'backup-time': str(NOW - 60), 'ignore-verified': 'false'}), PBSM['verifies'])
+check('Verify: progress names the file being checked with a total', any(d and 'qemu-server.conf.blob (1 of 2)' in d for _, d in seen) and any(p == 0 for p, _ in seen), seen)
+check('Verify: finishes OK', jj['state'] == 'done' and jj['percent'] == 100 and 'Verified OK' in jj['detail'], jj)
+bk = call({'action': 'vm', 'host': 'DASH01'})['backup']
+check('Verify: card shows the backup as verified and no longer offers the button', bk['recent'][0]['verified'] == 'ok' and bk['verify'] is None, bk)
+check('Verify: result in the audit log', AUDIT and AUDIT[-1][0] == 'backup.verify' and AUDIT[-1][1] == 'chris' and 'DASH01 (VM 104' in AUDIT[-1][2] and AUDIT[-1][3] == 'ok', AUDIT)
+_, jj = verify_job(NOW - 60)
+check('Verify: an already verified backup is refused', jj['state'] == 'failed' and 'already verified' in jj['error'], jj)
+BACKUPS_M[104].append({'storage': 'PBS1', 'ctime': NOW - 30, 'volid': 'PBS1:backup/vm/104/c', 'vmid': 104, 'size': 1 << 30})
+px.BACKUPS.clear(); PBSM['verify_fail'] = True
+_, jj = verify_job(NOW - 30)
+check('Verify: a failed verification is reported with the reason', jj['state'] == 'failed' and 'failed verification' in jj['error'] and 'load failed' in jj['error'], jj)
+check('Verify: failure in the audit log', AUDIT[-1][0] == 'backup.verify' and AUDIT[-1][3] == 'failed', AUDIT)
+check('Verify: card shows the failed verification', call({'action': 'vm', 'host': 'DASH01'})['backup']['recent'][0]['verified'] == 'failed')
+PBSM['verify_fail'] = False
+BACKUPS_M[104].append({'storage': 'PBS1', 'ctime': NOW - 20, 'volid': 'PBS1:backup/vm/104/d', 'vmid': 104, 'size': 1 << 30})
+px.BACKUPS.clear(); PBSM['verify_hold'] = 1.5
+j1 = call({'action': 'verify', 'host': 'DASH01', 'time': NOW - 20, 'actor': 'chris'})
+time.sleep(0.3)
+_, jj = verify_job(NOW - 20)
+check('Verify: one verification per VM at a time', jj['state'] == 'failed' and 'already running' in jj['error'], jj)
+for _ in range(80):
+    if call({'action': 'job', 'id': j1['id']})['state'] != 'running':
+        break
+    time.sleep(0.1)
+PBSM['verify_hold'] = 1.0
+saved_storage = call({'action': 'status'})['backup_storage']
+PVE['storages'].append({'storage': 'offsite', 'type': 'pbs', 'active': 1}); PVE['perms']['/storage/offsite'] = {'Datastore.AllocateSpace': 1, 'Datastore.Audit': 1}
+BACKUPS_M[104].append({'storage': 'offsite', 'ctime': NOW - 10, 'volid': 'offsite:backup/vm/104/e', 'vmid': 104, 'size': 1})
+call({'action': 'settings', 'backup_storage': 'offsite'})
+vf = call({'action': 'vm', 'host': 'DASH01'})['backup']['verify']
+check('Verify: a storage on another backup server is not verified from here', vf['allowed'] is False and 'another backup server' in vf['error'], vf)
+call({'action': 'settings', 'backup_storage': saved_storage or ''})
+PVE['storages'].pop(); PVE['perms'].pop('/storage/offsite'); BACKUPS_M[104].pop()
+BACKUPS_M[104].append({'storage': 'PBS1', 'ctime': NOW - 15, 'volid': 'PBS1:backup/vm/104/g', 'vmid': 104, 'size': 1 << 30})
+call({'action': 'pbs_forget', 'actor': 'chris'})
+vf = call({'action': 'vm', 'host': 'DASH01'})['backup']
+check('Verify: without a connected backup server the card says how to connect it', 'Connect Proxmox Backup Server' in ((vf['verify'] or {}).get('error') or ''), vf)
+r = call({'action': 'pbs_setup', 'endpoint': PEP, 'token_id': PBS_TOKEN, 'secret': PBS_SECRET, 'trust': {PEP: FP}})
+check('PBS: connect again after the verify checks', r.get('ok'), r)
+PVE['perms'] = saved_perms
+
 # ------------------------------------------------------------------------------------------- installed Ops server
 ops4_src = ops_file('ops4.py').read_text()
 check('Ops relays the wizard actions', "'pbs_setup','pbs_forget')" in ops4_src)
 js = (WEB / 'proxmox.js').read_text()
 check('UI makes no external requests', not re.search(r'https?://', js) and 'eval(' not in js and 'innerHTML' not in js)
 check('UI has no browser confirm() (uses its own popup)', 'confirm(' not in js and 'Delete all snapshots' in js)
+check('UI: Verify Backup Now is a change control (hidden from Read-only) that names the backup', 'ch(snapBtn,bkBtn,vfBtn,allBtn' in js and "action:'verify',host:d.host,time:vf.time" in js and 'Verify Backup Now' in js)
+check('Ops relays Verify Backup Now', "'verify'" in ops4_src.split('PROXMOX_POST=')[1].split(')')[0])
 check('UI calls only /api/proxmox', set(re.findall(r"'/api/[a-z-]+", js)) == {"'/api/proxmox"}, set(re.findall(r"'/api/[a-z-]+", js)))
 ops4 = load('hx_ops4_px_under_test', ops_file('ops4.py'), [REPO / 'src' / 'ops'])
 ops4.PROXMOX_SOCK = px.SOCK
@@ -750,6 +875,17 @@ for _ in range(60):
 check('Backup now works through the installed Ops as the signed-in user (no Ops change)', st == 200 and jj.get('state') == 'done' and 'by chris' in BACKUPS_M[110][-1]['notes'], (st, d, jj))
 st, d = req('POST', '/api/proxmox', ADMIN, {'action': 'pbs_setup', 'endpoint': PEP, 'token_id': PBS_TOKEN, 'secret': PBS_SECRET, 'trust': {PEP: FP}, 'save': False})
 check('Wizard: PBS test through Ops', st == 200 and d.get('tested') is True, (st, d))
+BACKUPS_M[104].append({'storage': 'PBS1', 'ctime': NOW - 5, 'volid': 'PBS1:backup/vm/104/f', 'vmid': 104, 'size': 1 << 30})
+PVE['perms'] = {'/': {'Sys.Audit': 1}, '/vms': {'VM.Audit': 1, 'VM.Snapshot': 1, 'VM.Backup': 1}, '/storage/PBS1': {'Datastore.AllocateSpace': 1, 'Datastore.Audit': 1}}
+px.PERMS.update(at=0, data=None); px.BACKUPS.clear()
+st, d = req('POST', '/api/proxmox', ADMIN, {'action': 'verify', 'host': 'DASH01', 'time': NOW - 5})
+for _ in range(80):
+    st2, jj = req('GET', '/api/proxmox/job?id=' + d['id'], ADMIN)
+    if jj.get('state') != 'running':
+        break
+    time.sleep(0.25)
+check('Verify Backup Now works through Ops as the signed-in user', st == 200 and jj.get('state') == 'done' and AUDIT[-1][1] == 'chris' and PBSM['verifies'][-1][1]['backup-time'] == str(NOW - 5), (st, d, jj))
+PVE['perms'] = saved_perms
 check('Wizard: feature report through Ops', req('GET', '/api/proxmox/features', ADMIN)[1]['features'][0]['key'] == 'inventory')
 check('Wizard: Ops serves pxsetup.js', req('GET', '/pxsetup.js', ADMIN)[0] == 200 and req('GET', '/pxsetup.css', ADMIN)[0] == 200)
 check('Wizard: read relay is not reachable from the browser', req('POST', '/api/proxmox', ADMIN, {'action': 'read', 'target': 'pve', 'path': '/version'})[0] == 400)

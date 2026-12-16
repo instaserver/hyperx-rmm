@@ -1,5 +1,5 @@
-// HyperX RMM Proxmox 2.0.0 (port of HyperX Ops Proxmox 1.0.0-1.4.0): Proxmox VM status, snapshots, Backup now and
-// recent backups on the device page; VM and open-snapshot badges in All Devices (refreshed every 12 s); Proxmox VMs
+// HyperX RMM Proxmox 2.0.0 (port of HyperX Ops Proxmox 1.0.0-1.4.0): Proxmox VM status, snapshots, Backup now,
+// recent backups and Verify Backup Now (newest backup never verified by Proxmox Backup Server) on the device page; VM and open-snapshot badges in All Devices (refreshed every 12 s); Proxmox VMs
 // without the agent in All Devices, with Install Agent. Connecting Proxmox is done in the wizard (pxsetup.js).
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
@@ -31,10 +31,14 @@ function render(){const p=panel();if(!p)return;const d=detail;p.replaceChildren(
   if(d.match!=='not_a_vm')p.append(el('div',{class:'px-link'},sel,button('Link',()=>{if(sel.value)act({action:'link',host:d.host,vmid:Number(sel.value)});},'')));
   return;}
  const tone=statusTone[vm.status]||'muted',running=(d.jobs||[]).filter(j=>j.state==='running'),failed=(d.jobs||[]).filter(j=>j.state==='failed');
- const snapBtn=button(running.length?'Working…':'Take snapshot',()=>snapshotForm(),'',vm.template?'Templates cannot be snapshotted here':'Disk snapshot without RAM state');snapBtn.disabled=!!running.length||vm.template||!!vm.lock;
- const allBtn=button('Delete all snapshots',()=>deleteAll(d),'secondary px-danger','Delete every snapshot of this VM');allBtn.disabled=!!running.length||!(d.snapshots||[]).length||!!vm.lock;
- const bk=d.backup||{},bkBtn=button('Backup now',()=>backupNow(d),'',bk.allowed?`Back up to ${bk.storage}`:(bk.missing&&bk.missing.length?'The Proxmox token needs '+bk.missing.join(' and '):bk.error||'No backup storage'));bkBtn.disabled=!!running.length||!bk.allowed||vm.template||!!vm.lock;
- p.append(head('Proxmox VM',...ch(snapBtn,bkBtn,allBtn,d.match==='manual'?button('Unlink',()=>act({action:'link',host:d.host,vmid:'auto'}),'secondary','Go back to matching by name'):null,button('Settings',()=>openSetup()))));
+ // A verification runs on the backup server and does not touch the VM: snapshots and backups stay available meanwhile.
+ const busy=running.filter(j=>j.kind!=='verify'),verifying=running.find(j=>j.kind==='verify');
+ const snapBtn=button(busy.length?'Working…':'Take snapshot',()=>snapshotForm(),'',vm.template?'Templates cannot be snapshotted here':'Disk snapshot without RAM state');snapBtn.disabled=!!busy.length||vm.template||!!vm.lock;
+ const allBtn=button('Delete all snapshots',()=>deleteAll(d),'secondary px-danger','Delete every snapshot of this VM');allBtn.disabled=!!busy.length||!(d.snapshots||[]).length||!!vm.lock;
+ const bk=d.backup||{},bkBtn=button('Backup now',()=>backupNow(d),'',bk.allowed?`Back up to ${bk.storage}`:(bk.missing&&bk.missing.length?'The Proxmox token needs '+bk.missing.join(' and '):bk.error||'No backup storage'));bkBtn.disabled=!!busy.length||!bk.allowed||vm.template||!!vm.lock;
+ const vf=bk.verify,vfBtn=vf?button(verifying?'Verifying…':'Verify Backup Now',()=>verifyNow(d),'',vf.allowed?`Verify the backup of ${when(vf.time)} on Proxmox Backup Server`:(vf.missing&&vf.missing.length?'The Proxmox Backup Server token needs '+vf.missing.join(' and '):vf.error||'Cannot verify from here')):null;
+ if(vfBtn)vfBtn.disabled=!!running.length||!vf.allowed;
+ p.append(head('Proxmox VM',...ch(snapBtn,bkBtn,vfBtn,allBtn,d.match==='manual'?button('Unlink',()=>act({action:'link',host:d.host,vmid:'auto'}),'secondary','Go back to matching by name'):null,button('Settings',()=>openSetup()))));
  const cpu=typeof vm.cpu==='number'?Math.round(vm.cpu*100)+'%':'—',mem=vm.maxmem?`${bytes(vm.mem)} / ${bytes(vm.maxmem)}`:'—';
  p.append(el('dl',{class:'px-facts'},
   el('div',{},el('dt',{text:'Status'}),el('dd',{},el('span',{class:'px-pill px-'+tone,text:vm.status+(vm.lock?' · '+vm.lock:'')}))),
@@ -46,13 +50,16 @@ function render(){const p=panel();if(!p)return;const d=detail;p.replaceChildren(
   el('div',{},el('dt',{text:'Last backup'}),el('dd',{text:bk.last?when(bk.last):(bk.storage?'None on '+bk.storage:'—'),title:bk.storage?'On '+bk.storage:null}))));
  if(bk.missing&&bk.missing.length)p.append(note(`Backup now needs more Proxmox rights for the token: ${bk.missing.join(' and ')}. Integrations › Proxmox shows the one command that adds them.`,'px-warn'));
  else if(bk.error)p.append(note('Backup: '+bk.error,'px-warn'));
+ if(vf&&vf.missing&&vf.missing.length){p.append(note(`The newest backup (${when(vf.time)}) was never verified. Verify Backup Now needs ${vf.missing.join(' and ')} for the Proxmox Backup Server token (the DatastoreReader role on that datastore). Run this in the backup server shell (Administration › Shell):`,'px-warn'));if(vf.command)p.append(el('pre',{class:'px-cmd',text:vf.command}));}
+ else if(vf&&!vf.allowed&&vf.error)p.append(note(`The newest backup (${when(vf.time)}) was never verified. Verify Backup Now: ${vf.error}.`,'px-foot'));
  if(d.match==='name'||d.match==='manual')p.lastChild.title=d.match==='name'?'Matched by VM name':'Linked manually';
  const form=el('form',{class:'px-snapform',id:'px-snapform',hidden:true,onsubmit:e=>{e.preventDefault();const n=$('px-note-in').value.trim();form.hidden=true;act({action:'snapshot',host:d.host,note:n},true);}},
   el('input',{id:'px-note-in',maxlength:'160',placeholder:'Note (optional), e.g. before upgrading SQL','aria-label':'Snapshot note'}),el('button',{type:'submit',class:'button px-btn',text:'Take snapshot'}),button('Cancel',()=>{form.hidden=true;}));
  p.append(form);
- for(const j of running){if(j.kind==='backup'){const pct=typeof j.percent==='number'?j.percent:null;const row=el('div',{class:'px-progress'},note(`Backing up to ${j.snapshot||'PBS'}… ${pct!=null?pct+'%':''}${j.detail&&pct!=null?' · '+j.detail:''}`,'px-busy'),el('div',{class:'px-bar'},el('span',{style:`width:${pct||0}%`})));p.append(row);}else p.append(note(`${j.kind==='delete'?'Deleting':'Taking'} snapshot ${j.snapshot||''}…`,'px-busy'));}
+ for(const j of running){if(j.kind==='verify'){const pct=typeof j.percent==='number'?j.percent:null;p.append(el('div',{class:'px-progress'},note(`Verifying the backup of ${when(j.backup)} on Proxmox Backup Server… ${pct!=null?pct+'%':''}${j.detail?(pct!=null?' · ':'')+j.detail:''}`,'px-busy'),el('div',{class:'px-bar'},el('span',{style:`width:${pct||0}%`}))));}else if(j.kind==='backup'){const pct=typeof j.percent==='number'?j.percent:null;const row=el('div',{class:'px-progress'},note(`Backing up to ${j.snapshot||'PBS'}… ${pct!=null?pct+'%':''}${j.detail&&pct!=null?' · '+j.detail:''}`,'px-busy'),el('div',{class:'px-bar'},el('span',{style:`width:${pct||0}%`})));p.append(row);}else p.append(note(`${j.kind==='delete'?'Deleting':'Taking'} snapshot ${j.snapshot||''}…`,'px-busy'));}
  for(const j of (d.jobs||[]).filter(j=>j.kind==='backup'&&j.state==='done'))p.append(note(`Backup to ${j.snapshot} finished. ${j.detail||''}`,'px-good'));
- for(const j of failed)p.append(note(`${j.kind==='delete'?'Delete':j.kind==='backup'?'Backup':'Snapshot'} failed: ${j.error}`,'px-bad'));
+ for(const j of (d.jobs||[]).filter(j=>j.kind==='verify'&&j.state==='done'))p.append(note(`Backup of ${when(j.backup)} verified on Proxmox Backup Server. ${j.detail||''}`,'px-good'));
+ for(const j of failed)p.append(note(`${j.kind==='delete'?'Delete':j.kind==='backup'?'Backup':j.kind==='verify'?'Verify':'Snapshot'} failed: ${j.error}`,'px-bad'));
  const snaps=d.snapshots||[];
  const table=el('table',{class:'px-snaps'},el('thead',{},el('tr',{},el('th',{text:'Snapshot'}),el('th',{text:'Taken'}),el('th',{text:'Description'}),el('th',{text:''}))),
   el('tbody',{},...snaps.map(s=>el('tr',{},el('td',{},el('span',{class:'px-mono',text:s.name+(s.vmstate?' (with RAM)':'')}),autoNote(s)),el('td',{text:when(s.time)}),el('td',{class:'px-desc',text:s.description||'—',title:s.description||null}),
@@ -60,12 +67,13 @@ function render(){const p=panel();if(!p)return;const d=detail;p.replaceChildren(
  p.append(snaps.length?el('div',{class:'px-tablewrap'},table):note('No snapshots yet.'));
  if(bk.storage){const rb=bk.recent||[],vt={ok:['Verified','good'],failed:['Verify failed','bad']};
   const btable=el('table',{class:'px-snaps px-backups'},el('thead',{},el('tr',{},el('th',{text:`Backup on ${bk.storage}`}),el('th',{text:'Size'}),el('th',{text:'Verified'}),el('th',{text:'Note'}))),
-   el('tbody',{},...rb.map(b=>{const v=vt[b.verified]||[b.verified?b.verified:'Not yet','muted'];return el('tr',{},el('td',{},el('span',{text:when(b.time)}),b.protected?el('span',{class:'px-tag',text:'protected',title:'Protected in Proxmox: not removed by pruning'}):''),el('td',{text:bytes(b.size)}),el('td',{},el('span',{class:'px-pill px-'+v[1],text:v[0]})),el('td',{class:'px-desc',text:b.notes||'—',title:b.notes||null}));})));
+   el('tbody',{},...rb.map(b=>{const v=verifying&&verifying.backup===b.time&&!b.verified?['Verifying…','warn']:vt[b.verified]||[b.verified?b.verified:'Not yet','muted'];return el('tr',{},el('td',{},el('span',{text:when(b.time)}),b.protected?el('span',{class:'px-tag',text:'protected',title:'Protected in Proxmox: not removed by pruning'}):''),el('td',{text:bytes(b.size)}),el('td',{},el('span',{class:'px-pill px-'+v[1],text:v[0]})),el('td',{class:'px-desc',text:b.notes||'—',title:b.notes||null}));})));
   p.append(rb.length?el('div',{class:'px-tablewrap px-backwrap'},btable):note(`No backups of this VM on ${bk.storage} yet.`));
   if((bk.count||0)>rb.length)p.append(note(`Showing the newest ${rb.length} of ${bk.count} backups. The rest are in Proxmox › ${bk.storage}.`,'px-foot'));}
  p.append(note(`Snapshot before patching: ${d.prepatch?`on, keeps ${d.keep===1?'1 snapshot':'the newest '+d.keep}, ${d.cleanup?`deleted ${d.cleanup>=60&&d.cleanup%60===0?(d.cleanup/60)+(d.cleanup===60?' hour':' hours'):d.cleanup+' minutes'} after the update`:'not deleted automatically'}`:'off'}. Rollback to a snapshot is done in Proxmox.`,'px-foot'));}
 function autoNote(s){if(s.auto_delete)return el('small',{class:'px-auto'+(s.auto_error?' px-warn':''),text:`Deletes automatically at ${new Date(s.auto_delete*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}${new Date(s.auto_delete*1000).toDateString()!==new Date().toDateString()?' '+new Date(s.auto_delete*1000).toLocaleDateString():''}${s.auto_error?' (last try failed, retrying)':''}`,title:s.auto_error||s.auto_reason||null});if(s.auto_reason&&s.auto_reason.startsWith('kept'))return el('small',{class:'px-auto px-warn',text:s.auto_reason[0].toUpperCase()+s.auto_reason.slice(1)});return null;}
 async function backupNow(d){const bk=d.backup||{};if(await ask(`Back up VM ${d.vm.vmid} now?`,[note(`${d.vm.name||'The VM'} is backed up to ${bk.storage} in snapshot mode: it keeps running. This can take a while; progress shows in this card.`)],'Start backup',true))act({action:'snapshot',backup:true,host:d.host},true);}
+async function verifyNow(d){const vf=(d.backup||{}).verify;if(!vf)return;if(await ask(`Verify the newest backup of VM ${d.vm.vmid}?`,[note(`Proxmox Backup Server reads every chunk of the backup of ${when(vf.time)} on ${vf.datastore||d.backup.storage} and checks it. The VM is not touched. A large backup can take a while; progress and the result show in this card.`)],'Verify backup',true))act({action:'verify',host:d.host,time:vf.time},true);}
 async function deleteAll(d){const snaps=d.snapshots||[];if(!snaps.length)return;const list=el('ul',{class:'px-asklist'},...snaps.map(s=>el('li',{},el('span',{class:'px-mono',text:s.name}),el('small',{text:' '+when(s.time)+(s.ours?'':' · made in Proxmox')}))));
  if(await ask(`Delete all ${snaps.length} snapshot${snaps.length>1?'s':''} of VM ${d.vm.vmid}?`,[note(`Every snapshot of ${d.vm.name||'this VM'} is deleted in Proxmox, including ones made there by hand. This cannot be undone.`),list],`Delete ${snaps.length} snapshot${snaps.length>1?'s':''}`))act({action:'delete',all:true,host:d.host,names:snaps.map(s=>s.name)},true);}
 function ask(title,body,okText,safe){return new Promise(res=>{let dlg=$('px-ask');if(!dlg){dlg=el('dialog',{id:'px-ask',class:'px-dialog px-askdlg','aria-labelledby':'px-ask-title'});document.body.append(dlg);}
@@ -76,7 +84,7 @@ function ask(title,body,okText,safe){return new Promise(res=>{let dlg=$('px-ask'
 function snapshotForm(){const f=$('px-snapform');if(!f)return;f.hidden=false;$('px-note-in').value='';$('px-note-in').focus();}
 async function act(body,job){try{const r=await post(body);if(job&&r.id)watch(r.id);await load(true);}catch(e){alertLine(e.message);}}
 function alertLine(m){const p=panel();if(!p)return;p.querySelector('.px-err')?.remove();const n=note(m,'px-bad px-err');p.querySelector('.px-head')?.after(n);}
-function watch(id){clearTimeout(pollTimer);const tick=async()=>{try{const j=await api('job?id='+encodeURIComponent(id));if(j.state==='running'){if(j.kind==='backup')load(true,true);pollTimer=setTimeout(tick,j.kind==='backup'?4000:2000);return;}}catch{}load(true);};pollTimer=setTimeout(tick,1500);}
+function watch(id){clearTimeout(pollTimer);const tick=async()=>{try{const j=await api('job?id='+encodeURIComponent(id));if(j.state==='running'){if(j.kind==='backup'||j.kind==='verify')load(true,true);pollTimer=setTimeout(tick,j.kind==='backup'||j.kind==='verify'?4000:2000);return;}}catch{}load(true);};pollTimer=setTimeout(tick,1500);}
 async function load(force,fromWatch){const m=HOSTRE.exec(location.hash);if(!m)return;const host=m[1].toUpperCase();if(loading&&!force)return;if(host!==detailHost){detail=null;detailHost=host;render();}loading=true;
  try{const d=await api('vm?host='+encodeURIComponent(host));if(host===detailHost){detail=d;if(!fromWatch&&(d.jobs||[]).some(j=>j.state==='running'))watch(d.jobs.find(j=>j.state==='running').id);}}
  catch(e){if(host===detailHost)detail={error:e.message};}finally{loading=false;}

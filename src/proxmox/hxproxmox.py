@@ -3,8 +3,8 @@
 
 Optional integration. Holds ONE Proxmox VE API token and ONE Proxmox Backup Server API token (each never shown
 again after setup), each scoped by one role for every Proxmox feature HyperX RMM has. Matches agents to their VMs,
-takes and deletes snapshots (also before and after patching), starts backups, lists recent backups, installs the
-agent in VMs through the QEMU guest agent (hxguest.py) and answers read-only cluster, HA, host and backup queries
+takes and deletes snapshots (also before and after patching), starts backups, lists recent backups, verifies the
+newest backup on Proxmox Backup Server when it was never verified (Verify Backup Now), installs the agent in VMs through the QEMU guest agent (hxguest.py) and answers read-only cluster, HA, host and backup queries
 for the dashboard collector.
 
 Runs as its own system user (hxproxmox); the Ops web service, the collector and Command (patch hooks) talk to it
@@ -37,12 +37,16 @@ TOO_MUCH = ('Permissions.Modify', 'Sys.Modify', 'Sys.PowerMgmt', 'VM.Allocate', 
 BACKUP_NEEDED = ('VM.Backup', 'Datastore.AllocateSpace')  # optional: Backup now
 RECENT_BACKUPS = 5  # newest backups of the VM listed in the device card
 BACKUP_TIMEOUT = 12 * 3600
+VERIFY_TIMEOUT = 12 * 3600
+VERIFY_PRIV = 'Datastore.Verify'  # Verify Backup Now: on /datastore/STORE[/NAMESPACE] of the backup server
+VERIFY_ROLE = 'DatastoreReader'   # the smallest built-in backup server role with Datastore.Verify (also Audit and Read)
 STORAGE_ID = re.compile(r'[A-Za-z][A-Za-z0-9_.-]{0,63}\Z')
 PERCENT = re.compile(r'INFO:\s+([0-9]{1,3})% \(([^)]*)\)')
 CACHE_SECONDS = 10
 SNAP_SECONDS = 10      # All Devices: snapshot count per linked VM is at most this old
 SNAP_PARALLEL = 4      # at most this many snapshot lists fetched from Proxmox at once
 TASK_TIMEOUT = 600
+VERIFY_EVERY = 3       # seconds between verify task checks
 LOCK = threading.RLock()
 VM_LOCKS = {}
 JOBS = {}
@@ -621,7 +625,7 @@ def backup_info(c, vm, force=False):
         hit = BACKUPS.get(vm['vmid'])
         if hit and not force and time.time() - hit[0] < 60:
             return hit[1]
-    info = dict(storage=None, storages=[], allowed=False, missing=[], last=None, recent=[], count=0, error=None)
+    info = dict(storage=None, storages=[], allowed=False, missing=[], last=None, recent=[], count=0, error=None, verify=None)
     try:
         perms = my_permissions(c)
         if not has(perms, '/vms/%d' % vm['vmid'], 'VM.Backup'):
@@ -652,6 +656,8 @@ def backup_info(c, vm, force=False):
             info['last'] = found[0]['time'] if found else None
             info['count'] = len(found)
             info['recent'] = found[:RECENT_BACKUPS]
+            if found and not found[0]['verified']:
+                info['verify'] = verify_info(c, vm, info['storage'], found[0]['time'])
     except Error as e:
         info['error'] = str(e)
     with LOCK:
@@ -708,6 +714,170 @@ def backup_now(host, actor, note='', job=None):
 def dur_text(sec):
     m = int(sec // 60)
     return '%d min' % m if m else '%d s' % sec
+
+
+# ---------------------------------------------------------------------------------------------- verify backup now
+# The newest backup of a VM that Proxmox Backup Server never verified can be verified from the device card. Proxmox VE
+# cannot start a verification: the backup server token does it, and needs Datastore.Verify on the datastore (or its
+# namespace). The connector checks that first and names the privilege and the command that adds it.
+PBS_PERMS = {}     # ACL path -> (at, permissions)
+PBS_MAP = {'at': 0, 'key': None, 'rows': None}
+VERIFYING = set()  # vmids with a verification running
+VERIFY_CHECK = re.compile(r'^\s*check (\S+)')
+VERIFY_BAD = re.compile(r'fail|error|corrupt|missing', re.I)
+
+
+def audit_record(action, actor, target, result, detail):
+    """The result of Verify Backup Now in the HyperX RMM audit log (the start is recorded by the dashboard)."""
+    try:
+        import hxaudit
+        hxaudit.record('proxmox', action, actor, '', target, result, detail)
+    except Exception:
+        pass
+
+
+def pbs_storage(c, p, storage):
+    """The Proxmox VE backup storage as the backup server sees it: datastore, namespace, and whether it is this server."""
+    key = (p['endpoint'], storage)
+    with LOCK:
+        if PBS_MAP['key'] == key[0] and PBS_MAP['rows'] is not None and time.time() - PBS_MAP['at'] < 300:
+            rows = PBS_MAP['rows']
+        else:
+            rows = None
+    if rows is None:
+        rows = pbs_storages(c, p)
+        with LOCK:
+            PBS_MAP.update(at=time.time(), key=key[0], rows=rows)
+    return next((s for s in rows if s['storage'] == storage), None)
+
+
+def pbs_acl_path(store, namespace):
+    return '/datastore/' + store + ('/' + namespace.strip('/') if namespace and namespace.strip('/') else '')
+
+
+def pbs_permissions(p, path, force=False):
+    with LOCK:
+        hit = PBS_PERMS.get(path)
+        if hit and not force and time.time() - hit[0] < 300:
+            return hit[1]
+    perms = PBS(p).call('GET', '/access/permissions?' + urllib.parse.urlencode({'path': path}))
+    perms = perms if isinstance(perms, dict) else {}
+    with LOCK:
+        PBS_PERMS[path] = (time.time(), perms)
+    return perms
+
+
+def verify_commands(token_id, path):
+    user = token_id.partition('!')[0]
+    return '\n'.join(['proxmox-backup-manager acl update %s %s --auth-id %s' % (path, VERIFY_ROLE, user),
+                      "proxmox-backup-manager acl update %s %s --auth-id '%s'" % (path, VERIFY_ROLE, token_id)])
+
+
+def verify_info(c, vm, storage, when, force=False):
+    """Can the newest backup (never verified) be verified from here? Names a missing privilege and its command."""
+    v = dict(time=when, allowed=False, missing=[], command=None, error=None, datastore=None)
+    p = pbs_conf(c)
+    if not p:
+        v['error'] = 'Connect Proxmox Backup Server (Integrations › Proxmox) to verify backups from here'
+        return v
+    try:
+        st = pbs_storage(c, p, storage)
+        if not st or not st['ours'] or not st['datastore']:
+            v['error'] = 'The backup storage %s is on another backup server than the connected one (%s)' % (storage, p['endpoint'])
+            return v
+        path = pbs_acl_path(st['datastore'], st['namespace'])
+        v['datastore'] = st['datastore']
+        if not has(pbs_permissions(p, path, force), path, VERIFY_PRIV):
+            v['missing'] = ['%s on %s' % (VERIFY_PRIV, path)]
+            v['command'] = verify_commands(p['token_id'], path)
+        v['allowed'] = not v['missing']
+    except Error as e:
+        v['error'] = str(e)
+    return v
+
+
+def verify_now(host, when, actor, job=None):
+    """Verify the newest backup of the VM on Proxmox Backup Server, when it was never verified."""
+    c = load()
+    host, vm, how = resolve(host)
+    need(vm is not None, '%s is not linked to a Proxmox VM' % host)
+    if job:
+        job.update(vmid=vm['vmid'], node=vm['node'], backup=when, percent=None, detail='Checking')
+    info = backup_info(c, vm, force=True)
+    need(info['storage'] and info['recent'], info['error'] or 'No backup of this VM to verify')
+    need(info['recent'][0]['time'] == when, 'A newer backup of this VM is listed now; reload the page and try again')
+    need(not info['recent'][0]['verified'], 'This backup was already verified (%s)' % info['recent'][0]['verified'])
+    p = pbs_conf(c)
+    v = verify_info(c, vm, info['storage'], when, force=True)
+    need(not v['missing'], 'The Proxmox Backup Server token needs %s (the %s role). Run on the backup server: %s'
+         % (' and '.join(v['missing']), VERIFY_ROLE, v['command'].replace('\n', ' ; ') if v['command'] else ''))
+    need(v['allowed'], v['error'] or 'This backup cannot be verified from here')
+    st = pbs_storage(c, p, info['storage'])
+    btype = 'ct' if vm['type'] == 'lxc' else 'vm'
+    label = time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(when))
+    target = '%s (VM %d, backup %s)' % (host, vm['vmid'], label)
+    with LOCK:
+        need(vm['vmid'] not in VERIFYING, 'A verification of this VM\'s backup is already running')
+        VERIFYING.add(vm['vmid'])
+    started = time.time()
+    try:
+        if job:
+            job.update(snapshot=info['storage'], detail='Starting')
+        pbs = PBS(p)
+        files = 0
+        try:
+            q_ns = ('&ns=' + q(st['namespace'])) if st['namespace'] else ''
+            snaps = pbs.call('GET', '/admin/datastore/%s/snapshots?backup-type=%s&backup-id=%d%s' % (q(st['datastore']), btype, vm['vmid'], q_ns))
+            row = next((x for x in snaps or [] if isinstance(x, dict) and x.get('backup-time') == when), None)
+            names = [f.get('filename') if isinstance(f, dict) else f for f in (row or {}).get('files') or []]
+            files = sum(1 for n in names if isinstance(n, str) and n not in ('index.json.blob', 'client.log.blob'))
+        except Error:
+            pass  # progress then shows the file being checked without a total
+        form = {'backup-type': btype, 'backup-id': str(vm['vmid']), 'backup-time': str(int(when)), 'ignore-verified': 'false'}
+        if st['namespace']:
+            form['ns'] = st['namespace']
+        log('Verify start host=%s vm=%d store=%s backup=%d actor=%s' % (host, vm['vmid'], st['datastore'], when, clean(actor, 64)))
+        upid = str(pbs.call('POST', '/admin/datastore/%s/verify' % q(st['datastore']), form))
+        need(upid.startswith('UPID:'), 'Proxmox Backup Server did not start the verification')
+        end = time.monotonic() + VERIFY_TIMEOUT
+        status = None
+        lines = []
+        while time.monotonic() < end:
+            time.sleep(VERIFY_EVERY)
+            try:
+                lines = [str((x or {}).get('t', '')) for x in pbs.call('GET', '/nodes/localhost/tasks/%s/log?start=0&limit=1000' % q(upid)) or []]
+            except Error:
+                pass
+            checked = [m[1] for m in (VERIFY_CHECK.match(x) for x in lines) if m]
+            if job and checked:
+                n = len(checked)
+                job.update(percent=min(99, int(100 * (n - 1) / files)) if files >= n else None,
+                           detail=clean('Checking %s' % checked[-1] + (' (%d of %d)' % (n, files) if files >= n else ''), 80))
+            st_ = pbs.call('GET', '/nodes/localhost/tasks/%s/status' % q(upid))
+            if isinstance(st_, dict) and st_.get('status') == 'stopped':
+                status = str(st_.get('exitstatus') or '')
+                break
+        need(status is not None, 'The verification did not finish within %d hours; check the task in Proxmox Backup Server' % (VERIFY_TIMEOUT // 3600))
+        with LOCK:
+            BACKUPS.pop(vm['vmid'], None)
+        took = dur_text(time.time() - started)
+        if status != 'OK' and not status.startswith('WARNINGS'):
+            why = next((clean(x, 160).strip() for x in reversed(lines) if VERIFY_BAD.search(x) and 'please check the log' not in x), '')
+            log('Verify failed host=%s vm=%d status=%s' % (host, vm['vmid'], clean(status, 120)))
+            audit_record('backup.verify', clean(actor, 64), target, 'failed', {'datastore': st['datastore'], 'status': clean(status, 160), 'seconds': int(time.time() - started)})
+            raise Error('The backup of %s failed verification: %s%s. See the verify task in Proxmox Backup Server.' % (label, clean(status, 160), ' (' + why + ')' if why else ''))
+        log('Verify done host=%s vm=%d seconds=%d' % (host, vm['vmid'], time.time() - started))
+        audit_record('backup.verify', clean(actor, 64), target, 'ok', {'datastore': st['datastore'], 'status': clean(status, 160), 'seconds': int(time.time() - started)})
+        if job:
+            job.update(percent=100, detail='Verified OK in %s' % took + (' (%s)' % clean(status, 60) if status != 'OK' else ''))
+        return dict(host=host, vmid=vm['vmid'], verified='ok')
+    except Error as e:
+        if 'failed verification' not in str(e):
+            audit_record('backup.verify', clean(actor, 64), target, 'error', {'error': clean(e, 200)})
+        raise
+    finally:
+        with LOCK:
+            VERIFYING.discard(vm['vmid'])
 
 
 # ---------------------------------------------------------------------------------------------- one token, every feature
@@ -769,7 +939,8 @@ def pbs_commands(token_id=None):
                           "proxmox-backup-manager acl update / Audit --auth-id '%s'" % t]),
         update='\n'.join(['proxmox-backup-manager acl update / Audit --auth-id %s' % user,
                           "proxmox-backup-manager acl update / Audit --auth-id '%s'" % t]),
-        role='Audit', privileges='Datastore.Audit,Sys.Audit', path='/', user=user, token=t)
+        role='Audit', privileges='Datastore.Audit,Sys.Audit', path='/', user=user, token=t,
+        verify=verify_commands(t, '/datastore/DATASTORE'), verify_role=VERIFY_ROLE, verify_privilege=VERIFY_PRIV)
 
 
 def feature_report(perms, major):
@@ -899,17 +1070,24 @@ class PBS:
         self.p = p
         self.timeout = timeout
 
-    def call(self, method, path):
+    def call(self, method, path, form=None):
         h, port = split(self.p['endpoint'])
         conn = PinnedHTTPS(h, port, self.p.get('pin'), self.timeout)
         try:
-            conn.request(method, '/api2/json' + path, headers={'Authorization': 'PBSAPIToken=%s:%s' % (self.p['token_id'], self.p['secret']), 'Accept': 'application/json'})
+            headers = {'Authorization': 'PBSAPIToken=%s:%s' % (self.p['token_id'], self.p['secret']), 'Accept': 'application/json'}
+            body = None
+            if form is not None:
+                body = urllib.parse.urlencode(form).encode()
+                headers['Content-Type'] = 'application/x-www-form-urlencoded'
+            conn.request(method, '/api2/json' + path, body=body, headers=headers)
             r = conn.getresponse()
             raw = r.read(24 * 1024 * 1024 + 1)
             need(len(raw) <= 24 * 1024 * 1024, 'Proxmox Backup Server answer too large')
             if r.status == 401:
                 raise Error('Proxmox Backup Server refused the API token (401). Check the token ID and secret.')
             if r.status == 403:
+                if method != 'GET':
+                    raise Error('The Proxmox Backup Server token lacks permission for this (403: %s).' % clean(r.reason, 120))
                 raise Error('The Proxmox Backup Server token lacks permission for this (403). Give it the Audit role on /.')
             if r.status >= 400:
                 try:
@@ -992,6 +1170,8 @@ def pbs_setup(d, actor):
     save(c)
     with LOCK:
         BACKUPS.clear()
+        PBS_PERMS.clear()
+        PBS_MAP.update(at=0, rows=None)
     log('Proxmox Backup Server connected token=%s endpoint=%s actor=%s' % (token_id, ep, clean(actor, 64)))
     return result
 
@@ -1000,6 +1180,10 @@ def pbs_forget(actor):
     c = load()
     c.pop('pbs', None)
     save(c)
+    with LOCK:
+        BACKUPS.clear()
+        PBS_PERMS.clear()
+        PBS_MAP.update(at=0, rows=None)
     log('Proxmox Backup Server token removed from HyperX RMM actor=%s' % clean(actor, 64))
     return dict(ok=True)
 
@@ -1285,6 +1469,11 @@ def handle(d, peer_uid):
         note = clean(d.get('note', ''), 120)
         resolve(d.get('host'))
         return start_job('backup', lambda h, a2, n, job: backup_now(h, a2, n, job=job), d.get('host'), actor, note)
+    if a == 'verify':
+        when = d.get('time')
+        need(type(when) is int and 0 < when < 2 ** 40, 'Name the backup to verify')
+        resolve(d.get('host'))
+        return start_job('verify', lambda h, w, a2, job: verify_now(h, w, a2, job=job), d.get('host'), when, actor)
     if a == 'snapshot':
         note = clean(d.get('note', ''), 160)
         if d.get('wait'):
