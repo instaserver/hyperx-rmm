@@ -75,13 +75,16 @@ DIRS = {
     pathlib.Path('/var/lib/hxsentinel/.ssh'): ('hxsentinel', 'hxsentinel', 0o700),
     pathlib.Path('/var/lib/hxsentinel/inbox'): ('hxsentinel', 'hxsentinel', 0o700),
     LIBEXEC: ('root', 'root', 0o755),
+    ETC / 'backup': ('root', 'root', 0o700),                       # self-backup key and settings
+    VAR / 'self-backup': ('root', 'root', 0o755),                  # self-backup status (no secrets)
+    pathlib.Path('/var/backups/hyperx-rmm'): ('root', 'root', 0o700),  # self-backup archives
 }
 
 # Services that run once setup has finished, in start order. hyperx-rmm-setup runs only until then.
 SERVICES = ('hxops-identity.service', 'hyperx-rmm-collect.timer', 'hyperx-rmm-ops.service', 'hxagent-fleet.timer',
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
-            'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer')
+            'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 
@@ -316,6 +319,7 @@ def install(src):
     install_units_and_commands(src)
     write(SBIN / 'hyperx-rmm-setup-url', f'#!/bin/sh\nexec /usr/bin/python3 {OPT}/installer/provision.py setup-url\n', mode=0o755)
     keygen()
+    run('/usr/bin/python3', '-I', str(OPT / 'common' / 'hxbackup.py'), 'init')   # the self-backup key, once
     ensure_npm()
     if (SETUP / 'complete').exists():
         # An upgrade: restart what was running so new program files take effect, and start services that are new in

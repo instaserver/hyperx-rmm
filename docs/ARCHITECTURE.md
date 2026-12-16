@@ -46,6 +46,12 @@ Proxmox VE, HA and Proxmox Backup Server endpoints are stored by the Proxmox con
 the wizard at Ops › Integrations › Proxmox VE & Backup Server (Administration › Proxmox status shows it read-only). With none configured, Ops shows "Not configured" and everything else
 works. See [PROXMOX.md](PROXMOX.md).
 
+## Self-backup
+
+`hyperx-rmm-backup.timer` writes a nightly encrypted archive of `/etc/hyperx-rmm`, `/var/lib/hyperx-rmm`, the agent
+SSH keys and the SSH host keys to `/var/backups/hyperx-rmm`, optionally copied to S3, Synology or Proxmox Backup
+Server. Sentinel raises an incident when it fails or gets old. See [BACKUP.md](BACKUP.md).
+
 ## Software inventory and vulnerabilities
 
 Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` (every 15 minutes, `ops/vuln/hxvuln.py`)

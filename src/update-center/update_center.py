@@ -14,6 +14,7 @@ from identity_session import identity as ops_identity, read_only as ops_read_onl
 import releases as RL
 import hxsettings as HXS
 import hxnetworks
+import backup_api as BK
 import hxnotify
 import hxprobes, hxhistory
 import hxalerts
@@ -131,6 +132,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
             if path == '/updates/api/networks':
                 self.networks(post, actor); return
+            if path == '/updates/api/backup':
+                self.backup(post, actor); return
             if path in ('/updates/api/notifications', '/updates/api/notifications/test'):
                 self.notifications(post, path, actor); return
             if path in ('/updates/api/probes', '/updates/api/history'):
@@ -188,6 +191,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(200, dict(hxnotify.public(cfg), held=hxnotify.held_counts(), channels_order=list(hxnotify.CHANNELS)))
 
 
+    def backup(self, post, actor):
+        """Administration › Backups: self-backup status, Back up now, settings and copy targets (backup_api)."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        data = {}
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            data = self.data()
+        try:
+            status, body = BK.handle(post, data, actor)
+        except (BK.B.Problem, BK.T.Problem) as e:
+            raise Error(str(e)) from None
+        self.reply(status, body)
+
     def monitoring(self, post, actor, path):
         """Uptime probes (/etc/hyperx-rmm/probes.json) and Settings -> Metric history (/etc/hyperx-rmm/history.json).
         Every signed-in user may read them; Read-only users are refused a change (and a test run) before this runs."""
@@ -213,6 +229,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise Error(str(e)) from None
         self.reply(200, {'probes': cfg['probes'], 'error': cfg.get('error'), 'can_edit': not ops_read_only(actor),
                          'limits': {'probes': hxprobes.MAX_PROBES, 'intervals': hxprobes.INTERVALS}, 'cert_rules': hxprobes.cert_rules({})})
+
     def alerts(self, post, actor):
         """Settings -> Warnings & thresholds and a VM's expected replication interval (/etc/hyperx-rmm/alerts.json).
         Every signed-in user may read it; Read-only users are refused a change before this runs."""

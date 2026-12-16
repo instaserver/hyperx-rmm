@@ -1,0 +1,11 @@
+/* Administration › Backups */
+#hx-bk-kpis{margin:6px 0 4px}
+#hx-bk-kpis .value{font-size:clamp(18px,1.8vw,26px)}
+.hx-bk-field{display:block;margin:12px 0}
+.hx-bk-field strong{display:block;font-size:13px;margin-bottom:6px}
+.hx-bk-field input{width:100%;max-width:460px}
+.hx-bk-target{display:flex;flex-direction:column;gap:8px}
+.hx-bk-target .hx-actions{margin-top:auto}
+.hx-bk-code{margin:8px 0 14px;padding:12px 14px;border:1px solid #31485d;background:#07121e;border-radius:8px;color:#bcf2d8;font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#hx-bk-status:empty,#hx-bk-wstatus:empty{display:none}
+#hx-bk-cert{margin-top:12px}
