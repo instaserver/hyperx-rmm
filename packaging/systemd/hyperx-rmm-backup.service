@@ -14,4 +14,4 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 PrivateTmp=yes
 PrivateDevices=yes
-ReadWritePaths=/var/lib/hyperx-rmm /var/backups/hyperx-rmm /etc/hyperx-rmm
+ReadWritePaths=/var/lib/hyperx-rmm /var/backups/hyperx-rmm /etc/hyperx-rmm -/var/lib/hxstandby/outbox

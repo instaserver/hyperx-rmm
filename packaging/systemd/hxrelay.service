@@ -1,0 +1,29 @@
+[Unit]
+Description=HyperX RMM agent relay hub (links from relay agents at remote sites, to the local SSH server)
+After=network-online.target ssh.service
+Wants=network-online.target
+[Service]
+# Reads the agent registry to check a relay's signature; writes only the relay status (High availability page).
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/command/relay_hub.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+InaccessiblePaths=-/etc/hyperx-rmm/ops -/etc/hyperx-rmm/update-center -/etc/hyperx-rmm/agent-release -/etc/hyperx-rmm/integrations -/etc/hyperx-rmm/backup -/etc/hyperx-rmm/vault
+ReadWritePaths=/var/lib/hyperx-rmm/ha
+[Install]
+WantedBy=multi-user.target

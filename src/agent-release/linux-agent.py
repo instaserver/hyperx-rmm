@@ -4,8 +4,46 @@ BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].
 IS_PVE=pathlib.Path('/usr/bin/pveversion').is_file()
 ENV={**os.environ,'LC_ALL':'C','DEBIAN_FRONTEND':'noninteractive'}
 def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()
+# HX ENDPOINTS 1.0: the server sends, over the authenticated command channel, the ordered addresses this agent may use:
+# its site relay, the primary, then fallback servers (a warm standby). Every one must present this server's pinned
+# host key (HostKeyAlias), so a relay or a standby restored from the self-backup is the only thing that can answer.
+SERVERS=BASE/'servers.json';SERVERS_STATE=BASE/'servers-state.json'
+def endpoint_ok(h,p):
+    import re
+    return isinstance(h,str) and bool(re.fullmatch(r'[a-z0-9][a-z0-9.:-]{0,252}',h)) and type(p) is int and 1<=p<=65535
+def endpoints():
+    try:
+        lst=[(e['host'],e['port']) for e in json.loads(SERVERS.read_text())['servers']][:6]
+        if not lst or not all(endpoint_ok(h,p) for h,p in lst):raise ValueError('Invalid server list')
+    except (OSError,ValueError,KeyError,TypeError):lst=[('__HX_SERVER__',22)]
+    try:
+        st=json.loads(SERVERS_STATE.read_text());last=(st['host'],st['port'])
+        # Stay on the address that answered last for ten minutes, then try the preferred one again.
+        if last in lst and 0<=time.time()-st['at']<600:lst=[last]+[x for x in lst if x!=last]
+    except (OSError,ValueError,KeyError,TypeError):pass
+    return lst
+def remember_endpoint(e,preferred):
+    try:
+        if e==preferred:SERVERS_STATE.unlink(missing_ok=True)
+        else:atomic_json(SERVERS_STATE,{'host':e[0],'port':e[1],'at':time.time()})
+    except OSError:pass
+def ssh_call(key,data,connect=10,timeout=40):
+    # ssh exits 255 when it cannot connect or log in: try the next address. Any other failure is the server's answer.
+    lst=endpoints();preferred=None
+    try:preferred=[(e['host'],e['port']) for e in json.loads(SERVERS.read_text())['servers']][0]
+    except (OSError,ValueError,KeyError,TypeError,IndexError):preferred=('__HX_SERVER__',22)
+    err=None
+    for e in lst[:4]:
+        args=['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','HostKeyAlias=__HX_SERVER__','-o','ConnectTimeout=%d'%connect,'-o','ClearAllForwardings=yes','-i',str(key),'-p',str(e[1]),'hxsentinel@'+e[0]]
+        r=subprocess.run(args,input=data,capture_output=True,timeout=timeout)
+        if r.returncode==255:err=subprocess.CalledProcessError(255,args[:1],r.stdout,r.stderr);continue
+        remember_endpoint(e,preferred)
+        if r.returncode:raise subprocess.CalledProcessError(r.returncode,args[:1],r.stdout,r.stderr)
+        return r.stdout
+    raise err or RuntimeError('No server address')
 def send(key,obj):
-    subprocess.run(['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','ConnectTimeout=10','-o','ClearAllForwardings=yes','-i',str(key),'hxsentinel@__HX_SERVER__'],input=json.dumps(obj).encode(),timeout=40,check=True)
+    out=ssh_call(key,json.dumps(obj).encode())
+    if out:sys.stdout.write(out.decode('utf-8','replace')[:400]);sys.stdout.flush()
 def ensure():
     key=BASE/'id_ed25519'; boot=BASE/'bootstrap'
     if not key.exists(): subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-f',str(key)],check=True,timeout=20)
@@ -490,8 +528,7 @@ def inventory():
 COMMAND_PUB='__HX_COMMAND_PEM_B64__'
 def command_transport(key,obj):
     obj.update(host=HOST,kind='linux')
-    args=['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','ConnectTimeout=6','-o','ClearAllForwardings=yes','-i',str(key),'hxsentinel@__HX_SERVER__']
-    raw=subprocess.run(args,input=json.dumps(obj).encode(),capture_output=True,check=True,timeout=65 if obj.get('mode')=='command_wait' else 15).stdout
+    raw=ssh_call(key,json.dumps(obj).encode(),6,65 if obj.get('mode')=='command_wait' else 15)
     if len(raw)>65536:raise ValueError('Command response too large')
     return json.loads(raw)
 def verify_command(env,now):
@@ -522,6 +559,7 @@ def valid_action(action):
     if action.startswith(('patch_install:','patch_reboot:')):return bool((re.fullmatch(PATCH_INSTALL_RE,action) or re.fullmatch(PATCH_REBOOT_RE,action)) and not re.match(PATCH_LIFECYCLE_HOST,HOST) and not IS_PVE)
     if action.startswith('pve_'):return IS_PVE and pve_wire(action) is not None
     if action.startswith('net_scan:'):return net_scan_wire(action) is not None
+    if action=='relay_off' or action.startswith('relay_on:'):return relay_wire(action) is not None
     if action.startswith('process_stop:'):
         m=re.fullmatch(r'process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})',action)
         return bool(m and int(m[1])>1 and not re.match(PROTECTED_HOST,HOST) and not re.search(PROTECTED_SERVICE,m[3]) and not re.search(r'(?i)(?:init|bash|sh$|python|perl|ruby|node|java|sudo|login|cron|apt|dpkg|qemu|kvm|rsync)',m[3]))
@@ -832,6 +870,7 @@ def command_action(action,r):
     if action.startswith('wake_on_lan:'):return wake_on_lan(action)
     if action=='pve_node_status' or action.startswith('pve_'):return pve_action(action)
     if action.startswith('net_scan:'):return net_scan(action)
+    if action=='relay_off' or action.startswith('relay_on:'):return relay_action(action)
     if action=='patch_inventory':return patch_inventory()
     if action=='patch_status':return patch_status()
     if action.startswith('patch_install:'):return patch_install(action)
@@ -1188,6 +1227,177 @@ def handle_tls(response):
     except (OSError,ValueError):pass
     atomic_json(path,new);print('Server certificate trust updated',flush=True)
 
+def handle_servers(response):
+    # HX ENDPOINTS 1.0: the ordered server addresses (see endpoints()), only from the authenticated channel.
+    s=response.get('servers')
+    if not isinstance(s,list) or not 1<=len(s)<=6:return
+    new={'servers':[]}
+    for e in s:
+        if not isinstance(e,dict) or not endpoint_ok(e.get('host'),e.get('port')):raise ValueError('Server list invalid')
+        new['servers'].append({'host':e['host'],'port':e['port']})
+    try:
+        if json.loads(SERVERS.read_text())==new:return
+    except (OSError,ValueError):pass
+    atomic_json(SERVERS,new);print('Server addresses updated:',', '.join('%s:%d'%(e['host'],e['port']) for e in new['servers']),flush=True)
+
+# HX RELAY 1.0: optional site relay. An administrator turns it on with a signed relay_on job; this agent then listens on
+# the given port for agents from the given site networks and carries each connection, unread, over one outbound TLS
+# link to the server (__HX_OPS_URL__/agents/relay/link), where it reaches the server's SSH port. The relay proves who it
+# is by signing the server's nonce with this agent's own key. relay_off stops and removes it.
+RELAY_RE=r'relay_on:([1-9][0-9]{0,4}):((?:[0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}(?:,(?:[0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}){0,7})'
+RELAY_UNIT="""[Unit]
+Description=HyperX RMM Agent site relay
+After=network-online.target
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/hyperx-agent/agent.py relay
+Restart=always
+RestartSec=5
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+"""
+RELAY_HELLO,RELAY_AUTH,RELAY_READY,RELAY_OPEN,RELAY_DATA,RELAY_CLOSE,RELAY_PING,RELAY_PONG=range(1,9)
+def relay_wire(action):
+    import ipaddress,re
+    if action=='relay_off':return {}
+    m=re.fullmatch(RELAY_RE,action or '')
+    if not m or not 1024<=int(m[1])<=65535:return None
+    try:nets=[ipaddress.IPv4Network(n,strict=True) for n in m[2].split(',')]
+    except ValueError:return None
+    if not all(n.is_private and n.prefixlen>=8 for n in nets):return None
+    return {'port':int(m[1]),'networks':[str(n) for n in nets]}
+def relay_action(action):
+    cfg=relay_wire(action)
+    if cfg is None:raise ValueError('Invalid relay action')
+    unit=pathlib.Path('/etc/systemd/system/hxagent-relay.service')
+    if not cfg:
+        subprocess.run(['/usr/bin/systemctl','disable','--now','hxagent-relay.service'],timeout=30,capture_output=True)
+        (BASE/'relay.json').unlink(missing_ok=True)
+        return {'relay':'off'}
+    atomic_json(BASE/'relay.json',cfg)
+    if unit.exists() and unit.read_text()!=RELAY_UNIT:raise RuntimeError('Existing relay unit differs; not overwritten')
+    if not unit.exists():
+        with unit.open('x') as f:f.write(RELAY_UNIT)
+        os.chmod(unit,0o644)
+    subprocess.run(['/usr/bin/systemctl','daemon-reload'],check=True,timeout=20,capture_output=True)
+    subprocess.run(['/usr/bin/systemctl','enable','hxagent-relay.service'],check=True,timeout=20,capture_output=True)
+    subprocess.run(['/usr/bin/systemctl','restart','--no-block','hxagent-relay.service'],check=True,timeout=20,capture_output=True)
+    return {'relay':'on','port':cfg['port'],'networks':cfg['networks']}
+def relay_frame(kind,sid=0,payload=b''):
+    import struct
+    if isinstance(payload,dict):payload=json.dumps(payload,separators=(',',':')).encode()
+    return struct.pack('>BIH',kind,sid,len(payload))+payload
+def relay_read(sock):
+    import struct
+    def exact(n):
+        b=b''
+        while len(b)<n:
+            c=sock.recv(n-len(b))
+            if not c:raise ConnectionError('Link closed')
+            b+=c
+        return b
+    kind,sid,n=struct.unpack('>BIH',exact(7))
+    if not 1<=kind<=8 or n>32768:raise ValueError('Invalid frame')
+    return kind,sid,exact(n) if n else b''
+def relay_tls():
+    import base64,ssl
+    c=ssl.create_default_context();pem=''
+    try:
+        d=json.loads((BASE/'tls.json').read_text())
+        if isinstance(d,dict) and isinstance(d.get('pem'),str):pem=d['pem']
+    except (OSError,ValueError):pass
+    if not pem and '__HX_TLS_PEM_B64__':pem=base64.b64decode('__HX_TLS_PEM_B64__').decode('ascii')
+    if pem:c.load_verify_locations(cadata=pem);c.verify_flags|=getattr(ssl,'VERIFY_X509_PARTIAL_CHAIN',0x80000)
+    return c
+def relay_link(key,connect=None):
+    """Open the TLS link, upgrade it and prove this agent's identity. Returns the socket."""
+    import socket as S,urllib.parse
+    u=urllib.parse.urlsplit('__HX_OPS_URL__');host=u.hostname;port=u.port or 443
+    raw=(connect or S.create_connection)((host,port),15)
+    s=relay_tls().wrap_socket(raw,server_hostname=host) if connect is None else raw
+    s.settimeout(30)
+    s.sendall(('GET /agents/relay/link HTTP/1.1\r\nHost: %s\r\nUpgrade: hx-relay-1\r\nConnection: Upgrade\r\nX-HX-Relay: %s\r\n\r\n'%(u.netloc,HOST)).encode())
+    head=b''
+    while not head.endswith(b'\r\n\r\n'):
+        c=s.recv(1)
+        if not c or len(head)>8192:raise ConnectionError('No upgrade')
+        head+=c
+    if not head.startswith(b'HTTP/1.1 101'):raise ConnectionError('Relay refused: '+head.split(b'\r\n',1)[0].decode('latin-1')[:80])
+    kind,_,payload=relay_read(s)
+    if kind!=RELAY_HELLO:raise ValueError('Expected hello')
+    nonce=json.loads(payload)['nonce']
+    if not isinstance(nonce,str) or len(nonce)!=32:raise ValueError('Invalid nonce')
+    sig=subprocess.run(['ssh-keygen','-Y','sign','-f',str(key),'-n','hyperx-relay'],input=('hyperx-relay-1\n%s\n%s\n'%(HOST,nonce)).encode(),capture_output=True,check=True,timeout=15).stdout.decode()
+    s.sendall(relay_frame(RELAY_AUTH,0,{'signature':sig}))
+    kind,_,payload=relay_read(s)
+    if kind!=RELAY_READY:raise ConnectionError('Relay not accepted')
+    return s,json.loads(payload)
+def relay_serve(cfg,key,connect=None,listener=None,stop=None):
+    """One link's life: accept site agents, carry their connections, until the link drops."""
+    import ipaddress,select,socket as S,threading
+    nets=[ipaddress.IPv4Network(n) for n in cfg['networks']]
+    link,info=relay_link(key,connect);link.settimeout(None);wl=threading.Lock();streams={};nxt=[1];last=[time.monotonic()]
+    def tx(kind,sid=0,payload=b''):
+        with wl:link.sendall(relay_frame(kind,sid,payload))
+    ls=listener
+    if ls is None:
+        ls=S.socket(S.AF_INET,S.SOCK_STREAM);ls.setsockopt(S.SOL_SOCKET,S.SO_REUSEADDR,1);ls.bind(('0.0.0.0',cfg['port']));ls.listen(64)
+    print('Relay linked; listening on port',cfg['port'],'for',', '.join(cfg['networks']),flush=True)
+    def pump(sid,c):
+        try:
+            while True:
+                b=c.recv(32768)
+                if not b:break
+                tx(RELAY_DATA,sid,b)
+        except OSError:pass
+        finally:
+            if streams.pop(sid,None) is not None:
+                try:tx(RELAY_CLOSE,sid)
+                except OSError:pass
+            c.close()
+    def accept():
+        while stop is None or not stop.is_set():
+            try:c,addr=ls.accept()
+            except OSError:return
+            if not any(ipaddress.ip_address(addr[0]) in n for n in nets) or len(streams)>=info.get('max_streams',256):c.close();continue
+            sid=nxt[0];nxt[0]=nxt[0]%0xFFFFFFFE+1;streams[sid]=c;c.settimeout(60)
+            try:tx(RELAY_OPEN,sid,{'client':addr[0]})
+            except OSError:c.close();return
+            threading.Thread(target=pump,args=(sid,c),daemon=True).start()
+    def ping():
+        while stop is None or not stop.is_set():
+            time.sleep(info.get('ping',20))
+            try:tx(RELAY_PING)
+            except OSError:return
+    threading.Thread(target=accept,daemon=True).start();threading.Thread(target=ping,daemon=True).start()
+    try:
+        while stop is None or not stop.is_set():
+            kind,sid,payload=relay_read(link)
+            if kind==RELAY_DATA:
+                c=streams.get(sid)
+                if c is not None:
+                    try:c.sendall(payload)
+                    except OSError:streams.pop(sid,None);c.close();tx(RELAY_CLOSE,sid)
+            elif kind==RELAY_CLOSE:
+                c=streams.pop(sid,None)
+                if c is not None:
+                    try:c.shutdown(S.SHUT_RDWR)
+                    except OSError:pass
+                    c.close()
+    finally:
+        if listener is None:ls.close()
+        for c in list(streams.values()):c.close()
+        link.close()
+def relay_main():
+    key=BASE/'id_ed25519'
+    while True:
+        try:cfg=json.loads((BASE/'relay.json').read_text())
+        except (OSError,ValueError):print('Relay is not turned on',flush=True);time.sleep(60);continue
+        try:relay_serve(cfg,key)
+        except Exception as e:print('Relay link:',type(e).__name__,str(e)[:120],file=sys.stderr,flush=True)
+        time.sleep(5)
+
 def command_cycle(key,r=None,expected=None):
     if pathlib.Path(__file__).resolve()!=BASE/'agent.py' or (BASE/'commands.disabled').exists():return
     import fcntl,re,hashlib
@@ -1204,6 +1414,8 @@ def command_cycle(key,r=None,expected=None):
             if p.is_file() and not p.is_symlink() and now-p.stat().st_mtime>86400:p.unlink()
         request={'mode':'command_wait','agent_version':VERSION,'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
         response=command_transport(key,request);env=response.get('job');handle_tls(response)
+        try:handle_servers(response)
+        except Exception as e:print('Server list not updated:',type(e).__name__,file=sys.stderr,flush=True)
         if env is None:handle_release_hint(response,expected)
         if env is None:return
         jid=response.get('id')
@@ -1383,6 +1595,7 @@ if __name__=='__main__':
     if mode=='patchinstall' and len(sys.argv)==3:patch_install_run(sys.argv[2]);sys.exit(0)
     if mode=='pveop' and len(sys.argv)==4 and sys.argv[2] in ('plan','upgrade'):pve_op_run(sys.argv[2],sys.argv[3]);sys.exit(0)
     if mode=='command':command_worker();sys.exit(0)
+    if mode=='relay':relay_main();sys.exit(0)
     if mode not in ('heartbeat','patch'):sys.exit(2)
     key=ensure() if mode=='heartbeat' else BASE/'id_ed25519'
     r=heartbeat() if mode=='heartbeat' else patch();r.update(host=HOST,kind='linux',sampled=time.time());send(key,r)

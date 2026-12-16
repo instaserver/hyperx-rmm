@@ -1,0 +1,3 @@
+#!/bin/sh
+# Warm standby: pair a standby with this server, sync it, promote it after a failure. See: hyperx-rmm-standby --help
+exec /usr/bin/python3 -I /opt/hyperx-rmm/common/hxstandby.py "$@"

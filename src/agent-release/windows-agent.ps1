@@ -7,9 +7,43 @@ $keygen=Join-Path $env:WINDIR 'System32\OpenSSH\ssh-keygen.exe'
 $key=Join-Path $base 'id_ed25519'
 $boot=Join-Path $base 'bootstrap'
 $OutputEncoding=New-Object System.Text.UTF8Encoding($false)
+# HX ENDPOINTS 1.0: the server sends, over the authenticated command channel, the ordered addresses this agent may
+# use: its site relay, the primary, then fallback servers (a warm standby). Every one must present this server's
+# pinned host key (HostKeyAlias), so only a relay or a standby restored from the self-backup can answer.
+function Test-HxEndpoint($h,$p){return ($h -is [string] -and $h -cmatch '^[a-z0-9][a-z0-9.:-]{0,252}$' -and ($p -is [int] -or $p -is [long]) -and $p -ge 1 -and $p -le 65535)}
+function Get-HxEndpoints {
+    $list=New-Object System.Collections.Generic.List[object]
+    try{$d=[IO.File]::ReadAllText((Join-Path $base 'servers.json'))|ConvertFrom-Json
+        foreach($e in @($d.servers)){if(-not (Test-HxEndpoint $e.host $e.port)){$list.Clear();break};if($list.Count -lt 6){$list.Add([pscustomobject]@{h=[string]$e.host;p=[int]$e.port})}}}catch{$list.Clear()}
+    if($list.Count -eq 0){$list.Add([pscustomobject]@{h='__HX_SERVER__';p=22})}
+    $preferred=$list[0]
+    # Stay on the address that answered last for ten minutes, then try the preferred one again.
+    try{$st=[IO.File]::ReadAllText((Join-Path $base 'servers-state.json'))|ConvertFrom-Json;$age=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[double]$st.at
+        if($age -ge 0 -and $age -lt 600){for($i=1;$i -lt $list.Count;$i++){if($list[$i].h -ceq $st.host -and $list[$i].p -eq [int]$st.port){$x=$list[$i];$list.RemoveAt($i);$list.Insert(0,$x);break}}}}catch{}
+    return @{list=$list;preferred=$preferred}
+}
+function Set-HxEndpointUsed($e,$preferred){
+    $path=Join-Path $base 'servers-state.json'
+    try{if($e.h -ceq $preferred.h -and $e.p -eq $preferred.p){if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path -Force}}else{Write-HxCommandJson $path @{host=$e.h;port=$e.p;at=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()}}}catch{}
+}
+function Get-HxSshTarget($e){return [string[]]@('-o','HostKeyAlias=__HX_SERVER__','-p',[string]$e.p,('hxsentinel@'+$e.h))}
+function Invoke-HxSsh([string]$json,$identity,[int]$connect,[int]$alive){
+    # ssh exits 255 when it cannot connect or log in: try the next address. Any other failure is the server's answer.
+    $ep=Get-HxEndpoints;$n=0
+    foreach($e in $ep.list){
+        if($n -ge 4){break};$n++
+        $target=Get-HxSshTarget $e
+        $out=($json | & $ssh -F "$base\ssh_config" -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$base\known_hosts" -o "GlobalKnownHostsFile=$base\empty_hosts" -o "ConnectTimeout=$connect" -o "ServerAliveInterval=$alive" -o ServerAliveCountMax=2 -o ClearAllForwardings=yes -i $identity $target | Out-String)
+        $code=$LASTEXITCODE
+        if($code -eq 255){continue}
+        Set-HxEndpointUsed $e $ep.preferred
+        if($code -ne 0){throw 'HyperX Agent SSH request failed'}
+        return $out
+    }
+    throw 'HyperX Agent could not reach any server address'
+}
 function Send-Report($identity,$data) {
-    $data | ConvertTo-Json -Depth 8 -Compress | & $ssh -F "$base\ssh_config" -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$base\known_hosts" -o "GlobalKnownHostsFile=$base\empty_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=2 -o ClearAllForwardings=yes -i $identity hxsentinel@__HX_SERVER__
-    if ($LASTEXITCODE -ne 0) { throw 'HyperX Agent SSH submission failed' }
+    [void](Invoke-HxSsh ($data | ConvertTo-Json -Depth 8 -Compress) $identity 10 10)
 }
 function Protect-Key($file) {
     & icacls.exe $file /inheritance:r /grant:r '*S-1-5-18:F' | Out-Null
@@ -271,8 +305,8 @@ function Send-HxWakeOnLan([string]$action){
 $commandPublic='__HX_COMMAND_XML_B64__'
 function Invoke-HxCommandTransport($body) {
     $body.host=$hostName;$body.kind='windows'
-    $raw=($body | ConvertTo-Json -Depth 8 -Compress | & $ssh -F "$base\ssh_config" -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$base\known_hosts" -o "GlobalKnownHostsFile=$base\empty_hosts" -o ConnectTimeout=6 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ClearAllForwardings=yes -i $key hxsentinel@__HX_SERVER__ | Out-String)
-    if($LASTEXITCODE -ne 0 -or $raw.Length -gt 65536){throw 'Command transport failed'}
+    $raw=Invoke-HxSsh ($body | ConvertTo-Json -Depth 8 -Compress) $key 6 5
+    if($raw.Length -gt 65536){throw 'Command transport failed'}
     return ($raw|ConvertFrom-Json)
 }
 # Windows PowerShell 5.1 compatible, individually classified checks. No verification bypass.
@@ -622,6 +656,14 @@ function Invoke-HxTlsHint($response){
     if(Test-Path -LiteralPath $path){try{if(([IO.File]::ReadAllText($path)|ConvertFrom-Json).sha256 -ceq $t.sha256){return}}catch{}}
     Write-HxCommandJson $path @{pem=[string]$t.pem;sha256=[string]$t.sha256}
 }
+# HX ENDPOINTS 1.0: the ordered server addresses, only from the authenticated command channel.
+function Invoke-HxServersHint($response){
+    $list=@($response.servers);if($null -eq $response.servers -or $list.Count -lt 1 -or $list.Count -gt 6){return}
+    $new=@(foreach($e in $list){if(-not (Test-HxEndpoint $e.host $e.port)){throw 'Server list invalid'};[ordered]@{host=[string]$e.host;port=[int]$e.port}})
+    $path=Join-Path $base 'servers.json';$json=(@{servers=$new}|ConvertTo-Json -Depth 4 -Compress)
+    if(Test-Path -LiteralPath $path){try{if(((([IO.File]::ReadAllText($path)|ConvertFrom-Json).servers|ConvertTo-Json -Depth 4 -Compress)) -ceq ((ConvertFrom-Json $json).servers|ConvertTo-Json -Depth 4 -Compress)){return}}catch{}}
+    Write-HxCommandJson $path @{servers=$new}
+}
 function Write-HxCommandJson($path,$value) {
     $temp=$path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
     [IO.File]::WriteAllText($temp,($value|ConvertTo-Json -Depth 8 -Compress),[Text.UTF8Encoding]::new($false))
@@ -664,7 +706,7 @@ function Invoke-HxCommandCycle([string]$expected) {
         if(Test-Path $pending){$prior=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json;$body=@{};foreach($p in $prior.PSObject.Properties){$body[$p.Name]=$p.Value};$reply=Invoke-HxCommandTransport $body;if($reply.ok -ne $true){throw 'Prior result not acknowledged'};Remove-Item -LiteralPath $pending -Force}
         Get-ChildItem -LiteralPath $seen -File | Where-Object {$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-1)} | Remove-Item -Force
         $request=@{mode='command_wait';agent_version='1.2.0';shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
-        $delivery=Invoke-HxCommandTransport $request;Invoke-HxTlsHint $delivery;if($null -eq $delivery.job){Invoke-HxReleaseHint $delivery $expected;return}
+        $delivery=Invoke-HxCommandTransport $request;Invoke-HxTlsHint $delivery;try{Invoke-HxServersHint $delivery}catch{Write-Warning ('Server list not updated: '+$_.Exception.GetType().Name)};if($null -eq $delivery.job){Invoke-HxReleaseHint $delivery $expected;return}
         $jid=[string]$delivery.id;if($jid -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid delivery ID'}
         $stage='verify';$accepted=$false;$updateLock=$null;$out=@{mode='command_result';id=$jid;state='completed';data=@{}}
         try {
@@ -961,7 +1003,7 @@ function Invoke-HxAgentShell([string]$token){
     if(Test-Path (Join-Path $base 'remote-shell.disabled')){throw 'Remote shell disabled on this endpoint'}
     if((Get-HxShellCapability) -cne 'conpty'){throw 'ConPTY unavailable'}
     if(-not ('HyperX.AgentShell' -as [type])){Add-Type -TypeDefinition $script:HxShellSource -Language CSharp -ErrorAction Stop}
-    $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-i',$key,'hxsentinel@__HX_SERVER__')
+    $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-i',$key)+(Get-HxSshTarget (Get-HxEndpoints).list[0])
     $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.2.0'}|ConvertTo-Json -Compress
     $shell="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxShellLog ('attach token='+$token.Substring(0,8))
@@ -2346,7 +2388,7 @@ function Invoke-HxAgentDesktop([string]$token){
     if(Test-Path (Join-Path $base 'remote-desktop.disabled')){throw 'Remote desktop disabled on this endpoint'}
     if((Get-HxDesktopCapability) -cne 'gdi'){throw 'Remote desktop unsupported'}
     Import-HxDesktop
-    $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-o','Compression=no','-i',$key,'hxsentinel@__HX_SERVER__')
+    $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-o','Compression=no','-i',$key)+(Get-HxSshTarget (Get-HxEndpoints).list[0])
     $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.2.0'}|ConvertTo-Json -Compress
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxDesktopLog ('attach token='+$token.Substring(0,8))

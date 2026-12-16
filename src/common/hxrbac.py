@@ -352,6 +352,8 @@ def classify(service, path, body=None, query=None):
             return 'proxmox', []
         if sub.startswith('integrations/'):
             return 'settings', []
+        if sub.startswith('ha/'):   # High availability: fallback servers and agent relays are server-wide settings
+            return 'settings', []
         if sub.startswith('api-access/'):   # HX API ACCESS 1.0.0
             return api_access_permission(sub[len('api-access/'):], body)
         if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body

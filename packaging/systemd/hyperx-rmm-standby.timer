@@ -1,0 +1,10 @@
+[Unit]
+Description=HyperX RMM warm standby: fetch and restore the primary's newest backup
+[Timer]
+OnBootSec=10min
+OnCalendar=hourly
+RandomizedDelaySec=10min
+Persistent=true
+Unit=hyperx-rmm-standby.service
+[Install]
+WantedBy=timers.target

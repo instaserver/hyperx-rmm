@@ -154,6 +154,19 @@ class Restore(unittest.TestCase):
         self.assertEqual(self.calls[0][:2], ('systemctl', 'stop'))
         self.assertIn(('systemctl', 'enable', '--now', 'hyperx-rmm-setup.service'), self.calls)   # no setup/complete
 
+    def test_standby_restore_keeps_services_stopped(self):
+        # HX HIGH AVAILABILITY 1.0: the warm standby restores every hour; nothing starts and nothing is kept aside.
+        (self.dst / 'etc/hyperx-rmm/setup').mkdir(parents=True)
+        (self.dst / 'etc/hyperx-rmm/setup/complete').write_text('')
+        r = B.restore(self.info['path'], self.key, root=self.dst, run_cmd=self.run_cmd, log=lambda *_: None, standby=True)
+        self.assertEqual((self.dst / 'etc/hyperx-rmm/rmm.json').read_text(), '{"ops_url": "https://ops.example.com"}')
+        self.assertEqual(r['kept'], [])
+        self.assertEqual(list(self.dst.glob('etc/*.pre-restore-*')) + list(self.dst.glob('var/lib/*.pre-restore-*')), [])
+        flat = [' '.join(c) for c in self.calls]
+        self.assertFalse(any('enable --now' in c or c.startswith('systemctl start') or c.startswith('docker start')
+                             or 'ensure_npm' in c for c in flat), flat)
+        self.assertIn(('systemctl', 'disable', 'hxsentinel.timer', 'hxops-identity.service', 'hyperx-rmm-setup.service'), self.calls)
+
     def test_refuses_newer_backup(self):
         (self.dst / 'opt/hyperx-rmm/VERSION').write_text('1.0.0-Build001\n')
         with self.assertRaisesRegex(B.Problem, 'older than the backup'):

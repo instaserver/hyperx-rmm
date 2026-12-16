@@ -13,6 +13,7 @@ This is the short version.
    +--------------+---------------------------------------------+
    | 127.0.0.1                                                   |
    |  Ops API 61211   Identity 8449   Command 8447   API 8450      |
+   |  Relay hub 8451 (agent relays, /agents/relay/link)           |
    |  Remote 8448     Update Center 8446   Agent release 8445    |
    |  Proxmox (optional)                                         |
    +-------------------------------------------------------------+
@@ -32,7 +33,9 @@ This is the short version.
 
 - Windows (PowerShell) and Linux (Python) agents, installed from a one-line command shown in Ops. The command uses
   the Ops URL chosen at install time.
-- Agents report and receive work over SSH to `hxsentinel@<server_address>` with a pinned host key.
+- Agents report and receive work over SSH to `hxsentinel@<server_address>` with a pinned host key. The command channel
+  also hands each agent an ordered address list (its site relay, the primary, fallback servers); every address must
+  present the same pinned host key. See [HIGH-AVAILABILITY.md](HIGH-AVAILABILITY.md).
 - Command payloads are signed with an RSA 3072 key; agents refuse anything unsigned.
 - Agent sources carry `__HX_*__` placeholders that `prepare_payload.py` fills from settings before signing.
 - Besides the heartbeat (every minute) and patch scan (every 6 hours), agents send a read-only security posture
@@ -77,3 +80,12 @@ signed, read-only `net_scan` ticket through hxcommand. See [NETWORK-DEVICES.md](
 Administration › Reports keeps weekly and monthly report schedules in `/var/lib/hyperx-rmm/reports` (written by the
 dashboard). `hyperx-rmm-reports.timer` (root, every minute) builds the PDF and CSV reports that are due from the
 dashboard's data files and e-mails them through the E-mail notification channel. See [REPORTS.md](REPORTS.md).
+
+## High availability
+
+A warm standby (a second install that never finishes setup) pulls the newest self-backup every hour as `hxstandby`
+over SSH and restores it with HyperX RMM stopped and agent logins closed; it reports what it restored, so
+Administration › High availability and Sentinel show its lag. `hyperx-rmm-standby promote` on the standby is the only
+way it starts. Agent relays are Linux agents at remote sites that carry their site's SSH connections over one upgraded
+TLS link to `hxrelay` (127.0.0.1:8451), which connects them to the local SSH server. See
+[HIGH-AVAILABILITY.md](HIGH-AVAILABILITY.md).

@@ -9,7 +9,7 @@ their own, but every patch, script or change on a device needs a person's approv
 
 ## Done
 
-Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, except E3 (next release).
+Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, except E3 and E4 (next release).
 
 | ID | Feature | Pull request |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, 
 | S2 | Configuration checks (57, Windows and Linux) with drift alerts | #26 |
 | V4 | Compliance view: CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001:2022, Cyber Essentials | #26 |
 | E3 | Multi-tenancy: clients and sites, client-limited roles with server-side isolation, client switcher, per-client tokens, webhooks, reports and SIEM routing | #37 |
+| E4 | High availability: warm standby restored hourly from the self-backup with lag alerts and a human-approved promote, fallback server addresses for agents, agent relays for remote sites | #38 |
 | F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
 | F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
 | F4 | Device groups, tags and custom fields | #5 |
@@ -50,5 +51,4 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, 
 
 | ID | Feature |
 | --- | --- |
-| E4 | High availability: standby server restored from the self-backup, agent relays for remote sites |
 | | A documentation site built from `docs/` |
