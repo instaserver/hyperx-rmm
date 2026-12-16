@@ -12,6 +12,7 @@ import windows_desktop
 import session_audit
 import hxaudit # HX RMM AUDIT 1.0.0
 import hxrbac # HX RMM ROLES 1.0.0
+import hxclients # HX CLIENTS 1.0
 # HX SCRIPT LIBRARY 1.0.0
 import script_library
 # HX REMOTE EXTRAS 1.0.0: opt-in recording, end-user consent
@@ -23,6 +24,16 @@ import hxsettings as HXS
 P=pathlib.Path('/etc/hyperx-rmm/remote'); HOME=pathlib.Path('/var/lib/hyperx-rmm/remote'); APP=pathlib.Path(__file__).resolve().parent
 FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json')
 HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PREFIX='/updates/remote/'; PROXY=HXS.PROXY; PORT=8448; BIND=HXS.BIND
+# HX CLIENTS 1.0: Script Library pages and sessions a role limited to clients may use (sessions only to its own devices).
+CLIENT_SCRIPT_OPS=('state','runs','run','script','output','run/cancel')
+def client_denied(view,path,query):
+ if not view.limited:return False
+ sub=path[len(PREFIX):] if path.startswith(PREFIX) else None
+ if sub is None:return True
+ if sub.startswith('scripts/api/'):ok=sub[len('scripts/api/'):] in CLIENT_SCRIPT_OPS
+ else:ok=sub in ('','status','ws','desktop/ws') or ('/' not in sub and sub.rsplit('.',1)[-1] in ('html','js','css'))
+ host=query.get('host')
+ return not ok or bool(host) and not view.sees(host)
 ADMIN=P/'private-console.json'
 NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z'); CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
 LOG=logging.getLogger('hyperx-remote'); SESSION_TTL=8*3600; IDLE=20*60; MAX_CONNECTIONS=4
@@ -294,6 +305,8 @@ class Broker:
   peer=r.transport.get_extra_info('peername')[0] if r.transport and r.transport.get_extra_info('peername') else ''
   if not private(peer,r.headers):raise web.HTTPForbidden()
   if not self.session(r)[0]:raise web.HTTPUnauthorized(text="Sign in to HyperX RMM")
+  view=hxclients.view(ops_identity(r.headers),r.headers) # HX CLIENTS 1.0: a role limited to clients sees only its clients' devices
+  if client_denied(view,r.path,r.query):return web.json_response({'error':'Not available to a role limited to clients'},status=403,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
   if r.method not in ('GET','HEAD') or r.path.endswith('/ws'): # HX RMM ROLES 1.0.0: permissions, device scope and four-eyes approval
    body=None
    if r.method not in ('GET','HEAD') and r.content_type=='application/json':
@@ -304,6 +317,9 @@ class Broker:
   if r.method not in ('GET','HEAD') or r.path.endswith('/ws'):
    if r.headers.get('Origin')!=ORIGIN:raise web.HTTPForbidden(text='Invalid origin')
   resp=await handler(r)
+  if not view.all and not resp.prepared and isinstance(resp,web.Response) and resp.content_type=='application/json' and resp.body:
+   try:resp.body=json.dumps(hxclients.restrict(json.loads(resp.body),view)).encode()
+   except ValueError:pass
   if not resp.prepared:
    resp.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://"+HOST+"; img-src 'self' data:; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"})
   return resp

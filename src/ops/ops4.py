@@ -232,10 +232,12 @@ def record(con,s,now):
         con.execute("INSERT OR REPLACE INTO meta VALUES('source_epoch',?)",(str(s['source_epoch']),))
     # Use actual agent receipt time, independently of the source snapshot cadence.
     for r in s['servers']:
+        io=r.pop('_io',None) or {}  # disk performance goes to the history only, never into the snapshot
         if r.get('telemetry_source')!='HyperX RMM Agent': continue
         if r.get('metric_epoch') is not None:
             for metric in ('cpu','memory','disk'):
                 if r[metric] is not None: con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(r['metric_epoch']),r['name'],metric,r[metric]))
+            con.executemany('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',[(int(r['metric_epoch']),r['name'],k,v) for k,v in io.items()])
         change('server:'+r['name'],r['level'],r['level'],r['name'],'Resource health changed to '+r['level'])
     for r in (s.get('ups') or {}).get('rows',[]): change('ups:'+r['name'],r['label'].replace(', charging',''),r['level'],'UPS '+r['name'],r['label'])
     if s.get('storage_epoch'):
@@ -324,7 +326,7 @@ def snapshot():
                 if lev!='healthy': s['overall']=worst([s['overall'],lev])
         if not s['fresh'] or not 0<=now-(number(s.get('hosts_epoch')) or 0)<=HOSTS_MAX_AGE: s['hosts']=[]; s['hosts_state']='Proxmox host data stale' if s.get('hosts_epoch') else s.get('hosts_state','Not collected yet') # HX OPS HOSTS 1.0.0
         s['events']=[dict(x) for x in con.execute('SELECT ts,severity,subject,message FROM events ORDER BY id DESC LIMIT 40')]
-        s['series']=[dict(x) for x in con.execute('SELECT DISTINCT name,metric FROM metrics ORDER BY name,metric')]
+        s['series']=[dict(x) for x in con.execute("SELECT DISTINCT name,metric FROM metrics WHERE metric NOT LIKE 'io:%' ORDER BY name,metric")]  # disk performance: device page
         import hxhistory; s['history_start']=hxhistory.oldest(con); s['history_retention']=hxhistory.load()
         # HX compliance extension: separate read-only data, independent of live health.
         try:
@@ -353,6 +355,34 @@ def history(name,metric,days):
     import hxhistory
     if days not in hxhistory.RANGES or metric not in ('cpu','memory','disk','capacity') or not name or len(name)>240: raise ValueError()
     with closing(dbopen(True)) as con: return hxhistory.series(con,name,metric,days,time.time())
+
+def device_history(name,days):
+    """The device page's Performance tab: CPU, memory and disk performance (total and each disk) for one range,
+    bucketed like /api/history. Values come as lists, one per bucket from `start` every `step` seconds."""
+    import hxhistory
+    if days not in hxhistory.RANGES or not name or len(name)>240: raise ValueError()
+    now=time.time(); since=int(now)-days*86400
+    def pack(x): return dict(avg=[None if p['avg'] is None else round(p['avg'],3) for p in x['points']],peak=[None if p['peak'] is None else round(p['peak'],3) for p in x['points']])
+    with closing(dbopen(True)) as con:
+        found=set()
+        # Which disks this device has reported in the range: the daily rollup (small) and the newest raw samples.
+        for q,args in (("SELECT DISTINCT metric FROM metrics_day WHERE name=? AND ts>=? AND metric LIKE 'io:%'",(name,since//86400*86400)),
+                       ("SELECT DISTINCT metric FROM metrics WHERE name=? AND ts>=? AND metric LIKE 'io:%'",(name,int(now)-7200))):
+            try: found.update(m for (m,) in con.execute(q,args))
+            except sqlite3.OperationalError: pass  # no rollups yet on a new install
+        cpu=hxhistory.series(con,name,'cpu',days,now)
+        out=dict(name=name,days=days,step=cpu['step'],source=cpu['source'],start=cpu['points'][0]['ts'] if cpu['points'] else None,
+                 cpu=pack(cpu),memory=pack(hxhistory.series(con,name,'memory',days,now)),total=None,disks=[])
+        disks=sorted({m.split(':',2)[2] for m in found if m.count(':')>=2})[:32]
+        for disk in ['']+disks:
+            series={}
+            for field in ('read_mbps','write_mbps','read_iops','write_iops','latency_ms'):
+                metric='io:'+field+(':'+disk if disk else '')
+                if metric in found: series[field]=pack(hxhistory.series(con,name,metric,days,now))
+            if not series: continue
+            if disk: out['disks'].append(dict(name=disk,**series))
+            else: out['total']=series
+        return out
 
 FILES={'/':('index.html','text/html; charset=utf-8'),'/index.html':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','application/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','application/javascript'),'/hx-logo.png':('hx-logo.png','image/png'),'/hx-datacenter.png':('hx-datacenter.png','image/png'),'/hx-favicon.ico':('hx-favicon.ico','image/x-icon'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png')}
 import socket
@@ -536,6 +566,13 @@ def inventory_search(q):
     return dict(query=q,rows=rows[:2000],truncated=len(rows)>2000)
 # HX REPORTS 1.0: scheduled PDF and CSV reports (src/common/hxreports.py). The dashboard saves schedules and builds
 # downloads; hyperx-rmm-reports.timer (root) sends them by e-mail.
+# HX CLIENTS 1.0: what a role limited to clients may read (filtered to its devices); everything else is refused.
+CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/api/checks','/api/vulnerabilities','/api/inventory',
+               '/api/inventory/host','/api/inventory/search','/api/groups','/api/docs','/api/docs/counts','/api/docs/file','/api/history',
+               '/api/device-history','/api/alerts')
+HOST_ROUTES={'/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
+CLIENT_KINDS={'/api/status':'status','/api/agent-fleet':'fleet','/api/posture':'posture','/api/checks':'checks','/api/vulnerabilities':'vulnerabilities'}
+FILES['/clients.js']=('clients.js','application/javascript; charset=utf-8'); FILES['/clients.css']=('clients.css','text/css; charset=utf-8')
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
 FILES['/reports.css']=('reports.css','text/css; charset=utf-8')
 def report_download(q):
@@ -593,6 +630,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try: r=hxgroups.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxgroups.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Device groups store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
+    def clients_post(self,actor):
+        # HX CLIENTS 1.0: Administrators only (hxrbac classifies /api/clients as admin). Same-origin JSON only.
+        import hxclients
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Clients')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=262144
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the clients action
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxclients.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxclients.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Clients store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
     def reports_post(self,actor):
         # HX REPORTS 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
@@ -674,6 +724,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if refusal: self.lifecycle_reply(refusal.json(),refusal.status); return
         if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
         if self.path=='/api/groups': self.groups_post(actor); return # HX DEVICE GROUPS 1.0.0
+        if self.path=='/api/clients': self.clients_post(actor); return # HX CLIENTS 1.0
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
@@ -689,8 +740,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_response(303);self.send_header('Location','/auth/');self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers()
             else:self.send_error(401)
             return
+        # HX CLIENTS 1.0: a role limited to clients sees only its clients' devices, and no whole-server page; the client
+        # switcher in the header narrows everyone else's view the same way.
+        import hxclients
+        view=hxclients.View() if local else hxclients.view(ops_identity(self.headers),self.headers)
+        if view.limited and u.path not in FILES and (view.denied(u.path,CLIENT_ROUTES) or u.path in HOST_ROUTES and not view.sees(urllib.parse.parse_qs(u.query).get(HOST_ROUTES[u.path],[''])[0])):
+            self.lifecycle_reply({'error':'Not available to a role limited to clients'},403); return
         try:
-            if u.path.startswith('/api/proxmox/'): # HX OPS PROXMOX 1.0.0
+            if u.path=='/api/clients':
+                d=hxclients.snapshot(only=view.clients if view.limited else None)
+                raw=json.dumps({**d,'selected':hxclients.selected(self.headers),'limited':view.limited,'can_edit':not local and __import__('hxrbac').is_admin(ops_identity(self.headers))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path.startswith('/api/proxmox/'): # HX OPS PROXMOX 1.0.0
                 self.proxmox_get(u); return
             elif u.path=='/api/remote-map': # HX REMOTE DISCOVERY 1.5.1
                 raw=(ROOT/'remote-map.json').read_bytes(); mime='application/json; charset=utf-8'
@@ -746,12 +806,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import hxalerts
                 raw=json.dumps(hxalerts.public()).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/status': raw=json.dumps(snapshot(),ensure_ascii=False,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/device-history':
+                q=urllib.parse.parse_qs(u.query); raw=json.dumps(device_history(q.get('name',[''])[0],int(q.get('days',['1'])[0])),allow_nan=False).encode(); mime='application/json'
             elif u.path=='/api/history':
                 q=urllib.parse.parse_qs(u.query); raw=json.dumps(history(q.get('name',[''])[0],q.get('metric',[''])[0],int(q.get('days',['1'])[0])),allow_nan=False).encode(); mime='application/json'
             elif u.path in FILES:
                 f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
             else: self.send_error(404); return
-        except (ValueError,TypeError): self.send_error(400 if u.path=='/api/history' else 503); return
+            if not view.all and mime.startswith('application/json') and u.path!='/api/clients':
+                raw=json.dumps(hxclients.restrict(json.loads(raw),view,CLIENT_KINDS.get(u.path)),allow_nan=False).encode()
+        except (ValueError,TypeError): self.send_error(400 if u.path in ('/api/history','/api/device-history') else 503); return
         except Exception: self.send_error(503); return
         self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('X-Frame-Options','DENY'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"); self.end_headers(); self.wfile.write(raw)
     def log_message(self,*args): pass

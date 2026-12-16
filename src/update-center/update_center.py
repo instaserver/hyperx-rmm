@@ -16,6 +16,7 @@ import hxsettings as HXS
 import hxnetworks
 import hxaudit  # HX RMM AUDIT 1.0.0
 import hxrbac  # HX RMM ROLES 1.0.0
+import hxclients  # HX CLIENTS 1.0
 import backup_api as BK
 import hxnotify
 import hxprobes, hxhistory
@@ -145,6 +146,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if refusal:
                 self.reply(refusal.status, refusal.json()); return
         u = urllib.parse.urlsplit(self.path); path = u.path
+        # HX CLIENTS 1.0: Update Center pages are whole-server settings; a role limited to clients only turns push on
+        # or off for its own browser.
+        if path not in STATIC and path != '/updates/api/push' and path not in self.PUSH_SELF and hxclients.view(actor, self.headers).limited:
+            self.reply(403, {'error': 'Not available to a role limited to clients'}); return
         try:
             if not post and path in STATIC:
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return

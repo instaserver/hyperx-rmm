@@ -9,7 +9,7 @@ their own, but every patch, script or change on a device needs a person's approv
 
 ## Done
 
-Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, unless marked *(next release)*.
+Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, except E3 and E4 (next release).
 
 | ID | Feature | Pull request |
 | --- | --- | --- |
@@ -19,6 +19,8 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, 
 | V2 | Detection templates: configuration facts decide whether a CVE is exposed or mitigated | #26 |
 | S2 | Configuration checks (57, Windows and Linux) with drift alerts | #26 |
 | V4 | Compliance view: CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001:2022, Cyber Essentials | #26 |
+| E3 | Multi-tenancy: clients and sites, client-limited roles with server-side isolation, client switcher, per-client tokens, webhooks, reports and SIEM routing | #37 |
+| E4 | High availability: warm standby restored hourly from the self-backup with lag alerts and a human-approved promote, fallback server addresses for agents, agent relays for remote sites | #PR |
 | F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
 | F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
 | F4 | Device groups, tags and custom fields | #5 |
@@ -28,6 +30,7 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, 
 | E1 | Sign-in with any OpenID Connect provider (authentik, Keycloak, Okta, Entra ID) | #13 |
 | S1 | Security posture: antivirus, firewall, disk encryption, Secure Boot and administrator checks | #14 |
 | I1 (part) | UPS monitoring through Network UPS Tools, with an approved shutdown plan | #15 |
+| I1 | Read-only Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS integrations, with alerts | #35 |
 | I2 | Enterprise integrations: SIEM export (syslog CEF/JSON), ticketing (Jira, ServiceNow, Zendesk, webhook), read-only Intune and Entra ID device sync | #21 |
 | O6 | Network discovery (read-only scans from a Linux agent) and SNMP v2c/v3 monitoring of switches, printers and UPS | #25 |
 | F6 | REST API (/api/v1) with scoped tokens and approval requests; signed outbound webhooks | #23 |
@@ -38,7 +41,6 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, 
 | O7 | Device documentation, runbooks and a secrets vault for scripts | #18 |
 | O8 | Remote access extras: session recording, user consent prompt, Wake-on-LAN, multi-monitor | #28 |
 | V3 | Proxmox, Synology and Docker image advisories, offline feed bundle | #27 |
-| E4 | High availability: warm standby restored hourly from the self-backup with lag alerts and a human-approved promote, fallback server addresses for agents, agent relays for remote sites *(next release)* | #PR |
 | | Security review of the 1.3.0 wave: vault, role and stored-credential fixes | #29 |
 | | Read-only users no longer see change controls | #4 |
 | | Cluster & replication: clickable VMs, per-VM replication interval, warning thresholds in Settings | #9 |
@@ -49,5 +51,4 @@ Merged into `main`. Everything here is in 1.3.0-Build004 or an earlier release, 
 
 | ID | Feature |
 | --- | --- |
-| E3 | Multi-tenancy: clients and sites with data isolation (after custom roles and the API) |
 | | A documentation site built from `docs/` |

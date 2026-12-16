@@ -11,8 +11,9 @@ Tokens
   cannot be shown again. Every token has
     role      read     read endpoints only
               request  read endpoints, and it may ask for an action an administrator then approves or rejects
-    scope     every device, or the devices of one or more device groups (resolved on every call, so a device that
-              joins or leaves a group is in or out of the token's view at once)
+    scope     every device, the devices of one or more device groups, or the devices of one or more clients
+              (resolved on every call, so a device that joins or leaves a group or client is in or out of the
+              token's view at once)
     networks  the client addresses it may be used from (default: the administrator networks)
     expires   1 to 365 days after it was made
   A token never acts by itself. Nothing reachable through it changes a device, a setting or an approval: the most it
@@ -111,10 +112,15 @@ def _hash(token):
 # ---------------------------------------------------------------------------------------------- scope
 
 def clean_scope(v):
-    """{'all': True} or {'groups': [group ids]}."""
+    """{'all': True}, {'groups': [group ids]} or {'clients': [client ids]} (HX CLIENTS 1.0)."""
     need(isinstance(v, dict), 'Choose which devices the token can see')
     if v.get('all') is True:
         return {'all': True}
+    if 'clients' in v:
+        cl = v.get('clients')
+        need(isinstance(cl, list) and 1 <= len(cl) <= MAX_GROUPS and all(type(x) is int and x > 0 for x in cl),
+             'Choose every device or 1 to %d clients' % MAX_GROUPS)
+        return {'clients': sorted(set(cl))}
     g = v.get('groups')
     need(isinstance(g, list) and 1 <= len(g) <= MAX_GROUPS and all(type(x) is int and x > 0 for x in g),
          'Choose every device or 1 to %d device groups' % MAX_GROUPS)
@@ -140,6 +146,12 @@ def scope_hosts(scope, resolve=None, devices=None):
     """Device names a scope covers, or None for every device."""
     if scope.get('all'):
         return None
+    if 'clients' in scope:   # HX CLIENTS 1.0: a deleted client covers nothing; a damaged store covers nothing
+        try:
+            import hxclients
+            return hxclients.hosts_of(scope.get('clients') or [], devs=devices)
+        except Exception:
+            return set()
     if resolve is None:
         import hxgroups
         devs = hxgroups.devices() if devices is None else devices
@@ -163,6 +175,8 @@ def describe_scope(scope, names=None):
     if scope.get('all'):
         return 'Every device'
     names = names or {}
+    if 'clients' in scope:
+        return 'Clients: ' + ', '.join('#%d' % c for c in scope['clients'])
     return 'Groups: ' + ', '.join(names.get(g, '#%d' % g) for g in scope['groups'])
 
 

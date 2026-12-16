@@ -140,8 +140,39 @@ def as_json(ev):
     return json.dumps(d, separators=(',', ':'), ensure_ascii=False, sort_keys=True)
 
 
+_CLIENTS = {'at': 0, 'map': {}, 'names': {}}
+
+
+def client_name(device):
+    """HX CLIENTS 1.0: the client a device belongs to, so a SIEM can route events per customer. None on a server with
+    one client, for events without a device, or when the clients store cannot be read."""
+    if not device:
+        return None
+    now = time.time()
+    if now - _CLIENTS['at'] > 60:
+        try:
+            import hxclients
+            names = hxclients.names()
+            _CLIENTS.update(at=now, map=hxclients.mapping() if len(names) > 1 else {}, names=names if len(names) > 1 else {})
+        except Exception:
+            _CLIENTS.update(at=now, map={}, names={})
+    if not _CLIENTS['names']:
+        return None
+    cid = _CLIENTS['map'].get(str(device).upper(), (1, None))[0]
+    return _CLIENTS['names'].get(cid)
+
+
+def tag_client(ev):
+    """The event with its device's client added (cs6 in CEF, client in JSON)."""
+    name = client_name((ev.get('fields') or {}).get('device') or (ev.get('ext') or {}).get('dhost'))
+    if not name:
+        return ev
+    return dict(ev, ext=dict(ev.get('ext') or {}, cs6Label='client', cs6=name), fields=dict(ev.get('fields') or {}, client=name))
+
+
 def line(ev, cfg, host=None):
     """The full syslog line (bytes, newline-terminated)."""
+    ev = tag_client(ev)
     pri = int(cfg.get('facility', 16)) * 8 + syslog_severity(ev['severity'])
     body = cef(ev) if cfg.get('format') == 'cef' else as_json(ev)
     body = body.replace('\r', ' ').replace('\n', ' ')
