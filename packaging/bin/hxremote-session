@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""HX REMOTE EXTRAS 1.0.0: session recording and end-user consent for HyperX RMM remote sessions.
+
+Writes /etc/hyperx-rmm/remote/sessions.json (root-owned). Open sessions keep the settings they started with;
+new sessions use the new ones.
+"""
+import json, os, sys, tempfile
+sys.path.insert(0, '/opt/hyperx-rmm/remote')
+import session_policy as P
+
+USAGE = '''Usage: hxremote-session status
+       hxremote-session record on|off                 record new sessions (remote desktop and terminals)
+       hxremote-session record desktop on|off         include Windows remote desktop
+       hxremote-session record terminal on|off        include Linux SSH and Windows PowerShell
+       hxremote-session record retention DAYS         delete recordings after DAYS days (1-3650, default 30)
+       hxremote-session record max-session MB         stop one recording at MB megabytes (default 2048)
+       hxremote-session record max-total GB           keep at most GB gigabytes, oldest deleted first (default 50)
+       hxremote-session consent windows-desktop on|off  ask the signed-in Windows user to allow remote desktop
+       hxremote-session consent linux-terminal on|off   ask the person at the Linux desktop to allow a terminal
+       hxremote-session consent timeout SECONDS       how long the prompt waits (10-90, default 30)
+       hxremote-session consent unattended allow|deny when nobody is signed in: start anyway, or refuse
+       hxremote-session recordings                    list kept recordings
+       hxremote-session prune                         apply retention now'''
+
+
+def save(d):
+    P.validate(d)
+    P.CONF.mkdir(mode=0o755, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=P.CONF, prefix='.sessions-')
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump(d, f, indent=2); f.write('\n'); f.flush()
+            os.fchmod(f.fileno(), 0o644); os.fchown(f.fileno(), 0, 0); os.fsync(f.fileno())
+        os.replace(tmp, P.POLICY)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def onoff(v):
+    if v not in ('on', 'off'):
+        sys.exit(USAGE)
+    return v == 'on'
+
+
+def number(v, key):
+    lo, hi = P.LIMITS[key]
+    try:
+        n = int(v)
+    except ValueError:
+        n = None
+    if n is None or not lo <= n <= hi:
+        sys.exit(f'{key} must be a whole number from {lo} to {hi}')
+    return n
+
+
+def main(a):
+    if os.geteuid() != 0:
+        sys.exit('Run as root')
+    try:
+        d = P.load()
+    except (OSError, ValueError) as e:
+        if a[:1] not in (['status'], []):
+            print('Existing policy unreadable (' + str(e) + '); starting again from the defaults')
+        d = P.defaults()
+    if not a or a == ['status']:
+        print(json.dumps(P.summary(), indent=2)); return
+    if a == ['recordings']:
+        import session_record as R
+        rows = R.listing()
+        for x in rows:
+            print('{id}  {kind:8}  {host:20}  {operator:20}  {duration}s  {mb} MB{cut}'.format(
+                id=x['id'], kind=x.get('kind', '?'), host=x.get('host', '?'), operator=x.get('operator', '?'),
+                duration=x.get('duration') if x.get('duration') is not None else '?', mb=round((x.get('bytes') or 0) / 1048576, 1),
+                cut='  (cut short)' if x.get('truncated') else ''))
+        print(len(rows), 'recording(s) in', R.DIR); return
+    if a == ['prune']:
+        import session_record as R
+        gone = R.prune(P.safe())
+        print('Deleted', len(gone), 'recording(s)'); return
+    rec, con = d['recording'], d['consent']
+    if len(a) == 2 and a[0] == 'record' and a[1] in ('on', 'off'):
+        rec['enabled'] = onoff(a[1])
+    elif len(a) == 3 and a[0] == 'record' and a[1] in ('desktop', 'terminal'):
+        rec[a[1]] = onoff(a[2])
+    elif len(a) == 3 and a[0] == 'record' and a[1] in ('retention', 'max-session', 'max-total'):
+        key = {'retention': 'retention_days', 'max-session': 'max_session_mb', 'max-total': 'max_total_gb'}[a[1]]
+        rec[key] = number(a[2], key)
+    elif len(a) == 3 and a[0] == 'consent' and a[1] in ('windows-desktop', 'linux-terminal'):
+        con[a[1].replace('-', '_')] = onoff(a[2])
+    elif len(a) == 3 and a[0] == 'consent' and a[1] == 'timeout':
+        con['timeout'] = number(a[2], 'timeout')
+    elif len(a) == 3 and a[0] == 'consent' and a[1] == 'unattended' and a[2] in P.UNATTENDED:
+        con['unattended'] = a[2]
+    else:
+        sys.exit(USAGE)
+    save(d)
+    print('Saved. New sessions use it; open sessions keep the settings they started with.')
+    print(json.dumps(d, indent=2))
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
