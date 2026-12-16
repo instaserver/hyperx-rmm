@@ -20,7 +20,11 @@ def api(o,e,path):
     # HyperX RMM: through the Proxmox connector's read-only relay; the token stays in the connector.
     return o.proxmox_read('pve',path)
 
-def replication(rows,guests,configured,ha,now):
+def replication(rows,guests,configured,ha,now,policy=None):
+    # Settings -> Warnings & thresholds (hxalerts): the default interval, the template interval, each VM's own interval
+    # and what a failed, stale or missing job raises.
+    import hxalerts as A
+    policy=policy or A.load()
     by={str(x['vmid']):x for x in guests if x.get('type') in ('qemu','lxc')}; ids={str(x['id']):x for x in configured}; observed={}
     for source,rs in rows:
         for r in rs:
@@ -34,18 +38,24 @@ def replication(rows,guests,configured,ha,now):
         try:
             v=float(r['last_sync']); last=v if math.isfinite(v) and 0<v<=now else None
         except (ValueError,TypeError,KeyError):pass
-        age=now-last if last is not None else None; limit=172800 if str(g.get('template',0))=='1' else 2700
+        age=now-last if last is not None else None; template=str(g.get('template',0))=='1'; limit,why=A.replication_policy(vm,template,policy)
         if str(c.get('disable',r.get('disable',0)))=='1': lev,status='disabled','Disabled'
         elif not r or not g or source!=g.get('node') or target not in NODES or source==target: lev,status='unknown','Missing or inconsistent replication status'
-        elif r.get('error') or str(r.get('fail_count','')) not in ('0','0.0'): lev,status='critical','Failed or invalid job status'
-        elif age is None or age>limit: lev,status='warning','Stale or missing recovery point'
+        elif r.get('error') or str(r.get('fail_count','')) not in ('0','0.0'): lev,status=A.level('replication.failed',policy),'Failed or invalid job status'
+        elif limit is not None and (age is None or age>limit): lev,status=A.level('replication.stale',policy),'Stale or missing recovery point'
+        elif age is None and not r.get('pid'): lev,status='healthy','No recovery point yet (age not monitored)'
         elif r.get('pid'): lev,status='warning','Syncing'
         else: lev,status='healthy','Current'
-        name=g.get('name','VM '+vm);out.append(dict(id=ident,vmid=vm,name=name,vm_name=name,source=source,target=target,schedule=r.get('schedule',c.get('schedule','Unknown')),level=lev,status=status,last_sync=last,age_seconds=age))
+        name=g.get('name','VM '+vm);out.append(dict(id=ident,vmid=vm,name=name,vm_name=name,source=source,target=target,schedule=r.get('schedule',c.get('schedule','Unknown')),level=lev,status=status,last_sync=last,age_seconds=age,
+                                                    expected_seconds=limit,expected_source=why,template=template,note=(policy['replication_vms'].get(vm) or {}).get('note','')))
     for sid in ha:
         vm=sid.split(':')[-1]
-        if not any(x['vmid']==vm for x in out):out.append(dict(id='missing-'+vm,vmid=vm,name=by.get(vm,{}).get('name','VM '+vm),source=by.get(vm,{}).get('node','Unknown'),target='Unknown',level='critical',status='No HA replication job'))
+        if not any(x['vmid']==vm for x in out):out.append(dict(id='missing-'+vm,vmid=vm,name=by.get(vm,{}).get('name','VM '+vm),source=by.get(vm,{}).get('node','Unknown'),target='Unknown',level=A.level('replication.missing_ha',policy),status='No HA replication job'))
     return out
+
+def hxalerts_on(key):
+    import hxalerts
+    return hxalerts.on(key)
 
 def ha_display(current,configured,services):
     """Keep direct API status labels and validate identities across all HA views."""
@@ -101,7 +111,7 @@ def cluster(o,e):
         if not isinstance(ha,dict) or set(lrms)!=set(NODES) or not all(-5<=now-float(x['timestamp'])<=30 for x in [m,*lrms.values()]):raise ValueError()
         current=api(o,e,'/cluster/ha/status/current'); configured_ha=api(o,e,'/cluster/ha/resources')
         result['ha_rows']=ha_display(current,configured_ha,ha); modes=[str(x.get('mode')) for x in lrms.values()]; states=[str(x.get('state')) for x in ha.values()]
-        result['ha']='Critical: HA error' if any(x in ('error','fence','fencing') for x in states) or str(snap['quorum']['quorate'])!='1' else 'Healthy' if all(x=='started' for x in states) and all(x=='active' for x in modes) else 'Warning: HA transitional or maintenance'
+        result['ha']='Critical: HA error' if any(x in ('error','fence','fencing') for x in states) or str(snap['quorum']['quorate'])!='1' else 'Healthy' if all(x=='started' for x in states) and all(x=='active' for x in modes) else 'Warning: HA transitional or maintenance' if hxalerts_on('cluster.ha_transitional') else 'Healthy (HA in maintenance or a transitional state; not alerted)'
         fencing=next(r for r in current if r['id']=='fencing')
         if fencing.get('armed-state')!='armed':
             result['ha']='Warning: HA fencing '+str(fencing.get('armed-state','Unknown')) if result['ha']!='Critical: HA error' else result['ha']
