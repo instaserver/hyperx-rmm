@@ -38,7 +38,9 @@ function applyInfo(d){
  status('Connected · session '+d.session+desk+' · '+d.sw+'×'+d.sh+(d.scale<100?' scaled '+d.scale+'%':''));overlay('');layout();
 }
 function applySessions(d){
- const sel=$('session'),opts=[['0','Follow console'+(d.console>0&&d.console<65536?' (session '+d.console+')':'')]];
+ const ok=n=>n>0&&n<65536,auto=ok(d.auto)?d.auto:d.console;
+ // Automatic shows the console, or the signed-in Remote Desktop session while the console is at the sign-in screen.
+ const sel=$('session'),opts=[['0','Automatic'+(ok(auto)?' (session '+auto+(auto===d.console?', console':', Remote Desktop')+')':'')]];
  for(const s of d.sessions||[])opts.push([String(s.id),'Session '+s.id+' · '+(s.station||'?')+(s.user?' · '+s.user:' · no user')+(s.id===d.console?' · console':'')+(s.state==='active'?'':' · '+s.state)]);
  sel.replaceChildren(...opts.map(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;return o;}));sel.value=String(d.selected||0);
 }
