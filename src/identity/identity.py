@@ -6,6 +6,7 @@ import identity_session as shared
 import hx_totp # HX OPS SECURITY 3.1.0
 import hxsettings as HXS
 import hxdirectory as DIR, hxldap # HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID sign-in, roles
+import hxoidc as OIDC # HX RMM OIDC 1.0.0: generic OpenID Connect sign-in (authentik, Keycloak, Okta, Entra ID, ...)
 P=pathlib.Path('/var/lib/hyperx-rmm/identity'); APP=pathlib.Path(__file__).resolve().parent
 PRIVATE=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
 CODE_LIMIT=5; CODE_LOCK=15*60
@@ -176,7 +177,7 @@ class Store:
     async def list_users(self,r):
         actor=self.require(r,admin=False);u=self.users();s=self.sessions();cfg=DIR.load()
         return web.json_response({'actor':actor,'read_only':shared.read_only(self.current(r)),'roles':DIR.ROLES,'local_admins':local_admins(u),
-            'directory':{'ad':cfg['ad']['enabled'],'entra':cfg['entra']['enabled']},
+            'directory':{'ad':cfg['ad']['enabled'],'entra':cfg['entra']['enabled'],'oidc':OIDC.load()['enabled']},
             'users':[{'username':n,'enabled':v['enabled'],'role':role(v),'source':source(v),'display':v.get('display',''),'upn':v.get('upn',''),
                       'groups':v.get('groups',[]),'last_login':v.get('last_login'),'two_factor':isinstance(v.get('totp'),dict),
                       'sessions':sum(x['user']==n for x in s.values())} for n,v in sorted(u.items())]})
@@ -208,7 +209,7 @@ class Store:
                         if role(row)=='admin' and new!='admin' and local_admins(u,skip=name)<1:raise ValueError('Keep at least one enabled local administrator')
                         row['role']=new
                     elif action=='reset':
-                        if not local:raise ValueError('Directory accounts use their directory password. Reset it in Active Directory or Entra ID.')
+                        if not local:raise ValueError('Directory accounts use their directory password. Reset it in Active Directory, Entra ID or the sign-in provider.')
                         enabled=row['enabled'];mfa=row.get('totp');keep=row.get('role','admin');u[name]=await asyncio.to_thread(password_record,d.get('password'));u[name]['enabled']=enabled;u[name]['role']=keep
                         if mfa:u[name]['totp']=mfa # password reset keeps two-factor
                     elif action=='reset2fa':
@@ -228,9 +229,10 @@ class Store:
         LOG.info('Account action=%s target=%s actor=%s',action,name,actor);return web.json_response({'ok':True})
     # ---- HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID settings (administrators) ----------------------------
     async def directory(self,r):
-        self.require(r);return web.json_response(DIR.public(DIR.load(),ORIGIN))
+        self.require(r);return web.json_response(dict(DIR.public(DIR.load(),ORIGIN),oidc=OIDC.public(OIDC.load(),ORIGIN)))
     async def options(self,r):
-        cfg=DIR.load();return web.json_response({'entra':cfg['entra']['enabled'],'ad':cfg['ad']['enabled']})
+        cfg=DIR.load();oc=OIDC.load()
+        return web.json_response({'entra':cfg['entra']['enabled'],'ad':cfg['ad']['enabled'],'oidc':'Sign in with '+OIDC.label(oc) if oc['enabled'] else None})
     async def directory_change(self,r):
         actor=self.require(r);d=await self.data(r);action=d.get('action');cfg=DIR.load();form=d.get('settings') or {}
         if not isinstance(form,dict):raise web.HTTPBadRequest(text='Invalid request')
@@ -251,49 +253,85 @@ class Store:
                 if en['enabled'] and not en['groups']:raise ValueError('Map at least one group before turning on Entra ID sign-in')
                 cfg['entra']=en
             elif action in ('ad_off','entra_off'):cfg[action[:-4]]['enabled']=False;res={'ok':True}
+            elif action in ('oidc_test','oidc_save','oidc_off'):return await self.oidc_change(actor,action,d,form)
             else:raise ValueError('Unsupported action')
         except ValueError as e:raise web.HTTPBadRequest(text=str(e))
         except hxldap.Error as e:return web.json_response({'ok':False,'error':str(e),'untrusted':DIR.cert_info_der(e.der) if isinstance(e,hxldap.UntrustedCertificate) else None})
         async with self.lock:await asyncio.to_thread(DIR.save,cfg)
         LOG.info('Directory settings action=%s actor=%s ad=%s entra=%s',action,actor,cfg['ad']['enabled'],cfg['entra']['enabled'])
         return web.json_response(dict(res,saved=True,directory=DIR.public(cfg,ORIGIN)))
+    async def oidc_change(self,actor,action,d,form):
+        """HX RMM OIDC 1.0.0: test, save or turn off generic OpenID Connect sign-in. Saving needs a passing test."""
+        oc=OIDC.load()
+        if action=='oidc_off':oc['enabled']=False;res={'ok':True}
+        else:
+            try:new=OIDC.validate(form,oc)
+            except ValueError as e:raise web.HTTPBadRequest(text=str(e))
+            res=await asyncio.to_thread(OIDC.test,new)
+            if action=='oidc_test' or not res['ok']:return web.json_response(res)
+            new['enabled']=bool(d.get('enabled'))
+            if new['enabled'] and not new['groups']:raise web.HTTPBadRequest(text='Map at least one group before turning on OpenID Connect sign-in')
+            oc=new
+        async with self.lock:await asyncio.to_thread(OIDC.save,oc)
+        LOG.info('Directory settings action=%s actor=%s oidc=%s issuer=%s',action,actor,oc['enabled'],oc['issuer'])
+        return web.json_response(dict(res,saved=True,oidc=OIDC.public(oc,ORIGIN)))
     # ---- HX RMM DIRECTORY 1.0.0: Entra ID sign-in (OpenID Connect authorization code flow with PKCE) ---------------
     def sso_fail(self,msg):
         a=web.Response(status=303,headers={'Location':'/auth/?error='+urllib.parse.quote(str(msg)[:300])});a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return a
+    # HX RMM OIDC 1.0.0: the same flow serves Entra ID (kind "entra") and any OpenID Connect provider (kind "oidc").
+    SSO_NAMES={'entra':'Microsoft','oidc':'your sign-in provider'}
     async def sso_start(self,r):
-        cfg=DIR.load()['entra']
-        if not cfg['enabled']:return self.sso_fail('Sign-in with Microsoft is turned off')
+        kind=r.match_info['kind']
+        if kind=='entra':
+            cfg=DIR.load()['entra']
+            if not cfg['enabled']:return self.sso_fail('Sign-in with Microsoft is turned off')
+        else:
+            cfg=OIDC.load()
+            if not cfg['enabled']:return self.sso_fail('Single sign-on is turned off')
         now=time.monotonic();self.sso={k:v for k,v in self.sso.items() if v['expires']>now}
         if len(self.sso)>=64:return self.sso_fail('Too many sign-ins in progress. Try again in a minute.')
         key=secrets.token_urlsafe(32);state=secrets.token_urlsafe(32);nonce=secrets.token_urlsafe(32);verifier,challenge=DIR.pkce()
-        self.sso[hashlib.sha256(key.encode()).hexdigest()]={'state':state,'nonce':nonce,'verifier':verifier,'expires':now+600}
-        a=web.Response(status=302,headers={'Location':DIR.authorize_url(cfg,ORIGIN+DIR.CALLBACK,state,nonce,challenge)})
+        if kind=='entra':url=DIR.authorize_url(cfg,ORIGIN+DIR.CALLBACK,state,nonce,challenge)
+        else:
+            try:meta=await asyncio.to_thread(OIDC.discover,cfg)
+            except OIDC.Denied as e:LOG.warning('OpenID Connect provider unavailable: %s',e);return self.sso_fail(str(e)+' Local accounts still work.')
+            url=OIDC.authorize_url(cfg,meta,ORIGIN+OIDC.CALLBACK,state,nonce,challenge)
+        self.sso[hashlib.sha256(key.encode()).hexdigest()]={'kind':kind,'state':state,'nonce':nonce,'verifier':verifier,'expires':now+600}
+        a=web.Response(status=302,headers={'Location':url})
         a.set_cookie(SSO_COOKIE,key,max_age=600,secure=True,httponly=True,samesite='Lax',path='/');return a
     async def sso_callback(self,r):
-        key=r.cookies.get(SSO_COOKIE,'');pend=self.sso.pop(hashlib.sha256(key.encode()).hexdigest(),None) if key else None
+        kind=r.match_info['kind'];who=self.SSO_NAMES[kind];key=r.cookies.get(SSO_COOKIE,'');pend=self.sso.pop(hashlib.sha256(key.encode()).hexdigest(),None) if key else None
         try:
-            if not pend or pend['expires']<=time.monotonic():raise DIR.Denied('The sign-in took too long or started in another browser. Try again.')
-            if not secrets.compare_digest(r.query.get('state',''),pend['state']):raise DIR.Denied('The sign-in could not be matched to this browser. Try again.')
-            if r.query.get('error'):raise DIR.Denied('Microsoft: '+r.query.get('error_description',r.query['error']).split('\r\n')[0][:240])
-            cfg=DIR.load()['entra']
-            if not cfg['enabled']:raise DIR.Denied('Sign-in with Microsoft is turned off')
-            try:info=await asyncio.to_thread(DIR.entra_redeem,cfg,r.query.get('code'),ORIGIN+DIR.CALLBACK,pend['verifier'],pend['nonce'])
-            except DIR.Denied as e:
-                async with self.lock:self.revoke_external('entra',getattr(e,'external',None))
-                raise
-            async with self.lock:
-                name,row=self.upsert(info,'entra');t=self.issue(r,name,row)
+            try:
+                if not pend or pend['expires']<=time.monotonic() or pend.get('kind','entra')!=kind:raise DIR.Denied('The sign-in took too long or started in another browser. Try again.')
+                if not secrets.compare_digest(r.query.get('state',''),pend['state']):raise DIR.Denied('The sign-in could not be matched to this browser. Try again.')
+                if r.query.get('error'):raise DIR.Denied(who[0].upper()+who[1:]+': '+r.query.get('error_description',r.query['error']).split('\r\n')[0][:240])
+                if kind=='entra':
+                    cfg=DIR.load()['entra']
+                    if not cfg['enabled']:raise DIR.Denied('Sign-in with Microsoft is turned off')
+                    redeem=lambda:DIR.entra_redeem(cfg,r.query.get('code'),ORIGIN+DIR.CALLBACK,pend['verifier'],pend['nonce'])
+                else:
+                    cfg=OIDC.load()
+                    if not cfg['enabled']:raise DIR.Denied('Single sign-on is turned off')
+                    redeem=lambda:OIDC.redeem(cfg,r.query.get('code'),ORIGIN+OIDC.CALLBACK,pend['verifier'],pend['nonce'])
+                try:info=await asyncio.to_thread(redeem)
+                except (DIR.Denied,OIDC.Denied) as e:
+                    async with self.lock:self.revoke_external(kind,getattr(e,'external',None))
+                    raise
+                async with self.lock:
+                    name,row=self.upsert(info,kind);t=self.issue(r,name,row)
+            except OIDC.Denied as e:raise DIR.Denied(str(e))
         except DIR.Denied as e:
-            LOG.warning('Entra ID sign-in refused client=%s reason=%s',r.headers.get('X-HX-Client'),e)
+            LOG.warning('%s sign-in refused client=%s reason=%s','Entra ID' if kind=='entra' else 'OpenID Connect',r.headers.get('X-HX-Client'),e)
             return self.sso_fail(e)
-        LOG.info('Login user=%s source=entra role=%s client=%s',name,row['role'],r.headers.get('X-HX-Client'))
+        LOG.info('Login user=%s source=%s role=%s client=%s',name,kind,row['role'],r.headers.get('X-HX-Client'))
         # A page, not a redirect: the session cookie is SameSite=Strict, and the browser only sends it on a navigation
         # that starts on this site.
         a=web.Response(text='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>HyperX RMM</title></head><body><p>Signed in as '+html.escape(name)+'. <a href="/">Continue to HyperX RMM</a></p></body></html>',content_type='text/html')
         a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return self.cookie(a,t)
     async def asset(self,r):
         name=r.match_info.get('name','login.html')
-        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js'):raise web.HTTPNotFound()
+        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js','oidc.js'):raise web.HTTPNotFound()
         if name=='users.html':self.require(r,admin=False)
         if name=='login.html' and self.current(r):raise web.HTTPFound('/')
         return web.FileResponse(APP/name)
@@ -309,7 +347,7 @@ class Store:
         a=web.Application(middlewares=[self.guard],client_max_size=65536);a.router.add_get(PREFIX,self.asset)
         for n,f in [('me',self.me),('users',self.list_users),('directory',self.directory),('options',self.options)]:a.router.add_get(PREFIX+'api/'+n,f)
         for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('directory',self.directory_change)]:a.router.add_post(PREFIX+'api/'+n,f)
-        a.router.add_get(PREFIX+'sso/entra/start',self.sso_start);a.router.add_get(PREFIX+'sso/entra/callback',self.sso_callback)
+        a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/start',self.sso_start);a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/callback',self.sso_callback)
         a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':
     logging.basicConfig(level=logging.INFO,format='%(message)s');web.run_app(Store().app(),host=HXS.BIND,port=8449,access_log=None)

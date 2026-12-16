@@ -42,3 +42,10 @@ This is the short version.
 Proxmox VE, HA and Proxmox Backup Server endpoints are stored by the Proxmox connector (`hxproxmox`), added through
 the wizard at Ops › Integrations › Proxmox VE & Backup Server (Administration › Proxmox status shows it read-only). With none configured, Ops shows "Not configured" and everything else
 works. See [PROXMOX.md](PROXMOX.md).
+
+## Software inventory and vulnerabilities
+
+Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` (every 15 minutes, `ops/vuln/hxvuln.py`)
+collects it into `/var/lib/hyperx-rmm/ops/inventory.db` and, when the Vulnerability feeds integration is on, downloads
+the public feeds, matches them on the server and writes `vulnerabilities.json` for the dashboard. See
+[VULNERABILITIES.md](VULNERABILITIES.md).

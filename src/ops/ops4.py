@@ -240,7 +240,9 @@ def record(con,s,now):
             if r['percent'] is not None: con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(s['storage_epoch']),n,'capacity',r['percent']))
             change('storage:'+n,r['level'],r['level'],n,'Capacity alerts excluded by policy' if r.get('capacity_alert_excluded') else 'Storage health: '+r['level'])
     con.execute("INSERT OR REPLACE INTO meta VALUES('initialized','1')")
-    cutoff=int(now-31*86400); con.execute('DELETE FROM metrics WHERE ts<?',(cutoff,)); con.execute('DELETE FROM events WHERE ts<?',(cutoff,)); con.execute('DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 15000)')
+    # Hourly and daily rollups keep long history; raw samples and their retention follow Settings -> Metric history.
+    import hxhistory; hxhistory.rollup(con,now,'metrics','name')
+    cutoff=int(now-31*86400); con.execute('DELETE FROM events WHERE ts<?',(cutoff,)); con.execute('DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 15000)')
     con.execute("INSERT OR REPLACE INTO meta VALUES('snapshot',?)",(json.dumps(s,ensure_ascii=False,allow_nan=False),)); con.commit()
 
 def follow_certificate():
@@ -317,7 +319,7 @@ def snapshot():
         if not s['fresh'] or not 0<=now-(number(s.get('hosts_epoch')) or 0)<=HOSTS_MAX_AGE: s['hosts']=[]; s['hosts_state']='Proxmox host data stale' if s.get('hosts_epoch') else s.get('hosts_state','Not collected yet') # HX OPS HOSTS 1.0.0
         s['events']=[dict(x) for x in con.execute('SELECT ts,severity,subject,message FROM events ORDER BY id DESC LIMIT 40')]
         s['series']=[dict(x) for x in con.execute('SELECT DISTINCT name,metric FROM metrics ORDER BY name,metric')]
-        row=con.execute('SELECT min(ts) FROM metrics').fetchone(); s['history_start']=row[0]
+        import hxhistory; s['history_start']=hxhistory.oldest(con); s['history_retention']=hxhistory.load()
         # HX compliance extension: separate read-only data, independent of live health.
         try:
             comp=json.loads((ROOT/'compliance.json').read_text())
@@ -341,11 +343,10 @@ def fleet_summary(now):
     except (OSError,ValueError,TypeError,AttributeError): return None
 
 def history(name,metric,days):
-    if days not in (1,7,30) or metric not in ('cpu','memory','disk','capacity') or not name or len(name)>240: raise ValueError()
-    step={1:600,7:3600,30:14400}[days]; end=int(time.time()); start=(end-days*86400)//step*step; endbucket=end//step*step
-    with closing(dbopen(True)) as con:
-        rows=con.execute('SELECT (ts / ?) * ? AS bucket,avg(value) AS avg,max(value) AS peak,count(*) AS n FROM metrics WHERE name=? AND metric=? AND ts>=? AND ts<=? GROUP BY bucket ORDER BY bucket',(step,step,name,metric,start,end)); found={r['bucket']:dict(r) for r in rows}
-    return dict(step=step,points=[dict(ts=t,avg=found[t]['avg'],peak=found[t]['peak'],n=found[t]['n']) if t in found else dict(ts=t,avg=None,peak=None,n=0) for t in range(start,endbucket+1,step)])
+    # 24 hours to 30 days from the samples; 90 days, a year and five years from the hourly and daily rollups (hxhistory).
+    import hxhistory
+    if days not in hxhistory.RANGES or metric not in ('cpu','memory','disk','capacity') or not name or len(name)>240: raise ValueError()
+    with closing(dbopen(True)) as con: return hxhistory.series(con,name,metric,days,time.time())
 
 FILES={'/':('index.html','text/html; charset=utf-8'),'/index.html':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','application/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','application/javascript'),'/hx-logo.png':('hx-logo.png','image/png'),'/hx-datacenter.png':('hx-datacenter.png','image/png'),'/hx-favicon.ico':('hx-favicon.ico','image/x-icon'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png')}
 import socket
@@ -394,6 +395,9 @@ FILES['/fleet.js']=('fleet.js','application/javascript; charset=utf-8')
 FILES['/networks.js']=('networks.js','application/javascript; charset=utf-8')
 FILES['/notify.js']=('notify.js','application/javascript; charset=utf-8')
 FILES['/notify.css']=('notify.css','text/css; charset=utf-8')
+# Uptime probes page and Settings -> Metric history
+FILES['/probes.js']=('probes.js','application/javascript; charset=utf-8')
+FILES['/probes.css']=('probes.css','text/css; charset=utf-8')
 FILES['/alerts.js']=('alerts.js','application/javascript; charset=utf-8')
 FILES['/fleet.css']=('fleet.css','text/css; charset=utf-8')
 # HX OPS HOSTS 1.0.0 BEGIN
@@ -466,6 +470,29 @@ FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
 for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
 for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
+# HX INVENTORY 1.0 + HX VULNERABILITY INTELLIGENCE 1.0: software inventory and vulnerability findings, written by
+# hyperx-rmm-vuln (ops/vuln/hxvuln.py). Read-only here.
+FILES['/vuln.js']=('vuln.js','application/javascript; charset=utf-8')
+FILES['/vuln.css']=('vuln.css','text/css; charset=utf-8')
+INVENTORY_DB=ROOT/'inventory.db'
+def inventory_db():
+    if not INVENTORY_DB.exists(): raise FileNotFoundError('No inventory yet')
+    con=sqlite3.connect('file:'+str(INVENTORY_DB)+'?mode=ro',uri=True,timeout=5); con.row_factory=sqlite3.Row; return con
+def inventory_host(name):
+    if not re.fullmatch(r'[A-Z0-9][A-Z0-9-]{0,62}',name or ''): raise ValueError('Invalid device name')
+    with closing(inventory_db()) as con:
+        h=con.execute('SELECT * FROM hosts WHERE host=?',(name,)).fetchone()
+        if not h: return dict(host=name,found=False,packages=[])
+        pk=[dict(r) for r in con.execute('SELECT name,version,arch,source,source_version,vendor FROM packages WHERE host=? ORDER BY name COLLATE NOCASE LIMIT 10000',(name,))]
+    d=dict(h); d.update(found=True,os=json.loads(d['os'] or '{}'),hardware=json.loads(d['hardware'] or '{}'),hotfixes=json.loads(d['hotfixes'] or '[]'),truncated=bool(d['truncated']),packages=pk)
+    return d
+def inventory_search(q):
+    q=(q or '').strip()
+    if not 2<=len(q)<=80 or any(ord(c)<32 for c in q): raise ValueError('Search for 2 to 80 characters')
+    like='%'+q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+    with closing(inventory_db()) as con:
+        rows=[dict(r) for r in con.execute("SELECT p.host,h.kind,p.name,p.version,p.vendor,p.source FROM packages p JOIN hosts h ON h.host=p.host WHERE p.name LIKE ? ESCAPE '\\' OR p.source LIKE ? ESCAPE '\\' ORDER BY p.name COLLATE NOCASE,p.host LIMIT 2001",(like,like))]
+    return dict(query=q,rows=rows[:2000],truncated=len(rows)>2000)
 PROXMOX_POST=('snapshot','delete','setup','settings','link','forget','pbs_setup','pbs_forget')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
@@ -528,6 +555,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import hxtls
                 r=hxtls.load()
                 raw=json.dumps({'pinned':bool(r),'sha256':r['sha256'] if r else '','spki_sha256':r['spki_sha256'] if r else '','npm_url':'http://'+HXS.SERVER_IP+':81' if HXS.SERVER_IP else ''}).encode(); mime='application/json; charset=utf-8'
+            elif u.path in ('/api/vulnerabilities','/api/inventory'): # HX VULNERABILITY INTELLIGENCE 1.0
+                f=ROOT/('vulnerabilities.json' if u.path=='/api/vulnerabilities' else 'inventory.json')
+                raw=f.read_bytes() if f.exists() else json.dumps({'schema':1,'waiting':True,'enabled':False,'hosts':[] if u.path=='/api/inventory' else {}}).encode(); mime='application/json; charset=utf-8'
+            elif u.path in ('/api/inventory/host','/api/inventory/search'):
+                q=urllib.parse.parse_qs(u.query)
+                try: d=inventory_host(q.get('name',[''])[0]) if u.path.endswith('/host') else inventory_search(q.get('q',[''])[0])
+                except ValueError as e: self.lifecycle_reply({'error':str(e)},400); return
+                except FileNotFoundError: self.lifecycle_reply({'error':'No software inventory yet. Agents send it after their next patch scan.'},404); return
+                raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/sentinel':
                 raw=(ROOT/'sentinel.json').read_bytes(); mime='application/json; charset=utf-8'
             elif u.path=='/api/alerts': # Settings -> Warnings & thresholds (read; Update Center saves)

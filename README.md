@@ -41,6 +41,8 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🔌 **Remote access** | Browser remote desktop, PowerShell, SSH terminal and file transfer; Script Library; session audit |
 | 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack and a signed webhook; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
+| 🧾 **Software inventory** | Installed packages and programs, OS update level and hardware of every device, with a fleet-wide "where is it installed?" search |
+| 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each |
 | 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
 | 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors |
@@ -80,14 +82,16 @@ with or endorsed by Proxmox Server Solutions GmbH. The Proxmox logo comes from [
 ## Sign in with Active Directory and Entra ID
 
 People sign in to HyperX RMM with the account they already have: their on-premises Active Directory account, their
-Microsoft Entra ID account, or a local account. Their role comes from their directory groups at every sign-in, so
-access follows the directory. Set it up on the **Active Directory** and **Entra ID** tabs of the **Users** page: each is a
-step-by-step wizard with a GUI and a CLI way to do every step on the Microsoft side.
+Microsoft Entra ID account, an account at any OpenID Connect provider (authentik, Keycloak, Okta and others), or a
+local account. Their role comes from their directory groups at every sign-in, so
+access follows the directory. Set it up on the **Active Directory**, **Entra ID** and **OpenID Connect** tabs of the **Users** page:
+each is a step-by-step wizard with a GUI and a CLI way to do every step on the directory or provider side.
 
 | | |
 | --- | --- |
 | 🏢 **Active Directory** | LDAPS or StartTLS only, one read-only service account, nested groups; `name`, `DOMAIN\name` or `name@domain`, then the HyperX RMM authenticator code |
 | ☁️ **Entra ID** | *Sign in with Microsoft* through OpenID Connect with PKCE; roles from groups or app roles; multifactor stays with Entra ID Conditional Access |
+| 🔑 **OpenID Connect** | *Sign in with authentik, Keycloak, Okta* or any other OpenID Connect provider; one group claim gives the role; signed tokens checked against the provider's keys |
 | 👥 **Two roles** | **Administrator** can do everything; **Read-only** sees every page but cannot run commands, open remote sessions, install updates or change settings |
 | 🧯 **Break-glass** | Local accounts always keep working, and the last local administrator can be neither disabled nor demoted |
 
@@ -107,7 +111,7 @@ Microsoft logos are used.</sub>
 installer/           install.sh (Debian 13) and provision.py
 src/common/          hxsettings.py: the one place that reads /etc/hyperx-rmm/rmm.json
 src/setup/           first-run setup wizard and the Nginx Proxy Manager client
-src/ops/             Ops API, collector, web UI, agent fleet and Sentinel
+src/ops/             Ops API, collector, web UI, agent fleet, Sentinel, software inventory and vulnerabilities
 src/identity/        sign-in service
 src/command/         command service and Patch Center
 src/remote/         remote access broker and Script Library
@@ -154,7 +158,9 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
+- [Uptime probes and metric history](docs/UPTIME-PROBES.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
+- [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
 - [Integrations: Portainer, Docker hosts, Synology and package mirror wizards, templates](docs/INTEGRATIONS.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)
