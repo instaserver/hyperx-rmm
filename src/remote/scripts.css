@@ -30,3 +30,5 @@ textarea{width:100%;resize:vertical;font:12.5px/1.5 ui-monospace,SFMono-Regular,
 tr.out td{background:#07121d;padding:8px}pre{margin:0;max-height:420px;overflow:auto;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-word;color:#d6e6f2}
 tr.out a{display:inline-block;margin-top:6px;color:#79e3f4;font-size:12px}details summary{cursor:pointer;color:#93abbf;font-size:12px}details pre{margin-top:6px;padding:8px;background:#07121d;border-radius:8px}
 @media (max-width:880px){.cols{grid-template-columns:1fr}.items{max-height:240px}}
+/* HX SECRETS VAULT 1.0.0 */
+.badge.vault{background:#5a4220;color:#ffe2a8}header code{font:12px ui-monospace,Consolas,monospace;color:#cfe9f5;background:#0a1a29;padding:1px 4px;border-radius:4px}#v-value{min-height:70px;height:auto}

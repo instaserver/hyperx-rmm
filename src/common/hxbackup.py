@@ -6,8 +6,10 @@ ones, and can copy each archive to a Synology NAS, a Proxmox Backup Server or an
 `restore` puts an archive back onto a clean Debian 13 server that has the same (or a newer) release installed.
 
 What an archive holds
-  /etc/hyperx-rmm            settings, Nginx Proxy Manager credentials, agent-release signing key, integrations
+  /etc/hyperx-rmm            settings, Nginx Proxy Manager credentials, agent-release signing key, integrations,
+                             the secrets vault key (vault/vault.key)
   /var/lib/hyperx-rmm        SQLite databases (copied with SQLite's online backup API, so services keep running),
+                             including the secrets vault (values stay encrypted) and device documentation,
                              command signing key, remote broker key, Nginx Proxy Manager data and certificates
   /var/lib/hxsentinel        agent SSH keys (authorized_keys) and the enrollment registry
   /etc/ssh/ssh_host_*        the server's SSH host keys, which every agent has pinned
@@ -744,6 +746,14 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False):
                 cmd[-1].rsplit('provision.', 1)[-1], ' '.join(cmd[:4]))
             lines = [x for x in (getattr(r, 'stderr', '') or getattr(r, 'stdout', '') or '').strip().splitlines() if x.strip()]
             problems.append(what + ': ' + (lines[-1][:200] if lines else 'failed'))
+    # The secrets vault needs its own key (both are in the archive): say so now rather than when a script runs.
+    try:
+        import hxvault
+        why = hxvault.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/vault.sqlite3')
+        if why:
+            problems.append(why + ' (scripts that use secrets will fail; see docs/VAULT.md)')
+    except Exception as e:
+        problems.append('Secrets vault: could not be checked (%s)' % type(e).__name__)
     old_ip = this_ip = None
     try:
         old_ip = json.loads((root / 'etc/hyperx-rmm/rmm.json').read_text()).get('server_ip')
