@@ -40,6 +40,8 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop, PowerShell, SSH terminal and file transfer; Script Library; session audit |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
+| 🧾 **Software inventory** | Installed packages and programs, OS update level and hardware of every device, with a fleet-wide "where is it installed?" search |
+| 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each |
 | 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
 | 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors |
@@ -106,7 +108,7 @@ Microsoft logos are used.</sub>
 installer/           install.sh (Debian 13) and provision.py
 src/common/          hxsettings.py: the one place that reads /etc/hyperx-rmm/rmm.json
 src/setup/           first-run setup wizard and the Nginx Proxy Manager client
-src/ops/             Ops API, collector, web UI, agent fleet and Sentinel
+src/ops/             Ops API, collector, web UI, agent fleet, Sentinel, software inventory and vulnerabilities
 src/identity/        sign-in service
 src/command/         command service and Patch Center
 src/remote/         remote access broker and Script Library
@@ -154,6 +156,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
+- [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
 - [Integrations: Portainer, Docker hosts, Synology and package mirror wizards, templates](docs/INTEGRATIONS.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Use a trusted certificate (Let's Encrypt with HTTP or Cloudflare DNS, or your own)](docs/CERTIFICATES.md)

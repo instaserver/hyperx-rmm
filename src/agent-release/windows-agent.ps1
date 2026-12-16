@@ -257,6 +257,38 @@ function Invoke-HxPatchInstall {
         try{Start-ScheduledTask -TaskName 'HyperX Agent Patch' -TaskPath '\' -ErrorAction Stop}catch{}
     }finally{$lock.Dispose()}
 }
+# HX INVENTORY 1.0: installed programs, Windows build and update level, installed KBs and hardware, sent after each
+# patch scan (every 6 hours). Read-only. Matched on the server against vulnerability feeds.
+function ConvertTo-HxInvText($v,[int]$max){$t=([string]$v) -replace '[\x00-\x1f\x7f]',' ';$t=$t.Trim();if($t.Length -gt $max){$t=$t.Substring(0,$max)};return $t}
+function Get-HxInventory {
+    $inv=@{mode='inventory';manager='windows';os=@{};hardware=@{};truncated=$false};$programs=New-Object System.Collections.ArrayList;$hotfixes=New-Object System.Collections.ArrayList
+    try{
+        $cv=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop
+        $os=Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 10
+        $inv.os=@{caption=(ConvertTo-HxInvText $os.Caption 120);version=[string]$os.Version;build=[string]$os.BuildNumber;ubr=[string]$cv.UBR;display_version=(ConvertTo-HxInvText $cv.DisplayVersion 20);edition=(ConvertTo-HxInvText $cv.EditionID 60);installation=(ConvertTo-HxInvText $cv.InstallationType 30);arch=(ConvertTo-HxInvText $os.OSArchitecture 20)}
+    }catch{}
+    $seen=@{}
+    foreach($root in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')){
+        foreach($k in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)){
+            try{
+                $v=Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop
+                $name=ConvertTo-HxInvText $v.DisplayName 160
+                if(-not $name -or $v.SystemComponent -eq 1 -or $v.ParentKeyName -or $v.ReleaseType -in @('Update','Hotfix','Security Update')){continue}
+                $ver=ConvertTo-HxInvText $v.DisplayVersion 60;$pub=ConvertTo-HxInvText $v.Publisher 120
+                $id=($name+'|'+$ver).ToLowerInvariant();if($seen.ContainsKey($id)){continue};$seen[$id]=1
+                if($programs.Count -ge 4000){$inv.truncated=$true;break}
+                [void]$programs.Add(@($name,$ver,$pub,$(if($root -like '*WOW6432Node*'){'x86'}else{'x64'})))
+            }catch{}
+        }
+    }
+    try{foreach($h in @(Get-CimInstance Win32_QuickFixEngineering -OperationTimeoutSec 30)){$id=[string]$h.HotFixID;if($id -match '^KB[0-9]{1,9}$' -and $hotfixes.Count -lt 1000){[void]$hotfixes.Add($id)}}}catch{}
+    try{
+        $cs=Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 10;$bios=Get-CimInstance Win32_BIOS -OperationTimeoutSec 10;$cpu=@(Get-CimInstance Win32_Processor -OperationTimeoutSec 10)[0]
+        $inv.hardware=@{vendor=(ConvertTo-HxInvText $cs.Manufacturer 120);model=(ConvertTo-HxInvText $cs.Model 120);serial=(ConvertTo-HxInvText $bios.SerialNumber 120);bios=(ConvertTo-HxInvText $bios.SMBIOSBIOSVersion 120);cpu=(ConvertTo-HxInvText $cpu.Name 120);cores=[int]$cs.NumberOfLogicalProcessors;memory_mb=[int]([double]$cs.TotalPhysicalMemory/1MB)}
+    }catch{}
+    $inv.programs=@($programs);$inv.hotfixes=@($hotfixes)
+    return $inv
+}
 function Test-HxCommandEnvelope($envelope) {
     $script:HxVerifyStep='envelope';$script:HxVerifyClock=$null
     if($null -eq $envelope -or $envelope.manifest -isnot [string] -or $envelope.signature -isnot [string]){throw 'Invalid command envelope'}
@@ -1966,6 +1998,9 @@ if($Mode -eq 'heartbeat'){
 if($Mode -eq 'heartbeat'){try{$r.advanced=Get-HxAdvanced}catch{}}
 $r.host=$hostName;$r.kind='windows';$r.sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 Send-Report $key $r
+if($Mode -eq 'patch'){
+    try{$inv=Get-HxInventory;$inv.host=$hostName;$inv.kind='windows';$inv.sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();Send-Report $key $inv}catch{Write-Warning ('Inventory not sent: '+$_.Exception.GetType().Name)}
+}
 if($Mode -eq 'heartbeat'){[IO.File]::WriteAllText((Join-Path $base 'heartbeat.ok'),[string]$r.sampled)}elseif(-not $r.ok){exit 1}
 
 if($Mode -eq 'heartbeat' -and $PSCommandPath -eq (Join-Path $base 'agent.ps1')){
