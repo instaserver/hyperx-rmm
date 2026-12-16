@@ -31,6 +31,66 @@ curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.3.0-B
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
 
+## New in 1.3.0-Build004
+
+The biggest HyperX RMM release yet. Everything since 1.1.0-Build002 in one cumulative update:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**🚨 [Vulnerability Intelligence](#vulnerability-intelligence-every-cve-on-every-device)**<br>
+CVE scanning of every device, ranked by CISA KEV, EPSS and severity, with fix-by dates, accepted risks, detection
+checks for well-known CVEs, Proxmox, Synology and Docker image coverage, and signed offline feeds.
+
+**🧭 [Configuration checks](#vulnerability-intelligence-every-cve-on-every-device)**<br>
+57 secure-configuration checks with drift alerts and a compliance view for CIS Controls v8, NIST CSF 2.0,
+ISO/IEC 27001 and Cyber Essentials.
+
+**🔒 [Security posture](#vulnerability-intelligence-every-cve-on-every-device)**<br>
+Antivirus, firewall, disk encryption, Secure Boot, administrators and automatic updates on every device.
+
+**📦 [Third-party app patching](docs/APP-UPDATES.md)**<br>
+winget, Flatpak and Snap updates in Patch Center, each one approved by a person.
+
+**⚙️ [Automation workflows](#automation-that-asks-before-it-acts)**<br>
+Triggers, conditions and actions that notify, tag, check and ask. They never change a device on their own.
+
+**🔔 [Notifications and phone approvals](#automation-that-asks-before-it-acts)**<br>
+E-mail, Teams, Slack, Discord, ntfy, Gotify, webhooks and browser push, with approvals from your phone.
+
+**🧩 [REST API, webhooks and integrations](#automation-that-asks-before-it-acts)**<br>
+Scoped API tokens, signed webhooks, SIEM export, Jira, ServiceNow and Zendesk tickets, Intune and Entra ID sync.
+
+</td>
+<td width="50%" valign="top">
+
+**📈 [Uptime probes and 5-year history](#see-the-whole-network-not-just-the-agents)**<br>
+Websites, ports, ping and certificates checked by the server, and metric history kept for up to five years.
+
+**🌐 [Network discovery, SNMP and UPS](#see-the-whole-network-not-just-the-agents)**<br>
+Network scans, switches and printers over SNMP v2c/v3, and UPS batteries through Network UPS Tools.
+
+**🏷️ [Groups, tags and custom fields](docs/GROUPS.md)**<br>
+Static and rule-based device groups that drive roles, reports, API tokens and automation.
+
+**📚 [Device docs and secrets vault](#an-rmm-you-can-prove-you-can-trust)**<br>
+Notes, runbooks, links and attachments per device, and an encrypted vault for script secrets.
+
+**🧾 [Tamper-evident audit log and self-backup](#an-rmm-you-can-prove-you-can-trust)**<br>
+A hash-chained record of every change, and nightly encrypted backups of the server to S3 or Synology.
+
+**👥 [Custom roles and four-eyes approval](#an-rmm-you-can-prove-you-can-trust)**<br>
+Roles scoped to device groups, a second person for risky actions, and Read-only enforced on the server.
+
+**🖥️ [Remote access extras](docs/REMOTE-ACCESS.md)**<br>
+Session recording, a consent prompt, Wake-on-LAN, multi-monitor remote desktop, OpenID Connect sign-in, and the fix
+for web remote desktop with an RDP session open.
+
+</td>
+</tr>
+</table>
+
 ## What it does
 
 | | |
@@ -39,7 +99,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks and approval requests. Nothing changes a device until an administrator approves it ([details](docs/AUTOMATION.md)) |
-| 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
+| 🛠️ **Patch Center** | Windows Update and APT patching, plus winget, Flatpak and Snap applications, with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop (multi-monitor), PowerShell, SSH terminal and file transfer; Script Library; session audit; optional session recording and user consent; Wake-on-LAN |
 | 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack, a signed webhook and browser push to phones; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
 | ✅ **Approvals on your phone** | Push notifications from the installed web app; approve or decline waiting requests after a fresh two-factor code, every decision in the audit log ([details](docs/NOTIFICATIONS.md#browser-push-and-approvals)) |
@@ -51,9 +111,100 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 📊 **Reports** | Weekly or monthly PDF and CSV reports e-mailed to you: patch compliance, vulnerabilities (open, overdue, accepted, mean time to fix), inventory, backups, security posture and uptime, for every device or one device group ([details](docs/REPORTS.md)) |
 | 🧩 **Enterprise integrations** | Optional: audit and security events to a SIEM (CEF or JSON over syslog), tickets in Jira, ServiceNow, Zendesk or a webhook from incidents and vulnerabilities, read-only Intune and Entra ID sync that flags unmanaged devices |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
-| 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
+| 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
+| 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
+| 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
+| 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
+| 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
+| 🎚️ **Warnings & thresholds** | One settings page decides what is critical, a warning or not worth a warning, from replication and backups to disks and certificates ([details](docs/WARNINGS.md)) |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
 | 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT) |
+
+<p align="center">
+  <img src="docs/assets/hyperx-rmm-vulnerabilities.png" alt="Vulnerability Intelligence: every CVE on every device, ranked and ready to fix" width="100%">
+</p>
+
+## Vulnerability Intelligence: every CVE on every device
+
+HyperX RMM knows every package and program on every device, and with the vulnerability feeds turned on it tells you
+which CVEs affect which devices, how urgent each one is and exactly how to fix it. Matching happens **on your
+server**: device names and package lists never leave it. Nothing is ever changed on a device by this feature: fixes
+are proposed, and an administrator approves them in Patch Center.
+
+<p align="center">
+  <img src="docs/assets/screenshot-vulnerabilities.png" alt="The Vulnerabilities page: critical and known-exploited CVEs ranked first, with overdue and exposed badges" width="100%">
+</p>
+
+| | |
+| --- | --- |
+| 🧾 **Software inventory** | Every `dpkg` and `rpm` package and every Windows program, the OS update level and hardware of each device, and a fleet-wide *"where is it installed?"* search |
+| 🎯 **CVE matching** | OSV.dev for Debian, Ubuntu, Alpine and Rocky/Alma, Microsoft's security updates for Windows, matched against the exact installed version |
+| 🔥 **Ranked by real-world risk** | CISA Known Exploited Vulnerabilities (with ransomware use) and FIRST EPSS exploit probability push what attackers actually use to the top |
+| 🛡️ **Exposed or mitigated?** | Detection checks for well-known CVEs (regreSSHion, Terrapin, CUPS, PrintNightmare, SMBGhost, the IPv6 RCE) read the device's settings and say whether the flaw is reachable or the published mitigation is in place |
+| ⏱️ **Fix-by dates** | A target per level (7 days for critical by default), or CISA's due date when it is sooner; overdue findings are flagged, counted and sent in a daily reminder |
+| ✍️ **Accepted risks** | Not patching yet? Record why and until when. The finding stays listed, stops alerting, and comes back when the date passes |
+| 🛠️ **A proposed fix for each** | The package version or update that fixes it, the command to run, and a button to review it in Patch Center |
+| 🐳 **Beyond the agents** | Proxmox VE and Backup Server, Synology DSM advisories, and the operating system packages inside every image on your Docker hosts |
+| ✈️ **Air-gapped sites** | Signed offline feed bundles (Ed25519) carry the feeds on a USB drive; the server checks every file before it uses one |
+| 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux, drift alerts when a passing check starts failing, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
+| 🔒 **Security posture** | Antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
+
+Findings feed everything else: alerts on every notification channel, automation workflows, webhooks, SIEM export,
+tickets and the scheduled vulnerability report (open, overdue, accepted, mean time to fix). See
+[docs/VULNERABILITIES.md](docs/VULNERABILITIES.md), [docs/CONFIG-CHECKS.md](docs/CONFIG-CHECKS.md) and
+[docs/POSTURE.md](docs/POSTURE.md).
+
+<p align="center">
+  <img src="docs/assets/hyperx-rmm-automation.png" alt="Automation that asks before it acts: workflows, notifications, approvals and an API" width="100%">
+</p>
+
+## Automation that asks before it acts
+
+Let HyperX RMM do the watching and the paperwork, and keep a person on every change. Workflows, the API and phone
+approvals all end in the same place: a request that an administrator approves.
+
+| | |
+| --- | --- |
+| ⚙️ **Workflows** | Triggers on incidents, metric thresholds, new group members, schedules and new vulnerability findings; conditions; actions that notify, open incidents, tag devices, run read-only checks and ask for approval ([details](docs/AUTOMATION.md)) |
+| 🔔 **Every channel** | E-mail, Microsoft Teams, Slack, Discord, ntfy, Gotify, a signed webhook and browser push, each with its own severity, quiet hours and a daily digest ([details](docs/NOTIFICATIONS.md)) |
+| 📱 **Approve from your phone** | Install the web app, get a push, and approve or decline after a fresh two-factor code. One Approvals page holds Patch Center updates, four-eyes requests and API requests |
+| 👀 **Four-eyes approval** | Scripts, commands, patch installs and restarts can need a second person, per custom role and device group ([details](docs/ROLES.md)) |
+| 🔗 **REST API and webhooks** | `/api/v1` with scoped, expiring tokens that can read and ask, never change; signed outbound webhooks for incidents, findings and patch runs ([details](docs/API.md)) |
+| 🏢 **Enterprise integrations** | SIEM export over syslog (CEF or JSON) with the audit chain hash, tickets in Jira, ServiceNow, Zendesk or a webhook, and read-only Intune and Entra ID sync that flags unmanaged devices ([details](docs/ENTERPRISE-INTEGRATIONS.md)) |
+| 📊 **Scheduled reports** | Weekly or monthly PDF and CSV by e-mail: patch compliance, vulnerabilities, inventory, backups, posture and uptime ([details](docs/REPORTS.md)) |
+
+<p align="center">
+  <img src="docs/assets/hyperx-rmm-monitoring.png" alt="See the whole network, not just the agents: uptime probes, SNMP, UPS and five years of history" width="100%">
+</p>
+
+## See the whole network, not just the agents
+
+| | |
+| --- | --- |
+| 📡 **Uptime probes** | Websites (status code, text and certificate), TCP ports, ping and TLS certificates, checked by the server every 30 seconds, no agent needed ([details](docs/UPTIME-PROBES.md)) |
+| 📈 **Five years of history** | Every sample at 1-minute resolution, folded into hourly and daily averages and kept for up to five years, all adjustable |
+| 🔍 **Network discovery** | Read-only scans from one of your Linux agents find the devices on a network; pick one and choose **Monitor** ([details](docs/NETWORK-DEVICES.md)) |
+| 🖧 **SNMP v2c and v3** | Switch ports, printer toner and faults, and reachability for devices that cannot run an agent |
+| 🔋 **UPS through NUT** | Power and battery status, runtime and load from any Network UPS Tools server, notifications, and an ordered shutdown plan when the power stays out ([details](docs/INTEGRATIONS.md#ups-network-ups-tools)) |
+| 🗂️ **Groups, tags and custom fields** | Static and rule-based device groups (platform, OS, name, tag, custom field) that scope roles, reports, API tokens and workflows ([details](docs/GROUPS.md)) |
+| 🎚️ **Cluster & replication warnings** | Choose what is critical, a warning or not worth a warning: replication age, HA guests without a job, backups, certificates, disks and more ([details](docs/WARNINGS.md)) |
+
+<p align="center">
+  <img src="docs/assets/hyperx-rmm-trust.png" alt="An RMM you can prove you can trust: audit log, roles, vault and self-backup" width="100%">
+</p>
+
+## An RMM you can prove you can trust
+
+An RMM can reach every machine you own, so HyperX RMM records everything it does and lets you check that record.
+
+| | |
+| --- | --- |
+| 🧾 **Tamper-evident audit log** | Every change by every service in one place: who, from which workstation, what, on which device, with what result. Each record carries the SHA-256 of the one before it, and **Check integrity** proves nothing was changed or removed ([details](docs/AUDIT.md)) |
+| 👥 **Custom roles** | Tick the permissions, limit them to device groups, and add four-eyes approval. Read-only is enforced on the server by every service, not just hidden in the browser ([details](docs/ROLES.md)) |
+| 🔐 **Secrets vault** | Passwords and keys for scripts, encrypted on the server, handed only to the run that names them and masked in the output ([details](docs/VAULT.md)) |
+| 📚 **Device documentation** | Notes, runbooks with checklists, links and attachments next to each device's health and remote access ([details](docs/DEVICE-DOCS.md)) |
+| 💾 **Self-backup and restore** | One encrypted archive every night with everything a replacement server needs, copied to S3 or a Synology share; agents keep working after a restore ([details](docs/BACKUP.md)) |
+| 🎥 **Accountable remote access** | Session recording with a built-in player, a consent prompt for the person at the device, Wake-on-LAN through a neighbouring agent, and multi-monitor remote desktop ([details](docs/REMOTE-ACCESS.md)) |
 
 <p align="center">
   <img src="docs/assets/hyperx-rmm-proxmox.png" alt="An RMM with deep integrations to Proxmox" width="100%">
@@ -100,7 +251,7 @@ each is a step-by-step wizard with a GUI and a CLI way to do every step on the d
 | 🏢 **Active Directory** | LDAPS or StartTLS only, one read-only service account, nested groups; `name`, `DOMAIN\name` or `name@domain`, then the HyperX RMM authenticator code |
 | ☁️ **Entra ID** | *Sign in with Microsoft* through OpenID Connect with PKCE; roles from groups or app roles; multifactor stays with Entra ID Conditional Access |
 | 🔑 **OpenID Connect** | *Sign in with authentik, Keycloak, Okta* or any other OpenID Connect provider; one group claim gives the role; signed tokens checked against the provider's keys |
-| 👥 **Two roles** | **Administrator** can do everything; **Read-only** sees every page but cannot run commands, open remote sessions, install updates or change settings |
+| 👥 **Roles from groups** | **Administrator** can do everything; **Read-only** sees every page but cannot run commands, open remote sessions, install updates or change settings; **custom roles** allow exactly what you tick, on the device groups you choose |
 | 🧯 **Break-glass** | Local accounts always keep working, and the last local administrator can be neither disabled nor demoted |
 
 <p align="center">
@@ -112,6 +263,39 @@ See [docs/DIRECTORY.md](docs/DIRECTORY.md) for both wizards, the group mapping a
 <sub>Microsoft, Active Directory and Microsoft Entra are trademarks of the Microsoft group of companies. HyperX RMM is
 an independent project, not affiliated with or endorsed by Microsoft. HyperX RMM works with these products; no
 Microsoft logos are used.</sub>
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/assets/screenshot-vulnerabilities.png" alt="Vulnerabilities: CVEs ranked by known exploitation, EPSS and severity" width="100%"><br>
+  <sub><b>Vulnerabilities.</b> Every CVE on every device, known-exploited and overdue findings first.</sub>
+</p>
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-cve-details.png" alt="One CVE opened: CISA KEV facts, proposed fix and the affected devices with exposure and fix-by date"><br><sub><b>CVE details.</b> CISA KEV and EPSS facts, the proposed fix, exposure and fix-by date per device.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-containers-nas.png" alt="Container images on Docker hosts and a Synology NAS checked for vulnerabilities, with accepted risks"><br><sub><b>Beyond the agents.</b> Docker images, Synology DSM, accepted risks and resolved findings.</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-software-inventory.png" alt="Software inventory with a fleet-wide search for openssl"><br><sub><b>Software inventory.</b> "Where is it installed?" across every device.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-config-checks.png" alt="Configuration checks with a failing SSH check opened"><br><sub><b>Configuration checks.</b> 57 checks, how to fix each one, drift alerts.</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-compliance.png" alt="Compliance view for CIS Controls v8 with evidence per control"><br><sub><b>Compliance view.</b> CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-security-posture.png" alt="Security posture of every device: antivirus, firewall, disk encryption, Secure Boot, administrators and automatic updates"><br><sub><b>Security posture.</b> What protects each device, and what to fix.</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-automation.png" alt="Automation page with a workflow waiting for approval and the run history"><br><sub><b>Automation.</b> Workflows that notify, check and ask for approval.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/reports-page.png" alt="Reports page with scheduled PDF and CSV reports"><br><sub><b>Scheduled reports.</b> PDF and CSV by e-mail, weekly or monthly.</sub></td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/screenshot-audit-log.png" alt="Audit log with an intact hash chain and records from every service" width="100%"><br>
+  <sub><b>Audit log.</b> Every change by every service, hash-chained, filterable and exportable.</sub>
+</p>
+
+<sub>Screenshots use sample data with example names (FS01, WEB01, 192.0.2.0/24).</sub>
 
 ## Layout
 
