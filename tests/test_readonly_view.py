@@ -67,6 +67,7 @@ class ReadOnlyView(unittest.TestCase):
     def test_markers_in_scripts(self):
         # Buttons made by script that carry the marker; losing it would show them to Read-only users again.
         self.assertIn("b.dataset.hxChange=''", (ROOT / 'src/ops/web/app.js').read_text())
+        self.assertEqual((ROOT / 'src/ops/web/vuln.js').read_text().count("b.dataset.hxChange=''"), 2)
         self.assertIn("...ch(snapBtn,bkBtn,allBtn", (ROOT / 'src/ops/web/proxmox.js').read_text())
         self.assertIn("mode==='manage'&&!window.hxReadOnly?.()", (ROOT / 'src/ops/web/pxsetup.js').read_text())
 
