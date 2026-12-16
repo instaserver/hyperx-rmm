@@ -23,6 +23,7 @@ import hxappdir  # RMM 1.0: Application directory editor
 import vuln_settings  # HX VULNERABILITY INTELLIGENCE 1.0: Vulnerability feeds card
 import check_settings  # HX CONFIG CHECKS 1.0: Configuration checks page settings
 import ups_integration  # UPS (Network UPS Tools): status, alerts, shutdown plan
+import siem_export, ticketing, intune_sync  # Enterprise: SIEM export, ticketing, Intune and Entra ID device sync
 
 VERSION = '1.0.0'
 DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
@@ -316,12 +317,18 @@ def docker_public():
 
 
 # ---------------------------------------------------------------------------------------------- web
+def start_enterprise(C, log):
+    """Background work of the enterprise integrations (each does nothing until it is set up)."""
+    siem_export.start(log); ticketing.start(log); intune_sync.start(C.registered, log)
+
+
 def web(h, post, path, actor, C, broker, in_use, log):
     """Served by hxcommand under /updates/command/integrations/ after its private-network, workstation and sign-in checks.
     broker(req, timeout): the Remote broker's action socket. in_use(kind, name): actions that use a connection."""
     prefix = C.PREFIX + 'integrations/'; sub = path[len(prefix):]
     files = {'': ('integrations.html', 'text/html; charset=utf-8'), 'integrations.js': ('integrations.js', 'application/javascript'), 'integrations.css': ('integrations.css', 'text/css'),
-             'integrations-storage.js': ('integrations-storage.js', 'application/javascript'), 'integrations-vuln.js': ('integrations-vuln.js', 'application/javascript'), 'integrations-ups.js': ('integrations-ups.js', 'application/javascript')}
+             'integrations-storage.js': ('integrations-storage.js', 'application/javascript'), 'integrations-vuln.js': ('integrations-vuln.js', 'application/javascript'), 'integrations-ups.js': ('integrations-ups.js', 'application/javascript'),
+             'integrations-enterprise.js': ('integrations-enterprise.js', 'application/javascript')}
     if not post and sub in files:
         f, mime = files[sub]; h.reply(200, (C.APP / f).read_bytes(), mime); return
     if h.headers.get('X-HX-Integrations') != '1': raise ValueError('Request guard missing')
@@ -330,7 +337,7 @@ def web(h, post, path, actor, C, broker, in_use, log):
         if not post and sub == 'api/state':
             kinds = C.registered()
             agents = [dict(name=n, kind=k) for n, k in sorted(kinds.items()) if k == 'linux']
-            h.reply(200, dict(version=VERSION, portainer=portainer_public(), docker=docker_public(), agents=agents, vuln=vuln_settings.public(), ups=ups_integration.state(kinds), **storage_integrations.state())); return
+            h.reply(200, dict(version=VERSION, portainer=portainer_public(), docker=docker_public(), agents=agents, vuln=vuln_settings.public(), ups=ups_integration.state(kinds), siem=siem_export.public(), tickets=ticketing.public(), intune=intune_sync.public(), **storage_integrations.state())); return
         if not post and sub == 'api/apps': h.reply(200, hxappdir.load()); return  # Application directory (editor and page)
         if not (post and sub.startswith('api/')): raise ValueError('Unknown route')
         if h.headers.get('Origin') != 'https://' + C.HOST: raise ValueError('Invalid origin')
@@ -343,6 +350,9 @@ def web(h, post, path, actor, C, broker, in_use, log):
         if r.startswith('vuln/'): vuln_settings.web(h, r, d, who, log); return  # HX VULNERABILITY INTELLIGENCE 1.0
         if r.startswith('checks/'): check_settings.web(h, r, d, who, log); return  # HX CONFIG CHECKS 1.0
         if r.startswith('ups/'): ups_integration.web(h, r[4:], d, who, C.registered()); return  # UPS (NUT)
+        if r.startswith('siem/'): siem_export.web(h, r[5:], d, who, log); return  # SIEM export (syslog, CEF or JSON)
+        if r.startswith('tickets/'): ticketing.web(h, r[8:], d, who, log); return  # Jira, ServiceNow, Zendesk, webhook
+        if r.startswith('intune/'): intune_sync.web(h, r[7:], d, who, log, C.registered()); return  # Intune and Entra ID (read only)
         if r == 'portainer/test': out = portainer_test(d)
         elif r == 'portainer/save':
             out = portainer_save(d, who); log(who, 'Portainer connected: ' + out['url'])

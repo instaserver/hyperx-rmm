@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""HyperX RMM software inventory and Vulnerability Intelligence 1.0.
+"""HyperX RMM software inventory and Vulnerability Intelligence 1.1.
 
 Run by hyperx-rmm-vuln.timer (every 15 minutes) as root:
 
   hxvuln.py run          inventory, then (when turned on) feeds, matching, alerts and the dashboard snapshot
   hxvuln.py inventory    only rebuild the software inventory
   hxvuln.py status       print the state of each feed
+  hxvuln.py bundle ...   offline feed bundles for sites without internet access (see hxbundle.py and `bundle help`)
 
 Inventory (always on). Agents send their installed packages and programs after every patch scan (every 6 hours).
 This collects the newest report of every enrolled agent into /var/lib/hyperx-rmm/ops/inventory.db (read by the
@@ -22,6 +23,14 @@ device name, package list or other inventory data ever leaves this server:
   CISA KEV       known exploited vulnerabilities, with CISA's due date
   FIRST EPSS     the daily probability of exploitation
   NVD            optional: CVSS scores for CVEs that have none (sends CVE ids, never device data)
+  Proxmox        the official Proxmox VE and Backup Server security advisories, for hosts that report a Proxmox product
+  Synology       Synology's Product Security Advisories, for each NAS added under Integrations > Synology (DSM version)
+
+Container images (Integrations > Docker hosts): the operating system packages inside the images that the containers
+use are read through the Script Library's audited path (hxcontainers.py) and checked with OSV.dev like a Linux device.
+
+Offline mode: with "offline" in the settings nothing is downloaded; the feeds come from a signed bundle made on a
+connected computer and imported with `hyperx-rmm-vuln bundle import` (hxbundle.py).
 
 Results go to /var/lib/hyperx-rmm/vuln/vuln.db (findings with first seen, last seen and resolved times) and to
 /var/lib/hyperx-rmm/ops/vulnerabilities.json, which the dashboard shows. New findings at or above the alert level are
@@ -34,12 +43,15 @@ HERE = pathlib.Path(__file__).resolve().parent
 for _p in (HERE, HERE.parent / 'sentinel', HERE.parent.parent / 'common', pathlib.Path('/opt/hyperx-rmm/ops/sentinel'), pathlib.Path('/opt/hyperx-rmm/common')):
     if str(_p) not in sys.path: sys.path.append(str(_p))
 import hxversion as V
+import hxadvisories as A
+import hxcontainers as C
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 OPS = pathlib.Path(os.environ.get('HX_VULN_OPS', '/var/lib/hyperx-rmm/ops'))
 STATE = pathlib.Path(os.environ.get('HX_VULN_STATE', '/var/lib/hyperx-rmm/vuln'))
 SETTINGS = pathlib.Path(os.environ.get('HX_VULN_SETTINGS', '/etc/hyperx-rmm/integrations/vulnerabilities.json'))
 EXCEPTIONS = pathlib.Path(os.environ.get('HX_VULN_EXCEPTIONS', '/etc/hyperx-rmm/integrations/vulnerability-exceptions.json'))
+INTEGRATIONS = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
 FEEDS = STATE / 'feeds'
 USER_AGENT = 'HyperX-RMM/' + VERSION + ' (vulnerability feeds; +https://github.com/instaserver/hyperx-rmm)'
 
@@ -52,14 +64,16 @@ NVD_URL = 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId='
 
 LEVELS = ('none', 'low', 'medium', 'high', 'critical')
 HIDDEN_URGENCY = ('unimportant', 'negligible')  # the distribution says the CVE does not matter in practice
-DEFAULTS = {'enabled': False, 'feeds': {'osv': True, 'msrc': True, 'kev': True, 'epss': True, 'nvd': False},
-            'nvd_api_key': '', 'notify': 'high', 'msrc_months': 6, 'hide_unimportant': True,
+DEFAULTS = {'enabled': False, 'feeds': {'osv': True, 'msrc': True, 'kev': True, 'epss': True, 'nvd': False, 'proxmox': True, 'synology': True, 'docker': True},
+            'nvd_api_key': '', 'notify': 'high', 'msrc_months': 6, 'hide_unimportant': True, 'offline': False,
             'sla': {'critical': 7, 'high': 30, 'medium': 90, 'low': 180}}
-REFRESH = {'osv': 6 * 3600, 'msrc': 12 * 3600, 'kev': 3 * 3600, 'epss': 12 * 3600}
+REFRESH = {'osv': 6 * 3600, 'msrc': 12 * 3600, 'kev': 3 * 3600, 'epss': 12 * 3600, 'proxmox': 12 * 3600, 'synology': 12 * 3600}
+SYNOLOGY_PAGES_PER_RUN = 25
 INVENTORY_STALE = 7 * 86400
 MAX_DOWNLOAD = 1536 * 1024 * 1024
 ATTRIBUTION = ['Vulnerability data from OSV.dev (osv.dev), Microsoft Security Response Center (MSRC), the CISA Known '
-               'Exploited Vulnerabilities catalog and FIRST EPSS (first.org/epss).',
+               'Exploited Vulnerabilities catalog, FIRST EPSS (first.org/epss), the Proxmox security advisories (forum.proxmox.com) and '
+               'Synology Product Security Advisories (synology.com).',
                'This product uses the NVD API but is not endorsed or certified by the NVD.']
 
 
@@ -80,6 +94,7 @@ def settings(path=None):
             if d.get('notify') in ('off',) + LEVELS[1:]: s['notify'] = d['notify']
             if type(d.get('msrc_months')) is int and 1 <= d['msrc_months'] <= 24: s['msrc_months'] = d['msrc_months']
             if isinstance(d.get('hide_unimportant'), bool): s['hide_unimportant'] = d['hide_unimportant']
+            if isinstance(d.get('offline'), bool): s['offline'] = d['offline']
             for k, v in (d.get('sla') or {}).items() if isinstance(d.get('sla'), dict) else ():
                 if k in s['sla'] and type(v) is int and 1 <= v <= 365: s['sla'][k] = v
     except (OSError, ValueError): pass
@@ -202,7 +217,10 @@ def _meta():
 
 def download(url, dest, headers=None, max_age=0, limit=MAX_DOWNLOAD):
     """Fetch url into dest (conditional GET). Returns True when dest changed. Skips the request while dest is younger
-    than max_age seconds."""
+    than max_age seconds. In offline mode nothing is fetched: the file must come from an imported bundle."""
+    if OFFLINE:
+        if dest.exists(): return False
+        raise FileNotFoundError('Not in the imported offline bundle: ' + dest.name)
     meta = _meta(); m = meta.get(url) or {}
     if dest.exists() and max_age and 0 <= time.time() - m.get('checked', 0) < max_age: return False
     h = {'User-Agent': USER_AGENT, **(headers or {})}
@@ -232,7 +250,11 @@ def download(url, dest, headers=None, max_age=0, limit=MAX_DOWNLOAD):
     return changed
 
 
+OFFLINE = False  # set by run() from the settings, and by `bundle create` (never offline there)
+
+
 def get_json(url, headers=None, timeout=60):
+    if OFFLINE: raise FileNotFoundError('Offline mode: ' + urllib.parse.urlsplit(url).netloc + ' is not contacted')
     req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json', **(headers or {})})
     with OPENER.open(req, timeout=timeout) as r: return json.loads(r.read(64 * 1024 * 1024))
 
@@ -280,6 +302,7 @@ def ecosystem(h):
         return 'Ubuntu:' + ver + (':LTS' if 'LTS' in o.get('pretty', '') else ''), 'dpkg'
     if h['manager'] == 'rpm' and ident == 'rocky' and major.isdigit(): return 'Rocky Linux:' + major, 'rpm'
     if h['manager'] == 'rpm' and ident == 'almalinux' and major.isdigit(): return 'AlmaLinux:' + major, 'rpm'
+    if h['manager'] == 'apk' and ident == 'alpine' and re.fullmatch(r'\d+\.\d+(?:\.\d+)?', ver): return 'Alpine:v' + '.'.join(ver.split('.')[:2]), 'apk'
     return None, (os_label(h) + ' is not covered by the distribution feeds yet')
 
 
@@ -429,6 +452,13 @@ def msrc_load(cfg):
     """Fetch the newest msrc_months CVRF documents into compact cache files and return them parsed."""
     d = FEEDS / 'msrc'; d.mkdir(parents=True, exist_ok=True)
     listing = d / 'updates.json'
+    if OFFLINE:
+        docs = []
+        for f in d.glob('20[0-9][0-9]-[A-Z][a-z][a-z].json'):
+            try: docs.append((time.strptime(f.stem, '%Y-%b'), json.loads(f.read_text())))
+            except (OSError, ValueError): pass
+        if not docs: raise FileNotFoundError('No Microsoft documents in the imported offline bundle')
+        return [x for _, x in sorted(docs, key=lambda x: x[0], reverse=True)][:cfg['msrc_months']]
     if not listing.exists() or time.time() - listing.stat().st_mtime > REFRESH['msrc']:
         atomic(listing, json.dumps(get_json(MSRC_UPDATES)), 0o600)
     items = [x for x in json.loads(listing.read_text()).get('value') or [] if isinstance(x, dict) and re.fullmatch(r'\d{4}-[A-Z][a-z]{2}', str(x.get('ID', '')))]
@@ -527,6 +557,119 @@ def nvd_fill(cves, cfg, budget_seconds=240):
     return cache
 
 
+# ---------------------------------------------------------------------------------------------- Proxmox, Synology
+def _read_json(path, default):
+    try:
+        d = json.loads(path.read_text()); return d if isinstance(d, type(default)) else default
+    except (OSError, ValueError): return default
+
+
+def proxmox_load(products=None):
+    """The Proxmox advisories, refreshed from the Security Advisories threads at most every 12 hours. The first run reads
+    every page of each thread; later runs only the last two pages, where new advisories appear."""
+    d = FEEDS / 'proxmox'; cache_f = d / 'advisories.json'
+    cache = _read_json(cache_f, {})
+    if OFFLINE:
+        if not cache_f.exists(): raise FileNotFoundError('No Proxmox advisories in the imported offline bundle')
+        return cache
+    pages = _read_json(d / 'pages.json', {})
+    for key, (product, url) in sorted(A.PROXMOX_THREADS.items()):
+        if products is not None and product not in products: continue
+        first = d / (key + '-1.html')
+        changed = download(url, first, max_age=REFRESH['proxmox'], limit=16 * 1024 * 1024)
+        if not changed and str(key) in pages: continue
+        page = first.read_text(errors='replace')
+        last = A.proxmox_last_page(page, url); seen = pages.get(key, 0)
+        found = A.proxmox_parse_page(page, product, url)
+        for n in range(max(2, seen - 1 if seen else 2), last + 1):
+            f = d / ('%s-%d.html' % (key, n))
+            download(url + 'page-%d' % n, f, limit=16 * 1024 * 1024); time.sleep(1)
+            found += A.proxmox_parse_page(f.read_text(errors='replace'), product, url)
+        A.proxmox_merge(cache, found); pages[key] = last
+    atomic(cache_f, json.dumps(cache), 0o600); atomic(d / 'pages.json', json.dumps(pages), 0o600)
+    return cache
+
+
+def synology_systems():
+    """{name: firmware} of every NAS under Integrations > Synology. The collector's last read (every 5 minutes) wins
+    over the version seen when the NAS was added."""
+    systems = (_read_json(INTEGRATIONS / 'synology.json', {}).get('systems') or {})
+    seen = _read_json(OPS / 'synology-systems.json', {}).get('systems') or {}
+    out = {}
+    for name, v in systems.items():
+        if not isinstance(v, dict) or not re.fullmatch(r'[A-Z0-9][A-Z0-9-]{0,62}', name): continue
+        fw = ((seen.get(name) or {}).get('firmware') if isinstance(seen.get(name), dict) else None) or (v.get('info') or {}).get('firmware') or ''
+        out[name] = dict(firmware=str(fw)[:80], model=str((seen.get(name) or {}).get('model') or (v.get('info') or {}).get('model') or '')[:80])
+    return out
+
+
+def synology_load():
+    """Synology advisories: the RSS list every 12 hours, then each advisory page that is new or changed (a bounded
+    number per run, so the first fill is spread over a few runs)."""
+    d = FEEDS / 'synology'; cache_f = d / 'advisories.json'
+    cache = _read_json(cache_f, {})
+    if OFFLINE:
+        if not cache_f.exists(): raise FileNotFoundError('No Synology advisories in the imported offline bundle')
+        return cache
+    rss = d / 'rss.xml'
+    download(A.SYNOLOGY_RSS, rss, max_age=REFRESH['synology'], limit=16 * 1024 * 1024)
+    items = A.synology_rss(rss.read_text(errors='replace')); fetched = 0
+    for it in items:
+        old = cache.get(it['id'])
+        if old and old.get('updated') == it['updated'] and old.get('rows') is not None: continue
+        if fetched >= SYNOLOGY_PAGES_PER_RUN: break
+        try:
+            req = urllib.request.Request(it['url'], headers={'User-Agent': USER_AGENT, 'Accept': 'text/html'})
+            with OPENER.open(req, timeout=60) as r: page = r.read(8 * 1024 * 1024).decode('utf-8', 'replace')
+        except Exception as e:
+            log('Synology advisory', it['id'], 'not read:', type(e).__name__); break
+        fetched += 1; p = A.synology_parse_page(page)
+        cache[it['id']] = dict(it, rows=p['rows'], vectors=p['vectors'], severity=p['severity'], published=A.rfc822_date(it['updated']),
+                               cves=sorted(set(it['cves']) | set(p['vectors']))[:60])
+        time.sleep(1)
+    atomic(cache_f, json.dumps(cache), 0o600)
+    return cache
+
+
+# ---------------------------------------------------------------------------------------------- container images
+def docker_hosts():
+    return sorted(h for h in ((_read_json(INTEGRATIONS / 'docker.json', {}).get('hosts') or {})) if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,62}', h))
+
+
+def containers_state():
+    return _read_json(STATE / 'containers.json', {})
+
+
+def containers_scan(agents, now, call=None, force=False):
+    """Read new container images on the Docker hosts that are due. Returns the stored state."""
+    state = containers_state(); hosts = [h for h in docker_hosts() if agents.get(h) == 'linux']
+    for host in [h for h in list((state.get('hosts') or {})) if h not in hosts]: del state['hosts'][host]
+    for host in C.due(state, hosts, now, force):
+        try:
+            res = C.scan_host(host, set(state.get('images') or {}), call or C.broker)
+            C.update(state, host, res, now)
+            log('Container images on %s: %d containers, %d image(s) read, %d pending' % (host, len(res['containers']), len(res['images']), len(res['pending'])))
+        except Exception as e:
+            h = state.setdefault('hosts', {}).setdefault(host, {})
+            h.update(scanned=now, error=str(e)[:240]); log('Container images on', host, 'not read:', h['error'])
+    atomic(STATE / 'containers.json', json.dumps(state), 0o600)
+    return state
+
+
+def image_records(state):
+    """[(docker host, image id, containers, pseudo host record or None, reason)] for OSV matching."""
+    out = []
+    for host, iid, cs, im in C.image_hosts(state):
+        if not im: out.append((host, iid, cs, None, 'Not read yet')); continue
+        if im.get('error'): out.append((host, iid, cs, None, im['error'])); continue
+        if im.get('manager') == 'rpm': out.append((host, iid, cs, None, 'rpm-based images are not read yet')); continue
+        if im.get('manager') not in ('dpkg', 'apk'): out.append((host, iid, cs, None, 'No package database in the image')); continue
+        pk = [(b, sv, '', sn, sv, '') for sn, sv, bins in im['packages'] for b in (bins or [sn])]
+        rec = dict(host=host, kind='linux', manager=im['manager'], os=C.os_record(im), packages=pk)
+        out.append((host, iid, cs, rec, ''))
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- findings store
 def vuln_db():
     STATE.mkdir(parents=True, exist_ok=True)
@@ -556,6 +699,17 @@ def rank(f, kev, epss):
 
 
 def remediation(f, host):
+    if f.get('image'):
+        im = f['image']; names = ', '.join(c['name'] for c in im['containers'][:8]) + (' and more' if len(im['containers']) > 8 else '')
+        projects = sorted({c['project'] for c in im['containers'] if c.get('project')})
+        how = ('with docker compose pull and docker compose up -d in the folder of the Compose project ' + ', '.join(projects[:3])) if projects else 'with docker pull, then remove and create them again'
+        if not f.get('fixed'):
+            return dict(kind='image', text='No fixed %s package for this image\'s release yet. Watch the advisory, or move to an image based on a newer release. Used by %s on %s.' % (f['package_name'], names, host))
+        return dict(kind='image', text='Use a newer %s image whose %s is %s or later (a new tag or a rebuilt image), then recreate %s on %s %s. '
+                    'HyperX RMM does not pull images or restart containers.' % (im['ref'], f['package_name'], f['fixed'], names, host, how))
+    if f['scheme'] == 'synology':
+        if not f.get('fixed'): return dict(kind='none', text='Synology has no fixed DSM release for this yet. Apply the mitigation in the advisory.')
+        return dict(kind='nas', text='Update DSM to %s or later in DSM: Control Panel > Update & Restore. HyperX RMM does not update DSM.' % f['fixed'], url=(f.get('refs') or [''])[0])
     if f['scheme'] == 'build':
         return dict(kind='windows-update', text=('Install %s or a later cumulative update' % f['kb']) + ' through Patch management, then restart.',
                     kb=f.get('kb'), url=f.get('kb_url') or '')
@@ -567,8 +721,15 @@ def remediation(f, host):
     return dict(kind='package', text='Update %s to %s or later through Patch management.' % (f['package'], f['fixed']), command=cmd)
 
 
-def run_match(cfg, hosts, now):
-    status = {}
+def scope_of(source):
+    """Which check a finding comes from: the device's own inventory, one of its container images, or a Synology NAS."""
+    return 'image' if source.startswith('image:') else 'nas' if source.startswith('synology:') else 'proxmox' if source.startswith('proxmox:') else 'agent'
+
+
+def run_match(cfg, hosts, now, scopes=None, images=None, nas=None):
+    """images: image_records() of the Docker hosts; nas: synology_systems(). scopes, when given, receives the
+    (host, scope) pairs that were checked this run, so findings of a check that did not run stay open."""
+    status = {}; scopes = scopes if scopes is not None else set()
 
     def feed(name, fn):
         try:
@@ -578,9 +739,10 @@ def run_match(cfg, hosts, now):
 
     results = {}; coverage = {}
     linux = [h for h in hosts if h['kind'] == 'linux']; windows = [h for h in hosts if h['kind'] == 'windows']
-    if cfg['feeds']['osv'] and linux:
+    image_recs = [r for r in images or [] if r[3]] if cfg['feeds'].get('docker') else []
+    if cfg['feeds']['osv'] and (linux or image_recs):
         con = osv_db(); groups = {}
-        for h in linux:
+        for h in linux + [r[3] for r in image_recs]:
             eco, _ = ecosystem(h)
             if eco: groups.setdefault(osv_source(eco), set()).add(eco)
         ok_ecos = set()
@@ -595,7 +757,23 @@ def run_match(cfg, hosts, now):
             if eco and eco not in ok_ecos: coverage[h['host']] = 'Feed for ' + eco + ' unavailable'; continue
             found, note = match_linux(con, h, cfg)
             if found is None: coverage[h['host']] = note
-            else: results[h['host']] = found; coverage[h['host']] = 'OSV ' + note
+            else: results[h['host']] = found; coverage[h['host']] = 'OSV ' + note; scopes.add((h['host'], 'agent'))
+        images_ok = {}; IMAGE_NOTES.clear()
+        for host, iid, cs, rec, _ in image_recs:
+            eco, _ = ecosystem(rec)
+            if not eco: continue
+            if eco not in ok_ecos: IMAGE_NOTES[(host, iid)] = 'Feed for ' + eco + ' unavailable'; continue
+            found, _ = match_linux(con, rec, cfg)
+            if found is None: continue
+            ref = C.label(cs, iid)
+            for f in found:
+                f.update(package_name=f['package'], package=f['package'] + ' in ' + ref, source='image:' + f['source'], binaries=[],
+                         image=dict(ref=ref, id=iid, containers=[dict(name=c['name'], state=c['state'], project=c['project']) for c in cs][:20], os=eco))
+            images_ok.setdefault(host, []).extend(found)
+        for host in {r[0] for r in images or []} if cfg['feeds'].get('docker') else ():
+            results.setdefault(host, []).extend(images_ok.get(host, []))
+            # Stale image findings resolve only when every image of the host could be checked against its feed.
+            if all(r[3] is None or ecosystem(r[3])[0] is None or ecosystem(r[3])[0] in ok_ecos for r in images if r[0] == host): scopes.add((host, 'image'))
         con.close()
     if cfg['feeds']['msrc'] and windows:
         docs = feed('msrc', lambda: msrc_load(cfg))
@@ -603,7 +781,24 @@ def run_match(cfg, hosts, now):
             if docs is None: coverage[h['host']] = 'Microsoft feed unavailable'; continue
             found, note = match_windows(docs, h)
             if found is None: coverage[h['host']] = note
-            else: results[h['host']] = found; coverage[h['host']] = 'MSRC ' + note
+            else: results[h['host']] = found; coverage[h['host']] = 'MSRC ' + note; scopes.add((h['host'], 'agent'))
+    prox = [h for h in linux if A.proxmox_host(h)]
+    if cfg['feeds'].get('proxmox') and prox:
+        products = {h['os'].get('product') for h in prox}
+        adv = feed('proxmox', lambda: proxmox_load(products))
+        for h in prox:
+            if adv is None: coverage[h['host']] = (coverage.get(h['host'], '') + '; Proxmox advisories unavailable').lstrip('; '); continue
+            found = A.match_proxmox(adv, h)
+            have = {(f['cve'], f['package']) for f in results.get(h['host'], [])}
+            results.setdefault(h['host'], []).extend(f for f in found if (f['cve'], f['package']) not in have)
+            scopes.add((h['host'], 'proxmox')); coverage[h['host']] = (coverage.get(h['host'], '') + ' + Proxmox advisories').lstrip(' +')
+    if cfg['feeds'].get('synology') and nas:
+        adv = feed('synology', synology_load)
+        for name, info in sorted(nas.items()):
+            if adv is None: coverage[name] = 'Synology advisories unavailable'; continue
+            found = A.match_synology(adv, name, info.get('firmware', ''))
+            if found is None: coverage[name] = 'DSM version not read yet (Integrations > Synology)'; continue
+            results.setdefault(name, []).extend(found); scopes.add((name, 'nas')); coverage[name] = 'Synology advisories: ' + info['firmware']
     cves = {f['cve'] for fs in results.values() for f in fs}
     kev = (feed('kev', kev_load) or {}) if cfg['feeds']['kev'] else {}
     epss = (feed('epss', lambda: epss_load(cves)) or {}) if cfg['feeds']['epss'] and cves else {}
@@ -632,8 +827,8 @@ def record(con, results, evaluated, now):
                             key + (f['installed'], f.get('fixed') or '', f['source'], f['confidence'], now, now))
             else:
                 con.execute('UPDATE findings SET installed=?, fixed=?, source=?, last_seen=? WHERE host=? AND cve=? AND package=?', (f['installed'], f.get('fixed') or '', f['source'], now) + key)
-    for host, cve, package in con.execute('SELECT host,cve,package FROM findings WHERE resolved_at IS NULL').fetchall():
-        if host in evaluated and (host, cve, package) not in current:
+    for host, cve, package, source in con.execute('SELECT host,cve,package,source FROM findings WHERE resolved_at IS NULL').fetchall():
+        if (host in evaluated or (host, scope_of(source or '')) in evaluated) and (host, cve, package) not in current:
             con.execute('UPDATE findings SET resolved_at=? WHERE host=? AND cve=? AND package=?', (now, host, cve, package))
     con.commit()
 
@@ -721,7 +916,7 @@ def exposure(cve, kind, facts):
     except Exception: return None
 
 
-def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepted=None, facts=None):
+def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepted=None, images=None, nas=None, bundle=None, facts=None):
     accepted, expired = accepted if accepted is not None else exceptions(now)
     facts = facts if facts is not None else {h['host']: host_facts(h['host']) for h in hosts}
     sla = cfg.get('sla') or DEFAULTS['sla']
@@ -743,7 +938,7 @@ def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepte
         c['first_seen'] = min(c['first_seen'], first)
         acc = accepted.get((cve, host)) or accepted.get((cve, '*'))
         due = None if fixed in (None, '') and not (kev.get(cve) or f.get('exploited')) else due_date(first, c['level'], kev.get(cve), sla)
-        c['hosts'].append(dict(host=host, kind=kinds.get(host, ''), package=package, binaries=f.get('binaries') or [], installed=installed, fixed=fixed or None,
+        c['hosts'].append(dict(host=host, kind='nas' if f['scheme'] == 'synology' else kinds.get(host, ''), image=f.get('image'), vendor=f.get('vendor', ''), package=package, binaries=f.get('binaries') or [], installed=installed, fixed=fixed or None,
                                confidence=conf, first_seen=first, advisory=f.get('advisory', ''), protected=protected(host), fix=remediation(f, host),
                                accepted=acc, due=due, overdue=bool(due and due < now and not acc), exposure=exposure(cve, kinds.get(host, ''), facts.get(host))))
     for c in cves.values():
@@ -776,9 +971,34 @@ def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepte
     data = dict(schema=1, version=VERSION, sampled=now, enabled=True, settings=dict(feeds=cfg['feeds'], notify=cfg['notify'], msrc_months=cfg['msrc_months'], sla=sla),
                 exceptions=sorted(accepted.values(), key=lambda e: e['until']), exceptions_expired=expired,
                 feeds=status, summary=summary, cves=rows[:3000], truncated=len(rows) > 3000, hosts=per_host, coverage=coverage,
-                resolved=[dict(host=r[0], cve=r[1], package=r[2], first_seen=r[3], resolved_at=r[4]) for r in resolved[:50]], attribution=ATTRIBUTION)
+                resolved=[dict(host=r[0], cve=r[1], package=r[2], first_seen=r[3], resolved_at=r[4]) for r in resolved[:50]], attribution=ATTRIBUTION,
+                containers=images_view(images, results) if images is not None else None, nas=nas_view(nas, results) if nas is not None else None,
+                offline=bool(cfg.get('offline')), bundle=bundle)
     atomic(OPS / 'vulnerabilities.json', json.dumps(data, allow_nan=False))
     return data
+
+
+IMAGE_NOTES = {}  # (docker host, image id) -> why the image was not checked this run (its feed failed)
+
+
+def images_view(images, results):
+    """One row per image on each Docker host for the page: what was checked, and why not when it was not."""
+    count = {}
+    for host, fs in results.items():
+        for f in fs:
+            if f.get('image'): count[(host, f['image']['id'])] = count.get((host, f['image']['id']), set()) | {f['cve']}
+    rows = []
+    for host, iid, cs, rec, why in images:
+        eco = ecosystem(rec)[0] if rec else None
+        rows.append(dict(host=host, image=C.label(cs, iid), id=iid[:19], containers=[c['name'] for c in cs][:20], running=sum(c['state'] == 'running' for c in cs),
+                         os=eco or (rec and os_label(dict(rec, kind='linux'))) or '', checked=bool(eco) and not why and (host, iid) not in IMAGE_NOTES,
+                         reason=why or IMAGE_NOTES.get((host, iid)) or ('' if eco else (os_label(dict(rec, kind='linux')) + ' is not covered by OSV.dev' if rec else '')),
+                         cves=len(count.get((host, iid), ()))))
+    return rows[:500]
+
+
+def nas_view(nas, results):
+    return [dict(name=n, model=i.get('model', ''), firmware=i.get('firmware', ''), cves=len({f['cve'] for f in results.get(n, []) if f.get('scheme') == 'synology'})) for n, i in sorted(nas.items())]
 
 
 # ---------------------------------------------------------------------------------------------- entry points
@@ -789,8 +1009,9 @@ def inventory(now=None):
     return agents, hosts, rows
 
 
-def run(now=None):
-    now = now or time.time(); cfg = settings()
+def run(now=None, force_images=False):
+    global OFFLINE
+    now = now or time.time(); cfg = settings(); OFFLINE = cfg['offline']
     STATE.mkdir(parents=True, exist_ok=True)
     with open(STATE / 'run.lock', 'w') as lock:
         try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -799,24 +1020,128 @@ def run(now=None):
         if not cfg['enabled']:
             atomic(OPS / 'vulnerabilities.json', json.dumps(dict(schema=1, version=VERSION, sampled=now, enabled=False, attribution=ATTRIBUTION)))
             log('Vulnerability Intelligence is off (Integrations > Vulnerability feeds)'); return
-        results, coverage, status, kev, epss = run_match(cfg, hosts, now)
-        con = vuln_db(); record(con, results, set(results), now)
-        data = snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now)
+        images = None
+        if cfg['feeds']['docker'] and docker_hosts():
+            try: images = image_records(containers_scan(agents, now, force=force_images))
+            except Exception as e: log('Container image scan failed:', type(e).__name__, str(e)[:200])
+        nas = synology_systems() if cfg['feeds']['synology'] else {}
+        scopes = set()
+        results, coverage, status, kev, epss = run_match(cfg, hosts, now, scopes, images, nas)
+        con = vuln_db(); record(con, results, scopes, now)
+        import hxbundle
+        data = snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, images=images, nas=nas or None,
+                        bundle=hxbundle.imported(FEEDS) if cfg['offline'] else None)
         outcome = notify(con, data['cves'], cfg, now)
         try: reminder = overdue_reminder(data, cfg, now)
         except Exception as e: reminder = 'failed: ' + str(e)[:200]
         if reminder: outcome = (outcome + '; ' if outcome else '') + 'overdue reminder: ' + str(reminder)
         con.close()
-        atomic(FEEDS / 'status.json', json.dumps(dict(checked=now, feeds=status, notified=outcome)), 0o600)
+        atomic(FEEDS / 'status.json', json.dumps(dict(checked=now, feeds=status, notified=outcome, offline=cfg['offline'])), 0o600)
         s = data['summary']
         log('Vulnerabilities: %d CVEs on %d devices (%d critical, %d high, %d known exploited)%s' % (s['cves'], s['hosts_affected'], s['critical'], s['high'], s['kev'],
             '; notification: ' + outcome if outcome else ''))
 
 
+# ---------------------------------------------------------------------------------------------- offline bundles
+def bundle_request(now=None):
+    """What an air-gapped server needs in a bundle: the feeds that are on and the OSV releases in use (devices and
+    container images). Holds no device names, package lists or findings."""
+    now = now or time.time(); cfg = settings()
+    agents, hosts = read_inventories()
+    ecos = {ecosystem(h)[0] for h in hosts if h['kind'] == 'linux'}
+    for r in image_records(containers_state()):
+        if r[3]: ecos.add(ecosystem(r[3])[0])
+    return dict(format='hyperx-rmm-vuln-request', schema=1, created=now, osv=sorted(e for e in ecos if e) if cfg['feeds']['osv'] else [],
+                msrc_months=cfg['msrc_months'] if cfg['feeds']['msrc'] else 0, kev=cfg['feeds']['kev'], epss=cfg['feeds']['epss'],
+                proxmox=cfg['feeds']['proxmox'], synology=cfg['feeds']['synology'])
+
+
+OSV_ECOSYSTEM = re.compile(r'(?:Debian:\d{1,2}|Ubuntu:\d\d\.\d\d(?::LTS)?|Rocky Linux:\d{1,2}|AlmaLinux:\d{1,2}|Alpine:v\d+\.\d+)')
+
+
+def clean_request(d):
+    if not (isinstance(d, dict) and d.get('format') == 'hyperx-rmm-vuln-request'): raise ValueError('Not a HyperX RMM bundle request (hyperx-rmm-vuln bundle request)')
+    osv = d.get('osv') or []
+    if not (isinstance(osv, list) and len(osv) <= 40 and all(isinstance(e, str) and OSV_ECOSYSTEM.fullmatch(e) for e in osv)): raise ValueError('Invalid OSV release list in the request')
+    m = d.get('msrc_months', 6)
+    if not (type(m) is int and 0 <= m <= 24): raise ValueError('Invalid Microsoft history in the request')
+    return dict(osv=sorted(set(osv)), msrc_months=m, **{k: d.get(k) is not False for k in ('kev', 'epss', 'proxmox', 'synology')})
+
+
+def bundle_create(req, out, key, now=None):
+    """On a computer with internet access: download what the request lists into a staging folder and write a signed
+    bundle. Nothing is read from or about any device."""
+    global FEEDS, OFFLINE, SYNOLOGY_PAGES_PER_RUN
+    import hxbundle, shutil
+    now = now or time.time(); req = clean_request(req)
+    stage = pathlib.Path(tempfile.mkdtemp(prefix='hxvuln-bundle-')); old = FEEDS; FEEDS = stage; OFFLINE = False
+    try:
+        for src, prefixes in sorted({osv_source(e) for e in req['osv']}):
+            log('OSV.dev', src); download(OSV_BUCKET + urllib.parse.quote(src), stage / 'osv' / src.replace('/', '_').replace(':', '_'))
+        if req['msrc_months']: log('Microsoft security updates,', req['msrc_months'], 'months'); msrc_load(dict(msrc_months=req['msrc_months']))
+        if req['kev']: log('CISA KEV'); kev_load()
+        if req['epss']: log('FIRST EPSS'); download(EPSS_URL, stage / 'epss.csv.gz', limit=256 * 1024 * 1024)
+        if req['proxmox']: log('Proxmox advisories'); proxmox_load()
+        if req['synology']:
+            log('Synology advisories'); SYNOLOGY_PAGES_PER_RUN = 400; synology_load()
+        for junk in ('meta.json', 'status.json'): (stage / junk).unlink(missing_ok=True)
+        for f in list(stage.rglob('*.html')) + list(stage.rglob('pages.json')): f.unlink()
+        info = hxbundle.create(stage, pathlib.Path(out), pathlib.Path(key), dict(request=req, attribution=ATTRIBUTION, tool=VERSION), now)
+        log('Bundle written: %s (%d files, %.1f MB), signed by key %s' % (out, info['files'], info['bytes'] / 1e6, info['fingerprint']))
+        return info
+    finally:
+        FEEDS = old; shutil.rmtree(stage, ignore_errors=True)
+
+
+BUNDLE_HELP = """Offline feed bundles (sites without internet access):
+
+  On the offline HyperX RMM server:
+    hyperx-rmm-vuln bundle request > request.json        what the bundle must hold (releases in use, feeds on)
+  On a computer with internet access (python3 and openssl):
+    python3 hxvuln.py bundle create --request request.json --out feeds.hxvuln [--key signing.key]
+        the first run creates the signing key and prints its public key (signing.pub)
+  Back on the offline server (once):
+    hyperx-rmm-vuln bundle trust signing.pub             trust that public key
+  Every time:
+    hyperx-rmm-vuln bundle import feeds.hxvuln           check the signature and every file, then use the feeds
+    hyperx-rmm-vuln bundle status                        the imported bundle and its age
+"""
+
+
+def bundle_main(args):
+    import argparse, hxbundle
+    if not args or args[0] in ('help', '-h', '--help'): print(BUNDLE_HELP); return 0
+    cmd, rest = args[0], args[1:]
+    if cmd == 'request':
+        print(json.dumps(bundle_request(), indent=1)); return 0
+    if cmd == 'create':
+        ap = argparse.ArgumentParser(prog='hxvuln.py bundle create')
+        ap.add_argument('--request'); ap.add_argument('--ecosystem', action='append', default=[]); ap.add_argument('--out', required=True)
+        ap.add_argument('--key', default=str(hxbundle.default_key()))
+        a = ap.parse_args(rest)
+        req = json.loads(pathlib.Path(a.request).read_text()) if a.request else dict(format='hyperx-rmm-vuln-request', osv=[], msrc_months=6)
+        req['osv'] = sorted(set(req.get('osv') or []) | set(a.ecosystem))
+        bundle_create(req, a.out, a.key); return 0
+    if cmd == 'trust':
+        if len(rest) != 1: raise SystemExit('Usage: hyperx-rmm-vuln bundle trust signing.pub')
+        print('Trusted bundle signing key ' + hxbundle.trust(pathlib.Path(rest[0]), INTEGRATIONS)); return 0
+    if cmd == 'import':
+        if not rest: raise SystemExit('Usage: hyperx-rmm-vuln bundle import FILE [--allow-older]')
+        info = hxbundle.install(pathlib.Path(rest[0]), INTEGRATIONS, FEEDS, allow_older='--allow-older' in rest)
+        print('Imported the bundle created %s (%d files). Start a check with: hyperx-rmm-vuln run' % (time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(info['created'])), info['files']))
+        if not settings()['offline']: print('Note: the server still downloads feeds itself. Turn on offline mode under Integrations > Vulnerability feeds to use only bundles.')
+        return 0
+    if cmd == 'status':
+        print(json.dumps(dict(trusted=hxbundle.trusted_fingerprint(INTEGRATIONS), imported=hxbundle.imported(FEEDS), offline=settings()['offline']), indent=1)); return 0
+    raise SystemExit(BUNDLE_HELP)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else 'run'
     if cmd == 'run': run()
+    elif cmd == 'images': run(force_images=True)
     elif cmd == 'inventory': inventory()
+    elif cmd == 'bundle': raise SystemExit(bundle_main(argv[2:]))
     elif cmd == 'status':
         try: print(json.dumps(json.loads((FEEDS / 'status.json').read_text()), indent=1))
         except (OSError, ValueError): print('No run yet')
