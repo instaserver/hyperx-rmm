@@ -467,6 +467,29 @@ for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=ut
 # HX POSTURE 1.0: security posture page.
 FILES['/posture.js']=('posture.js','application/javascript; charset=utf-8')
 FILES['/posture.css']=('posture.css','text/css; charset=utf-8')
+# HX INVENTORY 1.0 + HX VULNERABILITY INTELLIGENCE 1.0: software inventory and vulnerability findings, written by
+# hyperx-rmm-vuln (ops/vuln/hxvuln.py). Read-only here.
+FILES['/vuln.js']=('vuln.js','application/javascript; charset=utf-8')
+FILES['/vuln.css']=('vuln.css','text/css; charset=utf-8')
+INVENTORY_DB=ROOT/'inventory.db'
+def inventory_db():
+    if not INVENTORY_DB.exists(): raise FileNotFoundError('No inventory yet')
+    con=sqlite3.connect('file:'+str(INVENTORY_DB)+'?mode=ro',uri=True,timeout=5); con.row_factory=sqlite3.Row; return con
+def inventory_host(name):
+    if not re.fullmatch(r'[A-Z0-9][A-Z0-9-]{0,62}',name or ''): raise ValueError('Invalid device name')
+    with closing(inventory_db()) as con:
+        h=con.execute('SELECT * FROM hosts WHERE host=?',(name,)).fetchone()
+        if not h: return dict(host=name,found=False,packages=[])
+        pk=[dict(r) for r in con.execute('SELECT name,version,arch,source,source_version,vendor FROM packages WHERE host=? ORDER BY name COLLATE NOCASE LIMIT 10000',(name,))]
+    d=dict(h); d.update(found=True,os=json.loads(d['os'] or '{}'),hardware=json.loads(d['hardware'] or '{}'),hotfixes=json.loads(d['hotfixes'] or '[]'),truncated=bool(d['truncated']),packages=pk)
+    return d
+def inventory_search(q):
+    q=(q or '').strip()
+    if not 2<=len(q)<=80 or any(ord(c)<32 for c in q): raise ValueError('Search for 2 to 80 characters')
+    like='%'+q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+    with closing(inventory_db()) as con:
+        rows=[dict(r) for r in con.execute("SELECT p.host,h.kind,p.name,p.version,p.vendor,p.source FROM packages p JOIN hosts h ON h.host=p.host WHERE p.name LIKE ? ESCAPE '\\' OR p.source LIKE ? ESCAPE '\\' ORDER BY p.name COLLATE NOCASE,p.host LIMIT 2001",(like,like))]
+    return dict(query=q,rows=rows[:2000],truncated=len(rows)>2000)
 PROXMOX_POST=('snapshot','delete','setup','settings','link','forget','pbs_setup','pbs_forget')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
@@ -532,6 +555,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path=='/api/posture': # HX POSTURE 1.0: written by the Sentinel collector
                 f=ROOT/'posture.json'
                 raw=f.read_bytes() if f.exists() else json.dumps({'schema':1,'waiting':True,'hosts':[]}).encode(); mime='application/json; charset=utf-8'
+            elif u.path in ('/api/vulnerabilities','/api/inventory'): # HX VULNERABILITY INTELLIGENCE 1.0
+                f=ROOT/('vulnerabilities.json' if u.path=='/api/vulnerabilities' else 'inventory.json')
+                raw=f.read_bytes() if f.exists() else json.dumps({'schema':1,'waiting':True,'enabled':False,'hosts':[] if u.path=='/api/inventory' else {}}).encode(); mime='application/json; charset=utf-8'
+            elif u.path in ('/api/inventory/host','/api/inventory/search'):
+                q=urllib.parse.parse_qs(u.query)
+                try: d=inventory_host(q.get('name',[''])[0]) if u.path.endswith('/host') else inventory_search(q.get('q',[''])[0])
+                except ValueError as e: self.lifecycle_reply({'error':str(e)},400); return
+                except FileNotFoundError: self.lifecycle_reply({'error':'No software inventory yet. Agents send it after their next patch scan.'},404); return
+                raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/sentinel':
                 raw=(ROOT/'sentinel.json').read_bytes(); mime='application/json; charset=utf-8'
             elif u.path=='/api/alerts': # Settings -> Warnings & thresholds (read; Update Center saves)
