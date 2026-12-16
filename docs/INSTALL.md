@@ -16,7 +16,7 @@ memory and 20 GB of disk. The installer needs internet access for Debian package
 
    <!-- install-command -->
    ```
-   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.0.0-Build001/hyperx-rmm-1.0.0-Build001.tar.gz && tar xzf hyperx-rmm-1.0.0-Build001.tar.gz && ./hyperx-rmm-1.0.0-Build001/installer/install.sh
+   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.1.0-Build002/hyperx-rmm-1.1.0-Build002.tar.gz && tar xzf hyperx-rmm-1.1.0-Build002.tar.gz && ./hyperx-rmm-1.1.0-Build002/installer/install.sh
    ```
    <!-- /install-command -->
 
@@ -52,3 +52,19 @@ change since your version and which components it updates. **Install update** ba
 release, checks the services and rolls back by itself if something fails. See [RELEASES.md](RELEASES.md).
 
 Afterwards: [use a trusted certificate](CERTIFICATES.md) (optional), then add agents from **Add an agent**.
+
+## Changing the networks later
+
+Open **Administration → Settings → Networks**, edit the administrator networks (who may open HyperX RMM) and the agent
+networks (who may download and run the agent), and press **Save networks**. HyperX RMM updates its proxy rules in
+Nginx Proxy Manager and restarts its services; pages reload for a few seconds. The page refuses a change that would
+lock out your own computer.
+
+Locked out anyway (for example your computer moved to another network)? On the server, as root:
+
+```
+hyperx-rmm-networks show
+hyperx-rmm-networks set --admin "172.16.10.0/24 172.16.20.0/24"
+```
+
+`--agents` changes the agent networks the same way.
