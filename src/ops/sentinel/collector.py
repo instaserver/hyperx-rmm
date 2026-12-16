@@ -124,6 +124,11 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backu
     record_probes(con,probes,add,now)
     # HyperX RMM's own backup (hxbackup): critical when the last run failed or the newest backup is too old.
     if backup:add('rmm:self-backup','HyperX RMM self-backup',backup[0],backup[1])
+    # Incidents opened by automation workflows (hxautomation), until an administrator closes them on the Automation page.
+    try:
+        import hxautomation
+        for key,subject,lev,msg in hxautomation.sentinel_observations(now):add(key,subject,lev,msg)
+    except Exception as e:print('Automation incidents not read:',type(e).__name__)
     changes=advance(con,obs,now)
     close_removed_probes(con,probes,now)
     # Hourly and daily rollups for long history (and probe uptime); raw retention follows Settings -> Metric history.
