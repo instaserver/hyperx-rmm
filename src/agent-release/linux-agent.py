@@ -186,6 +186,58 @@ def patch():
         try:patch_record([],False,'APT scan unsuccessful')
         except Exception:pass
     return r
+# HX INVENTORY 1.0: installed packages, running kernel and hardware, sent after each patch scan (every 6 hours).
+# Read-only. Matched on the server against vulnerability feeds; nothing here changes the host.
+INVENTORY_MAX=8000
+def inv_text(v,n=200):
+    v=''.join(c for c in str(v) if c.isprintable()).strip(); return v[:n]
+def inventory_packages():
+    import re
+    rows=[]
+    if pathlib.Path('/usr/bin/dpkg-query').exists():
+        raw=subprocess.run(['/usr/bin/dpkg-query','-W','-f','${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n'],capture_output=True,text=True,timeout=60,env=ENV).stdout
+        for line in raw.splitlines():
+            f=line.split('\t')
+            if len(f)!=6 or not f[0].startswith('ii'):continue
+            n,v,a,sn,sv=(inv_text(x,120) for x in f[1:])
+            if not n or not v:continue
+            row=[n,v,a]
+            if sn and (sn!=n or sv!=v):row+= [sn,sv if sv!=v else '']
+            rows.append(row)
+        return 'dpkg',rows[:INVENTORY_MAX]
+    if pathlib.Path('/usr/bin/rpm').exists():
+        raw=subprocess.run(['/usr/bin/rpm','-qa','--qf','%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\n'],capture_output=True,text=True,timeout=60,env=ENV).stdout
+        for line in raw.splitlines():
+            f=line.split('\t')
+            if len(f)!=4:continue
+            n,v,a,src=(inv_text(x,120) for x in f)
+            if n.startswith('gpg-pubkey') or not v:continue
+            v=v[2:] if v.startswith('0:') else v
+            m=re.match(r'(.+)-[^-]+-[^-]+\.src\.rpm$',src)
+            rows.append([n,v,a,m.group(1),''] if m and m.group(1)!=n else [n,v,a])
+        return 'rpm',rows[:INVENTORY_MAX]
+    return 'none',rows
+def inventory_hardware():
+    dmi=pathlib.Path('/sys/class/dmi/id'); hw={}
+    for key,name in (('sys_vendor','vendor'),('product_name','model'),('product_serial','serial'),('bios_version','bios')):
+        v=safe(lambda:inv_text((dmi/key).read_text(errors='replace'),120))
+        if v:hw[name]=v
+    for line in safe(lambda:pathlib.Path('/proc/cpuinfo').read_text(errors='replace').splitlines(),[]):
+        if line.startswith('model name'):hw['cpu']=inv_text(line.split(':',1)[1],120);break
+    hw['cores']=os.cpu_count()
+    mem=safe(lambda:int(pathlib.Path('/proc/meminfo').read_text().split()[1]))
+    if mem:hw['memory_mb']=mem//1024
+    return hw
+def inventory():
+    o=safe(lambda:os_info(),{}) or {}
+    rel={}
+    for line in safe(lambda:pathlib.Path('/etc/os-release').read_text(errors='replace').splitlines()[:200],[]):
+        k,sep,v=line.strip().partition('=')
+        if sep and k in ('VERSION_CODENAME','ID_LIKE'):rel[k.lower()]=inv_text(v.strip('"\''),60)
+    manager,packages=inventory_packages()
+    return dict(mode='inventory',version=VERSION,manager=manager,packages=packages,truncated=len(packages)>=INVENTORY_MAX,
+                kernel=inv_text(safe(lambda:os.uname().release,''),120),os={**{k:o[k] for k in ('id','version_id','name','pretty','product','product_version') if k in o},**rel},
+                hardware=safe(inventory_hardware,{}))
 # HX Command: committed payload only. No shell or supplied executable/arguments.
 COMMAND_PUB='__HX_COMMAND_PEM_B64__'
 def command_transport(key,obj):
@@ -918,4 +970,8 @@ if __name__=='__main__':
         except Exception as e:print('Command channel setup failed:',type(e).__name__,file=sys.stderr)
         try:remote_provision(key)
         except Exception as e:print('Native SSH provisioning:',str(e)[:160],file=sys.stderr)
-    if mode=='patch' and not r['ok']:sys.exit(1)
+    if mode=='patch':
+        try:
+            inv=inventory();inv.update(host=HOST,kind='linux',sampled=time.time());send(key,inv)
+        except Exception as e:print('Inventory not sent:',type(e).__name__,file=sys.stderr)
+        if not r['ok']:sys.exit(1)

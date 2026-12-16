@@ -48,3 +48,10 @@ works. See [PROXMOX.md](PROXMOX.md).
 `hyperx-rmm-backup.timer` writes a nightly encrypted archive of `/etc/hyperx-rmm`, `/var/lib/hyperx-rmm`, the agent
 SSH keys and the SSH host keys to `/var/backups/hyperx-rmm`, optionally copied to S3, Synology or Proxmox Backup
 Server. Sentinel raises an incident when it fails or gets old. See [BACKUP.md](BACKUP.md).
+
+## Software inventory and vulnerabilities
+
+Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` (every 15 minutes, `ops/vuln/hxvuln.py`)
+collects it into `/var/lib/hyperx-rmm/ops/inventory.db` and, when the Vulnerability feeds integration is on, downloads
+the public feeds, matches them on the server and writes `vulnerabilities.json` for the dashboard. See
+[VULNERABILITIES.md](VULNERABILITIES.md).
