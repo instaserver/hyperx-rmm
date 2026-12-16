@@ -232,10 +232,12 @@ def record(con,s,now):
         con.execute("INSERT OR REPLACE INTO meta VALUES('source_epoch',?)",(str(s['source_epoch']),))
     # Use actual agent receipt time, independently of the source snapshot cadence.
     for r in s['servers']:
+        io=r.pop('_io',None) or {}  # disk performance goes to the history only, never into the snapshot
         if r.get('telemetry_source')!='HyperX RMM Agent': continue
         if r.get('metric_epoch') is not None:
             for metric in ('cpu','memory','disk'):
                 if r[metric] is not None: con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(r['metric_epoch']),r['name'],metric,r[metric]))
+            con.executemany('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',[(int(r['metric_epoch']),r['name'],k,v) for k,v in io.items()])
         change('server:'+r['name'],r['level'],r['level'],r['name'],'Resource health changed to '+r['level'])
     for r in (s.get('ups') or {}).get('rows',[]): change('ups:'+r['name'],r['label'].replace(', charging',''),r['level'],'UPS '+r['name'],r['label'])
     if s.get('storage_epoch'):
@@ -324,7 +326,7 @@ def snapshot():
                 if lev!='healthy': s['overall']=worst([s['overall'],lev])
         if not s['fresh'] or not 0<=now-(number(s.get('hosts_epoch')) or 0)<=HOSTS_MAX_AGE: s['hosts']=[]; s['hosts_state']='Proxmox host data stale' if s.get('hosts_epoch') else s.get('hosts_state','Not collected yet') # HX OPS HOSTS 1.0.0
         s['events']=[dict(x) for x in con.execute('SELECT ts,severity,subject,message FROM events ORDER BY id DESC LIMIT 40')]
-        s['series']=[dict(x) for x in con.execute('SELECT DISTINCT name,metric FROM metrics ORDER BY name,metric')]
+        s['series']=[dict(x) for x in con.execute("SELECT DISTINCT name,metric FROM metrics WHERE metric NOT LIKE 'io:%' ORDER BY name,metric")]  # disk performance: device page
         import hxhistory; s['history_start']=hxhistory.oldest(con); s['history_retention']=hxhistory.load()
         # HX compliance extension: separate read-only data, independent of live health.
         try:
@@ -353,6 +355,34 @@ def history(name,metric,days):
     import hxhistory
     if days not in hxhistory.RANGES or metric not in ('cpu','memory','disk','capacity') or not name or len(name)>240: raise ValueError()
     with closing(dbopen(True)) as con: return hxhistory.series(con,name,metric,days,time.time())
+
+def device_history(name,days):
+    """The device page's Performance tab: CPU, memory and disk performance (total and each disk) for one range,
+    bucketed like /api/history. Values come as lists, one per bucket from `start` every `step` seconds."""
+    import hxhistory
+    if days not in hxhistory.RANGES or not name or len(name)>240: raise ValueError()
+    now=time.time(); since=int(now)-days*86400
+    def pack(x): return dict(avg=[None if p['avg'] is None else round(p['avg'],3) for p in x['points']],peak=[None if p['peak'] is None else round(p['peak'],3) for p in x['points']])
+    with closing(dbopen(True)) as con:
+        found=set()
+        # Which disks this device has reported in the range: the daily rollup (small) and the newest raw samples.
+        for q,args in (("SELECT DISTINCT metric FROM metrics_day WHERE name=? AND ts>=? AND metric LIKE 'io:%'",(name,since//86400*86400)),
+                       ("SELECT DISTINCT metric FROM metrics WHERE name=? AND ts>=? AND metric LIKE 'io:%'",(name,int(now)-7200))):
+            try: found.update(m for (m,) in con.execute(q,args))
+            except sqlite3.OperationalError: pass  # no rollups yet on a new install
+        cpu=hxhistory.series(con,name,'cpu',days,now)
+        out=dict(name=name,days=days,step=cpu['step'],source=cpu['source'],start=cpu['points'][0]['ts'] if cpu['points'] else None,
+                 cpu=pack(cpu),memory=pack(hxhistory.series(con,name,'memory',days,now)),total=None,disks=[])
+        disks=sorted({m.split(':',2)[2] for m in found if m.count(':')>=2})[:32]
+        for disk in ['']+disks:
+            series={}
+            for field in ('read_mbps','write_mbps','read_iops','write_iops','latency_ms'):
+                metric='io:'+field+(':'+disk if disk else '')
+                if metric in found: series[field]=pack(hxhistory.series(con,name,metric,days,now))
+            if not series: continue
+            if disk: out['disks'].append(dict(name=disk,**series))
+            else: out['total']=series
+        return out
 
 FILES={'/':('index.html','text/html; charset=utf-8'),'/index.html':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','application/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','application/javascript'),'/hx-logo.png':('hx-logo.png','image/png'),'/hx-datacenter.png':('hx-datacenter.png','image/png'),'/hx-favicon.ico':('hx-favicon.ico','image/x-icon'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png')}
 import socket
@@ -746,12 +776,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import hxalerts
                 raw=json.dumps(hxalerts.public()).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/status': raw=json.dumps(snapshot(),ensure_ascii=False,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/device-history':
+                q=urllib.parse.parse_qs(u.query); raw=json.dumps(device_history(q.get('name',[''])[0],int(q.get('days',['1'])[0])),allow_nan=False).encode(); mime='application/json'
             elif u.path=='/api/history':
                 q=urllib.parse.parse_qs(u.query); raw=json.dumps(history(q.get('name',[''])[0],q.get('metric',[''])[0],int(q.get('days',['1'])[0])),allow_nan=False).encode(); mime='application/json'
             elif u.path in FILES:
                 f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
             else: self.send_error(404); return
-        except (ValueError,TypeError): self.send_error(400 if u.path=='/api/history' else 503); return
+        except (ValueError,TypeError): self.send_error(400 if u.path in ('/api/history','/api/device-history') else 503); return
         except Exception: self.send_error(503); return
         self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('X-Frame-Options','DENY'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"); self.end_headers(); self.wfile.write(raw)
     def log_message(self,*args): pass
