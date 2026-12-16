@@ -62,7 +62,7 @@ class ReadOnlyView(unittest.TestCase):
             self.assertIn(app, PAGES)
             text = app_text(app)
             for i in re.findall(r'#([A-Za-z][\w-]*)', sel):
-                self.assertRegex(text, r"""id=["']?%s\b""" % re.escape(i), f'{app}: #{i}')
+                self.assertRegex(text, r"""(id=["']?|id:\s*['"])%s\b""" % re.escape(i), f'{app}: #{i}')
 
     def test_markers_in_scripts(self):
         # Buttons made by script that carry the marker; losing it would show them to Read-only users again.
