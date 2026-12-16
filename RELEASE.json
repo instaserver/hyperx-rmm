@@ -1,27 +1,41 @@
 {
   "schema": 1,
   "product": "HyperX RMM",
-  "version": "1.0.0-Build001",
-  "previous": null,
+  "version": "1.1.0-Build002",
+  "previous": {
+    "version": "1.0.0-Build001",
+    "components": {
+      "platform": "1.0.0-Build001",
+      "ops": "1.0.0-Build001",
+      "identity": "1.0.0-Build001",
+      "command": "1.0.0-Build001",
+      "remote": "1.0.0-Build001",
+      "update-center": "1.0.0-Build001",
+      "agent": "1.0.0-Build001",
+      "proxmox": "1.0.0-Build001",
+      "mirror-status": "1.0.0-Build001"
+    },
+    "agent_update_number": "1.0.0"
+  },
   "components": {
     "platform": {
       "title": "Installer and platform",
-      "version": "1.0.0-Build001",
+      "version": "1.1.0-Build002",
       "paths": [
         "installer",
         "packaging",
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "a932b4a4678279f46c81de55537382abf3190b0ccdac1733cfb1718928d16774"
+      "fingerprint": "7d56d69bc22b55db086217ea6eccf739e994b2c3ea9de9d06500ff583bfdb23b"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
-      "version": "1.0.0-Build001",
+      "version": "1.1.0-Build002",
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "742dae7618f4598913831067eed588bc38a0bfa05f8884f30d8e431b22d23ef0"
+      "fingerprint": "15e7b00ac7fb61b8bce6d5af46d68943e0048e25664ca21670cd20ef4d83d5c2"
     },
     "identity": {
       "title": "Sign-in and users",
@@ -49,11 +63,11 @@
     },
     "update-center": {
       "title": "Update Center",
-      "version": "1.0.0-Build001",
+      "version": "1.1.0-Build002",
       "paths": [
         "src/update-center"
       ],
-      "fingerprint": "f36d95800283a9ff8ad8caa59b09f4cc530b73cbffc852f8e919cd0ab5ed0ccd"
+      "fingerprint": "ce9b3a2c47654b942d8eb387da6c58a4b61b67e6fe69f35292bdef2ea65df928"
     },
     "agent": {
       "title": "Windows and Linux agent",

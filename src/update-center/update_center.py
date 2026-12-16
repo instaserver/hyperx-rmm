@@ -13,6 +13,7 @@ import getpass, hashlib, hmac, http.server, ipaddress, json, os, pathlib, secret
 from identity_session import identity as ops_identity, read_only as ops_read_only
 import releases as RL
 import hxsettings as HXS
+import hxnetworks
 
 ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
 VAR = pathlib.Path('/var/lib/hyperx-rmm'); APP = pathlib.Path(__file__).resolve().parent
@@ -125,6 +126,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if not post and path in STATIC:
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
+            if path == '/updates/api/networks':
+                self.networks(post, actor); return
             if RL.route(self, post, path, u, actor):
                 return
             self.reply(404, {'error': 'Unknown route'})
@@ -132,6 +135,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(400, {'error': str(e)[:500]})
         except Exception as e:
             print('Request failure:', type(e).__name__, flush=True); self.reply(500, {'error': 'Update Center error; see journalctl -u hxupdate-center'})
+
+
+    def networks(self, post, actor):
+        """Settings → Networks: show the networks, or change them (in a separate unit, as it restarts this service)."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        client = self.headers.get('X-HX-Client', '')
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            d = self.data()
+            try:
+                job = hxnetworks.start_job(d.get('admin'), d.get('agents'), actor.get('user', ''), client)
+            except (hxnetworks.Invalid, RuntimeError) as e:
+                raise Error(str(e)) from None
+            self.reply(202, {'job': job}); return
+        self.reply(200, {'current': hxnetworks.current(), 'job': hxnetworks.latest_job(), 'client': client,
+                         'limits': {'admin': hxnetworks.ADMIN_LIMIT, 'agents': hxnetworks.AGENT_LIMIT}})
 
 
 class Server(http.server.ThreadingHTTPServer):

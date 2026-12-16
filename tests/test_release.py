@@ -56,7 +56,10 @@ class Versions(unittest.TestCase):
     def test_repository_is_consistent(self):
         m = R.check(strict=False)
         self.assertEqual(m['version'], (ROOT / 'VERSION').read_text().strip())
-        self.assertTrue(all(c['version'] == m['version'] for c in m['components'].values()), 'RMM 1.0: every component is 1.0.0-Build001')
+        build = lambda v: int(v.rsplit('-Build', 1)[1])
+        # Every component's version comes from this release or an earlier one.
+        self.assertTrue(all(build(c['version']) <= build(m['version']) for c in m['components'].values()))
+        self.assertTrue(any(c['version'] == m['version'] for c in m['components'].values()))
         self.assertEqual(m['components']['agent']['update_number'], '1.0.0')
 
     def test_install_command_names_the_release(self):
