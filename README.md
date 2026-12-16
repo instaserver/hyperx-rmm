@@ -153,6 +153,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
+- [Uptime probes and metric history](docs/UPTIME-PROBES.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Integrations: Portainer, Docker hosts, Synology and package mirror wizards, templates](docs/INTEGRATIONS.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
