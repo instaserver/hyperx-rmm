@@ -93,7 +93,7 @@ class Roles(Base):
 
     def test_validate(self):
         ok = hxrbac.validate({'name': ' Help  desk ', 'permissions': ['scripts', 'remote'], 'groups': [2, 1], 'approval': ['scripts', 'restart']}, {})
-        self.assertEqual(ok, {'name': 'Help desk', 'description': '', 'permissions': ['remote', 'scripts'], 'groups': [1, 2], 'approval': ['scripts']})
+        self.assertEqual(ok, {'name': 'Help desk', 'description': '', 'permissions': ['remote', 'scripts'], 'groups': [1, 2], 'clients': None, 'approval': ['scripts']})
         bad = [({'name': 'Administrator', 'permissions': []}, 'exists'),
                ({'name': 'X', 'permissions': ['root']}, 'Unknown permission'),
                ({'name': 'X', 'permissions': ['settings'], 'groups': [1]}, 'only hold device permissions'),

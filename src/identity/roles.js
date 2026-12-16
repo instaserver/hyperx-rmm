@@ -24,6 +24,7 @@
     try { data = await call('roles'); } catch (e) { say(e.message); return; }
     const rows = $('role-rows'); rows.replaceChildren();
     const groupName = id => ((data.groups || []).find(g => g.id === id) || {name: 'Deleted group #' + id}).name;
+    const clientName = id => ((data.clients || []).find(c => c.id === id) || {name: 'Deleted client #' + id}).name;
     for (const r of data.roles) {
       const act = td();
       if (data.can_edit && !r.builtin) act.append(el('button', {type: 'button', className: 'small', textContent: 'Edit', onclick: () => edit(r)}));
@@ -32,7 +33,7 @@
       rows.append(el('tr', {},
         name,
         td(r.id === 'admin' ? 'All, plus users, roles and sign-in' : r.permissions.length ? chips(r.permissions.map(label)) : 'None (view only)'),
-        td(r.groups ? chips(r.groups.map(groupName)) : 'All devices'),
+        td(r.groups ? chips(r.groups.map(groupName)) : 'All devices', r.clients ? chips(r.clients.map(clientName), 'client') : ''),
         td(r.approval.length ? chips(r.approval.map(label), 'warn') : 'Off'),
         td(r.users.length ? r.users.join(', ') : '-'),
         act));
@@ -49,15 +50,18 @@
       el('span', {}, p.label + (p.kind === 'server' ? ' (server-wide)' : ''), el('small', {textContent: p.description})));
   }
   function syncForm() {
-    const scoped = document.querySelector('input[name=role-scope]:checked').value === 'groups';
+    const limited = document.querySelector('input[name=role-clients]:checked').value === 'some';
+    const scoped = document.querySelector('input[name=role-scope]:checked').value === 'groups' || limited;
+    for (const c of document.querySelectorAll('#role-client-list input')) c.disabled = !limited;
+    $('role-clients-hint').textContent = limited ? 'Pages that show the whole server (Proxmox, Settings, integrations) are hidden from this role, and it holds device permissions only.' : '';
     for (const c of document.querySelectorAll('#role-perms input')) {
       const p = data.permissions.find(x => x.key === c.value);
       c.disabled = scoped && p.kind === 'server'; if (c.disabled) c.checked = false;
     }
-    for (const c of document.querySelectorAll('#role-groups input')) c.disabled = !scoped;
+    for (const c of document.querySelectorAll('#role-groups input')) c.disabled = document.querySelector('input[name=role-scope]:checked').value !== 'groups';
     const held = new Set([...document.querySelectorAll('#role-perms input:checked')].map(c => c.value));
     for (const c of document.querySelectorAll('#role-approval input')) { c.disabled = !held.has(c.value); if (c.disabled) c.checked = false; }
-    $('role-groups-hint').textContent = scoped ? 'Server-wide permissions are not available to a role limited to device groups.' : '';
+    $('role-groups-hint').textContent = scoped && !limited ? 'Server-wide permissions are not available to a role limited to device groups.' : '';
   }
   function edit(r) {
     editing = r ? r.id : null;
@@ -71,6 +75,11 @@
       el('input', {type: 'checkbox', value: String(g.id), checked: !!(r && r.groups && r.groups.includes(g.id))}), g.name + ' (' + g.count + ')'))
       : [el('span', {className: 'muted small', textContent: data.groups ? 'No device groups yet: create them on Devices > Groups.' : 'Device groups cannot be read right now.'})]));
     for (const x of document.querySelectorAll('input[name=role-scope]')) x.checked = x.value === (r && r.groups ? 'groups' : 'all');
+    const clients = data.clients || [];
+    $('role-client-list').replaceChildren(...(clients.length ? clients.map(c => el('label', {className: 'check'},
+      el('input', {type: 'checkbox', value: String(c.id), checked: !!(r && r.clients && r.clients.includes(c.id))}), c.name + ' (' + c.count + ')'))
+      : [el('span', {className: 'muted small', textContent: 'Clients cannot be read right now.'})]));
+    for (const x of document.querySelectorAll('input[name=role-clients]')) x.checked = x.value === (r && r.clients ? 'some' : 'all');
     $('role-delete').hidden = !r;
     $('role-edit').hidden = false; syncForm(); $('role-name').focus();
   }
@@ -79,11 +88,13 @@
   $('role-cancel').onclick = () => { $('role-edit').hidden = true; };
   $('role-form').onsubmit = async e => {
     e.preventDefault();
-    const scoped = document.querySelector('input[name=role-scope]:checked').value === 'groups';
+    const scoped = document.querySelector('input[name=role-scope]:checked').value === 'groups';   // device groups only
     const role = {name: $('role-name').value, description: $('role-desc').value,
       permissions: [...document.querySelectorAll('#role-perms input:checked')].map(c => c.value),
       approval: [...document.querySelectorAll('#role-approval input:checked')].map(c => c.value),
-      groups: scoped ? [...document.querySelectorAll('#role-groups input:checked')].map(c => Number(c.value)) : 'all'};
+      groups: scoped ? [...document.querySelectorAll('#role-groups input:checked')].map(c => Number(c.value)) : 'all',
+      clients: document.querySelector('input[name=role-clients]:checked').value === 'some'
+        ? [...document.querySelectorAll('#role-client-list input:checked')].map(c => Number(c.value)) : 'all'};
     try { await call('roles', {action: 'save', id: editing, role}); $('role-edit').hidden = true; say('Role saved.'); await loadRoles(); }
     catch (err) { say(err.message); }
   };

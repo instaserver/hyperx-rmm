@@ -7,6 +7,7 @@ from identity_session import identity as ops_identity, read_only as ops_read_onl
 import hxrbac # HX RMM ROLES 1.0.0
 import hxsettings as HXS
 import hxaudit  # HX RMM AUDIT 1.0.0
+import hxclients  # HX CLIENTS 1.0
 RELEASE_SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); AUTH=pathlib.Path('/etc/hyperx-rmm/update-center/auth.json'); ENABLED=ROOT/'enabled'; KEY=ROOT/'command.key'
 REG=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); MARK=HXS.UPDATE_INHIBIT
 FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json'); SOCKET='/run/hyperx-command/agent.sock'
@@ -388,10 +389,16 @@ class AgentServer(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
         with LOCK:handed=request in HANDED;HANDED.discard(request)
         if handed:request.close()
         else:super().shutdown_request(request)
+# HX CLIENTS 1.0: what a role limited to clients may use here (answers are filtered to its clients' devices). Node
+# maintenance, integrations, API access, network discovery, enrollment and compliance endpoints are whole-server pages.
+CLIENT_ROUTES=(PREFIX,PREFIX+'app.js',PREFIX+'style.css',PREFIX+'patches/*',PREFIX+'approvals/*',PREFIX+'api/status',PREFIX+'api/run',
+               PREFIX+'api/bulk',PREFIX+'api/ack',PREFIX+'api/wake')
 class Web(http.server.BaseHTTPRequestHandler):
+    hx_view=None
     def setup(self):super().setup();self.connection.settimeout(12)
     def log_message(self,*args):pass
     def reply(self,status,obj,mime='application/json'):
+        if self.hx_view is not None and not self.hx_view.all and not isinstance(obj,bytes):obj=hxclients.restrict(obj,self.hx_view)  # HX CLIENTS 1.0
         raw=obj if isinstance(obj,bytes) else json.dumps(obj,allow_nan=False).encode();self.send_response(status);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','SAMEORIGIN');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'");self.end_headers();self.wfile.write(raw)
     def data(self,limit=8192):
         need(not self.headers.get('Transfer-Encoding') and self.headers.get('Content-Type')=='application/json','Expected JSON');n=int(self.headers.get('Content-Length','0'));need(0<n<=limit,'Invalid request length');raw=self.rfile.read(n);need(len(raw)==n,'Incomplete body');d=json.loads(raw);need(isinstance(d,dict),'Expected object');self.hx_body=d;return d
@@ -411,6 +418,8 @@ class Web(http.server.BaseHTTPRequestHandler):
             refusal=hxrbac.gate(actor,'command',urllib.parse.urlsplit(self.path).path,hxrbac.peek_json(self),client=self.headers.get('X-HX-Client',''))
             if refusal:self.reply(refusal.status,refusal.json());return
         p=urllib.parse.urlsplit(self.path).path
+        self.hx_view=hxclients.view(actor,self.headers)  # HX CLIENTS 1.0
+        if self.hx_view.denied(p,CLIENT_ROUTES):self.hx_view=None;self.reply(403,{'error':'Not available to a role limited to clients'});return
         try:
             if not post and p in (PREFIX,PREFIX+'app.js',PREFIX+'style.css'):
                 f,m={PREFIX:('index.html','text/html; charset=utf-8'),PREFIX+'app.js':('app.js','application/javascript'),PREFIX+'style.css':('style.css','text/css')}[p];self.reply(200,(APP/f).read_bytes(),m);return
