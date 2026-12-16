@@ -100,7 +100,7 @@ class Wiring(unittest.TestCase):
     def test_changes_only_by_administrators(self):
         ops = (ROOT / 'src/ops/ops4.py').read_text()
         post = ops[ops.index('    def handle_post(self):'):ops.index('    def do_GET(self):')]
-        self.assertLess(post.index('ops_read_only(actor)'), post.index("'/api/docs'"))
+        self.assertLess(post.index('hxrbac.gate(actor'), post.index("'/api/docs'"))
         self.assertIn("X-HX-Docs", ops)
 
     def test_attachments_are_downloaded_not_shown(self):
