@@ -308,9 +308,11 @@ class Wiring(unittest.TestCase):
         for f in ('reports.js', 'reports.css'):
             self.assertIn("FILES['/%s']" % f, ops)
             self.assertTrue((ROOT / 'src/ops/web' / f).exists())
-        # The read-only check comes before the reports change handler.
+        # The role check (Read-only has no permissions) comes before the reports change handler.
         post = ops[ops.index('def handle_post'):]
-        self.assertLess(post.index('ops_read_only(actor)'), post.index("'/api/reports'"))
+        self.assertLess(post.index('hxrbac.gate('), post.index("'/api/reports'"))
+        import hxrbac
+        self.assertEqual(hxrbac.classify('ops', '/api/reports', {'action': 'save'}), ('settings', []))
         self.assertIn("X-HX-Reports", ops)
         html = (ROOT / 'src/ops/web/index.html').read_text()
         self.assertIn('data-tab="reports"', html)

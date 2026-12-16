@@ -15,6 +15,7 @@ import releases as RL
 import hxsettings as HXS
 import hxnetworks
 import hxaudit  # HX RMM AUDIT 1.0.0
+import hxrbac  # HX RMM ROLES 1.0.0
 import backup_api as BK
 import hxnotify
 import hxprobes, hxhistory
@@ -136,8 +137,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         actor = ops_identity(self.headers)
         if not actor:
             self.reply(401, {'error': 'Sign in to HyperX RMM'}); return
-        if post and ops_read_only(actor):
-            self.reply(403, {'error': 'Read-only access: ask a HyperX RMM administrator to install updates'}); return
+        if post:  # HX RMM ROLES 1.0.0: every Update Center change needs the Settings permission
+            refusal = hxrbac.gate(actor, 'update-center', urllib.parse.urlsplit(self.path).path, hxrbac.peek_json(self),
+                                  client=self.headers.get('X-HX-Client', ''))
+            if refusal:
+                self.reply(refusal.status, refusal.json()); return
         u = urllib.parse.urlsplit(self.path); path = u.path
         try:
             if not post and path in STATIC:
@@ -255,7 +259,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if post:
                     cfg = hxhistory.save(d)
                     print('Metric history retention changed by %s: %s' % (who, json.dumps(cfg)), flush=True)
-                self.reply(200, {'settings': hxhistory.load(), 'limits': hxhistory.LIMITS, 'can_edit': not ops_read_only(actor)}); return
+                self.reply(200, {'settings': hxhistory.load(), 'limits': hxhistory.LIMITS, 'can_edit': hxrbac.can(actor, 'settings')}); return
             if post and d.get('action') == 'test':
                 # Runs the probe once from this server, as Sentinel would; nothing is saved.
                 self.reply(200, {'result': hxprobes.run(hxprobes.normalize_probe(dict(d.get('probe') or {}, id=None)))}); return
@@ -266,7 +270,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 cfg = hxprobes.load()
         except ValueError as e:
             raise Error(str(e)) from None
-        self.reply(200, {'probes': cfg['probes'], 'error': cfg.get('error'), 'can_edit': not ops_read_only(actor),
+        self.reply(200, {'probes': cfg['probes'], 'error': cfg.get('error'), 'can_edit': hxrbac.can(actor, 'settings'),
                          'limits': {'probes': hxprobes.MAX_PROBES, 'intervals': hxprobes.INTERVALS}, 'cert_rules': hxprobes.cert_rules({})})
 
     def alerts(self, post, actor):

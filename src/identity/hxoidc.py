@@ -27,6 +27,7 @@ Command line (as root on the RMM server):
 """
 import argparse, base64, getpass, hashlib, hmac, json, os, pathlib, re, secrets, ssl, sys, tempfile, time
 import urllib.error, urllib.parse, urllib.request
+import hxrbac  # HX RMM ROLES 1.0.0
 
 PATH = pathlib.Path(os.environ.get('HXRMM_OIDC', '/etc/hyperx-rmm/identity/directory/oidc.json'))
 ROLES = {'admin': 'Administrator', 'viewer': 'Read-only'}
@@ -100,7 +101,7 @@ def public(cfg, ops_url=''):
     out['redirect_uri'] = ops_url + CALLBACK
     out['button'] = 'Sign in with ' + label(cfg)
     out['providers'] = PROVIDERS
-    out['roles'] = ROLES
+    out['roles'] = hxrbac.names()
     return out
 
 
@@ -113,8 +114,8 @@ def _ca_summary(pem):
 
 
 def _role(v):
-    if v not in ROLES:
-        raise ValueError('Role must be one of: ' + ', '.join(ROLES))
+    if not hxrbac.known(v):   # HX RMM ROLES 1.0.0: a built-in or custom role
+        raise ValueError('Role must be one of: ' + ', '.join(hxrbac.names().values()))
     return v
 
 
@@ -404,8 +405,7 @@ def role_of(cfg, claims):
     have |= {x.lstrip('/') for x in have}
     lower = {x.lower() for x in have}
     hits = [g for g in cfg['groups'] if g['value'] in have or g['value'].lower() in lower]
-    roles = [g['role'] for g in hits if g['role'] in RANK]
-    return (max(roles, key=RANK.get) if roles else None), [g['name'] for g in hits], sorted(have)[:50]
+    return hxrbac.best([g['role'] for g in hits]), [g['name'] for g in hits], sorted(have)[:50]
 
 
 def multifactor(claims):
@@ -484,7 +484,7 @@ def _status(cfg):
                   PROVIDERS[cfg['provider']], label(cfg), cfg['issuer'], cfg['client_id'], 'saved' if cfg['client_secret'] else 'missing',
                   cfg['scopes'], cfg['group_claim'], cfg['username_claim'], 'yes' if cfg['ca_pem'] else 'no', 'yes' if cfg['require_mfa'] else 'no'))
     for g in cfg['groups']:
-        print('  %s -> %s' % (g['value'], ROLES[g['role']]))
+        print('  %s -> %s' % (g['value'], hxrbac.names().get(g['role'], g['role'])))
 
 
 def main(argv):

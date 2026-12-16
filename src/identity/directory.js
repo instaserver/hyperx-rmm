@@ -18,7 +18,7 @@
   // Tabs: the three main tabs, and the GUI/CLI tabs inside each step.
   for (const b of document.querySelectorAll('nav.tabs [data-tab]')) b.onclick = () => {
     for (const x of document.querySelectorAll('nav.tabs [data-tab]')) { x.setAttribute('aria-selected', x === b); $(x.dataset.tab).hidden = x !== b; }
-    if (b.dataset.tab !== 'tab-users' && !cfg) load();
+    if (['tab-ad', 'tab-entra', 'tab-oidc'].includes(b.dataset.tab) && !cfg) load();
   };
   for (const b of document.querySelectorAll('.tabs.mini [data-pane]')) b.onclick = () => {
     for (const x of b.parentNode.querySelectorAll('[data-pane]')) { x.setAttribute('aria-selected', x === b); $(x.dataset.pane).hidden = x !== b; }

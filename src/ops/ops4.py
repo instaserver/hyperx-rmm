@@ -662,7 +662,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403); return
         actor=ops_identity(self.headers)
         if not actor:self.send_error(401);return
-        if ops_read_only(actor): self.lifecycle_reply({'error':'Read-only access: ask a HyperX RMM administrator to make this change'},403); return # HX RMM DIRECTORY 1.0.0
+        import hxrbac # HX RMM ROLES 1.0.0: the role's permissions decide every change (groups: Device groups; Proxmox: Proxmox)
+        refusal=hxrbac.gate(actor,'ops',self.path,hxrbac.peek_json(self),client=self.headers.get('X-HX-Client',''))
+        if refusal: self.lifecycle_reply(refusal.json(),refusal.status); return
         if self.path=='/api/proxmox': self.proxmox_post(actor); return # HX OPS PROXMOX 1.0.0
         if self.path=='/api/groups': self.groups_post(actor); return # HX DEVICE GROUPS 1.0.0
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
@@ -688,25 +690,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path in ('/api/groups','/api/groups/preview'): # HX DEVICE GROUPS 1.0.0
                 import hxgroups
                 try:
-                    if u.path=='/api/groups': out={**hxgroups.snapshot(),**groups_meta(),'read_only':local or ops_read_only(ops_identity(self.headers))}
+                    if u.path=='/api/groups': out={**hxgroups.snapshot(),**groups_meta(),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'devices')}
                     else: out={'members':hxgroups.preview(json.loads(urllib.parse.parse_qs(u.query).get('rules',['null'])[0][:16384]))}
                 except ValueError as e: self.lifecycle_reply({'error':str(e)[:300] if isinstance(e,hxgroups.Error) else 'Invalid rules'},400); return
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
-            elif u.path=='/api/reports': # HX REPORTS 1.0: schedules (Read-only users see them; only administrators change them)
+            elif u.path=='/api/reports': # HX REPORTS 1.0: schedules (everyone sees them; changes need the Settings permission)
                 import hxreports
-                raw=json.dumps({**hxreports.snapshot(),'read_only':local or ops_read_only(ops_identity(self.headers))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+                raw=json.dumps({**hxreports.snapshot(),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'settings')},allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/reports/download': # HX REPORTS 1.0: a report built now, for everyone who can see the dashboard
                 import hxreports
                 try: name,mime,raw=report_download(urllib.parse.parse_qs(u.query))
                 except ValueError as e: self.lifecycle_reply({'error':str(e)[:300] if isinstance(e,hxreports.Error) else 'Invalid report request'},400); return
                 self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw))); self.send_header('Content-Disposition','attachment; filename="%s"'%re.sub(r'[^A-Za-z0-9._-]','',name)); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Security-Policy',"default-src 'none'; sandbox"); self.end_headers(); self.wfile.write(raw); return
             elif u.path=='/api/automation': # HX AUTOMATION 1.0
-                raw=json.dumps(automation_view(local or ops_read_only(ops_identity(self.headers))),allow_nan=False).encode(); mime='application/json; charset=utf-8'
+                raw=json.dumps(automation_view(local or not __import__('hxrbac').can(ops_identity(self.headers),'settings')),allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/docs/file': # HX DEVICE DOCS 1.0.0
                 self.docs_file(u); return
             elif u.path in ('/api/docs','/api/docs/counts'): # HX DEVICE DOCS 1.0.0: Read-only users read documentation too
                 import hxdocs
-                try: out=hxdocs.counts() if u.path.endswith('/counts') else {**hxdocs.device(urllib.parse.parse_qs(u.query).get('host',[''])[0]),'read_only':local or ops_read_only(ops_identity(self.headers))}
+                try: out=hxdocs.counts() if u.path.endswith('/counts') else {**hxdocs.device(urllib.parse.parse_qs(u.query).get('host',[''])[0]),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'devices')}
                 except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/agent-fleet':

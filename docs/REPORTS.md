@@ -26,7 +26,8 @@ report when you chose more than one).
 
 ## Schedules
 
-Administrators add schedules with **New schedule**:
+Administrators, and custom roles with the *Settings* permission ([ROLES.md](ROLES.md)), add schedules with
+**New schedule**:
 
 - **Reports**: one or more of the six above.
 - **Devices**: every device, or one [device group](GROUPS.md). For reports per site, make a group per site (static,
@@ -47,8 +48,9 @@ monthly report lists the failed backup tasks of its last week.
 deleting it. Every change and every send is listed on the page, and changes are written to the
 [audit log](AUDIT.md).
 
-The Read-only role sees the schedules, the recent sends and the changes, and can download reports, but cannot add,
-change, pause, send or delete a schedule: the page hides those controls and the server refuses them.
+The Read-only role, and any role without the *Settings* permission, sees the schedules, the recent sends and the
+changes, and can download reports, but cannot add, change, pause, send or delete a schedule: the page hides those
+controls and the server refuses them.
 
 ## E-mail
 
