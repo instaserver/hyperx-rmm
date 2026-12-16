@@ -540,6 +540,40 @@ def test(name, cfg=None, opener=None, actor=''):
     return deliver(name, c, m, opener)
 
 
+MAIL_LIMIT = 20 * 1024 * 1024   # attachments of one report e-mail, before encoding
+
+
+def send_mail(subject, body, attachments=(), to=None, cfg=None):
+    """E-mail with attachments [(file name, MIME type, bytes)] through the E-mail channel, now, whatever its routing.
+    to: recipients (default: the channel's own). Used by scheduled reports. Returns (ok, reason); never raises."""
+    import smtplib
+    from email.message import EmailMessage
+    try:
+        cfg = load() if cfg is None else cfg
+        c = channel(cfg, 'smtp')
+        if c.get('enabled') is not True:
+            return False, 'Turn on the E-mail channel under Administration › Notifications to send reports'
+        c = validate_channel('smtp', c, True)
+        rcpt = list(to) if to else c['to']
+        _need(rcpt and len(rcpt) <= 20 and all(isinstance(t, str) and EMAIL.match(t) for t in rcpt), 'Invalid recipients')
+        _need(sum(len(a[2]) for a in attachments) <= MAIL_LIMIT, 'The report is larger than 20 MB; choose fewer reports or one device group')
+        msg = EmailMessage(); msg['Subject'] = _clip(str(subject), 250); msg['From'] = c['from']; msg['To'] = ', '.join(rcpt)
+        msg['X-HyperX-Severity'] = 'info'
+        msg.set_content(str(body))
+        for name, mime, data in attachments:
+            main, _, sub = mime.partition('/')
+            msg.add_attachment(data, maintype=main, subtype=sub or 'octet-stream', filename=name)
+        ctx = ssl.create_default_context(); mode = c.get('security', 'starttls')
+        with (smtplib.SMTP_SSL(c['host'], int(c.get('port', 465)), timeout=60, context=ctx) if mode == 'ssl'
+              else smtplib.SMTP(c['host'], int(c.get('port', 587)), timeout=60)) as s:
+            if mode == 'starttls': s.ehlo(); s.starttls(context=ctx); s.ehlo()
+            if c.get('username'): s.login(c['username'], c['password'])
+            _need(not s.send_message(msg, to_addrs=rcpt), 'A recipient was rejected')
+        return True, ''
+    except Exception as e:
+        return False, reason(e)
+
+
 def save(cfg, path=None):
     p = pathlib.Path(path or FILE); p.parent.mkdir(parents=True, exist_ok=True)
     t = p.with_name('.' + p.name + '.' + secrets.token_hex(4))
