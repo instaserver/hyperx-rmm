@@ -19,6 +19,7 @@ incident and no notification. Notifications use the same critical and warning le
 | Storage | ZFS, Proxmox Backup Server and Synology volumes full to 80 % / 90 % (warning / critical) |
 | Synology | drive warning (warning) · drive failing or crashed (critical) |
 | Cluster | HA in maintenance or a transitional state (warning) |
+| Network devices | device does not answer (critical) · watched switch port down (warning) · printer fault (warning) · printer supply at 10 % (warning) · UPS on battery (warning) · UPS battery at 30 % or reported low (critical) · UPS load 90 % (warning) |
 
 The defaults are the values HyperX RMM used before this setting existed. Changes apply at the next collection
 (about a minute; certificates and backups within 5 minutes). Restore defaults resets every condition and keeps the VM

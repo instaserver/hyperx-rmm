@@ -502,6 +502,7 @@ def valid_action(action):
     if action in FIXED_ACTIONS:return True
     if action.startswith(('patch_install:','patch_reboot:')):return bool((re.fullmatch(PATCH_INSTALL_RE,action) or re.fullmatch(PATCH_REBOOT_RE,action)) and not re.match(PATCH_LIFECYCLE_HOST,HOST) and not IS_PVE)
     if action.startswith('pve_'):return IS_PVE and pve_wire(action) is not None
+    if action.startswith('net_scan:'):return net_scan_wire(action) is not None
     if action.startswith('process_stop:'):
         m=re.fullmatch(r'process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})',action)
         return bool(m and int(m[1])>1 and not re.match(PROTECTED_HOST,HOST) and not re.search(PROTECTED_SERVICE,m[3]) and not re.search(r'(?i)(?:init|bash|sh$|python|perl|ruby|node|java|sudo|login|cron|apt|dpkg|qemu|kvm|rsync)',m[3]))
@@ -645,8 +646,121 @@ def pve_op_run(name,run_id):
             st.update(state='failed',ended=int(time.time()),error=str(e)[:600])
         atomic_json(BASE/'pve-op.json',st)
 
+# HX NETWORK DISCOVERY 1.0: read-only scan of one private IPv4 network (at most 256 addresses) for HyperX RMM's
+# Network devices page. One ICMP echo per address (two rounds), TCP connections to the listed ports (closed again at
+# once, nothing is sent), the kernel's ARP table for MAC addresses, and reverse DNS names. Nothing is changed and no
+# credentials are tried.
+NET_SCAN_RE=r'net_scan:([0-9a-f]{32}):((?:[0-9]{1,3}\.){3}[0-9]{1,3})/(2[4-9]|3[0-2]):((?:[1-9][0-9]{0,4})(?:,[1-9][0-9]{0,4}){0,15})?'
+NET_SCAN_PRIVATE=('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')
+NET_SCAN_LIMIT=30000
+def net_scan_wire(action):
+    import ipaddress,re
+    m=re.fullmatch(NET_SCAN_RE,action)
+    if not m:return None
+    try:net=ipaddress.IPv4Network(m[2]+'/'+m[3],strict=True)
+    except ValueError:return None
+    ports=[int(x) for x in m[4].split(',')] if m[4] else []
+    if not any(net.subnet_of(ipaddress.IPv4Network(p)) for p in NET_SCAN_PRIVATE) or any(not 1<=x<=65535 for x in ports) or len(set(ports))!=len(ports):return None
+    return net,ports
+def net_scan_targets(net):
+    return [str(a) for a in (net.hosts() if net.prefixlen<31 else net)]
+def net_scan_ping(targets,rounds=2,wait=1.5):
+    """{address: round-trip ms} of the addresses that answered an ICMP echo."""
+    import secrets,select,socket,struct
+    def checksum(b):
+        if len(b)%2:b+=b'\0'
+        v=sum(struct.unpack('!%dH'%(len(b)//2),b));v=(v>>16)+(v&0xffff);v+=v>>16;return ~v&0xffff
+    try:s=socket.socket(socket.AF_INET,socket.SOCK_RAW,socket.IPPROTO_ICMP);raw=True
+    except PermissionError:s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM,socket.IPPROTO_ICMP);raw=False
+    ident=secrets.randbelow(65536);index={a:i for i,a in enumerate(targets)};sent={};found={}
+    with s:
+        s.setblocking(False)
+        for _ in range(rounds):
+            for a in targets:
+                if a in found:continue
+                seq=index[a]&0xffff;payload=b'HyperX-RMM-scan'
+                pkt=struct.pack('!BBHHH',8,0,checksum(struct.pack('!BBHHH',8,0,0,ident,seq)+payload),ident,seq)+payload
+                try:s.sendto(pkt,(a,0));sent[a]=time.monotonic()
+                except OSError:pass
+                time.sleep(0.002)
+            end=time.monotonic()+wait
+            while time.monotonic()<end:
+                if not select.select([s],[],[],max(0,end-time.monotonic()))[0]:continue
+                try:data,(src,_)=s.recvfrom(2048)
+                except OSError:continue
+                if raw:data=data[(data[0]&0x0f)*4:]
+                if len(data)>=8 and data[0]==0 and src in sent and src not in found:
+                    rid,seq=struct.unpack('!HH',data[4:8])
+                    if seq==index[src]&0xffff and (rid==ident or not raw):found[src]=round((time.monotonic()-sent[src])*1000,1)
+    return found
+def net_scan_ports(targets,ports,timeout=0.6):
+    """{address: [open ports]}: a TCP connection that completes is closed again without sending anything."""
+    import concurrent.futures,socket
+    def probe(job):
+        a,p=job
+        try:
+            with socket.create_connection((a,p),timeout=timeout):return a,p
+        except OSError:return None
+    out={}
+    if not ports:return out
+    with concurrent.futures.ThreadPoolExecutor(max_workers=128) as pool:
+        for r in pool.map(probe,[(a,p) for a in targets for p in ports]):
+            if r:out.setdefault(r[0],[]).append(r[1])
+    return {a:sorted(v) for a,v in out.items()}
+def net_scan_arp(net,path='/proc/net/arp'):
+    """{address: MAC} of the complete entries of the kernel's ARP table inside the network."""
+    import ipaddress,re
+    out={}
+    for line in pathlib.Path(path).read_text().splitlines()[1:]:
+        f=line.split()
+        if len(f)<6 or not re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}',f[3].lower()) or f[3]=='00:00:00:00:00:00':continue
+        try:
+            if int(f[2],16)&2 and ipaddress.IPv4Address(f[0]) in net:out[f[0]]=f[3].lower()
+        except ValueError:continue
+    return out
+def net_scan_names(addresses,limit=20):
+    import concurrent.futures,socket
+    out={}
+    if not addresses:return out
+    pool=concurrent.futures.ThreadPoolExecutor(max_workers=32)
+    jobs={pool.submit(socket.gethostbyaddr,a):a for a in addresses}
+    try:
+        for f in concurrent.futures.as_completed(jobs,timeout=limit):
+            try:out[jobs[f]]=inv_text(f.result()[0],120).rstrip('.').lower()
+            except Exception:pass
+    except concurrent.futures.TimeoutError:pass
+    pool.shutdown(wait=False,cancel_futures=True)
+    return out
+def net_scan_own():
+    import ipaddress
+    out=[]
+    for line in (safe(lambda:run(['/usr/sbin/ip','-4','-o','addr','show'],5)) or safe(lambda:run(['/usr/bin/ip','-4','-o','addr','show'],5)) or '').splitlines():
+        f=line.split()
+        if 'inet' in f:
+            try:out.append(str(ipaddress.IPv4Interface(f[f.index('inet')+1]).ip))
+            except (ValueError,IndexError):pass
+    return out
+def net_scan_pack(rows,meta):
+    """Fit the result into the command channel: drop names, then rows, and say so."""
+    out=dict(meta,hosts=rows,truncated=False)
+    if len(json.dumps(out,sort_keys=True))<=NET_SCAN_LIMIT:return out
+    out['hosts']=[[r[0],r[1],'',r[3],r[4]] for r in rows];out['truncated']=True
+    while out['hosts'] and len(json.dumps(out,sort_keys=True))>NET_SCAN_LIMIT:out['hosts']=out['hosts'][:-8]
+    return out
+def net_scan(action):
+    w=net_scan_wire(action)
+    if not w:raise ValueError('Invalid network scan')
+    net,ports=w;begin=time.monotonic();targets=net_scan_targets(net)
+    rtt=net_scan_ping(targets);opened=net_scan_ports(targets,ports)
+    arp=safe(lambda:net_scan_arp(net),{});own=[a for a in net_scan_own() if a in targets]
+    alive=sorted(set(rtt)|set(opened)|set(arp)|set(own),key=lambda a:tuple(map(int,a.split('.'))))
+    names=net_scan_names(alive)
+    rows=[[a,arp.get(a,''),names.get(a,''),rtt.get(a),opened.get(a,[])] for a in alive]
+    return net_scan_pack(rows,{'network':str(net),'ports':ports,'scanned':len(targets),'own':own,'seconds':round(time.monotonic()-begin,1),'columns':['address','mac','name','ms','ports']})
+
 def command_action(action,r):
     if action=='pve_node_status' or action.startswith('pve_'):return pve_action(action)
+    if action.startswith('net_scan:'):return net_scan(action)
     if action=='patch_inventory':return patch_inventory()
     if action=='patch_status':return patch_status()
     if action.startswith('patch_install:'):return patch_install(action)

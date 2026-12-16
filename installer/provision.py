@@ -26,10 +26,11 @@ MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity',
 
 # System accounts: name -> (primary group, home, shell, supplementary groups)
 GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel', 'hxaudit',
-          'hxops-groups')
+          'hxops-groups', 'hxops-automation', 'hxops-docs', 'hxapprovals')
 USERS = {
-    'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ('hxaudit',)),
-    'hxremote-native': ('hxremote-native', str(VAR / 'remote'), '/usr/sbin/nologin', ('hxops-session', 'hxaudit')),
+    # hxapprovals: four-eyes approval requests; hxops-groups: read device groups for role scopes (HX RMM ROLES 1.0.0)
+    'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ('hxaudit', 'hxapprovals', 'hxops-groups')),
+    'hxremote-native': ('hxremote-native', str(VAR / 'remote'), '/usr/sbin/nologin', ('hxops-session', 'hxaudit', 'hxapprovals', 'hxops-groups')),
     'hxagent-release': ('hxagent-release', '/nonexistent', '/usr/sbin/nologin', ()),
     'hxproxmox': ('hxops-proxmox', '/nonexistent', '/usr/sbin/nologin', ()),
     # Agents log in as hxsentinel over SSH; every key in its authorized_keys carries a forced command.
@@ -58,12 +59,17 @@ DIRS = {
     VAR: ('root', 'root', 0o755),
     VAR / 'ops': ('root', 'root', 0o755),
     VAR / 'groups': ('root', 'hxops-groups', 0o2770),  # device groups, tags, custom fields (written by the dashboard)
+    VAR / 'automation': ('root', 'hxops-automation', 0o2770),  # automation workflows (dashboard and the root engine)
+    VAR / 'docs': ('root', 'hxops-docs', 0o2770),     # device notes, runbooks, links, attachments (written by the dashboard)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
+    VAR / 'approvals': ('root', 'hxapprovals', 0o2770),  # four-eyes approval requests (Command and Remote file, identity decides)
     VAR / 'audit': ('hxaudit', 'hxaudit', 0o700),
     VAR / 'command': ('root', 'root', 0o700),
     VAR / 'remote': ('hxremote-native', 'hxremote-native', 0o700),
     VAR / 'remote' / 'audit': ('hxremote-native', 'hxremote-native', 0o700),
     VAR / 'remote' / 'scripts': ('hxremote-native', 'hxremote-native', 0o700),
+    VAR / 'remote' / 'vault': ('hxremote-native', 'hxremote-native', 0o700),  # secrets vault (encrypted values)
+    ETC / 'vault': ('hxremote-native', 'hxremote-native', 0o700),             # secrets vault key (vault.key, 0600)
     VAR / 'update-center': ('root', 'root', 0o700),
     VAR / 'update-center' / 'github': ('root', 'root', 0o700),
     VAR / 'update-center' / 'jobs': ('root', 'root', 0o700),
@@ -87,7 +93,8 @@ DIRS = {
 SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.timer', 'hyperx-rmm-ops.service', 'hxagent-fleet.timer',
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
-            'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer')
+            'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
+            'hyperx-rmm-automation.timer')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 
@@ -222,6 +229,11 @@ def keygen():
     if not broker.exists():
         run('/usr/sbin/runuser', '-u', 'hxremote-native', '--', '/usr/bin/ssh-keygen', '-q', '-t', 'ed25519', '-N', '',
             '-C', 'hyperx-rmm-remote', '-f', str(broker))
+    # Secrets vault key (32 random bytes). Only the Remote broker, which runs scripts, can read it. A restore brings the
+    # key back together with the vault, so it is made only when neither exists.
+    vault_key = ETC / 'vault' / 'vault.key'
+    if not vault_key.exists() and not (VAR / 'remote' / 'vault' / 'vault.sqlite3').exists():
+        write(vault_key, secrets.token_hex(32) + '\n', 'hxremote-native', 'hxremote-native', 0o600)
     # Remote terminal: enrolled Linux agents grant the broker key short SSH leases (from this server only, and only
     # where the host's sshd already allows root key logins). Turned off by setting "enabled" to false.
     policy = ETC / 'remote' / 'trust-policy.json'
