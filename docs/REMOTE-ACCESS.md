@@ -6,14 +6,18 @@ turned on.
 | Tool | Windows | Linux |
 | --- | --- | --- |
 | Terminal | PowerShell as SYSTEM through the agent's command channel | SSH as root, with a short-lived key the agent grants to this server only |
-| Remote desktop | Through the agent, with an on-screen banner for the signed-in user | Not available |
+| Remote desktop | Through the agent, with an on-screen banner for the signed-in user, optional consent prompt and recording | Not available |
+| Terminal consent and recording | Optional | Optional (consent asks the person at the graphical desktop) |
+| Wake-on-LAN | Through another agent on the same network | Through another agent on the same network |
 | File transfer and clipboard | In the remote desktop window | Not available (use the terminal) |
 | Script Library | PowerShell scripts | Bash scripts |
 
 Scripts can use passwords and keys from the [secrets vault](VAULT.md) (`$HX_SECRET_NAME` in Bash,
 `$env:HX_SECRET_NAME` in PowerShell) without the values ever appearing in the script or its history.
 
-Every session is recorded with the operator, device and duration. Open **Administration → User Management → Remote session audit** to see them.
+Every session is logged with the operator, device and duration. Open **Administration → User Management → Remote
+session audit** to see them. Screen recording, a consent prompt for the person at the device, and Wake-on-LAN are
+described below; recording and consent are off until you turn them on.
 
 Requirements:
 
@@ -44,3 +48,82 @@ sudo hxremote-windesk disable             # off everywhere
 # Linux terminal and Linux scripts: set "enabled" to false
 sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/trust-policy.json
 ```
+
+## Session recording
+
+Off on a new installation. When it is on, HyperX RMM keeps what the operator saw in each new session:
+
+- Windows remote desktop: the screen pictures, as sent to the browser.
+- Linux SSH and Windows PowerShell: the terminal output.
+
+Keystrokes, clipboard text and file contents are never recorded. The operator sees **● Recording** in the remote
+desktop toolbar (and a line at the top of a terminal), and the Windows on-screen banner says the session is recorded.
+
+Recordings are kept on the RMM server in `/var/lib/hyperx-rmm/remote/recordings` (readable only by the Remote
+service), deleted after the retention period, and the oldest are deleted first when the total passes its limit. A
+recording that reaches the per-session limit stops there; the session goes on. When recording is on and a recording
+cannot be started (for example the disk is full), the session is refused rather than started unrecorded.
+
+Administrators play recordings from **Remote session audit → Play** (Read-only users cannot open them). Playback
+starts while the file downloads; you can pause, change speed, skip idle time, jump ahead or back, download the file
+and delete it. Opening and deleting a recording are written to the audit log.
+
+```bash
+sudo hxremote-session status
+sudo hxremote-session record on                 # record new sessions
+sudo hxremote-session record desktop off        # only terminals
+sudo hxremote-session record terminal off       # only remote desktop
+sudo hxremote-session record retention 90       # keep 90 days (default 30)
+sudo hxremote-session record max-session 4096   # stop one recording at 4096 MB (default 2048)
+sudo hxremote-session record max-total 200      # keep at most 200 GB in total (default 50)
+sudo hxremote-session recordings                # list what is kept
+sudo hxremote-session prune                     # apply retention now (it also runs every hour)
+sudo hxremote-session record off
+```
+
+## Asking the user first (consent)
+
+Off on a new installation. When it is on, the person at the device must click **Allow** before the session starts:
+
+- **Windows remote desktop**: a window on the signed-in user's screen names the operator and says whether the
+  session is recorded. Nothing from the screen reaches the browser, and no mouse, keyboard, Ctrl+Alt+Del, clipboard
+  or file transfer reaches the device, until they click Allow. Enter and Esc choose Deny. If the operator switches
+  to another signed-in user's session, that user is asked too.
+- **Linux terminal**: when someone is signed in at the computer's graphical desktop, the agent shows the same
+  question with `zenity` (GNOME and most desktops) or `kdialog` (KDE). Servers without a desktop have nobody to ask.
+
+No answer within the timeout refuses the session. When nobody is signed in, the screen is locked or (Linux) the
+device has no dialog tool, the `unattended` setting decides: `allow` (the default) starts the session, `deny` refuses
+it. The answer is shown to the operator and written to Remote session audit and the audit log.
+
+```bash
+sudo hxremote-session consent windows-desktop on
+sudo hxremote-session consent linux-terminal on
+sudo hxremote-session consent timeout 45          # seconds to answer, 10-90 (default 30)
+sudo hxremote-session consent unattended deny     # refuse when nobody is there to answer
+sudo hxremote-session consent windows-desktop off
+```
+
+The settings live in `/etc/hyperx-rmm/remote/sessions.json` (root-owned). If that file is damaged, recording is
+off and consent is asked everywhere, with unattended sessions refused, until it is fixed.
+
+## Wake-on-LAN
+
+A device that is asleep or switched off shows **Wake up** next to Refresh on its device page. HyperX RMM picks
+another online agent on the same IPv4 network as the sleeping device (Linux agents first) and has it send the
+Wake-on-LAN packet to that network's broadcast address. The server itself does not need to be on that network.
+
+- Every agent reports its network adapters (MAC address and IPv4 networks) with its heartbeat, so the device must
+  have been online once with the current agent.
+- The device's firmware (BIOS/UEFI) and network adapter must have Wake-on-LAN turned on. Wake from a full shutdown
+  usually also needs Windows Fast Startup turned off.
+- The agent that sends the packet only sends to the broadcast address of a network it is on itself.
+- Each wake request is written to the audit log with the agent that sent it.
+
+To turn Wake-on-LAN off on the server: `sudo touch /etc/hyperx-rmm/command/wake-on-lan.disabled`.
+
+## Multiple monitors
+
+The remote desktop toolbar shows a small map of the device's monitors as Windows arranges them. Click a monitor to
+show it, or the dashed frame around them to show all monitors at once; the **Screen** list does the same. The choice
+is remembered in your browser for each device and used the next time you connect.

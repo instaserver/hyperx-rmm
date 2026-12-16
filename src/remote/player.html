@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · Session recording</title><link rel="stylesheet" href="xterm.css"><link rel="stylesheet" href="player.css?v=1.0.0"><script defer src="xterm.js"></script><script defer src="player.js?v=1.0.0"></script></head><body><!-- HX REMOTE EXTRAS 1.0.0 -->
+<header><div><small>HYPERX RMM · SESSION RECORDING</small><h1 id="title">Session recording</h1><p id="meta"></p></div><div id="state" role="status">Loading…</div></header>
+<nav aria-label="Playback controls">
+<button id="play" type="button" disabled>Pause</button><button id="restart" type="button" disabled>Restart</button>
+<label>Speed <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select></label>
+<label class="check" title="Jump over pauses longer than two seconds"><input id="idle" type="checkbox" checked> Skip idle time</label>
+<input id="seek" type="range" min="0" max="0" value="0" step="100" aria-label="Position" disabled><span id="time">0:00 / 0:00</span>
+<span class="grow"></span><a id="download" class="button" download hidden>Download</a><button id="delete" type="button" hidden>Delete</button>
+</nav>
+<main id="stage"><canvas id="screen" width="1" height="1" hidden aria-label="Recorded remote screen"></canvas><div id="terminal" hidden></div><div id="overlay">Loading the recording…</div></main>
+<footer>Recordings show what the operator saw. Keystrokes, clipboard text and file contents are never recorded. Opening a recording is written to the audit log.</footer>
+</body></html>
