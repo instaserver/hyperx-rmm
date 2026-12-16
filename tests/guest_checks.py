@@ -143,11 +143,23 @@ saved = list(pv.RATE); pv.RATE[:] = [time.time()] * pv.RATE_LIMIT
 check('Register: rate limited', 'Too many' in (perr(pv.register, 'TEST05', 'linux', pubkey()) or ''))
 pv.RATE[:] = saved
 check('Helper: only root or the connector user may call it', pv.caller_ok(0) and pv.caller_ok(os.getuid()) and not pv.caller_ok(4242424))
+
+
+def wait_listening(path):
+    """The socket file appears at bind(), before listen(): wait until a connection is accepted, not just the file."""
+    import socket
+    for _ in range(100):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.connect(path)
+            time.sleep(0.05)   # let serve() finish setting the socket's mode
+            return
+        except OSError:
+            time.sleep(0.1)
+
+
 threading.Thread(target=pv.serve, daemon=True).start()
-for _ in range(50):
-    if os.path.exists(pv.SOCK):
-        break
-    time.sleep(0.1)
+wait_listening(pv.SOCK)
 check('Helper socket is group-only (0660)', oct(os.stat(pv.SOCK).st_mode & 0o777) == '0o660')
 check('Helper answers over its socket', pv.request({'action': 'status'})['release'] == {'linux': '1.8.0', 'windows': '1.8.0'})
 check('Helper refuses unknown actions', 'Unknown action' in pv.request({'action': 'shell'}).get('error', ''))
@@ -326,10 +338,7 @@ px = load('hxproxmox_guest_test', HERE / 'hxproxmox.py')
 check('Connector loads Install Agent from hxguest.py next to it', px.GUEST.px is not None and px.VERSION == '2.0.0')
 px.GUEST.PROBE_TIMEOUT = 20
 threading.Thread(target=px.serve, daemon=True).start()
-for _ in range(50):
-    if os.path.exists(px.SOCK):
-        break
-    time.sleep(0.1)
+wait_listening(px.SOCK)
 
 
 def call(d):
