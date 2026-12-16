@@ -162,6 +162,7 @@ function step4(){const s=status||{},pb=s.pbs||{};
   p('A backup server token always needs its own permission, even when its user has one: the token can never do more than both together.','pxw-note')];
  return [el('h2',{text:'Proxmox Backup Server (optional)'}),
   p('Backup compliance needs read access to your backup server: the newest backup of every VM and container, whether it was verified, and datastore usage. The token is read-only (Audit role): it cannot delete, prune or restore. Backup now does not need this token; Proxmox VE writes those backups with its own storage connection.'),
+  p('Optional: Verify Backup Now on the device page verifies a VM’s newest backup when the backup server never verified it. That needs Datastore.Verify, which the built-in DatastoreReader role on the datastore adds (it can also read backups). Skip it to keep the token read-only; the device card shows the exact command when you want it.','pxw-note'),
   tabs([['Command line (CLI)',cli],['Web interface (GUI)',gui]]),
   el('div',{class:'pxw-form'},el('label',{},'Backup server address',ep,el('small',{text:'DNS name or IP address (port 8007 is added). Use the same server as your Proxmox VE backup storage.'})),el('label',{},'API token ID',tid),el('label',{},'Secret',sec)),
   el('div',{class:'pxw-actions'},testBtn,saveBtn),out,
