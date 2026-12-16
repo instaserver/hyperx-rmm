@@ -119,10 +119,13 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now):
     return dict(version='1.1.0',sampled=now,hosts=hosts,endpoints=endpoints,incidents=inc,events=[dict(r) for r in con.execute('SELECT * FROM events ORDER BY id DESC LIMIT 100')],suppressed=sorted(suppress),observations=len(obs),metric_samples=con.execute('SELECT count(*) FROM metrics').fetchone()[0]),changes
 
 def notify(changes):
-    # Optional e-mail and Teams notification settings (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
+    # Optional notification channels (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
+    # The notice is as severe as its worst change: a recovery alone is info.
     import hxnotify
     subject='HyperX Sentinel incident changes'; body='\n'.join(f'{lev.upper()} | {subject} | {message}' for _,subject,lev,message in changes[:30])+'\n'+HXS.OPS_URL+'/#sentinel'
-    return hxnotify.send(subject,body)
+    levels={lev for _,_,lev,_ in changes}
+    severity='critical' if 'critical' in levels else 'warning' if levels-{'healthy'} else 'info'
+    return hxnotify.send(subject,body,severity=severity)
 
 def main():
     import ops4

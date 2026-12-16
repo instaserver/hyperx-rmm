@@ -39,6 +39,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
 | 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop, PowerShell, SSH terminal and file transfer; Script Library; session audit |
+| 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack and a signed webhook; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |

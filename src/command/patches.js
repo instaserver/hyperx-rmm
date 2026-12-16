@@ -240,7 +240,7 @@ function inOther(n){const a=P().actions.find(a=>a.devices.includes(n));return a&
 
 function renderActionNotes(){
  const p=P(),n=[];
- if(!p.notify)n.push('E-mail and Teams notices are not set up (/etc/hyperx-rmm/notify.json), so a failed run is shown here only.');
+ if(!p.notify)n.push('No notification channel is on (Administration → Notifications), so a failed run is shown here only.');
  if(!p.library)n.push('The Script Library cannot be reached (Remote service not running): script, service and mount steps cannot run or be saved right now.');
  $('action-notes').replaceChildren(...n.map(t=>el('p','note',t)));
  const att=p.runs.filter(r=>r.attention);$('count-actions').textContent=att.length||'';

@@ -18,6 +18,6 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
-ReadWritePaths=/var/lib/hyperx-rmm/command /run/hyperx-command
+ReadWritePaths=/var/lib/hyperx-rmm/command /run/hyperx-command -/var/lib/hyperx-rmm/notify
 [Install]
 WantedBy=multi-user.target
