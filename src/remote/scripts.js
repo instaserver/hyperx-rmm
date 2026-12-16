@@ -16,7 +16,7 @@ async function api(path,body){
  return d;}
 
 // ---------------------------------------------------------------------------------------------- tabs
-function tab(name){for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===name));for(const t of ['scripts','groups','history'])$('tab-'+t).hidden=t!==name;if(name==='history')loadRuns();}
+function tab(name){for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===name));for(const t of ['scripts','groups','history','secrets'])if($('tab-'+t))$('tab-'+t).hidden=t!==name;if(name==='history')loadRuns();if(name==='secrets'&&window.hxVault)window.hxVault.load();}
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);
 
 // ---------------------------------------------------------------------------------------------- state
