@@ -24,7 +24,7 @@ echo "Installing packages..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
-  python3 python3-aiohttp openssl openssh-server openssh-client sqlite3 curl ca-certificates iproute2 \
+  python3 python3-aiohttp python3-cryptography openssl openssh-server openssh-client sqlite3 curl ca-certificates iproute2 \
   docker.io docker-cli docker-compose
 systemctl enable --now docker.service ssh.service
 

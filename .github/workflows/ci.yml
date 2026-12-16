@@ -27,8 +27,8 @@ jobs:
         run: git ls-files '*.py' | xargs python3 -m py_compile
       - name: JavaScript parses
         run: git ls-files '*.js' | xargs -n1 node --check
-      - name: Test dependencies (Identity service tests)
-        run: pip install aiohttp
+      - name: Test dependencies (Identity service and browser push tests; Debian python3-aiohttp, python3-cryptography)
+        run: pip install aiohttp cryptography
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v
       - name: Build the release archive

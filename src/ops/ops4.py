@@ -402,6 +402,7 @@ FILES['/networks.js']=('networks.js','application/javascript; charset=utf-8')
 FILES['/backups.js']=('backups.js','application/javascript; charset=utf-8'); FILES['/backups.css']=('backups.css','text/css; charset=utf-8')
 FILES['/notify.js']=('notify.js','application/javascript; charset=utf-8')
 FILES['/notify.css']=('notify.css','text/css; charset=utf-8')
+FILES['/push.js']=('push.js','application/javascript; charset=utf-8'); FILES['/push.css']=('push.css','text/css; charset=utf-8')  # HX RMM PUSH 1.0.0
 # Uptime probes page and Settings -> Metric history
 FILES['/probes.js']=('probes.js','application/javascript; charset=utf-8')
 FILES['/probes.css']=('probes.css','text/css; charset=utf-8')

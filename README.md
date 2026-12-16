@@ -41,7 +41,8 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks and approval requests. Nothing changes a device until an administrator approves it ([details](docs/AUTOMATION.md)) |
 | 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop (multi-monitor), PowerShell, SSH terminal and file transfer; Script Library; session audit; optional session recording and user consent; Wake-on-LAN |
-| 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack and a signed webhook; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
+| 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack, a signed webhook and browser push to phones; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
+| ✅ **Approvals on your phone** | Push notifications from the installed web app; approve or decline waiting requests after a fresh two-factor code, every decision in the audit log ([details](docs/NOTIFICATIONS.md#browser-push-and-approvals)) |
 | 🔒 **Security posture** | Read-only checks on every device: antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🌐 **Network devices** | Switches, printers and UPS without an agent, read over SNMP v2c/v3 or ping: port, toner, battery and reachability alerts; read-only network scans from a Linux agent ([details](docs/NETWORK-DEVICES.md)) |
