@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
 """Central Ops identity; administrators only, no unauthenticated enrollment."""
-import asyncio,hashlib,hmac,html,ipaddress,json,logging,os,pathlib,secrets,tempfile,time,urllib.parse
+import asyncio,hashlib,hmac,html,ipaddress,json,logging,os,pathlib,re,secrets,tempfile,time,urllib.parse
 from aiohttp import web
 import identity_session as shared
 import hx_totp # HX OPS SECURITY 3.1.0
 import hxsettings as HXS
 import hxdirectory as DIR, hxldap # HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID sign-in, roles
+import hxaudit # HX RMM AUDIT 1.0.0: tamper-evident audit log
 P=pathlib.Path('/var/lib/hyperx-rmm/identity'); APP=pathlib.Path(__file__).resolve().parent
 PRIVATE=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
 CODE_LIMIT=5; CODE_LOCK=15*60
 MAX_USERS=500; MAX_LOCAL=64; SSO_COOKIE='__Host-hxsso'
 CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
 LOG=logging.getLogger('hyperx-identity')
+def audit(r,action,actor='',target='',result='ok',**detail):
+    """HX RMM AUDIT 1.0.0: one record in the audit log (sign-ins, accounts, directory settings)."""
+    hxaudit.record('identity',action,actor,r.headers.get('X-HX-Client','') if r is not None else '',target,result,detail)
+def tried(name,known=()):
+    """The name someone tried to sign in with: an existing account or a directory-style name (DOMAIN\\user, user@domain).
+    Anything else is not kept, because a password typed into the wrong box must never reach the audit log."""
+    ok=isinstance(name,str) and (name in known or re.fullmatch(r'[A-Za-z0-9._-]{1,64}[@\\][A-Za-z0-9._-]{1,64}',name))
+    return name if ok else '(unknown account)'
 def atomic(p,d,mode):
     fd,n=tempfile.mkstemp(dir=p.parent,prefix='.identity-')
     try:
@@ -72,7 +81,7 @@ class Store:
         t=secrets.token_urlsafe(32);s[hashlib.sha256(t.encode()).hexdigest()]={'user':name,'expires':time.time()+TTL,'mfa':True,'role':role(row),'source':source(row)};self.save_sessions(s);return t
     def revoke_external(self,src,external):
         for n,v in self.users().items():
-            if external and source(v)==src and v.get('external')==external:self.revoke(n);LOG.info('Sessions ended user=%s reason=no longer in a HyperX RMM group',n)
+            if external and source(v)==src and v.get('external')==external:self.revoke(n);LOG.info('Sessions ended user=%s reason=no longer in a HyperX RMM group',n);audit(None,'sessions.end','system',n,reason='no longer in a HyperX RMM group')
     def revoke(self,name):
         s=self.sessions();self.save_sessions({k:v for k,v in s.items() if v['user']!=name})
     async def directory_login(self,r,name,p):
@@ -82,7 +91,7 @@ class Store:
         try:info=await asyncio.to_thread(DIR.ad_login,cfg,name,p)
         except DIR.BadCredentials:return None,None
         except DIR.Denied as e:
-            self.fail_until=time.monotonic()+3;LOG.warning('Directory sign-in refused client=%s reason=%s',r.headers.get('X-HX-Client'),e)
+            self.fail_until=time.monotonic()+3;LOG.warning('Directory sign-in refused client=%s reason=%s',r.headers.get('X-HX-Client'),e);audit(r,'sign-in',name,result='refused',source='ad',reason=str(e))
             # Someone removed from every HyperX RMM group loses their open sessions as well.
             self.revoke_external('ad',getattr(e,'external',None));raise web.HTTPForbidden(text=str(e))
         except hxldap.Error as e:
@@ -119,7 +128,7 @@ class Store:
                 try:name,row=await self.directory_login(r,name,p)
                 except DIR.Denied as e:self.fail_until=time.monotonic()+3;raise web.HTTPForbidden(text=str(e))
                 ok=row is not None;u=self.users()
-            if not ok:self.fail_until=time.monotonic()+3;LOG.warning('Failed login');raise web.HTTPUnauthorized(text='Invalid username or password')
+            if not ok:self.fail_until=time.monotonic()+3;LOG.warning('Failed login');audit(r,'sign-in',tried(name,u),result='failed',reason='wrong user name or password');raise web.HTTPUnauthorized(text='Invalid username or password')
             mfa=row.get('totp')
             if not isinstance(mfa,dict):
                 # First sign-in since 3.1.0, or after a two-factor reset: set up the authenticator app first.
@@ -127,7 +136,7 @@ class Store:
                 if len(self.pending)>=16:raise web.HTTPTooManyRequests(text='Retry shortly')
                 secret=hx_totp.new_secret();ticket=secrets.token_urlsafe(32)
                 self.pending[hashlib.sha256(ticket.encode()).hexdigest()]={'user':name,'secret':secret,'bind':binding(row),'expires':now+600,'tries':0}
-                LOG.info('Two-factor setup started user=%s client=%s',name,r.headers.get('X-HX-Client'))
+                LOG.info('Two-factor setup started user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'two-factor.setup-start',name,name)
                 return web.json_response({'need':'enroll','ticket':ticket,'secret':secret,'uri':hx_totp.uri(secret,name)})
             if code is None or code=='':return web.json_response({'need':'code'})
             if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
@@ -135,13 +144,13 @@ class Store:
             if step is None:
                 rest=hx_totp.use_recovery(mfa.get('recovery',[]),code)
                 if rest is None:
-                    self.code_failed(name);LOG.warning('Failed two-factor code user=%s client=%s',name,r.headers.get('X-HX-Client'))
+                    self.code_failed(name);LOG.warning('Failed two-factor code user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'sign-in',name,result='failed',reason='wrong two-factor code')
                     raise web.HTTPUnauthorized(text='That code did not work. Enter the newest 6-digit code from your authenticator app.')
                 mfa['recovery']=rest;used='recovery code'
             else:mfa['last']=step
             u[name]['totp']=mfa;atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None)
             t=self.issue(r,name,u[name])
-        LOG.info('Login user=%s source=%s role=%s client=%s second_factor=%s',name,source(row),role(row),r.headers.get('X-HX-Client'),used)
+        LOG.info('Login user=%s source=%s role=%s client=%s second_factor=%s',name,source(row),role(row),r.headers.get('X-HX-Client'),used);audit(r,'sign-in',name,source=source(row),role=role(row),second_factor=used)
         return self.cookie(web.json_response({'user':name,'recovery_left':len(mfa['recovery']) if used!='totp' else None}),t)
     async def enroll(self,r):
         d=await self.data(r);ticket=d.get('ticket');code=d.get('code')
@@ -161,13 +170,14 @@ class Store:
             codes,hashes=hx_totp.new_recovery()
             row['totp']={'secret':pend['secret'],'last':step,'recovery':hashes,'created':int(time.time())};atomic(P/'users.json',u,0o600)
             self.pending.pop(k,None);t=self.issue(r,name,row)
-        LOG.info('Two-factor enabled user=%s client=%s',name,r.headers.get('X-HX-Client'))
+        LOG.info('Two-factor enabled user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'two-factor.enable',name,name)
         return self.cookie(web.json_response({'user':name,'recovery':codes}),t)
     async def logout(self,r):
         async with self.lock:
-            s=self.sessions();t=shared.token(r.headers)
-            if t:s.pop(hashlib.sha256(t.encode()).hexdigest(),None)
+            s=self.sessions();t=shared.token(r.headers);who=None
+            if t:who=s.pop(hashlib.sha256(t.encode()).hexdigest(),None)
             self.save_sessions(s)
+        if isinstance(who,dict):audit(r,'sign-out',who.get('user',''))
         a=web.json_response({'ok':True});a.set_cookie(shared.COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Strict',path='/');return a
     async def me(self,r):
         s=self.current(r)
@@ -185,7 +195,7 @@ class Store:
         if not isinstance(name,str) or not shared.USER.fullmatch(name):raise web.HTTPBadRequest(text='Username: 2–32 lowercase letters, digits, dot, underscore or hyphen; starts with letter')
         async with self.lock:
             actor=self.require(r,admin=False);u=self.users();s=self.sessions()
-            if shared.read_only(self.current(r)) and not (action=='reset2fa' and name==actor):raise web.HTTPForbidden(text='Read-only access: ask a HyperX RMM administrator to make this change')
+            if shared.read_only(self.current(r)) and not (action=='reset2fa' and name==actor):audit(r,'user.'+str(action)[:20],actor,name,'refused',reason='read-only access');raise web.HTTPForbidden(text='Read-only access: ask a HyperX RMM administrator to make this change')
             try:
                 if action=='create':
                     if name in u or sum(source(v)=='local' for v in u.values())>=MAX_LOCAL or len(u)>=MAX_USERS:raise ValueError('Username exists or account limit reached')
@@ -224,8 +234,8 @@ class Store:
                     s={k:v for k,v in s.items() if v['user']!=name};self.save_sessions(s)
                 else:raise ValueError('Unsupported action')
                 atomic(P/'users.json',u,0o600)
-            except ValueError as e:raise web.HTTPBadRequest(text=str(e))
-        LOG.info('Account action=%s target=%s actor=%s',action,name,actor);return web.json_response({'ok':True})
+            except ValueError as e:audit(r,'user.'+str(action)[:20],actor,name,'failed',reason=str(e),role=d.get('role'));raise web.HTTPBadRequest(text=str(e))
+        LOG.info('Account action=%s target=%s actor=%s',action,name,actor);audit(r,'user.'+action,actor,name,role=d.get('role') if action in ('create','role') else None);return web.json_response({'ok':True})
     # ---- HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID settings (administrators) ----------------------------
     async def directory(self,r):
         self.require(r);return web.json_response(DIR.public(DIR.load(),ORIGIN))
@@ -256,6 +266,7 @@ class Store:
         except hxldap.Error as e:return web.json_response({'ok':False,'error':str(e),'untrusted':DIR.cert_info_der(e.der) if isinstance(e,hxldap.UntrustedCertificate) else None})
         async with self.lock:await asyncio.to_thread(DIR.save,cfg)
         LOG.info('Directory settings action=%s actor=%s ad=%s entra=%s',action,actor,cfg['ad']['enabled'],cfg['entra']['enabled'])
+        audit(r,'directory.'+action,actor,'Active Directory' if action.startswith('ad') else 'Entra ID',ad_enabled=cfg['ad']['enabled'],entra_enabled=cfg['entra']['enabled'])
         return web.json_response(dict(res,saved=True,directory=DIR.public(cfg,ORIGIN)))
     # ---- HX RMM DIRECTORY 1.0.0: Entra ID sign-in (OpenID Connect authorization code flow with PKCE) ---------------
     def sso_fail(self,msg):
@@ -284,9 +295,9 @@ class Store:
             async with self.lock:
                 name,row=self.upsert(info,'entra');t=self.issue(r,name,row)
         except DIR.Denied as e:
-            LOG.warning('Entra ID sign-in refused client=%s reason=%s',r.headers.get('X-HX-Client'),e)
+            LOG.warning('Entra ID sign-in refused client=%s reason=%s',r.headers.get('X-HX-Client'),e);audit(r,'sign-in','(Entra ID)',result='refused',source='entra',reason=str(e))
             return self.sso_fail(e)
-        LOG.info('Login user=%s source=entra role=%s client=%s',name,row['role'],r.headers.get('X-HX-Client'))
+        LOG.info('Login user=%s source=entra role=%s client=%s',name,row['role'],r.headers.get('X-HX-Client'));audit(r,'sign-in',name,source='entra',role=row['role'])
         # A page, not a redirect: the session cookie is SameSite=Strict, and the browser only sends it on a navigation
         # that starts on this site.
         a=web.Response(text='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>HyperX RMM</title></head><body><p>Signed in as '+html.escape(name)+'. <a href="/">Continue to HyperX RMM</a></p></body></html>',content_type='text/html')

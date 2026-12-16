@@ -3,7 +3,7 @@ Description=HyperX Native Remote SSH broker
 After=network-online.target
 Wants=network-online.target
 [Service]
-SupplementaryGroups=hxops-session
+SupplementaryGroups=hxops-session hxaudit
 ReadWritePaths=-/var/lib/hyperx-rmm/remote/audit
 Type=simple
 User=hxremote-native

@@ -5,6 +5,7 @@ import base64, hashlib, hmac, http.server, ipaddress, json, os, pathlib, pwd, re
 ROOT=pathlib.Path('/var/lib/hyperx-rmm/command'); APP=pathlib.Path(__file__).resolve().parent
 from identity_session import identity as ops_identity, read_only as ops_read_only
 import hxsettings as HXS
+import hxaudit  # HX RMM AUDIT 1.0.0
 RELEASE_SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); AUTH=pathlib.Path('/etc/hyperx-rmm/update-center/auth.json'); ENABLED=ROOT/'enabled'; KEY=ROOT/'command.key'
 REG=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); MARK=HXS.UPDATE_INHIBIT
 FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json'); SOCKET='/run/hyperx-command/agent.sock'
@@ -333,9 +334,14 @@ class Web(http.server.BaseHTTPRequestHandler):
     def reply(self,status,obj,mime='application/json'):
         raw=obj if isinstance(obj,bytes) else json.dumps(obj,allow_nan=False).encode();self.send_response(status);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','SAMEORIGIN');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'");self.end_headers();self.wfile.write(raw)
     def data(self,limit=8192):
-        need(not self.headers.get('Transfer-Encoding') and self.headers.get('Content-Type')=='application/json','Expected JSON');n=int(self.headers.get('Content-Length','0'));need(0<n<=limit,'Invalid request length');raw=self.rfile.read(n);need(len(raw)==n,'Incomplete body');d=json.loads(raw);need(isinstance(d,dict),'Expected object');return d
+        need(not self.headers.get('Transfer-Encoding') and self.headers.get('Content-Type')=='application/json','Expected JSON');n=int(self.headers.get('Content-Length','0'));need(0<n<=limit,'Invalid request length');raw=self.rfile.read(n);need(len(raw)==n,'Incomplete body');d=json.loads(raw);need(isinstance(d,dict),'Expected object');self.hx_body=d;return d
+    def send_response(self,code,message=None):self.hx_status=code;super().send_response(code,message)
     def do_GET(self):self.route(False)
-    def do_POST(self):self.route(True)
+    def do_POST(self):
+        self.hx_body=self.hx_status=None
+        try:self.route(True)
+        finally:
+            if admin_client(self.client_address[0],self.headers):hxaudit.web_request('command',self,ops_identity(self.headers),PREFIX) # HX RMM AUDIT 1.0.0
     def route(self,post):
         if not admin_client(self.client_address[0],self.headers):self.reply(403,{'error':'Private administrator workstation required'});return
         actor=ops_identity(self.headers)

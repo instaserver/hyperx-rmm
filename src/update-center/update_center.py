@@ -14,6 +14,7 @@ from identity_session import identity as ops_identity, read_only as ops_read_onl
 import releases as RL
 import hxsettings as HXS
 import hxnetworks
+import hxaudit  # HX RMM AUDIT 1.0.0
 
 ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
 VAR = pathlib.Path('/var/lib/hyperx-rmm'); APP = pathlib.Path(__file__).resolve().parent
@@ -23,7 +24,10 @@ MARK = HXS.UPDATE_INHIBIT
 CF = ('CF-Connecting-IP', 'CF-Connecting-IPv6', 'CF-Ray', 'CF-Visitor', 'CF-Worker', 'True-Client-IP', 'CF-Access-Jwt-Assertion')
 ADMIN_CONFIG = CONF / 'private-console.json'
 STATIC = {'/updates/': ('index.html', 'text/html; charset=utf-8'), '/updates/app.js': ('app.js', 'application/javascript; charset=utf-8'),
-          '/updates/style.css': ('style.css', 'text/css; charset=utf-8')}
+          '/updates/style.css': ('style.css', 'text/css; charset=utf-8'),
+          # HX RMM AUDIT 1.0.0: Administration > Audit log
+          '/updates/audit/': ('audit.html', 'text/html; charset=utf-8'), '/updates/audit/audit.js': ('audit.js', 'application/javascript; charset=utf-8'),
+          '/updates/audit/audit.css': ('audit.css', 'text/css; charset=utf-8')}
 
 
 class Error(Exception):
@@ -106,13 +110,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def data(self):
         need(self.headers.get('Content-Type', '').split(';')[0] == 'application/json', 'Expected JSON')
-        obj = json.loads(self.body(8192)); need(isinstance(obj, dict), 'Expected object'); return obj
+        obj = json.loads(self.body(8192)); need(isinstance(obj, dict), 'Expected object'); self.hx_body = obj; return obj
+
+    def send_response(self, code, message=None):
+        self.hx_status = code; super().send_response(code, message)
 
     def do_GET(self):
         self.handle_route(False)
 
     def do_POST(self):
-        self.handle_route(True)
+        self.hx_body = self.hx_status = None
+        try:
+            self.handle_route(True)
+        finally:  # HX RMM AUDIT 1.0.0: every change made through Update Center
+            if admin_client(self.client_address[0], self.headers):
+                hxaudit.web_request('update-center', self, ops_identity(self.headers), '/updates/')
 
     def handle_route(self, post):
         if not admin_client(self.client_address[0], self.headers):
@@ -128,6 +140,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
             if path == '/updates/api/networks':
                 self.networks(post, actor); return
+            if path.startswith('/updates/api/audit'):
+                self.audit(post, path, u, actor); return
             if RL.route(self, post, path, u, actor):
                 return
             self.reply(404, {'error': 'Unknown route'})
@@ -151,6 +165,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(202, {'job': job}); return
         self.reply(200, {'current': hxnetworks.current(), 'job': hxnetworks.latest_job(), 'client': client,
                          'limits': {'admin': hxnetworks.ADMIN_LIMIT, 'agents': hxnetworks.AGENT_LIMIT}})
+
+
+    def audit(self, post, path, u, actor):
+        """HX RMM AUDIT 1.0.0: Administration > Audit log. Read only, for every signed-in user (Read-only included)."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        need(not post, 'The audit log cannot be changed')
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        if not hxaudit.DB.exists():
+            self.reply(200, {'events': [], 'total': 0, 'head': {'seq': 0, 'hash': hxaudit.GENESIS, 'ts': None},
+                             'services': [], 'actors': [], 'empty': True}); return
+        c = hxaudit.connect()
+        try:
+            if path == '/updates/api/audit':
+                rows, total = hxaudit.query(c, q, min(int(q.get('limit') or 200), 500))
+                self.reply(200, dict(hxaudit.facets(c), events=rows, total=total, head=hxaudit.head(c)))
+            elif path == '/updates/api/audit/verify':
+                self.reply(200, hxaudit.verify(c, hxaudit.journal_checkpoints()))
+            elif path == '/updates/api/audit/export':
+                rows, total = hxaudit.query(c, q, 100000)
+                hxaudit.record('update-center', 'audit.export', actor.get('user', ''), self.headers.get('X-HX-Client', ''),
+                               '%d records' % len(rows), 'ok', {k: q.get(k) for k in ('since', 'until', 'service', 'actor', 'result', 'q') if q.get(k)})
+                self.reply(200, hxaudit.csv_rows(list(reversed(rows))).encode(), 'text/csv; charset=utf-8')
+            else:
+                self.reply(404, {'error': 'Unknown route'})
+        finally:
+            c.close()
 
 
 class Server(http.server.ThreadingHTTPServer):

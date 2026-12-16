@@ -22,6 +22,8 @@ This is the short version.
 - Services bind to 127.0.0.1 and check the `X-HX-Client` and `X-HX-Transport` headers that Nginx Proxy Manager sets.
 - Identity issues the session that every other service checks (`identity_session.py`).
 - Administrator pages are limited to `admin_networks`; agent endpoints follow their own allow list.
+- Every administrator action goes to the tamper-evident audit log: services send records to `hxaudit.service`, the
+  only writer of its SHA-256 hash-chained database. See [AUDIT.md](AUDIT.md).
 
 ## Agents
 

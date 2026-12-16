@@ -5,6 +5,7 @@ Wants=network-online.target
 [Service]
 User=hxops-identity
 Group=hxops-session
+SupplementaryGroups=hxaudit
 ExecStart=/usr/bin/python3 /opt/hyperx-rmm/identity/identity.py
 UMask=0077
 Environment=PYTHONDONTWRITEBYTECODE=1
