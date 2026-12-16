@@ -25,7 +25,7 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.1.0-Build002/hyperx-rmm-1.1.0-Build002.tar.gz && tar xzf hyperx-rmm-1.1.0-Build002.tar.gz && ./hyperx-rmm-1.1.0-Build002/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.3.0-Build004/hyperx-rmm-1.3.0-Build004.tar.gz && tar xzf hyperx-rmm-1.3.0-Build004.tar.gz && ./hyperx-rmm-1.3.0-Build004/installer/install.sh
 ```
 <!-- /install-command -->
 
