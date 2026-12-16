@@ -38,6 +38,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | 🖥️ **Dashboard** | Every enrolled device at a glance: online state, operating system, health, Sentinel alerts and notifications |
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
+| ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks and approval requests. Nothing changes a device until an administrator approves it ([details](docs/AUTOMATION.md)) |
 | 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop, PowerShell, SSH terminal and file transfer; Script Library; session audit |
 | 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack, a signed webhook and browser push to phones; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
@@ -160,6 +161,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Install](docs/INSTALL.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Device groups, tags and custom fields](docs/GROUPS.md)
+- [Automation workflows](docs/AUTOMATION.md)
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
 - [Secrets vault for scripts](docs/VAULT.md)
 - [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
