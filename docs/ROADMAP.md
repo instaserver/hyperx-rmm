@@ -1,11 +1,57 @@
 # Roadmap
 
-HyperX RMM 1.0.0-Build001 is the first release. Changes land as pull requests, reviewed and merged by the owner, and
-ship in cumulative releases (see [RELEASES.md](RELEASES.md)).
+Changes land as pull requests, reviewed and merged by the owner, and ship in cumulative releases (see
+[RELEASES.md](RELEASES.md)). The IDs (F1, V2, ...) match the feature roadmap the project is planned from.
 
-## Next
+Decisions that shape this list: the license stays PolyForm Noncommercial; no macOS agent and no AI features for now;
+every feed's terms and attribution are followed; and **nothing is fixed automatically**. Detection and checks run on
+their own, but every patch, script or change on a device needs a person's approval.
 
-| Area | Plan |
+## Done
+
+Merged into `main`, shipping in the next cumulative release.
+
+| ID | Feature | Pull request |
+| --- | --- | --- |
+| F1 | Software and hardware inventory from Windows and Linux agents, searchable on the Software inventory page | #10 |
+| V1 | Vulnerability Intelligence: OSV, Microsoft, CISA KEV, EPSS (NVD optional) matched against the inventory, Vulnerabilities page, alerts | #10 |
+| V2 (part) | Accepted risks with a reason and an end date, fix-by targets and Overdue, daily overdue reminder | #10 |
+| F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
+| F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
+| F4 | Device groups, tags and custom fields | #5 |
+| F5 | Audit log: tamper-evident record of every administrator action | #6 |
+| O1 | Third-party application updates (winget, Flatpak, Snap), approved by hand in Patch Center | #11 |
+| O3 | Uptime probes (HTTP, TCP, ping, certificate) and longer metric history | #12 |
+| E1 | Sign-in with any OpenID Connect provider (authentik, Keycloak, Okta, Entra ID) | #13 |
+| S1 | Security posture: antivirus, firewall, disk encryption, Secure Boot and administrator checks | #14 |
+| I1 (part) | UPS monitoring through Network UPS Tools, with an approved shutdown plan | #15 |
+| | Read-only users no longer see change controls | #4 |
+| | Cluster & replication: clickable VMs, per-VM replication interval, warning thresholds in Settings | #9 |
+| | Settings › Networks: change administrator and agent networks after setup | #2 |
+| | Web remote desktop no longer freezes when an RDP session is open | #3 |
+
+## In progress
+
+| ID | Feature |
 | --- | --- |
-| Documentation | A documentation site built from `docs/` |
-| Remote desktop | Fix: web remote desktop can freeze when the Windows device already has a Microsoft Remote Desktop (RDP) session. Disconnect and Connect again recovers it. The capture likely starts on the wrong session or desktop until a restart |
+| V2 | Detection templates: read-only configuration facts from the agents decide whether a CVE is exposed or mitigated |
+| S2 | Configuration baselines (CIS-style checks written for HyperX RMM) with drift alerts |
+| V4 | Compliance view: baseline checks mapped to CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001:2022 and Cyber Essentials |
+| F6 | REST API with scoped tokens, and signed outbound webhooks |
+| E2 | Custom roles scoped to device groups, and four-eyes approval for risky actions |
+| O2 | Automation workflows: triggers, conditions and actions that notify or ask for approval, never change a device on their own |
+| O4 | Scheduled reports (PDF and CSV): patch, vulnerability, inventory, backup, posture |
+| O5 | Push notifications and one-tap approvals in the installable web app |
+| O6 | Network discovery and SNMP monitoring of switches, printers and UPS |
+| O7 | Device documentation, runbooks and a secrets vault for scripts |
+| O8 | Remote access extras: session recording, user consent prompt, Wake-on-LAN, multi-monitor |
+| I2 | Enterprise integrations: syslog/CEF export, ticketing, Intune and Entra device sync |
+| V3 | Proxmox, Synology and Docker image advisories, offline feed bundle |
+
+## Later
+
+| ID | Feature |
+| --- | --- |
+| E3 | Multi-tenancy: clients and sites with data isolation (after custom roles and the API) |
+| E4 | High availability: standby server restored from the self-backup, agent relays for remote sites |
+| | A documentation site built from `docs/` |
