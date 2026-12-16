@@ -1,5 +1,6 @@
-/* HyperX RMM Vulnerability Intelligence 1.0 and Software inventory 1.0: read-only pages. Every value is rendered as
-   text (CSP: no inline script). Nothing on these pages changes a device; fixes go through Patch management. */
+/* HyperX RMM Vulnerability Intelligence 1.0 and Software inventory 1.0. Every value is rendered as text (CSP: no
+   inline script). Nothing on these pages changes a device: fixes are approved in Patch management. The only thing
+   saved from here is an accepted risk (who, why, until when), through the Integrations service. */
 (()=>{'use strict';const $=id=>document.getElementById(id);if(!$('vulnerabilities')||!$('inventory'))return;
 const n=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e;};
 const add=(p,...c)=>{p.append(...c.filter(x=>x!==null&&x!==undefined));return p;};
@@ -14,6 +15,11 @@ function copyButton(text,label){const b=n('button','button secondary vx-copy',la
 function csv(name,rows){const q=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};const blob=new Blob([rows.map(r=>r.map(q).join(',')).join('\n')+'\n'],{type:'text/csv'});
  const a=n('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
 async function getJSON(url){const r=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000)});let d={};try{d=await r.json();}catch(e){}if(!r.ok)throw Error(d.error||('HTTP '+r.status));return d;}
+async function postVuln(route,body){const r=await fetch('/updates/command/integrations/api/vuln/'+route,{method:'POST',cache:'no-store',credentials:'same-origin',
+ headers:{'Content-Type':'application/json','X-HX-Integrations':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});let d={};try{d=await r.json();}catch(e){}
+ if(!r.ok)throw Error(d.error||(r.status===403?'Only a HyperX RMM administrator can accept a risk.':'HTTP '+r.status));return d;}
+const untilText=t=>t?(t<Date.now()/1000?'overdue since '+day(t):'by '+day(t)):'';
+const patchLink=host=>{const a=n('a','button secondary vx-copy','Patch');a.href='?host='+encodeURIComponent(host)+'#patches';a.title='Open '+host+' in Patch management';return a;};
 const safeUrl=u=>typeof u==='string'&&/^https:\/\//.test(u)?u:null;
 
 // ------------------------------------------------------------------------------------------- Vulnerabilities
@@ -26,45 +32,69 @@ function vOff(){const box=$('vx-body');box.replaceChildren();const c=n('div','pa
  add(c,n('h2','',V&&V.waiting?'Waiting for the first run':'Vulnerability Intelligence is off'),
   n('p','',V&&V.waiting?'The collector runs every 15 minutes. Software inventory arrives from each agent after its next patch scan (every 6 hours).':'Turn it on under Integrations > Vulnerability feeds. HyperX RMM then downloads public vulnerability feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS) and compares them with the software your agents report. Device names and package lists never leave this server.'));
  const a=n('a','button','Open Vulnerability feeds');a.href='#int-vuln';c.append(a);box.append(c);}
-function filtered(){const q=$('vx-search').value.trim().toLowerCase(),lv=$('vx-level').value,fx=$('vx-fix').value,host=$('vx-host').value,kev=$('vx-kev').checked;
- return (V.cves||[]).filter(c=>(lv==='all'||c.level===lv||(lv==='high+'&&(c.level==='critical'||c.level==='high')))&&(fx==='all'||(fx==='fix')===!c.no_fix)&&(!kev||c.kev||c.exploited)&&(!host||c.hosts.some(h=>h.host===host))
+function statusOk(c,st){return st==='all'||(st==='open'&&!c.accepted)||(st==='overdue'&&c.overdue)||(st==='accepted'&&c.hosts.some(h=>h.accepted));}
+function filtered(){const q=$('vx-search').value.trim().toLowerCase(),lv=$('vx-level').value,fx=$('vx-fix').value,host=$('vx-host').value,kev=$('vx-kev').checked,st=$('vx-status').value;
+ return (V.cves||[]).filter(c=>statusOk(c,st)&&(lv==='all'||c.level===lv||(lv==='high+'&&(c.level==='critical'||c.level==='high')))&&(fx==='all'||(fx==='fix')===!c.no_fix)&&(!kev||c.kev||c.exploited)&&(!host||c.hosts.some(h=>h.host===host))
   &&(!q||c.cve.toLowerCase().includes(q)||(c.package||'').toLowerCase().includes(q)||(c.summary||'').toLowerCase().includes(q)||c.hosts.some(h=>h.host.toLowerCase().includes(q))));}
 function cveCard(c){const d=n('details','vx-cve');d.dataset.level=TONE[c.level]||'unknown';const s=n('summary','vx-row');
  const name=n('span','vx-id',c.cve);const tags=n('span','vx-tags');tags.append(pill(c.level,c.level));if(c.kev||c.exploited)tags.append(n('span','vx-pill vx-kev','Known exploited'));if(c.no_fix)tags.append(n('span','vx-pill vx-nofix','No fix yet'));
+ if(c.overdue)tags.append(n('span','vx-pill vx-overdue','Overdue'));if(c.accepted)tags.append(n('span','vx-pill vx-accepted','Risk accepted'));else if(c.hosts.some(h=>h.accepted))tags.append(n('span','vx-pill vx-accepted','Partly accepted'));
  add(s,name,tags,n('span','vx-pkg',c.package),n('span','vx-count',c.hosts.length+' device'+(c.hosts.length>1?'s':'')),n('span','vx-why muted',(c.why||[]).join(' · ')));d.append(s);
  d.addEventListener('toggle',()=>{if(!d.open||d.dataset.filled)return;d.dataset.filled='1';const body=n('div','vx-detail');
   if(c.summary)body.append(n('p','',c.summary));
   const facts=n('div','vx-facts');const fact=(k,v)=>{if(v!==null&&v!==undefined&&v!=='')facts.append(add(n('div'),n('span','muted',k+' '),n('b','',v)));};
-  fact('CVSS',c.cvss!=null?c.cvss.toFixed(1):'');fact('EPSS',c.epss!=null?(c.epss*100).toFixed(1)+'% (percentile '+Math.round((c.epss_percentile||0)*100)+')':'');fact('Published',c.published);fact('First seen here',day(c.first_seen));
+  fact('CVSS',c.cvss!=null?c.cvss.toFixed(1):'');fact('EPSS',c.epss!=null?(c.epss*100).toFixed(1)+'% (percentile '+Math.round((c.epss_percentile||0)*100)+')':'');fact('Published',c.published);fact('First seen here',day(c.first_seen));if(c.due)fact('Fix',untilText(c.due));
   if(c.kev){fact('CISA KEV added',c.kev.added);fact('CISA due date',c.kev.due);if(c.kev.ransomware)fact('Ransomware','Known use');}
   body.append(facts);if(c.kev&&c.kev.action)body.append(n('p','vx-note','CISA required action: '+c.kev.action));
   const fix=n('div','vx-fix');add(fix,n('h4','','Proposed fix'),n('p','',c.fix.text));
   if(c.fix.command){const pre=n('pre','vx-code',c.fix.command);add(fix,pre);}
-  const go=n('a','button','Open Patch management');go.href='#patches';fix.append(go);
+  const go=n('a','button','Review updates in Patch management');go.href='?view=updates&approval=unreviewed#patches';fix.append(go);
   if(c.fix.url&&safeUrl(c.fix.url)){const kb=n('a','button secondary','Update catalog');kb.href=c.fix.url;kb.target='_blank';kb.rel='noopener noreferrer';fix.append(kb);}
   fix.append(n('p','muted small','Nothing runs automatically. Review the fix, then approve it in Patch management (a Proxmox snapshot is taken first when that integration is connected).'));body.append(fix);
-  body.append(n('h4','','Affected devices'),table(['Device','Package','Installed','Fixed in','Confidence','First seen','Command'],c.hosts.map(h=>{const dev=n('a','',h.host);dev.href='#device/'+encodeURIComponent(h.host)+'/agents';
-   const cmd=h.fix&&h.fix.command?copyButton(h.fix.command,'Copy command'):'—';
-   return [add(n('span'),dev,h.protected?n('span','vx-pill vx-prot','Protected'):null),(h.binaries&&h.binaries.length?h.binaries.join(', '):h.package),h.installed,h.fixed||'No fix yet',h.confidence,day(h.first_seen),cmd];})));
+  body.append(n('h4','','Affected devices'),table(['Device','Package','Installed','Fixed in','Confidence','Fix by','Actions'],c.hosts.map(h=>{const dev=n('a','',h.host);dev.href='#device/'+encodeURIComponent(h.host)+'/agents';
+   const acts=n('span','vx-acts');if(!h.accepted)acts.append(patchLink(h.host));if(h.fix&&h.fix.command)acts.append(copyButton(h.fix.command,'Copy command'));
+   acts.append(h.accepted&&h.accepted.host===h.host?removeButton(c.cve,h.host):h.accepted?'':acceptButton(c,h.host));
+   const due=h.accepted?n('span','vx-accepted-text','Accepted until '+day(h.accepted.until)):h.due?n('span',h.overdue?'vx-overdue-text':'',untilText(h.due).replace(/^by /,'')):'No target (no fix yet)';
+   return [add(n('span'),dev,h.protected?n('span','vx-pill vx-prot','Protected'):null),(h.binaries&&h.binaries.length?h.binaries.join(', '):h.package),h.installed,h.fixed||'No fix yet',h.confidence,due,acts];})));
+  const all=c.hosts.find(h=>h.accepted&&h.accepted.host==='');
+  const risk=n('div','vx-risk');if(all)add(risk,n('p','',`Risk accepted on every device until ${day(all.accepted.until)} by ${all.accepted.by}: “${all.accepted.reason}”`),removeButton(c.cve,''));
+  else if(c.hosts.length>1)add(risk,n('p','muted small','Not patching this yet? Record why, and until when, so it stops counting as open and stops alerting.'),acceptButton(c,''));
+  body.append(risk);
   const refs=(c.refs||[]).map(safeUrl).filter(Boolean);if(refs.length){const ul=n('ul','vx-refs');for(const r of refs){const li=n('li'),a=n('a','',r);a.href=r;a.target='_blank';a.rel='noopener noreferrer';li.append(a);ul.append(li);}body.append(n('h4','','References'),ul);}
   d.append(body);});return d;}
+// Accepted risk: who, why and until when. The finding stays listed and comes back when the date passes.
+function acceptButton(c,host){const b=n('button','button secondary vx-copy',host?'Accept risk':'Accept risk on every device');b.type='button';
+ b.addEventListener('click',()=>{const f=n('form','vx-accept');const why=n('input');why.required=true;why.maxLength=300;why.minLength=3;why.placeholder='Why, for example: service not exposed, fix scheduled in the next window';
+  const days=n('select');for(const [v,t] of [[30,'30 days'],[90,'90 days'],[180,'180 days'],[365,'1 year']]){const o=n('option','',t);o.value=v;days.append(o);}
+  const ok=n('button','button','Accept');ok.type='submit';const no=n('button','button secondary','Cancel');no.type='button';const out=n('span','muted small');
+  add(f,n('strong','',c.cve+' on '+(host||'every device')),why,days,ok,no,out);no.addEventListener('click',()=>{f.remove();b.disabled=false;});
+  f.addEventListener('submit',async ev=>{ev.preventDefault();ok.disabled=true;out.textContent='Saving…';
+   try{await postVuln('accept',{cve:c.cve,host,reason:why.value,days:+days.value});out.textContent='Saved. The page updates after the next check (a few seconds to a minute).';setTimeout(vRefresh,4000);}
+   catch(e){out.textContent=e.message;ok.disabled=false;}});
+  const slot=b.closest('.vx-detail')?.querySelector('.vx-risk');if(slot){slot.parentNode.querySelector(':scope>.vx-accept')?.remove();for(const x of slot.parentNode.querySelectorAll('button[disabled]'))x.disabled=false;}if(slot){slot.before(f);b.disabled=true;}else b.after(f);why.focus();});return b;}
+function removeButton(cve,host){const b=n('button','button secondary vx-copy','Remove acceptance');b.type='button';
+ b.addEventListener('click',async()=>{b.disabled=true;try{await postVuln('unaccept',{cve,host});b.textContent='Removed';setTimeout(vRefresh,4000);}catch(e){b.textContent=e.message;}});return b;}
+function vRefresh(){vBusy=false;vPoll();setTimeout(vPoll,20000);}
 function vRender(){vState();const box=$('vx-body');if(!V||V.waiting||!V.enabled){vOff();return;}
  if(!box.querySelector('#vx-list')){box.replaceChildren(...$('vx-template').content.cloneNode(true).children);bindControls();}
  const s=V.summary||{};$('vx-kpis').replaceChildren(kpi('Critical, fix available',s.fixable_critical??0,'Patch these first',s.fixable_critical?'critical':'healthy'),kpi('High, fix available',s.fixable_high??0,'Fixed packages or updates exist',s.fixable_high?'warning':'healthy'),
   kpi('Known exploited',s.kev??0,'CISA KEV or Microsoft',s.kev?'critical':'healthy'),kpi('Devices affected',s.hosts_affected??0,(s.cves??0)+' CVEs, '+(s.findings??0)+' findings'),
-  kpi('Waiting for a vendor fix',s.no_fix??0,'Listed, alerts only if exploited'),kpi('Resolved in 30 days',s.resolved_30d??0,s.mttr_days!=null?'Mean time to fix '+s.mttr_days+' days':'Closed by the next inventory scan'));
+  kpi('Overdue',s.overdue??0,'Past the fix-by target'+(V.settings&&V.settings.sla?' ('+V.settings.sla.critical+' days for critical)':''),s.overdue?'critical':'healthy'),
+  kpi('Waiting for a vendor fix',s.no_fix??0,'Listed, alerts only if exploited'),kpi('Accepted risk',s.accepted??0,'Findings an administrator accepted until a date'),kpi('Resolved in 30 days',s.resolved_30d??0,s.mttr_days!=null?'Mean time to fix '+s.mttr_days+' days':'Closed by the next inventory scan'));
  const feeds=$('vx-feeds');feeds.replaceChildren();for(const [k,f] of Object.entries(V.feeds||{}))feeds.append(n('span','vx-pill '+(f.ok?'vx-ok':'vx-bad'),k+(f.ok?'':' failed')+(f.error?': '+f.error:'')));
  const hosts=new Set();for(const c of V.cves||[])for(const h of c.hosts)hosts.add(h.host);const sel=$('vx-host'),cur=sel.value;sel.replaceChildren(add(n('option','','All devices'),));sel.firstChild.value='';
  for(const h of [...hosts].sort()){const o=n('option','',h);o.value=h;sel.append(o);}sel.value=hosts.has(cur)?cur:'';
  list();const cov=Object.entries(V.coverage||{}).filter(([,v])=>!/^(OSV|MSRC) /.test(v));$('vx-coverage').replaceChildren(cov.length?table(['Device','Not checked because'],cov.sort()):n('p','muted','Every device with a software inventory is checked.'));
  $('vx-resolved').replaceChildren((V.resolved||[]).length?table(['Device','CVE','Package','First seen','Resolved'],V.resolved.map(r=>[r.host,r.cve,r.package,day(r.first_seen),when(r.resolved_at)])):n('p','muted','No findings resolved in the last 30 days.'));
+ const ex=(V.exceptions||[]).map(e=>[e.cve,e.host||'Every device',e.reason,e.by,day(e.until),removeButton(e.cve,e.host)]).concat((V.exceptions_expired||[]).map(e=>[e.cve,e.host||'Every device',e.reason,e.by,'Ended '+day(e.until),'']));
+ $('vx-exceptions').replaceChildren(ex.length?table(['CVE','Device','Reason','Accepted by','Until',''],ex):n('p','muted','No accepted risks. Use Accept risk on a vulnerability to record why it is not fixed yet.'));
  $('vx-attrib').replaceChildren(...(V.attribution||[]).map(t=>n('p','',t)));}
 function list(){const rows=filtered(),box=$('vx-list');box.replaceChildren(...rows.slice(0,shown).map(cveCard));if(!rows.length)box.append(n('p','empty','No vulnerabilities match these filters.'));
  $('vx-shown').textContent=rows.length?`Showing ${Math.min(shown,rows.length)} of ${rows.length}`:'';$('vx-more').hidden=rows.length<=shown;}
-function bindControls(){for(const id of ['vx-search','vx-level','vx-fix','vx-host','vx-kev'])$(id).addEventListener(id==='vx-search'?'input':'change',()=>{shown=150;list();});
+function bindControls(){for(const id of ['vx-search','vx-level','vx-fix','vx-host','vx-kev','vx-status'])$(id).addEventListener(id==='vx-search'?'input':'change',()=>{shown=150;list();});
  $('vx-more').addEventListener('click',()=>{shown+=150;list();});
- $('vx-export').addEventListener('click',()=>{const rows=[['CVE','Level','Known exploited','CVSS','EPSS','Package','Device','Installed','Fixed in','Confidence','First seen','Proposed fix']];
-  for(const c of filtered())for(const h of c.hosts)rows.push([c.cve,c.level,c.kev||c.exploited?'yes':'no',c.cvss??'',c.epss??'',c.package,h.host,h.installed,h.fixed||'',h.confidence,day(h.first_seen),(h.fix||c.fix).text]);
+ $('vx-export').addEventListener('click',()=>{const rows=[['CVE','Level','Known exploited','CVSS','EPSS','Package','Device','Installed','Fixed in','Confidence','First seen','Fix by','Overdue','Accepted until','Accepted reason','Proposed fix']];
+  for(const c of filtered())for(const h of c.hosts)rows.push([c.cve,c.level,c.kev||c.exploited?'yes':'no',c.cvss??'',c.epss??'',c.package,h.host,h.installed,h.fixed||'',h.confidence,day(h.first_seen),h.due?day(h.due):'',h.overdue?'yes':'no',h.accepted?day(h.accepted.until):'',h.accepted?h.accepted.reason:'',(h.fix||c.fix).text]);
   csv('hyperx-vulnerabilities.csv',rows);});}
 async function vPoll(){if(vBusy||location.hash!=='#vulnerabilities'||document.hidden)return;vBusy=true;try{V=await getJSON('/api/vulnerabilities');vRender();}catch(e){$('vx-state').textContent='Unavailable: '+e.message;}finally{vBusy=false;}}
 

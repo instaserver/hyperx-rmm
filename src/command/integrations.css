@@ -33,3 +33,4 @@ a.button{display:inline-flex;align-items:center;box-sizing:border-box;font-size:
 .card-logo svg.hx-wordmark{width:28px;height:auto}
 /* HX VULNERABILITY INTELLIGENCE 1.0 */
 #vw .check-label{display:flex;margin:6px 0}#vw details{margin:10px 0}#vw details summary{cursor:pointer;font-size:13px}
+#vw .vw-sla{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;border:1px solid var(--line,#d0d7de);border-radius:8px;padding:8px 12px 12px;margin:12px 0 4px}#vw .vw-sla legend{font-size:.85rem;padding:0 4px}#vw .vw-sla input{width:100%}

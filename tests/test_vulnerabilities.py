@@ -184,6 +184,30 @@ class Matching(unittest.TestCase):
         H.record(con, {}, set(), NOW + 7200)
         self.assertEqual(con.execute('SELECT count(*) FROM findings WHERE resolved_at IS NULL').fetchone()[0], 1)
 
+    def test_accepted_risk_and_fix_by(self):
+        sent = []
+        def send(subject, body, severity=None): sent.append(body); return 'sent'
+        res, cov, status, _, _ = H.run_match(self.cfg, [self.web], NOW)
+        con = H.vuln_db(); H.record(con, res, set(res), NOW)
+        data = H.snapshot(con, res, cov, status, {}, {}, [self.web], self.cfg, NOW, accepted=({}, []))
+        c = {x['cve']: x for x in data['cves']}
+        self.assertEqual(c['CVE-2026-1001']['due'], NOW + 7 * 86400); self.assertFalse(c['CVE-2026-1001']['overdue'])
+        self.assertIsNone(c['CVE-2026-1002']['due'])  # no fix and not exploited: no target yet
+        # Accepted on WEB01 until tomorrow: not open, not alerted, listed last.
+        acc = {('CVE-2026-1001', 'WEB01'): dict(cve='CVE-2026-1001', host='WEB01', reason='Not exposed', by='admin', until=NOW + 86400, created=NOW)}
+        data = H.snapshot(con, res, cov, status, {}, {}, [self.web], self.cfg, NOW, accepted=(acc, []))
+        c = {x['cve']: x for x in data['cves']}
+        self.assertTrue(c['CVE-2026-1001']['accepted']); self.assertEqual(data['cves'][-1]['cve'], 'CVE-2026-1001')
+        self.assertEqual(data['summary']['cves'], 1); self.assertEqual(data['summary']['accepted'], 1); self.assertEqual(data['summary']['fixable_critical'], 0)
+        self.assertIsNone(H.notify(con, data['cves'], self.cfg, NOW, send)); self.assertEqual(sent, [])
+        # The acceptance ends and the target has passed: overdue, and it alerts.
+        later = NOW + 8 * 86400
+        data = H.snapshot(con, res, cov, status, {}, {}, [self.web], self.cfg, later, accepted=({}, []))
+        self.assertEqual(data['summary']['overdue'], 1)
+        self.assertEqual(H.notify(con, data['cves'], self.cfg, later, send), 'sent')
+        # A CISA due date earlier than the target wins.
+        self.assertLess(H.due_date(NOW, 'low', dict(due=time.strftime('%Y-%m-%d', time.localtime(NOW + 3 * 86400))), self.cfg['sla']), NOW + 4 * 86400)
+
     def test_off_by_default(self):
         self.assertFalse(H.settings()['enabled'])
         self.assertFalse(H.settings()['feeds']['nvd'])
@@ -265,6 +289,30 @@ class FeedSettings(unittest.TestCase):
         self.assertTrue(any('turned on' in x for x in self.logs))
         # The collector reads the same file.
         cfg = H.settings(S.FILE); self.assertFalse(cfg['enabled']); self.assertEqual(cfg['notify'], 'critical'); self.assertEqual(cfg['msrc_months'], 12)
+
+    def test_accept_risk(self):
+        S = self.S; log = lambda who, text: self.logs.append(text)
+        e = S.handle('vuln/accept', dict(cve='CVE-2026-1001', host='WEB01', reason='  Not exposed;\nfix in next window ', days=30), 'admin @ 192.0.2.5', log)['exception']
+        self.assertEqual(e['reason'], 'Not exposed; fix in next window'); self.assertEqual(oct(S.EXCEPTIONS.stat().st_mode & 0o777), '0o600')
+        S.handle('vuln/accept', dict(cve='CVE-2026-1001', host='WEB01', reason='Longer wait', days=90), 'admin', log)  # replaces
+        S.handle('vuln/accept', dict(cve='CVE-2026-1002', host='', reason='Every device', days=1), 'admin', log)
+        active, expired = H.exceptions(time.time(), S.EXCEPTIONS)
+        self.assertEqual(set(active), {('CVE-2026-1001', 'WEB01'), ('CVE-2026-1002', '*')}); self.assertEqual(active[('CVE-2026-1001', 'WEB01')]['reason'], 'Longer wait')
+        active, expired = H.exceptions(time.time() + 2 * 86400, S.EXCEPTIONS)
+        self.assertEqual(set(active), {('CVE-2026-1001', 'WEB01')}); self.assertEqual([x['cve'] for x in expired], ['CVE-2026-1002'])
+        for bad in (dict(cve='x; rm', host='', reason='ok ok', days=30), dict(cve='CVE-2026-1001', host='../etc', reason='ok ok', days=30),
+                    dict(cve='CVE-2026-1001', host='', reason='no', days=30), dict(cve='CVE-2026-1001', host='', reason='ok ok', days=366), dict(cve='CVE-2026-1001', host='', reason='ok ok', days='30')):
+            with self.assertRaises(S.Problem): S.handle('vuln/accept', bad, 'admin', log)
+        S.handle('vuln/unaccept', dict(cve='CVE-2026-1001', host='WEB01'), 'admin', log)
+        with self.assertRaises(S.Problem): S.handle('vuln/unaccept', dict(cve='CVE-2026-1001', host='WEB01'), 'admin', log)
+        self.assertTrue(any('risk accepted' in x for x in self.logs))
+
+    def test_fix_by_targets(self):
+        S = self.S; log = lambda who, text: None
+        body = dict(feeds=dict(osv=True), notify='high', msrc_months=6, sla=dict(critical=3, high=14, medium=60, low=120))
+        S.handle('vuln/save', body, 'admin', log); self.assertEqual(H.settings(S.FILE)['sla'], dict(critical=3, high=14, medium=60, low=120))
+        S.handle('vuln/save', dict(body, sla=None), 'admin', log); self.assertEqual(S.load()['sla']['critical'], 3)  # left out: kept
+        with self.assertRaises(S.Problem): S.handle('vuln/save', dict(body, sla=dict(critical=0, high=14, medium=60, low=120)), 'admin', log)
 
 
 if __name__ == '__main__': unittest.main()

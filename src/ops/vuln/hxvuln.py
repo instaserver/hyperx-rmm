@@ -39,6 +39,7 @@ VERSION = '1.0.0'
 OPS = pathlib.Path(os.environ.get('HX_VULN_OPS', '/var/lib/hyperx-rmm/ops'))
 STATE = pathlib.Path(os.environ.get('HX_VULN_STATE', '/var/lib/hyperx-rmm/vuln'))
 SETTINGS = pathlib.Path(os.environ.get('HX_VULN_SETTINGS', '/etc/hyperx-rmm/integrations/vulnerabilities.json'))
+EXCEPTIONS = pathlib.Path(os.environ.get('HX_VULN_EXCEPTIONS', '/etc/hyperx-rmm/integrations/vulnerability-exceptions.json'))
 FEEDS = STATE / 'feeds'
 USER_AGENT = 'HyperX-RMM/' + VERSION + ' (vulnerability feeds; +https://github.com/instaserver/hyperx-rmm)'
 
@@ -52,7 +53,8 @@ NVD_URL = 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId='
 LEVELS = ('none', 'low', 'medium', 'high', 'critical')
 HIDDEN_URGENCY = ('unimportant', 'negligible')  # the distribution says the CVE does not matter in practice
 DEFAULTS = {'enabled': False, 'feeds': {'osv': True, 'msrc': True, 'kev': True, 'epss': True, 'nvd': False},
-            'nvd_api_key': '', 'notify': 'high', 'msrc_months': 6, 'hide_unimportant': True}
+            'nvd_api_key': '', 'notify': 'high', 'msrc_months': 6, 'hide_unimportant': True,
+            'sla': {'critical': 7, 'high': 30, 'medium': 90, 'low': 180}}
 REFRESH = {'osv': 6 * 3600, 'msrc': 12 * 3600, 'kev': 3 * 3600, 'epss': 12 * 3600}
 INVENTORY_STALE = 7 * 86400
 MAX_DOWNLOAD = 1536 * 1024 * 1024
@@ -78,8 +80,35 @@ def settings(path=None):
             if d.get('notify') in ('off',) + LEVELS[1:]: s['notify'] = d['notify']
             if type(d.get('msrc_months')) is int and 1 <= d['msrc_months'] <= 24: s['msrc_months'] = d['msrc_months']
             if isinstance(d.get('hide_unimportant'), bool): s['hide_unimportant'] = d['hide_unimportant']
+            for k, v in (d.get('sla') or {}).items() if isinstance(d.get('sla'), dict) else ():
+                if k in s['sla'] and type(v) is int and 1 <= v <= 365: s['sla'][k] = v
     except (OSError, ValueError): pass
     return s
+
+
+def exceptions(now, path=None):
+    """Accepted risks recorded by an administrator (Vulnerabilities page): {(cve, host or '*'): entry}. Expired ones are
+    returned separately so the page can show that they ended; they no longer hide anything."""
+    active, expired = {}, []
+    try:
+        d = json.loads((path or EXCEPTIONS).read_text())
+        for e in d.get('exceptions') or [] if isinstance(d, dict) else []:
+            if not (isinstance(e, dict) and isinstance(e.get('cve'), str) and isinstance(e.get('host'), str) and isinstance(e.get('until'), (int, float))): continue
+            e = dict(cve=e['cve'][:64], host=e['host'][:64], until=float(e['until']), reason=_txt(e.get('reason'), 300), by=_txt(e.get('by'), 120),
+                     created=e.get('created') if isinstance(e.get('created'), (int, float)) else None)
+            if e['until'] > now: active[(e['cve'], e['host'] or '*')] = e
+            elif e['until'] > now - 30 * 86400: expired.append(e)
+    except (OSError, ValueError): pass
+    return active, expired
+
+
+def due_date(first, level, kev, sla):
+    """When a finding should be fixed: the SLA for its level from when it was first seen, or the CISA KEV due date if earlier."""
+    due = first + sla.get(level if level in sla else 'low', 180) * 86400
+    if kev and kev.get('due'):
+        try: due = min(due, time.mktime(time.strptime(kev['due'], '%Y-%m-%d')) + 86399)
+        except ValueError: pass
+    return due
 
 
 def atomic(path, data, mode=0o644):
@@ -617,6 +646,7 @@ def notify(con, rows, cfg, now, send=None):
         # Findings without a fix are listed on the page but only alert when the CVE is known to be exploited.
         if LEVELS.index(c['level']) < floor or (c['no_fix'] and not c['kev'] and not c.get('exploited')): continue
         for h in c['hosts']:
+            if h.get('accepted'): continue  # an administrator accepted this risk until a date
             st = con.execute('SELECT notified, kev_notified FROM findings WHERE host=? AND cve=? AND package=?', (h['host'], c['cve'], h['package'])).fetchone()
             if not st: continue
             if not st[0] or (c['kev'] and not st[1]): fresh.append((c, h))
@@ -650,7 +680,9 @@ def protected(name):
     except Exception: return False
 
 
-def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now):
+def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepted=None):
+    accepted, expired = accepted if accepted is not None else exceptions(now)
+    sla = cfg.get('sla') or DEFAULTS['sla']
     meta = {}
     for host, fs in results.items():
         for f in fs: meta.setdefault((host, f['cve'], f['package']), f)
@@ -667,25 +699,40 @@ def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now):
                                  kev=kev.get(cve), exploited=bool(f.get('exploited')), epss=(epss.get(cve) or (None, None))[0], epss_percentile=(epss.get(cve) or (None, None))[1], package=package,
                                  refs=(f.get('refs') or [])[:6], fix=remediation(f, host), no_fix=not f.get('fixed'), hosts=[], first_seen=first)
         c['first_seen'] = min(c['first_seen'], first)
+        acc = accepted.get((cve, host)) or accepted.get((cve, '*'))
+        due = None if fixed in (None, '') and not (kev.get(cve) or f.get('exploited')) else due_date(first, c['level'], kev.get(cve), sla)
         c['hosts'].append(dict(host=host, kind=kinds.get(host, ''), package=package, binaries=f.get('binaries') or [], installed=installed, fixed=fixed or None,
-                               confidence=conf, first_seen=first, advisory=f.get('advisory', ''), protected=protected(host), fix=remediation(f, host)))
-    rows = sorted(cves.values(), key=lambda c: (-LEVELS.index(c['level']), c['no_fix'], not (c['kev'] or c['exploited']), -(c['epss'] or 0), -(c['cvss'] or 0), c['cve']))
+                               confidence=conf, first_seen=first, advisory=f.get('advisory', ''), protected=protected(host), fix=remediation(f, host),
+                               accepted=acc, due=due, overdue=bool(due and due < now and not acc)))
+    for c in cves.values():
+        live = [h for h in c['hosts'] if not h['accepted']]
+        c['accepted'] = not live
+        dues = [h['due'] for h in live if h['due']]
+        c['due'] = min(dues) if dues else None
+        c['overdue'] = any(h['overdue'] for h in live)
+    rows = sorted(cves.values(), key=lambda c: (c['accepted'], -LEVELS.index(c['level']), c['no_fix'], not (c['kev'] or c['exploited']), -(c['epss'] or 0), -(c['cvss'] or 0), c['cve']))
+    open_rows = [c for c in rows if not c['accepted']]
     per_host = {}
     for c in rows:
         for h in c['hosts']:
+            if h['accepted']: continue
             p = per_host.setdefault(h['host'], dict(open=0, critical=0, high=0, kev=0, no_fix=0))
             p['open'] += 1; p['kev'] += bool(c['kev']); p['no_fix'] += c['no_fix']
             if c['level'] in ('critical', 'high'): p[c['level']] += 1
     month = now - 30 * 86400
     resolved = con.execute('SELECT host,cve,package,first_seen,resolved_at FROM findings WHERE resolved_at>=? ORDER BY resolved_at DESC LIMIT 200', (month,)).fetchall()
     durations = [r[4] - r[3] for r in resolved if r[4] and r[3]]
-    summary = dict(cves=len(rows), findings=sum(len(c['hosts']) for c in rows), critical=sum(c['level'] == 'critical' for c in rows), high=sum(c['level'] == 'high' for c in rows),
-                   medium=sum(c['level'] == 'medium' for c in rows), low=sum(c['level'] in ('low', 'none') for c in rows), kev=sum(bool(c['kev']) for c in rows),
-                   no_fix=sum(c['no_fix'] for c in rows), fixable=sum(not c['no_fix'] for c in rows),
-                   fixable_critical=sum(c['level'] == 'critical' and not c['no_fix'] for c in rows), fixable_high=sum(c['level'] == 'high' and not c['no_fix'] for c in rows),
+    o = open_rows
+    summary = dict(cves=len(o), findings=sum(sum(not h['accepted'] for h in c['hosts']) for c in o), critical=sum(c['level'] == 'critical' for c in o), high=sum(c['level'] == 'high' for c in o),
+                   medium=sum(c['level'] == 'medium' for c in o), low=sum(c['level'] in ('low', 'none') for c in o), kev=sum(bool(c['kev']) for c in o),
+                   no_fix=sum(c['no_fix'] for c in o), fixable=sum(not c['no_fix'] for c in o),
+                   fixable_critical=sum(c['level'] == 'critical' and not c['no_fix'] for c in o), fixable_high=sum(c['level'] == 'high' and not c['no_fix'] for c in o),
+                   overdue=sum(c['overdue'] for c in o), overdue_findings=sum(h['overdue'] for c in o for h in c['hosts']),
+                   accepted=sum(h['accepted'] is not None for c in rows for h in c['hosts']),
                    hosts_affected=len(per_host), resolved_30d=len(resolved),
                    mttr_days=round(sum(durations) / len(durations) / 86400, 1) if durations else None)
-    data = dict(schema=1, version=VERSION, sampled=now, enabled=True, settings=dict(feeds=cfg['feeds'], notify=cfg['notify'], msrc_months=cfg['msrc_months']),
+    data = dict(schema=1, version=VERSION, sampled=now, enabled=True, settings=dict(feeds=cfg['feeds'], notify=cfg['notify'], msrc_months=cfg['msrc_months'], sla=sla),
+                exceptions=sorted(accepted.values(), key=lambda e: e['until']), exceptions_expired=expired,
                 feeds=status, summary=summary, cves=rows[:3000], truncated=len(rows) > 3000, hosts=per_host, coverage=coverage,
                 resolved=[dict(host=r[0], cve=r[1], package=r[2], first_seen=r[3], resolved_at=r[4]) for r in resolved[:50]], attribution=ATTRIBUTION)
     atomic(OPS / 'vulnerabilities.json', json.dumps(data, allow_nan=False))

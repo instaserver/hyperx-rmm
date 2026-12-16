@@ -307,6 +307,13 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <div class="wiz-step" data-step="3" hidden>
 <label class="field">Send an alert for new vulnerabilities at or above<select id="vw-notify"><option value="critical">Critical (known exploited, or CVSS 9 and above)</option><option value="high" selected>High and critical</option><option value="medium">Medium and above</option><option value="low">Every new vulnerability</option><option value="off">Never (only show them on the page)</option></select></label>
 <p class="small">Alerts go to the channels under Administration &gt; Notifications. They list each new CVE, the devices and the proposed fix. Vulnerabilities without a vendor fix yet are listed on the page, and alert only when they are known to be exploited.</p>
+<fieldset class="vw-sla"><legend>Fix-by targets (days from when a vulnerability is first found)</legend>
+<label class="field">Critical<input id="vw-sla-critical" type="number" min="1" max="365" value="7"></label>
+<label class="field">High<input id="vw-sla-high" type="number" min="1" max="365" value="30"></label>
+<label class="field">Medium<input id="vw-sla-medium" type="number" min="1" max="365" value="90"></label>
+<label class="field">Low<input id="vw-sla-low" type="number" min="1" max="365" value="180"></label>
+</fieldset>
+<p class="muted small">A known exploited CVE uses the CISA due date when that is sooner. Past the target, the Vulnerabilities page marks it overdue. Nothing is installed automatically.</p>
 <p class="muted small">Attribution: vulnerability data from OSV.dev, the Microsoft Security Response Center, the CISA Known Exploited Vulnerabilities catalog and FIRST EPSS (first.org/epss). This product uses the NVD API but is not endorsed or certified by the NVD.</p>
 <div id="vw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="vw-save">Save and turn on</button></div>

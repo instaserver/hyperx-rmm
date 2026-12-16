@@ -1,5 +1,5 @@
 /* HyperX RMM Vulnerability Intelligence 1.0 and Software inventory 1.0 */
-#vulnerabilities .vx-kpis{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+#vulnerabilities .vx-kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .vx-feeds{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .vx-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
 .vx-controls input[type=search]{min-width:240px;flex:1 1 240px}
@@ -38,3 +38,13 @@
 #inventory .linkish{background:none;border:0;color:var(--accent);cursor:pointer;padding:0;font:inherit;text-decoration:underline}
 @media (max-width:820px){.vx-row{grid-template-columns:1fr 1fr}.vx-why{grid-column:1/-1}}
 #inventory .ix-table th{white-space:nowrap}#inventory .ix-table td:first-child{white-space:nowrap}
+.vx-overdue{color:#fff;background:#b91c1c;border-color:#f87171}
+.vx-accepted{color:#c4b5fd;border-color:#8b5cf6}
+.vx-overdue-text{color:#fb7185;font-weight:600}
+.vx-accepted-text{color:#c4b5fd}
+.vx-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.vx-risk{margin:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.vx-risk p{margin:0}
+.vx-accept{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:8px;margin:4px 0;max-width:640px}
+.vx-accept input{flex:1 1 260px;min-width:200px}
+.vx-detail th{white-space:nowrap}.vx-detail td:first-child{white-space:nowrap}

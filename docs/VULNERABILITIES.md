@@ -76,10 +76,28 @@ Each CVE gets one level, shown with the reasons:
   vendor fix, findings resolved in the last 30 days and the mean time to fix.
 - Every CVE with its level, reasons, package, devices, CVSS, EPSS, CISA due date, references and the **proposed
   fix**: the fixed package version and the exact `apt-get` command for the affected packages, or the KB to install
-  on Windows. *Open Patch management* goes straight to where you approve it. Filters for level, fix availability,
-  device and known exploited only, and a CSV export.
+  on Windows. *Review updates in Patch management* opens the updates waiting for approval, and *Patch* next to a
+  device opens that device there. Filters for status, level, fix availability, device and known exploited only, and
+  a CSV export.
 - A finding is closed by itself when the next inventory no longer shows it (the device was patched), and moves to
   *Recently resolved*. A device that stops reporting keeps its open findings.
+
+### Fix-by targets
+
+Each finding that has a fix (or is known exploited) gets a **fix-by date**: the target for its level, counted from
+when HyperX RMM first found it. The defaults are 7 days for critical, 30 for high, 90 for medium and 180 for low;
+change them in step 3 of **Integrations › Vulnerability feeds**. For a CVE in the CISA KEV catalog, the CISA due
+date is used when it is sooner. Findings past their date are marked **Overdue** and counted on the page. Nothing is
+installed when a date passes.
+
+### Accepted risks
+
+When a vulnerability will not be fixed yet (the service is not exposed, a fix needs a maintenance window), an
+administrator can press **Accept risk** on one device, or **Accept risk on every device**, give the reason and choose
+30, 90, 180 or 365 days. Until that date the finding stays listed (filter *Accepted risk*) but does not count as
+open, has no fix-by date and sends no alerts. The **Accepted risks** table shows who accepted what, why and until
+when; *Remove acceptance* ends it early. When the date passes, the finding is open again and alerts as usual.
+Read-only users can see accepted risks but not record them. Every change is written to the activity log.
 
 ### Alerts
 
@@ -101,6 +119,7 @@ journalctl -u hyperx-rmm-vuln.service
 | Path | Contents |
 | --- | --- |
 | `/etc/hyperx-rmm/integrations/vulnerabilities.json` | Settings (root only, 0600), including the optional NVD API key |
+| `/etc/hyperx-rmm/integrations/vulnerability-exceptions.json` | Accepted risks (root only, 0600) |
 | `/var/lib/hyperx-rmm/vuln/feeds/` | Downloaded feeds and their cache headers |
 | `/var/lib/hyperx-rmm/vuln/osv.db` | Index of the distribution advisories for the releases in use |
 | `/var/lib/hyperx-rmm/vuln/vuln.db` | Findings with first seen, last seen and resolved times |

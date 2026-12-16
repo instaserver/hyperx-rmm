@@ -191,7 +191,8 @@ function hxSave(){const q=hxQuery().toString();history.replaceState(null,'',loca
 function hxTab(v){const b=document.querySelector(`[role=tab][data-tab="${CSS.escape(v)}"]`);if(b&&b.getAttribute('aria-selected')!=='true'){hxQuiet=true;try{b.click();}finally{hxQuiet=false;}}}
 function hxLoad(){
  const q=new URLSearchParams(location.hash.slice(1));
- hxHost=HX_HOST[q.get('host')]?q.get('host'):'';hxRun=q.get('run')==='active'?'active':'';
+ hxHost=HX_HOST[q.get('host')]?q.get('host'):'';
+ const hq=q.get('host')||'';if(hq&&!HX_HOST[hq]&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(hq)){$('host-search').value=hq;}hxRun=q.get('run')==='active'?'active':'';
  hxTab(['hosts','updates','rings','actions','activity'].includes(q.get('view'))?q.get('view'):'hosts');
  const ap=q.get('approval')||'';if([...$('update-state').options].some(o=>o.value===ap))$('update-state').value=ap;
  hxPending={ring:q.get('ring')||''};if(S)hxSelects();hxBar();}
