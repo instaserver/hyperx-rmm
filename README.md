@@ -37,7 +37,7 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 | --- | --- |
 | 🖥️ **Dashboard** | Every enrolled device at a glance: online state, operating system, health, Sentinel alerts and notifications |
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
-| 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
+| 🛠️ **Patch Center** | Windows Update and APT patching with rings, approvals and restarts; third-party application updates (winget, Flatpak, Snap), approved by hand; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop, PowerShell, SSH terminal and file transfer; Script Library; session audit |
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🔐 **Sign-in** | Two-factor sign-in, Administrator and Read-only roles, Active Directory and Entra ID |
@@ -154,6 +154,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Remote access: terminal, desktop, files and scripts](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
+- [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)
 - [Integrations: Portainer, Docker hosts, Synology and package mirror wizards, templates](docs/INTEGRATIONS.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Use a trusted certificate (Let's Encrypt with HTTP or Cloudflare DNS, or your own)](docs/CERTIFICATES.md)
