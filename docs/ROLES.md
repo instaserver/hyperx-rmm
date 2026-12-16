@@ -23,7 +23,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Restart devices | device | Restart from Patch Center |
 | Approve patches | server-wide | Approve or decline updates, rings, ring membership, patching actions |
 | Edit scripts | server-wide | Add, change and delete Script Library scripts and device lists |
-| Device groups | server-wide | Device groups, tags and custom fields |
+| Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
 | Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, HyperX RMM updates |
 

@@ -42,7 +42,7 @@ PERMISSIONS = {
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts and device lists'),
-    'devices': ('Device groups', 'server', 'Edit device groups, tags and custom fields'),
+    'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, backups, enrollment, networks and HyperX RMM updates'),
 }
@@ -308,13 +308,15 @@ def classify(service, path, body=None, query=None):
             return 'remote', _hosts(query or {}, 'host')
         if '/scripts/api/' in path:
             op = path.split('/scripts/api/', 1)[1]
+            if op in ('vault', 'vault/delete'):   # the secrets vault is Administrator-only
+                return 'admin', []
             perm = SCRIPTS.get(op, 'settings')
             if op == 'run/cancel':
                 return perm, STOP
             return perm, (_hosts(body, 'hosts') if perm == 'scripts' else [])
         return 'settings', []
     if service == 'ops':
-        if path.startswith('/api/groups'):
+        if path.startswith('/api/groups') or path.startswith('/api/docs'):   # device groups; device documentation
             return 'devices', []
         if path.startswith('/api/proxmox'):
             return 'proxmox', []

@@ -257,8 +257,8 @@ class Broker:
   try:
    peer=r.transport.get_extra_info('peername')[0] if r.transport and r.transport.get_extra_info('peername') else ''
    if not private(peer,r.headers):return
-   body=None
-   if r.content_type=='application/json':
+   body=r.get('hx_body') # HX SECRETS VAULT 1.0.0: the JSON body the Script Library already read (secret values are never kept: hxaudit.summarize)
+   if body is None and r.content_type=='application/json':
     try:body=await r.json()
     except Exception:body=None
    hxaudit.web_request('remote',r,ops_identity(r.headers),PREFIX,status,body)
@@ -283,7 +283,7 @@ class Broker:
  async def status(self,r):
   auth=bool(self.session(r)[0]);host=r.query.get('host','');route=connection(host,time.time()) if auth else None;return web.json_response({'authenticated':auth,'managed_ready':bool(route),'protocol':'powershell' if route and route[0] in ('windows','windows-password','windows-agent') else 'ssh' if route else None,'authentication':'password' if route and route[0]=='windows-password' else 'agent' if route and route[0]=='windows-agent' else 'key' if route else None,'desktop':bool(auth) and desktop_route(host,time.time())})
  async def asset(self,r):
-  name=r.match_info.get('name','terminal.html');paths={'terminal.html':APP/'terminal.html','terminal.js':APP/'terminal.js','terminal.css':APP/'terminal.css','xterm.js':APP/'vendor/xterm.js','xterm.css':APP/'vendor/xterm.css','fit.js':APP/'vendor/fit.js','desktop.html':APP/'desktop.html','desktop.js':APP/'desktop.js','desktop.css':APP/'desktop.css','transfer.js':APP/'transfer.js','audit.html':APP/'audit.html','audit.js':APP/'audit.js','audit.css':APP/'audit.css','scripts.html':APP/'scripts.html','scripts.js':APP/'scripts.js','scripts.css':APP/'scripts.css'}
+  name=r.match_info.get('name','terminal.html');paths={'terminal.html':APP/'terminal.html','terminal.js':APP/'terminal.js','terminal.css':APP/'terminal.css','xterm.js':APP/'vendor/xterm.js','xterm.css':APP/'vendor/xterm.css','fit.js':APP/'vendor/fit.js','desktop.html':APP/'desktop.html','desktop.js':APP/'desktop.js','desktop.css':APP/'desktop.css','transfer.js':APP/'transfer.js','audit.html':APP/'audit.html','audit.js':APP/'audit.js','audit.css':APP/'audit.css','scripts.html':APP/'scripts.html','scripts.js':APP/'scripts.js','vault.js':APP/'vault.js','scripts.css':APP/'scripts.css'}
   if name not in paths:raise web.HTTPNotFound()
   return web.FileResponse(paths[name])
  async def ws(self,r):
