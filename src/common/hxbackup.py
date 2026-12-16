@@ -930,6 +930,6 @@ def main(argv=None):
 if __name__ == '__main__':
     try:
         sys.exit(main())
-    except (Problem, KeyboardInterrupt) as e:
+    except (Problem, OSError, subprocess.SubprocessError, KeyboardInterrupt) as e:
         print('hyperx-rmm-backup: ' + (str(e) or 'cancelled'), file=sys.stderr)
         sys.exit(1)
