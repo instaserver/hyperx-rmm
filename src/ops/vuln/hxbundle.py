@@ -43,6 +43,12 @@ def default_key():
 
 
 def public_pem(path, private=True):
+    if not private:
+        try: raw = pathlib.Path(path).read_bytes()[:64 * 1024]
+        except OSError as e: raise BundleError('Cannot read the key: ' + e.strerror) from None
+        # Newer openssl versions derive a public key from a private key file: refuse it outright, so the private
+        # signing key is never copied onto the server by mistake.
+        need(b'PRIVATE KEY' not in raw and raw.lstrip().startswith(b'-----BEGIN PUBLIC KEY-----'), 'Give the public key (signing.pub), not the private signing key')
     rc, out, err = _openssl('pkey', *(() if private else ('-pubin',)), '-in', str(path), '-pubout')
     need(rc == 0, 'Not a readable key: ' + err)
     rc, text, _ = _openssl('pkey', '-pubin', '-noout', '-text', data=out)
