@@ -10,10 +10,14 @@ One settings file for every sender, /etc/hyperx-rmm/notify.json (root-only, 0600
 
 Used by Sentinel (incident changes) and Patch Center (failed patching action runs). send() never raises: it returns a
 short outcome such as "SMTP sent; Teams failed" for the caller's own log.
+
+send(subject, body, severity='warning'): severity is one of SEVERITIES (info, warning, critical). Channels use it to
+decide what to deliver; an unknown value counts as warning.
 """
 import json, pathlib, ssl, urllib.parse, urllib.request
 
 FILE = pathlib.Path('/etc/hyperx-rmm/notify.json')
+SEVERITIES = ('info', 'warning', 'critical')
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -40,7 +44,7 @@ def _need(ok, msg):
     if not ok: raise ValueError(msg)
 
 
-def send(subject, body, cfg=None, opener=None):
+def send(subject, body, cfg=None, opener=None, severity='warning'):
     import smtplib
     from email.message import EmailMessage
     cfg = load() if cfg is None else cfg; smtp = cfg.get('smtp') or {}; teams = cfg.get('teams') or {}; outcomes = []
