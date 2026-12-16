@@ -134,7 +134,9 @@ def validate_ad(d, old):
     user = str(d.get('bind_user', '')).strip()
     if not 3 <= len(user) <= 256 or not ('@' in user or '=' in user or '\\' in user):
         raise ValueError('Service account: use its user principal name, such as svc-hxrmm@example.com')
-    pw = d.get('bind_password') or old.get('bind_password', '')
+    # HX SECURITY REVIEW 1.2.0: the saved password is kept only for the same account on the same domain controllers.
+    same = set(norm) <= set(old.get('servers') or []) and user.lower() == str(old.get('bind_user', '')).lower()
+    pw = d.get('bind_password') or (old.get('bind_password', '') if same else '')
     if not isinstance(pw, str) or not 1 <= len(pw) <= 256:
         raise ValueError('Enter the service account password')
     ca = str(d.get('ca_pem') or old.get('ca_pem', '') or '').strip()

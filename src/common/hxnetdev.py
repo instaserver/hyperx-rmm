@@ -94,10 +94,14 @@ def address(value):
 
 # ---- settings ------------------------------------------------------------------------------------------------------
 
-def normalize_snmp(raw, old=None):
-    """Validate SNMP settings. An empty or missing secret keeps the old one (the page never sees secrets)."""
+def normalize_snmp(raw, old=None, moved=False):
+    """Validate SNMP settings. An empty or missing secret keeps the old one (the page never sees secrets), unless the
+    device moved to another address (moved=True) or the v3 user changed: then the secret must be typed again, so a
+    stored community or key is never sent to a new address (HX SECURITY REVIEW 1.2.0)."""
     raw = raw if isinstance(raw, dict) else {}
     old = old if isinstance(old, dict) else {}
+    if moved or (raw.get('version') == '3' and raw.get('user', '') != old.get('user', '')):
+        old = {}
     v = raw.get('version', '2c')
     _need(v in VERSIONS, 'SNMP version must be 2c, 3 or none (ping only)')
     out = {'version': v}
@@ -141,7 +145,7 @@ def normalize_device(raw, old=None):
     _need(type(d['interval']) is int and d['interval'] in INTERVALS, 'Check every 1, 5, 15 or 60 minutes')
     d['enabled'] = raw.get('enabled', True)
     _need(type(d['enabled']) is bool, 'Invalid on/off value')
-    d['snmp'] = normalize_snmp(raw.get('snmp'), old.get('snmp'))
+    d['snmp'] = normalize_snmp(raw.get('snmp'), old.get('snmp'), moved=bool(old) and d['address'] != old.get('address'))
     watch = raw.get('watch_ports') or []
     if isinstance(watch, str):
         watch = [x.strip() for x in re.split(r'[,\n]', watch) if x.strip()]

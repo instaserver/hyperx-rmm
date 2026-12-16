@@ -230,8 +230,11 @@ class Library:
         return bytes(row['output']), row['script_name']
 
     # ---- library changes ---------------------------------------------------------------------------------------
-    def save_script(self, d, operator):
+    def save_script(self, d, operator, admin=True):
         name, desc, shell, body = script_fields(d)
+        # HX SECURITY REVIEW 1.2.0: the vault is Administrator-only, and a script that names a secret receives its value
+        # on the device (where the script can print or send it anywhere). Only an Administrator may save one.
+        need(admin or not hxvault.references(body), 'Only an Administrator can save a script that uses secrets from the vault (HX_SECRET_...)')
         sid = d.get('id'); now = time.time()
         with db() as c:
             try:
@@ -784,7 +787,9 @@ def routes(app, prefix, broker, g):
     async def runs(r, d, op): return {'runs': lib.history(script=r.query.get('script') or None)}
     async def run(r, d, op): return lib.run_detail(r.query.get('id'))
     async def script(r, d, op): return lib.script(r.query.get('id'))
-    async def save_script(r, d, op): return {'id': lib.save_script(d, op)}
+    async def save_script(r, d, op):
+        import hxrbac  # HX SECURITY REVIEW 1.2.0: custom roles may edit scripts, but not ones that read vault secrets
+        return {'id': lib.save_script(d, op, admin=hxrbac.is_admin(g['ops_identity'](r.headers)))}
     async def delete_script(r, d, op): lib.delete_script(d, op); return {'ok': True}
     async def save_group(r, d, op): return {'id': lib.save_group(d, op)}
     async def delete_group(r, d, op): lib.delete_group(d, op); return {'ok': True}

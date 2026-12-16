@@ -138,7 +138,7 @@ def request(user, client, service, path, body, perm, hosts):
                          _summary(service, path, perm, hosts, body), json.dumps(detail, ensure_ascii=False)[:4000], fp))
         r = c.execute('SELECT * FROM requests WHERE id=?', (cur.lastrowid,)).fetchone()
     _audit(service, 'approval.request', user, '#%d %s' % (r['id'], r['summary']), client=client, permission=perm, hosts=hosts)
-    notify(public(r))
+    # Browser push for the new request is sent by HyperX Command (approvals.Notifier): only root can read the push keys.
     return public(r)
 
 

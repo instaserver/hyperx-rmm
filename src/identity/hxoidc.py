@@ -131,7 +131,10 @@ def validate(d, old):
     client = str(d.get('client_id', '')).strip()
     if not 1 <= len(client) <= 256 or not client.isprintable() or ' ' in client:
         raise ValueError('Enter the client ID')
-    secret = d.get('client_secret') or old.get('client_secret', '')
+    # HX SECURITY REVIEW 1.2.0: the saved secret is kept only for the same provider and application, so it is never
+    # sent to the token endpoint of a different issuer.
+    same = issuer.rstrip('/') == str(old.get('issuer', '')).rstrip('/') and client == old.get('client_id')
+    secret = d.get('client_secret') or (old.get('client_secret', '') if same else '')
     if not isinstance(secret, str) or not 8 <= len(secret.strip()) <= 512 or not secret.strip().isprintable():
         raise ValueError('Enter the client secret (8 to 512 characters)')
     scopes = str(d.get('scopes') or DEFAULT_SCOPES.get(provider, DEFAULT['scopes'])).split()

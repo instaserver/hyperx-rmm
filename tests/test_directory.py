@@ -79,8 +79,13 @@ class Settings(unittest.TestCase):
         a = DIR.validate_ad(dict(self.AD), {})
         self.assertEqual(a['servers'], ['ldaps://dc01.example.com', 'ldap://dc02.example.com'])
         self.assertEqual(a['groups'][0]['name'], 'HyperX RMM Administrators')
-        kept = DIR.validate_ad(dict(self.AD, bind_password=''), {'bind_password': 'old', 'ca_pem': '', 'pin': 'AB' * 32})
+        saved = {'bind_password': 'old', 'ca_pem': '', 'pin': 'AB' * 32, 'servers': a['servers'], 'bind_user': 'svc-hxrmm@example.com'}
+        kept = DIR.validate_ad(dict(self.AD, bind_password=''), saved)
         self.assertEqual((kept['bind_password'], kept['pin']), ('old', 'AB' * 32))
+        # A saved password is never sent to another domain controller or used for another account.
+        for moved in ({'servers': 'ldaps://dc.attacker.example.net'}, {'bind_user': 'other@example.com'}):
+            with self.assertRaises(ValueError, msg=moved):
+                DIR.validate_ad(dict(self.AD, bind_password='', **moved), saved)
         for change in ({'servers': ''}, {'base_dn': 'example.com'}, {'bind_user': 'svc'}, {'bind_password': ''},
                        {'groups': [{'dn': 'x', 'role': 'admin'}]}, {'groups': [{'dn': 'CN=x,DC=example,DC=com', 'role': 'root'}]},
                        {'servers': 'https://dc01.example.com'}, {'ca_pem': 'not a certificate'}):
