@@ -187,10 +187,13 @@ def probe_rows(con,probes,now):
     return out
 
 def notify(changes):
-    # Optional e-mail and Teams notification settings (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
+    # Optional notification channels (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
+    # The notice is as severe as its worst change: a recovery alone is info.
     import hxnotify
     subject='HyperX Sentinel incident changes'; body='\n'.join(f'{lev.upper()} | {subject} | {message}' for _,subject,lev,message in changes[:30])+'\n'+HXS.OPS_URL+'/#sentinel'
-    return hxnotify.send(subject,body)
+    levels={lev for _,_,lev,_ in changes}
+    severity='critical' if 'critical' in levels else 'warning' if levels-{'healthy'} else 'info'
+    return hxnotify.send(subject,body,severity=severity)
 
 def main():
     import ops4
