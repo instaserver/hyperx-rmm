@@ -24,6 +24,7 @@ html.hx-readonly[data-hx-app="ops"] :is(
   #hx-net-save,                                    /* Settings: Networks (shown read-only) */
   .pr-history .hx-actions,                         /* Settings: Metric history (shown read-only) */
   #hx-notify .hx-actions, #hx-notify .hx-nf-field button, /* Notifications: save, send test (shown read-only) */
+  #backups .panel:has(#hx-bk-run), #hx-bk-save, #hx-bk-targets .hx-actions, #hx-bk-wizard, /* Server backups */
   #ad-edit, #ad-editor, .ad-empty button,          /* Application directory editor */
   #hd-remote-shortcut, #device [data-hd-tab="remote"], #device [data-hd-panel="remote"],
   #hxwin-console,                                  /* device page: remote sessions, agent operations */

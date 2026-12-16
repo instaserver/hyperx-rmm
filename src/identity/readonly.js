@@ -13,7 +13,7 @@
  try { if (window.top === window) html.classList.add('hx-top'); } catch (e) { /* cross-origin parent */ }
  // Form fields that stay visible (people may read them) but cannot be edited.
  const LOCK = {
-  ops: '#hx-net-admin,#hx-net-agents,#hx-notify input,#hx-notify select,#hx-notify textarea',
+  ops: '#hx-net-admin,#hx-net-agents,#hx-notify input,#hx-notify select,#hx-notify textarea,#hx-bk-settings input',
   maintenance: '#settings input,#settings select,#settings textarea,#node-pick input,#force',
   patches: 'form.ring input,form.ring select,form.ring textarea',
   scripts: '#s-form input,#s-form select,#s-form textarea,#g-form input:not([type=search]),#g-form select',
