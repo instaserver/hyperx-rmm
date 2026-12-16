@@ -8,6 +8,7 @@ import hxsettings as HXS
 import hxdirectory as DIR, hxldap # HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID sign-in, roles
 import hxaudit # HX RMM AUDIT 1.0.0: tamper-evident audit log
 import hxoidc as OIDC # HX RMM OIDC 1.0.0: generic OpenID Connect sign-in (authentik, Keycloak, Okta, Entra ID, ...)
+import hxrbac, hxapprovals # HX RMM ROLES 1.0.0: custom roles, device scope, four-eyes approval
 P=pathlib.Path('/var/lib/hyperx-rmm/identity'); APP=pathlib.Path(__file__).resolve().parent
 PRIVATE=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
 CODE_LIMIT=5; CODE_LOCK=15*60
@@ -45,7 +46,10 @@ def verify(p,row):
     if not isinstance(p,str) or not 1<=len(p)<=256 or 'salt' not in row:return False
     return hmac.compare_digest(hash_password(p,row['salt']),row['hash']) and row.get('enabled') is True
 def source(row):return row.get('source','local')
-def role(row):return row.get('role','admin') if row.get('role','admin') in DIR.ROLES else 'viewer'
+def role(row):
+    """admin, viewer or a custom role id (HX RMM ROLES 1.0.0). A role that no longer exists is Read-only."""
+    v=row.get('role','admin');return v if hxrbac.known(v) else 'viewer'
+def session_role(v):return {'role':v} if v in hxrbac.BUILTIN else {'role':'custom','role_id':v}
 def binding(row):return row.get('salt') if source(row)=='local' else source(row)+':'+row.get('external','')
 def local_admins(u,skip=None):return sum(1 for n,v in u.items() if n!=skip and source(v)=='local' and v.get('enabled') is True and role(v)=='admin')
 def directory_name(u,info,src):
@@ -65,7 +69,7 @@ class Store:
     def require(self,r,admin=True):
         s=self.current(r)
         if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
-        if admin and shared.read_only(s):raise web.HTTPForbidden(text='Read-only access: ask a HyperX RMM administrator to make this change')
+        if admin and not hxrbac.is_admin(s):raise web.HTTPForbidden(text=hxrbac.ADMIN_ONLY if not shared.read_only(s) else 'Read-only access: ask a HyperX RMM administrator to make this change')
         return s['user']
     async def data(self,r):
         if r.content_type!='application/json':raise web.HTTPBadRequest(text='JSON required')
@@ -79,7 +83,7 @@ class Store:
         s=self.sessions();old=shared.token(r.headers)
         if old:s.pop(hashlib.sha256(old.encode()).hexdigest(),None)
         if len(s)>=128:raise web.HTTPTooManyRequests(text='Session limit reached')
-        t=secrets.token_urlsafe(32);s[hashlib.sha256(t.encode()).hexdigest()]={'user':name,'expires':time.time()+TTL,'mfa':True,'role':role(row),'source':source(row)};self.save_sessions(s);return t
+        t=secrets.token_urlsafe(32);s[hashlib.sha256(t.encode()).hexdigest()]={'user':name,'expires':time.time()+TTL,'mfa':True,**session_role(role(row)),'source':source(row)};self.save_sessions(s);return t
     def revoke_external(self,src,external):
         for n,v in self.users().items():
             if external and source(v)==src and v.get('external')==external:self.revoke(n);LOG.info('Sessions ended user=%s reason=no longer in a HyperX RMM group',n);audit(None,'sessions.end','system',n,reason='no longer in a HyperX RMM group')
@@ -183,10 +187,10 @@ class Store:
     async def me(self,r):
         s=self.current(r)
         if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
-        return web.json_response({'user':s['user'],'role':s.get('role','admin'),'read_only':shared.read_only(s),'source':s.get('source','local')})
+        return web.json_response({'user':s['user'],'role':s.get('role_id') or s.get('role','admin'),'read_only':shared.read_only(s),'admin':hxrbac.is_admin(s),'source':s.get('source','local'),**hxrbac.summary(s)})
     async def list_users(self,r):
         actor=self.require(r,admin=False);u=self.users();s=self.sessions();cfg=DIR.load()
-        return web.json_response({'actor':actor,'read_only':shared.read_only(self.current(r)),'roles':DIR.ROLES,'local_admins':local_admins(u),
+        return web.json_response({'actor':actor,'read_only':not hxrbac.is_admin(self.current(r)),'roles':hxrbac.names(),'local_admins':local_admins(u),
             'directory':{'ad':cfg['ad']['enabled'],'entra':cfg['entra']['enabled'],'oidc':OIDC.load()['enabled']},
             'users':[{'username':n,'enabled':v['enabled'],'role':role(v),'source':source(v),'display':v.get('display',''),'upn':v.get('upn',''),
                       'groups':v.get('groups',[]),'last_login':v.get('last_login'),'two_factor':isinstance(v.get('totp'),dict),
@@ -196,12 +200,12 @@ class Store:
         if not isinstance(name,str) or not shared.USER.fullmatch(name):raise web.HTTPBadRequest(text='Username: 2–32 lowercase letters, digits, dot, underscore or hyphen; starts with letter')
         async with self.lock:
             actor=self.require(r,admin=False);u=self.users();s=self.sessions()
-            if shared.read_only(self.current(r)) and not (action=='reset2fa' and name==actor):audit(r,'user.'+str(action)[:20],actor,name,'refused',reason='read-only access');raise web.HTTPForbidden(text='Read-only access: ask a HyperX RMM administrator to make this change')
+            if not hxrbac.is_admin(self.current(r)) and not (action=='reset2fa' and name==actor):audit(r,'user.'+str(action)[:20],actor,name,'refused',reason='not an administrator');raise web.HTTPForbidden(text=hxrbac.ADMIN_ONLY)
             try:
                 if action=='create':
                     if name in u or sum(source(v)=='local' for v in u.values())>=MAX_LOCAL or len(u)>=MAX_USERS:raise ValueError('Username exists or account limit reached')
                     new=d.get('role','admin')
-                    if new not in DIR.ROLES:raise ValueError('Unknown role')
+                    if not hxrbac.known(new):raise ValueError('Unknown role')
                     u[name]=await asyncio.to_thread(password_record,d.get('password'));u[name]['role']=new
                 elif action in ('reset','disable','enable','revoke','reset2fa','role','delete'):
                     if name not in u:raise ValueError('Unknown account')
@@ -213,7 +217,7 @@ class Store:
                     elif action=='enable':row['enabled']=True
                     elif action=='role':
                         new=d.get('role')
-                        if new not in DIR.ROLES:raise ValueError('Unknown role')
+                        if not hxrbac.known(new):raise ValueError('Unknown role')
                         if not local:raise ValueError('The role of a directory account comes from its groups. Change the group mapping or the person\'s groups instead.')
                         if name==actor and new!='admin':raise ValueError('Cannot remove your own administrator role')
                         if role(row)=='admin' and new!='admin' and local_admins(u,skip=name)<1:raise ValueError('Keep at least one enabled local administrator')
@@ -237,6 +241,70 @@ class Store:
                 atomic(P/'users.json',u,0o600)
             except ValueError as e:audit(r,'user.'+str(action)[:20],actor,name,'failed',reason=str(e),role=d.get('role'));raise web.HTTPBadRequest(text=str(e))
         LOG.info('Account action=%s target=%s actor=%s',action,name,actor);audit(r,'user.'+action,actor,name,role=d.get('role') if action in ('create','role') else None);return web.json_response({'ok':True})
+    # ---- HX RMM ROLES 1.0.0: custom roles (Administrators) and four-eyes approvals (anyone with the permission) -------
+    def device_groups(self):
+        try:
+            import hxgroups;snap=hxgroups.snapshot()
+            return [{'id':g['id'],'name':g['name'],'count':len(g.get('members',[]))} for g in snap.get('groups',[])]
+        except Exception:return None
+    async def roles(self,r):
+        self.require(r,admin=False);d=hxrbac.load();u=self.users();groups=await asyncio.to_thread(self.device_groups)
+        out=hxrbac.public(d)
+        for x in out['roles']:x['users']=sorted(n for n,v in u.items() if role(v)==x['id'])
+        return web.json_response(dict(out,groups=groups,can_edit=hxrbac.is_admin(self.current(r))))
+    def role_users(self,rid):
+        u=self.users();cfg=DIR.load();oc=OIDC.load()
+        mapped=[g['name'] for g in cfg['ad']['groups']+cfg['entra']['groups']+oc['groups'] if g.get('role')==rid]
+        return [n for n,v in u.items() if v.get('role')==rid],mapped
+    async def roles_change(self,r):
+        actor=self.require(r);d=await self.data(r);action=d.get('action')
+        async with self.lock:
+            try:
+                cur=hxrbac.load();roles=cur['roles'];ended=[]
+                if action=='save':
+                    rid=d.get('id')
+                    if rid is not None and rid not in roles:raise ValueError('Unknown role')
+                    if rid is None and len(roles)>=hxrbac.MAX_ROLES:raise ValueError('At most %d custom roles'%hxrbac.MAX_ROLES)
+                    groups=await asyncio.to_thread(self.device_groups)
+                    new=hxrbac.validate(d.get('role'),roles,rid,{g['id'] for g in groups} if groups is not None else None)
+                    old=roles.get(rid);rid=rid or hxrbac.new_id(roles);roles[rid]=new
+                    if old and any(old.get(k)!=new[k] for k in ('permissions','groups','approval')):
+                        # What the role allows changed: its people sign in again (every service also reads roles live).
+                        ended,_=self.role_users(rid)
+                    what='role.update' if old else 'role.create';target=new['name']
+                    detail={'permissions':new['permissions'],'device_groups':new['groups'] or 'all devices','four_eyes':new['approval'],'sessions_ended':ended}
+                elif action=='delete':
+                    rid=d.get('id')
+                    if rid not in roles:raise ValueError('Unknown role')
+                    users,mapped=self.role_users(rid)
+                    if users:raise ValueError('Give these people another role first: '+', '.join(sorted(users)[:10]))
+                    if mapped:raise ValueError('Directory groups are mapped to this role; change the mapping first: '+', '.join(mapped[:5]))
+                    target=roles.pop(rid)['name'];what='role.delete';detail={}
+                elif action=='admin_approval':
+                    a=d.get('approval')
+                    if not isinstance(a,list) or any(p not in hxrbac.APPROVABLE for p in a):raise ValueError('Unknown permission')
+                    cur['admin_approval']=[p for p in hxrbac.APPROVABLE if p in a];what='role.update';target=hxrbac.BUILTIN['admin'];detail={'four_eyes':cur['admin_approval']}
+                else:raise ValueError('Unsupported action')
+                atomic(hxrbac.ROLES_FILE,cur,0o640)
+                for n in ended:self.revoke(n)
+            except ValueError as e:audit(r,'role.'+str(action)[:20],actor,str(d.get('id') or '')[:40],'failed',reason=str(e));raise web.HTTPBadRequest(text=str(e))
+        LOG.info('Role action=%s target=%s actor=%s',action,target,actor);audit(r,what,actor,target,**detail)
+        return web.json_response({'ok':True})
+    async def approvals(self,r):
+        s=self.current(r)
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+        try:rows=await asyncio.to_thread(hxapprovals.listing,200)
+        except Exception:raise web.HTTPServiceUnavailable(text='The approvals store cannot be read right now')
+        for x in rows:x['can_decide']=x['state']=='pending' and x['requester']!=s['user'] and await asyncio.to_thread(hxrbac.can,s,x['permission'],x['hosts'])
+        return web.json_response({'user':s['user'],'requests':rows})
+    async def approvals_decide(self,r):
+        s=self.current(r)
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+        d=await self.data(r)
+        try:out=await asyncio.to_thread(hxapprovals.decide,d.get('id'),d.get('decision'),s,d.get('note',''))
+        except hxapprovals.Error as e:audit(r,'approval.'+str(d.get('decision'))[:20],s['user'],'#'+str(d.get('id'))[:12],'refused',reason=str(e));raise web.HTTPBadRequest(text=str(e))
+        LOG.info('Approval request=%s decision=%s actor=%s',d.get('id'),d.get('decision'),s['user'])
+        return web.json_response({'ok':True,'request':out})
     # ---- HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID settings (administrators) ----------------------------
     async def directory(self,r):
         self.require(r);return web.json_response(dict(DIR.public(DIR.load(),ORIGIN),oidc=OIDC.public(OIDC.load(),ORIGIN)))
@@ -343,7 +411,7 @@ class Store:
         a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return self.cookie(a,t)
     async def asset(self,r):
         name=r.match_info.get('name','login.html')
-        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js','oidc.js','readonly.js','readonly.css'):raise web.HTTPNotFound()
+        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js','oidc.js','readonly.js','readonly.css','roles.js'):raise web.HTTPNotFound()
         if name=='users.html':self.require(r,admin=False)
         if name=='login.html' and self.current(r):raise web.HTTPFound('/')
         return web.FileResponse(APP/name)
@@ -357,8 +425,8 @@ class Store:
         a.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"});return a
     def app(self):
         a=web.Application(middlewares=[self.guard],client_max_size=65536);a.router.add_get(PREFIX,self.asset)
-        for n,f in [('me',self.me),('users',self.list_users),('directory',self.directory),('options',self.options)]:a.router.add_get(PREFIX+'api/'+n,f)
-        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('directory',self.directory_change)]:a.router.add_post(PREFIX+'api/'+n,f)
+        for n,f in [('me',self.me),('users',self.list_users),('directory',self.directory),('options',self.options),('roles',self.roles),('approvals',self.approvals)]:a.router.add_get(PREFIX+'api/'+n,f)
+        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide)]:a.router.add_post(PREFIX+'api/'+n,f)
         a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/start',self.sso_start);a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/callback',self.sso_callback)
         a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':

@@ -26,6 +26,7 @@ Merged into `main`, shipping in the next cumulative release.
 | S1 | Security posture: antivirus, firewall, disk encryption, Secure Boot and administrator checks | #14 |
 | I1 (part) | UPS monitoring through Network UPS Tools, with an approved shutdown plan | #15 |
 | I2 | Enterprise integrations: SIEM export (syslog CEF/JSON), ticketing (Jira, ServiceNow, Zendesk, webhook), read-only Intune and Entra ID device sync | #21 |
+| O6 | Network discovery (read-only scans from a Linux agent) and SNMP v2c/v3 monitoring of switches, printers and UPS | #25 |
 | | Read-only users no longer see change controls | #4 |
 | | Cluster & replication: clickable VMs, per-VM replication interval, warning thresholds in Settings | #9 |
 | | Settings › Networks: change administrator and agent networks after setup | #2 |
@@ -43,7 +44,6 @@ Merged into `main`, shipping in the next cumulative release.
 | O2 | Automation workflows: triggers, conditions and actions that notify or ask for approval, never change a device on their own |
 | O4 | Scheduled reports (PDF and CSV): patch, vulnerability, inventory, backup, posture |
 | O5 | Push notifications and one-tap approvals in the installable web app |
-| O6 | Network discovery and SNMP monitoring of switches, printers and UPS |
 | O7 | Device documentation, runbooks and a secrets vault for scripts |
 | O8 | Remote access extras: session recording, user consent prompt, Wake-on-LAN, multi-monitor |
 | V3 | Proxmox, Synology and Docker image advisories, offline feed bundle |

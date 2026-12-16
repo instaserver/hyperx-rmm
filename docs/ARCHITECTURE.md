@@ -60,3 +60,9 @@ Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` 
 collects it into `/var/lib/hyperx-rmm/ops/inventory.db` and, when the Vulnerability feeds integration is on, downloads
 the public feeds, matches them on the server and writes `vulnerabilities.json` for the dashboard. See
 [VULNERABILITIES.md](VULNERABILITIES.md).
+
+## Network devices
+
+Sentinel polls agentless devices (switches, printers, UPS) over SNMP v2c/v3 or ping with the standard-library client
+`hxsnmp`, and raises incidents by the rules of Settings → Warnings & thresholds. Network scans run on a Linux agent as a
+signed, read-only `net_scan` ticket through hxcommand. See [NETWORK-DEVICES.md](NETWORK-DEVICES.md).
