@@ -32,6 +32,9 @@ This is the short version.
 - Agents report and receive work over SSH to `hxsentinel@<server_address>` with a pinned host key.
 - Command payloads are signed with an RSA 3072 key; agents refuse anything unsigned.
 - Agent sources carry `__HX_*__` placeholders that `prepare_payload.py` fills from settings before signing.
+- Besides the heartbeat (every minute) and patch scan (every 6 hours), agents send a read-only security posture
+  report at most once an hour. The Sentinel collector evaluates it for Protection → Security posture
+  (see [POSTURE.md](POSTURE.md)).
 
 ## Settings
 

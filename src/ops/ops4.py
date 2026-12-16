@@ -468,6 +468,9 @@ FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
 for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
 for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
+# HX POSTURE 1.0: security posture page.
+FILES['/posture.js']=('posture.js','application/javascript; charset=utf-8')
+FILES['/posture.css']=('posture.css','text/css; charset=utf-8')
 # HX INVENTORY 1.0 + HX VULNERABILITY INTELLIGENCE 1.0: software inventory and vulnerability findings, written by
 # hyperx-rmm-vuln (ops/vuln/hxvuln.py). Read-only here.
 FILES['/vuln.js']=('vuln.js','application/javascript; charset=utf-8')
@@ -560,6 +563,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import hxtls
                 r=hxtls.load()
                 raw=json.dumps({'pinned':bool(r),'sha256':r['sha256'] if r else '','spki_sha256':r['spki_sha256'] if r else '','npm_url':'http://'+HXS.SERVER_IP+':81' if HXS.SERVER_IP else ''}).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/posture': # HX POSTURE 1.0: written by the Sentinel collector
+                f=ROOT/'posture.json'
+                raw=f.read_bytes() if f.exists() else json.dumps({'schema':1,'waiting':True,'hosts':[]}).encode(); mime='application/json; charset=utf-8'
             elif u.path in ('/api/vulnerabilities','/api/inventory'): # HX VULNERABILITY INTELLIGENCE 1.0
                 f=ROOT/('vulnerabilities.json' if u.path=='/api/vulnerabilities' else 'inventory.json')
                 raw=f.read_bytes() if f.exists() else json.dumps({'schema':1,'waiting':True,'enabled':False,'hosts':[] if u.path=='/api/inventory' else {}}).encode(); mime='application/json; charset=utf-8'
