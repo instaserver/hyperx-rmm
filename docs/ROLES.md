@@ -25,7 +25,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Edit scripts | server-wide | Add, change and delete Script Library scripts and device lists |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
-| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, HyperX RMM updates |
+| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, HyperX RMM updates |
 
 Seeing pages needs no permission: every role sees every page.
 

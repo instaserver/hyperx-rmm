@@ -320,6 +320,8 @@ def classify(service, path, body=None, query=None):
             return 'devices', []
         if path.startswith('/api/proxmox'):
             return 'proxmox', []
+        if path.startswith('/api/automation'):   # workflows act on devices by themselves: Settings, like other server-wide setup
+            return 'settings', []
         return 'settings', []
     if service == 'identity':
         return 'admin', []

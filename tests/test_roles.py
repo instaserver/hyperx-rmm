@@ -154,7 +154,7 @@ class Routes(Base):
             self.assertIn(x, hxrbac.SCRIPTS)
             out.append(('remote', '/updates/remote/scripts/api/' + x))
         out += [('remote', '/updates/remote/scripts/api/vault'), ('remote', '/updates/remote/scripts/api/vault/delete'), ('ops', '/api/docs'),
-                ('ops', '/api/docs/upload?host=FS01')]
+                ('ops', '/api/docs/upload?host=FS01'), ('ops', '/api/automation')]
         out += [('remote', '/updates/remote/ws'), ('remote', '/updates/remote/desktop/ws'), ('ops', '/api/groups'), ('ops', '/api/proxmox'),
                 ('update-center', '/updates/api/backup'), ('update-center', '/updates/api/notifications'), ('identity', '/auth/api/change')]
         return out
