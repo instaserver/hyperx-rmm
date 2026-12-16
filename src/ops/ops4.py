@@ -530,12 +530,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             length=int(self.headers.get('Content-Length','0')); assert 0<length<=16384
             data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and data.get('action') in PROXMOX_POST
-            data['actor']=actor['user']; data.pop('wait',None)
+            data['actor']=actor['user']; data.pop('wait',None); self.hx_body=data
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=proxmox_request(data,45)
         except Exception: self.lifecycle_reply({'error':'Proxmox connector not running or busy (hxproxmox.service)'},503); return
         self.lifecycle_reply(r,400 if isinstance(r,dict) and r.get('error') and 'state' not in r else 200)
+    def send_response(self,code,message=None): self.hx_status=code; super().send_response(code,message)
     def do_POST(self):
+        self.hx_body=self.hx_status=None
+        try: self.handle_post()
+        finally: # HX RMM AUDIT 1.0.0: Proxmox snapshots, backups and settings changed from the dashboard
+            if admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers):
+                import hxaudit; hxaudit.web_request('ops',self,ops_identity(self.headers),'/api/')
+    def handle_post(self):
         if not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403); return
         actor=ops_identity(self.headers)
         if not actor:self.send_error(401);return

@@ -4,8 +4,10 @@ One JSON line when a session starts and one when it ends: who (Ops user and work
 what kind of session, when, how long and how it ended. Screen content and keystrokes are never recorded.
 Kept in /var/lib/hyperx-rmm/remote/audit (rotates at 4 MB, 6 files, roughly 20,000 sessions).
 Every event is also in the journal (journalctl -u hxremote-native), so a failed write never blocks a session.
+HX RMM AUDIT 1.0.0: every start and end also goes to the tamper-evident audit log (Administration > Audit log).
 """
 import json, logging, os, pathlib, threading, time
+import hxaudit
 
 DIR = pathlib.Path(os.environ.get('HX_AUDIT_DIR', '/var/lib/hyperx-rmm/remote/audit'))
 ROTATE = 4 * 1024 * 1024
@@ -20,7 +22,21 @@ def _file():
     return DIR / 'sessions.jsonl'
 
 
+def _forward(rec):
+    """The same session in the audit log: remote.session.start / remote.session.end."""
+    result = {'failure': 'failed', 'refused': 'refused'}.get(rec.get('result'), 'ok')
+    detail = {k: rec[k] for k in ('id', 'kind', 'duration', 'bytes', 'script', 'run') if k in rec}
+    detail['session'] = KINDS.get(rec.get('kind'), rec.get('kind'))
+    if rec['event'] == 'end':
+        detail['ended'] = rec.get('result')
+    hxaudit.record('remote', 'session.' + rec['event'], rec.get('operator') or '', rec.get('client') or '', rec.get('host') or '', result, detail)
+
+
 def _write(rec):
+    try:
+        _forward(rec)
+    except Exception:  # the audit log never blocks a session either
+        pass
     try:
         line = (json.dumps(rec, separators=(',', ':'), ensure_ascii=False) + '\n').encode()
         with _lock:

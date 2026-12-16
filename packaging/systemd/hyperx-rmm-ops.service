@@ -3,7 +3,7 @@ Description=HyperX RMM web dashboard
 After=network-online.target
 Wants=network-online.target
 [Service]
-SupplementaryGroups=hxops-session hxops-proxmox
+SupplementaryGroups=hxops-session hxops-proxmox hxaudit
 # Address, proxy and Ops host name come from /etc/hyperx-rmm/rmm.json (hxsettings).
 ExecStart=/usr/bin/python3 /opt/hyperx-rmm/ops/ops4.py serve --port 61211
 DynamicUser=yes

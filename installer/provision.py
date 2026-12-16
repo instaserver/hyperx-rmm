@@ -25,14 +25,16 @@ MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity',
            'src/proxmox': 'proxmox', 'src/mirror-status': 'mirror-status', 'src/setup': 'setup', 'packaging/npm': 'npm-templates', 'installer': 'installer'}
 
 # System accounts: name -> (primary group, home, shell, supplementary groups)
-GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel')
+GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel', 'hxaudit')
 USERS = {
-    'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ()),
-    'hxremote-native': ('hxremote-native', str(VAR / 'remote'), '/usr/sbin/nologin', ('hxops-session',)),
+    'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ('hxaudit',)),
+    'hxremote-native': ('hxremote-native', str(VAR / 'remote'), '/usr/sbin/nologin', ('hxops-session', 'hxaudit')),
     'hxagent-release': ('hxagent-release', '/nonexistent', '/usr/sbin/nologin', ()),
     'hxproxmox': ('hxops-proxmox', '/nonexistent', '/usr/sbin/nologin', ()),
     # Agents log in as hxsentinel over SSH; every key in its authorized_keys carries a forced command.
     'hxsentinel': ('hxsentinel', '/var/lib/hxsentinel', '/bin/sh', ()),
+    # The only account that can write the audit log; services in group hxaudit may add records through its socket.
+    'hxaudit': ('hxaudit', '/nonexistent', '/usr/sbin/nologin', ()),
 }
 
 # Directories: path -> (owner, group, mode)
@@ -55,6 +57,7 @@ DIRS = {
     VAR: ('root', 'root', 0o755),
     VAR / 'ops': ('root', 'root', 0o755),
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
+    VAR / 'audit': ('hxaudit', 'hxaudit', 0o700),
     VAR / 'command': ('root', 'root', 0o700),
     VAR / 'remote': ('hxremote-native', 'hxremote-native', 0o700),
     VAR / 'remote' / 'audit': ('hxremote-native', 'hxremote-native', 0o700),
@@ -79,7 +82,7 @@ DIRS = {
 }
 
 # Services that run once setup has finished, in start order. hyperx-rmm-setup runs only until then.
-SERVICES = ('hxops-identity.service', 'hyperx-rmm-collect.timer', 'hyperx-rmm-ops.service', 'hxagent-fleet.timer',
+SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.timer', 'hyperx-rmm-ops.service', 'hxagent-fleet.timer',
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer')
@@ -321,7 +324,9 @@ def install(src):
     ensure_npm()
     if (SETUP / 'complete').exists():
         # An upgrade: restart what was running so new program files take effect, and start services that are new in
-        # this release (enable --now leaves running ones alone).
+        # this release (enable --now leaves running ones alone). The audit log writer comes first, so the services
+        # that restart can record to it straight away.
+        run('systemctl', 'enable', '--now', 'hxaudit.service')
         run('systemctl', 'try-restart', *SERVICES)
         run('systemctl', 'enable', '--now', *SERVICES)
     ensure_setup()

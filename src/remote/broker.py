@@ -10,6 +10,7 @@ import windows_shell
 import windows_desktop
 # HX OPS SECURITY 3.1.0
 import session_audit
+import hxaudit # HX RMM AUDIT 1.0.0
 # HX SCRIPT LIBRARY 1.0.0
 import script_library
 # HX REMOTE WINDOWS 2.3.0
@@ -246,6 +247,22 @@ class Broker:
   return (t,(time.monotonic()+max(0,v['expires']-time.time()),v['user'])) if v and t else (None,None)
  @web.middleware
  async def guard(self,r,handler):
+  if r.method in ('GET','HEAD'):return await self.guarded(r,handler)
+  status=500 # HX RMM AUDIT 1.0.0: every change made through Remote (Script Library) goes to the audit log
+  try:resp=await self.guarded(r,handler);status=resp.status;return resp
+  except web.HTTPException as e:status=e.status;raise
+  finally:await self.audit_request(r,status)
+ async def audit_request(self,r,status):
+  try:
+   peer=r.transport.get_extra_info('peername')[0] if r.transport and r.transport.get_extra_info('peername') else ''
+   if not private(peer,r.headers):return
+   body=None
+   if r.content_type=='application/json':
+    try:body=await r.json()
+    except Exception:body=None
+   hxaudit.web_request('remote',r,ops_identity(r.headers),PREFIX,status,body)
+  except Exception:pass
+ async def guarded(self,r,handler):
   peer=r.transport.get_extra_info('peername')[0] if r.transport and r.transport.get_extra_info('peername') else ''
   if not private(peer,r.headers):raise web.HTTPForbidden()
   if not self.session(r)[0]:raise web.HTTPUnauthorized(text="Sign in to HyperX RMM")
