@@ -38,6 +38,8 @@ FIELDS = {
             ('keep', 'Backups to keep there (blank: same as on the server)', False)),
 }
 SECRETS = {k: tuple(f for f, _, s in v if s) for k, v in FIELDS.items()}
+# The fields each target's secret is bound to (HX SECURITY REVIEW 1.2.0).
+BOUND = {'s3': ('endpoint', 'access_key'), 'synology': ('url', 'username'), 'pbs': ('server', 'port', 'auth_id')}
 PBS_CLIENT = os.environ.get('HX_PBS_CLIENT', '/usr/bin/proxmox-backup-client')
 
 
@@ -101,9 +103,6 @@ def validate(kind, d, old=None):
     old = old if isinstance(old, dict) else {}
     d = d if isinstance(d, dict) else {}
     out = {'keep': _keep(d.get('keep'))}
-    for s in SECRETS[kind]:
-        out[s] = d.get(s) if isinstance(d.get(s), str) and d.get(s) else old.get(s, '')
-        need(out[s] and len(out[s]) <= 512, LABELS[kind] + ': the ' + s.replace('_', ' ') + ' is required')
     pin = d.get('pin', old.get('pin'))
     if kind == 's3':
         ep = _text(d.get('endpoint'), 'Endpoint', required=False)
@@ -132,6 +131,12 @@ def validate(kind, d, old=None):
         out['fingerprint'] = ':'.join(re.findall('..', fp.replace(':', '').lower())) if fp else ''
         out['backup_id'] = _text(d.get('backup_id'), 'Backup ID', r'[A-Za-z0-9_.-]{1,64}', required=False) or 'hyperx-rmm'
         pin = None
+    # HX SECURITY REVIEW 1.2.0: a stored secret is kept only while it goes to the same server as the same account;
+    # pointing the target somewhere else needs the secret again.
+    same = all(str(out.get(f) or '').lower() == str(old.get(f) or '').lower() for f in BOUND[kind])
+    for s in SECRETS[kind]:
+        out[s] = d.get(s) if isinstance(d.get(s), str) and d.get(s) else old.get(s, '') if same else ''
+        need(out[s] and len(out[s]) <= 512, LABELS[kind] + ': the ' + s.replace('_', ' ') + ' is required' + ('' if same or not old.get(s) else ' again, because the address or account changed'))
     if pin:
         need(re.fullmatch(r'[0-9a-f]{64}', str(pin)) is not None, 'Invalid certificate fingerprint')
         out['pin'] = pin

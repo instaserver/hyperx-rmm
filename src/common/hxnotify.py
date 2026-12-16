@@ -55,6 +55,8 @@ DONE = {'smtp': 'sent'}  # outcome word per channel; the rest say "accepted" (th
 # Fields that are secret: never sent back to the browser, kept when the browser leaves them blank.
 SECRET = {'smtp': ('password',), 'teams': ('url',), 'ntfy': ('token',), 'gotify': ('token',), 'discord': ('url',),
           'slack': ('url',), 'webhook': ('url', 'secret'), 'webpush': ()}
+# The fields a secret is bound to: change one and the stored secret is dropped (it must be typed again).
+BOUND = {'smtp': ('host', 'username'), 'ntfy': ('url',), 'gotify': ('url',)}
 ROUTING = ('enabled', 'min_severity', 'quiet_hours', 'critical_in_quiet_hours', 'digest')
 FIELDS = {'smtp': ('host', 'port', 'security', 'username', 'password', 'from', 'to'), 'teams': ('url',),
           'ntfy': ('url', 'topic', 'token'), 'gotify': ('url', 'token'), 'discord': ('url',), 'slack': ('url',),
@@ -219,10 +221,13 @@ def merge(current, incoming):
         new = incoming[name]; _need(isinstance(new, dict), 'Expected settings')
         old = channel(current, name); c = dict(old)
         c.update({k: v for k, v in new.items() if k in ROUTING + FIELDS[name] and k not in SECRET[name]})
+        # HX SECURITY REVIEW 1.2.0: a stored password or token is kept only while it still goes to the same place.
+        # Moving a channel to another server needs the secret again, so a changed address can never receive it.
+        moved = any(str(c.get(f) or '').strip().lower() != str(old.get(f) or '').strip().lower() for f in BOUND.get(name, ()))
         for k in SECRET[name]:
             v = new.get(k)
             if isinstance(v, str) and v.strip(): c[k] = v.strip()
-            elif new.get(k + '_clear') is True: c.pop(k, None)
+            elif new.get(k + '_clear') is True or (moved and k not in BOUND.get(name, ())): c.pop(k, None)
         if 'quiet_hours' in new and not new['quiet_hours']: c.pop('quiet_hours', None)
         out[name] = c
     for k in ('digest_time', 'timezone'):

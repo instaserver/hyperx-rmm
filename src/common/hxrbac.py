@@ -41,7 +41,7 @@ PERMISSIONS = {
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
-    'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts and device lists'),
+    'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
     'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, backups, enrollment, networks and HyperX RMM updates'),
@@ -274,7 +274,10 @@ def _hosts(body, *keys):
 # Command fixed actions: everything is a device command.
 COMMAND_SETTINGS = ('api/enable', 'api/disable', 'api/enrollment/enable', 'api/enrollment/disable', 'api/compliance/endpoints')
 PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch.approve', 'ring_delete': 'patch.approve',
-         'assign': 'patch.approve', 'action': 'patch.approve', 'action_delete': 'patch.approve',
+         'assign': 'patch.approve',
+         # A patching action runs Script Library scripts on its devices before and after the restart: defining one is
+         # editing what runs, so it needs Edit scripts (HX SECURITY REVIEW 1.2.0), not only Approve patches.
+         'action': 'scripts.edit', 'action_delete': 'scripts.edit',
          'scan': 'commands', 'install': 'patch.install', 'cancel': 'patch.install', 'reboot': 'restart',
          'action_test': 'scripts', 'action_retry': 'scripts', 'action_resolve': 'scripts'}
 SCRIPTS = {'script': 'scripts.edit', 'script/delete': 'scripts.edit', 'group': 'scripts.edit', 'group/delete': 'scripts.edit',

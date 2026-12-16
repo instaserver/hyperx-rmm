@@ -50,7 +50,7 @@ function render(){if(!D)return;const t=$('ps-time');
  const s=D.settings||{};const notes=[];if(D.waiting)notes.push(D.waiting+' device'+(D.waiting>1?'s have':' has')+' not sent a posture report yet.');if(D.stale)notes.push(D.stale+' report'+(D.stale>1?'s are':' is')+' older than '+(s.stale_hours||3)+' hours.');
  notes.push('Select a device for the details. Defender signatures warn after '+Math.round((s.signature_warning_hours||72)/24)+' days. Thresholds, the expected administrators and the automatic-update policy are set in /etc/hyperx-rmm/ops/posture.json (see docs/POSTURE.md).');
  $('ps-note').textContent=notes.join(' ');}
-function csv(){if(!D)return;const q=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+function csv(){if(!D)return;const q=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
  const out=[['Device','Kind','Operating system','Reported',...CHECKS.flatMap(([,l])=>[l,l+' level'])]];
  for(const h of rows())out.push([h.name,h.kind,h.os||'',h.sampled?new Date(h.sampled*1000).toISOString():'',...CHECKS.flatMap(([k])=>{const c=h.checks[k];return c?[c.text,LEVEL[c.level]||c.level]:['',''];})]);
  const blob=new Blob([out.map(r=>r.map(q).join(',')).join('\n')+'\n'],{type:'text/csv'});const a=n('a');a.href=URL.createObjectURL(blob);a.download='security-posture.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}

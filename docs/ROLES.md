@@ -21,8 +21,8 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Device commands | device | Command actions (diagnostics, inventories, service and process control, agent updates), patch scans |
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |
-| Approve patches | server-wide | Approve or decline updates, rings, ring membership, patching actions |
-| Edit scripts | server-wide | Add, change and delete Script Library scripts and device lists |
+| Approve patches | server-wide | Approve or decline updates, rings, ring membership |
+| Edit scripts | server-wide | Add, change and delete Script Library scripts, device lists and patching actions (they run scripts). Only an Administrator can save a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
 | Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, HyperX RMM updates |

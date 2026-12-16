@@ -180,3 +180,93 @@ def four_eyes_provider(store=None):
             raise Error(str(e)) from None
         return f'Approved: {item} can now be run once by the person who asked' if decision == 'approve' else 'Declined'
     return waiting, decide
+
+
+# ---------------------------------------------------------------------------------------------- REST API requests
+
+def api_provider(store=None, run=None):
+    """hxapi: actions an API token asked for (Administration > API & webhooks). Deciding one here does what that page
+    does: the approver needs the permission of the action itself for the request's devices, and an approved request
+    runs once, as the approver, through Patch management's own checks. (HX SECURITY REVIEW 1.2.0)"""
+    def S():
+        if store is not None: return store
+        import hxapi
+        return hxapi
+
+    def waiting():
+        out = []
+        for r in S().requests(state='pending', limit=MAX_ITEMS):
+            hosts = r.get('hosts') or []
+            out.append({'id': r['id'], 'title': f"API: {r['kind']}" + (f" on {', '.join(hosts[:3])}" + (f' and {len(hosts) - 3} more' if len(hosts) > 3 else '') if hosts else ''),
+                        'hosts': hosts, 'detail': (r.get('reason') or 'No reason given')[:200] + f" · token {r.get('token_name', '')}",
+                        'requested_by': 'API token ' + str(r.get('token_name', '')), 'at': r.get('created'), 'url': '/#api'})
+        return out
+
+    def decide(item, decision, session):
+        import hxrbac
+        perm, hosts = hxrbac.api_access_permission('api/decide', {'id': item})
+        if perm == 'admin' or not hxrbac.can(session, perm, hosts):
+            raise Error('Your role does not allow this action on these devices, so you cannot decide it')
+        runner = run
+        if runner is None:
+            import api_access
+            runner = api_access.run_request
+        who = session.get('user', '') + ' (Approvals page)'
+        try:
+            r = S().decide(item, decision == 'approve', who, runner, 'Approvals page')
+        except S().Error as e:
+            raise Error(str(e)) from None
+        if decision != 'approve': return 'Rejected'
+        return 'Approved and run' if r.get('state') == 'approved' else 'Approved, but it could not run: ' + str((r.get('result') or {}).get('error', ''))[:200]
+    return waiting, decide
+
+
+# ---------------------------------------------------------------------------------------------- push for new requests
+
+NOTIFY_EVERY = 20
+
+
+class Notifier:
+    """Browser push for approval requests filed by any service. The services that file them (Remote, the dashboard,
+    the API) cannot read the push keys, which only root holds, so Command, which runs as root, watches for new
+    requests and sends the push. The first look only learns what is already waiting (no push after a restart).
+    (HX SECURITY REVIEW 1.2.0)"""
+    def __init__(self, sources=None, send=None):
+        self.sources = sources if sources is not None else {'requests': four_eyes_provider()[0], 'api': api_provider()[0]}
+        self.send = send
+        self.seen = None
+
+    def check(self):
+        now = {}
+        for name, pending in self.sources.items():
+            try:
+                for i in pending():
+                    now[(name, str(i['id']))] = i
+            except Exception:
+                continue
+        if self.seen is None:
+            self.seen = set(now); return []
+        new = [i for k, i in now.items() if k not in self.seen]
+        self.seen = set(now)
+        send = self.send
+        if send is None:
+            import hxwebpush
+            send = hxwebpush.notify_approval
+        for i in new[:10]:
+            try:
+                send('Approval needed: ' + str(i.get('title', ''))[:120], f"{i.get('requested_by', '')} asks: {i.get('detail', '')}"[:300],
+                     '/#approvals')
+            except Exception:
+                pass
+        return new
+
+    def loop(self):
+        while True:
+            try: self.check()
+            except Exception as e: print('Approvals: push check failed: ' + type(e).__name__, flush=True)
+            time.sleep(NOTIFY_EVERY)
+
+
+def start_notifier():
+    import threading
+    threading.Thread(target=Notifier().loop, daemon=True, name='approvals-push').start()
