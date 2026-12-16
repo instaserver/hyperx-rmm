@@ -54,7 +54,7 @@ html.hx-readonly[data-hx-app="patches"] :is(
 ) { display: none !important; }
 
 /* ---- Script Library ---- */
-html.hx-readonly[data-hx-app="scripts"] :is(#s-new, #s-save, #s-copy, #s-delete, #r-panel, #g-new, #g-form button, #h-detail button.danger) {
+html.hx-readonly[data-hx-app="scripts"] :is(#s-new, #s-save, #s-copy, #s-delete, #r-panel, #g-new, #g-form button, #h-detail button.danger, #tab-secrets) {
   display: none !important;
 }
 /* No script or group picked: there is nothing to show, and a Read-only user cannot make a new one. */

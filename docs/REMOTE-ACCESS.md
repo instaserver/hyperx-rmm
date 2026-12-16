@@ -10,6 +10,9 @@ turned on.
 | File transfer and clipboard | In the remote desktop window | Not available (use the terminal) |
 | Script Library | PowerShell scripts | Bash scripts |
 
+Scripts can use passwords and keys from the [secrets vault](VAULT.md) (`$HX_SECRET_NAME` in Bash,
+`$env:HX_SECRET_NAME` in PowerShell) without the values ever appearing in the script or its history.
+
 Every session is recorded with the operator, device and duration. Open **Administration → User Management → Remote session audit** to see them.
 
 Requirements:
