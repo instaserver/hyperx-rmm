@@ -16,9 +16,9 @@ Merged into `main`, shipping in the next cumulative release.
 | F1 | Software and hardware inventory from Windows and Linux agents, searchable on the Software inventory page | #10 |
 | V1 | Vulnerability Intelligence: OSV, Microsoft, CISA KEV, EPSS (NVD optional) matched against the inventory, Vulnerabilities page, alerts | #10 |
 | V2 (part) | Accepted risks with a reason and an end date, fix-by targets and Overdue, daily overdue reminder | #10 |
-| V2 | Detection templates: configuration facts decide whether a CVE is exposed or mitigated | #17 |
-| S2 | Configuration checks (57, Windows and Linux) with drift alerts | #17 |
-| V4 | Compliance view: CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001:2022, Cyber Essentials | #17 |
+| V2 | Detection templates: configuration facts decide whether a CVE is exposed or mitigated | #26 |
+| S2 | Configuration checks (57, Windows and Linux) with drift alerts | #26 |
+| V4 | Compliance view: CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001:2022, Cyber Essentials | #26 |
 | F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
 | F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
 | F4 | Device groups, tags and custom fields | #5 |
