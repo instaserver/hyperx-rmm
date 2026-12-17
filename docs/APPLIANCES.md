@@ -17,6 +17,8 @@ HyperX RMM never calls anything that changes these systems: no service calls in 
 updates on the firewalls, no adoption or restart in UniFi, no changes in TrueNAS. TrueNAS 26 removed the old REST API,
 so HyperX RMM uses the WebSocket API that TrueNAS 25.04 and later have.
 
+![Integration cards for Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS](assets/screenshot-appliances.png)
+
 ## Security
 
 - **HTTPS only.** Plain `http://` is refused for all four, so a token never crosses the network readable. Home

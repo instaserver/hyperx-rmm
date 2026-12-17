@@ -7,6 +7,8 @@ fixed automatically: every failing check comes with the fix for an administrator
 Open **Protection › Configuration checks**. Agents send their settings once they run the agent version that includes
 this feature.
 
+![Configuration checks with a failing SSH check opened](assets/screenshot-config-checks.png)
+
 ## What the agents report
 
 A read-only list of settings, the same on every device of a kind. No text from the server is run to collect it.
@@ -128,6 +130,8 @@ critical or high vulnerability with a fix left open for more than 14 days, the C
 Each control is **met** (all evidence passes), **partly met**, **not met** or **no data** (HyperX RMM does not measure
 it: keep that evidence elsewhere). The mapping is indicative, to help prepare for an assessment; it is not a
 certification and does not replace an assessor.
+
+![The compliance view for CIS Controls v8 with evidence per control](assets/screenshot-compliance.png)
 
 ## Files
 

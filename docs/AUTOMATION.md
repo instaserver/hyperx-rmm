@@ -4,6 +4,8 @@
 actions. Workflows tell people, record what happened and prepare the next step; **they never change a device by
 themselves**. A script, a patch install or a snapshot runs only when an administrator approves the request.
 
+![The Automation page with a workflow waiting for approval and the run history](assets/screenshot-automation.png)
+
 ## Triggers
 
 | Trigger | Fires when |

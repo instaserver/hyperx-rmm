@@ -7,6 +7,8 @@ client and at most one of its sites.
 A server with one customer does not need to do anything. Every device starts in the **Default** client, and the
 console looks exactly as before until a second client exists.
 
+![The Clients & sites page with four clients, their sites and the client switcher in the header](assets/screenshot-clients.png)
+
 ## Set up clients
 
 Open **All Agents › Clients & sites** as an Administrator.
