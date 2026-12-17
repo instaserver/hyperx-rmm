@@ -76,7 +76,7 @@ function editor(kind, e, msg) {
  let main, extra = null;
  if (kind === 'runbook') main = h('textarea', {rows: 8, maxlength: 60000, placeholder: 'One step per line'}, (e.steps || []).join('\n'));
  else if (kind === 'link') { main = h('input', {type: 'url', maxlength: 2000, value: e.url || '', required: true, placeholder: 'https://'}); extra = h('input', {type: 'text', maxlength: 300, value: e.body || '', placeholder: 'What it is (optional)'}); }
- else main = h('textarea', {rows: 8, maxlength: 20000, placeholder: 'Plain text. Keep passwords in the Script Library secrets vault, not here.'}, e.body || '');
+ else main = h('textarea', {rows: 8, maxlength: 20000, placeholder: 'Plain text. Keep passwords in Workspace › IT documentation › Passwords, not here.'}, e.body || '');
  const form = h('form', {class: 'dx-form', 'data-hx-change': true},
   h('h3', {text: (e.id ? 'Edit ' : 'New ') + KIND[kind].toLowerCase()}),
   h('label', {}, 'Title', title),
@@ -135,9 +135,11 @@ function render() {
  if (admin && typeof editing === 'string' && editing.startsWith('new:')) list.push(editor(editing.slice(4), null, msg));
  for (const e of D.entries) list.push(admin && editing === e.id ? editor(e.kind, e, msg) : entryCard(e, admin, msg));
  if (!D.entries.length && !list.length) list.push(h('p', {class: 'dx-none', text: admin ? 'Nothing written down for this device yet. Add a note (site, contacts, quirks), a runbook (steps for a recurring task) or a link (console, vendor page).' : 'Nothing written down for this device yet.'}));
- root.replaceChildren(
+ root.replaceChildren(...[
   h('article', {class: 'panel hd-panel'}, h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Notes, runbooks & links'}), h('p', {text: 'What anyone working on this device should know. Changes are written to the audit log.'})), msg), adders, h('div', {class: 'dx-list'}, list)),
-  attachments(admin, msg));
+  attachments(admin, msg),
+  // HX IT DOCS 1.0: this device's passwords and checklists live on the IT documentation page
+  window.hxITDocs ? h('p', {class: 'dx-none'}, 'Passwords, checklists and client documents: ', h('a', {href: '#itdocs', text: 'IT documentation for ' + host, onclick: e => { e.preventDefault(); window.hxITDocs.device(host); }})) : null].filter(Boolean));
 }
 function onRoute() { if (deviceName()) load(true); else { host = null; D = null; editing = null; } }
 function init() {

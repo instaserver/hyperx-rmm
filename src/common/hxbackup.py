@@ -7,7 +7,7 @@ ones, and can copy each archive to a Synology NAS, a Proxmox Backup Server or an
 
 What an archive holds
   /etc/hyperx-rmm            settings, Nginx Proxy Manager credentials, agent-release signing key, integrations,
-                             the secrets vault key (vault/vault.key)
+                             the secrets vault key (vault/vault.key), the IT documentation key (itdocs/itdocs.key)
   /var/lib/hyperx-rmm        SQLite databases (copied with SQLite's online backup API, so services keep running),
                              including the secrets vault (values stay encrypted) and device documentation,
                              command signing key, remote broker key, Nginx Proxy Manager data and certificates
@@ -772,6 +772,13 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
             problems.append(why + ' (stored BitLocker, FileVault and LUKS keys cannot be shown; see docs/ENDPOINT-SECURITY.md)')
     except Exception as e:
         problems.append('Recovery keys: could not be checked (%s)' % type(e).__name__)
+    try:   # HX IT DOCS 1.0: the IT documentation passwords need their own key the same way
+        import hxitdocs
+        why = hxitdocs.pair_problem(root / 'etc/hyperx-rmm/itdocs/itdocs.key', root / 'var/lib/hyperx-rmm/itdocs/itdocs.sqlite3')
+        if why:
+            problems.append(why + ' (passwords cannot be shown; see docs/IT-DOCS.md)')
+    except Exception as e:
+        problems.append('IT documentation: could not be checked (%s)' % type(e).__name__)
     old_ip = this_ip = None
     try:
         old_ip = json.loads((root / 'etc/hyperx-rmm/rmm.json').read_text()).get('server_ip')

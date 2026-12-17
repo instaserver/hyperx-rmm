@@ -21,6 +21,12 @@ Open **All Agents › Clients & sites** as an Administrator.
 
 Only Administrators change clients, sites and assignments. Every change is in the audit log and in **Recent changes**.
 
+## Client custom fields
+
+Fields defined *per client* on Groups & tags (contract tier, backup window, after-hours support) appear on each
+client's card. Press **Change** on the card to fill them in. Rule-based device groups can match on them, scripts read
+them as `HX_CLIENT_FIELD_<key>`, and the Custom fields report lists them. See [GROUPS.md](GROUPS.md).
+
 ## Give a technician one client
 
 On **User Management › Roles**, make a custom role and, under **Clients**, choose **Only these clients**. People with
@@ -60,6 +66,11 @@ switch between their own clients.
 
 Workspace › Tickets keeps tickets, time and SLA timers per client, with a monthly billing summary per client. A role
 limited to clients sees and works only its own clients' tickets. See [PSA.md](PSA.md).
+
+## IT documentation per client
+
+Workspace › IT documentation keeps documents, checklist runs and passwords per client. A role limited to clients
+sees only its own clients' items and the shared knowledge base, never shared passwords. See [IT-DOCS.md](IT-DOCS.md).
 
 ## Where it is stored
 

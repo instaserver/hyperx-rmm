@@ -27,6 +27,9 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |
 | Tickets and time | device | Open and work tickets, change their status and log time, on the clients (and devices) the role covers ([details](PSA.md)) |
+| IT documentation | device | Write knowledge base articles, client documents and checklists, start checklist runs and tick their steps ([details](IT-DOCS.md)) |
+| Reveal passwords | device | Show and copy passwords kept in IT documentation; every reveal is audited first. Can need four-eyes approval |
+| Manage passwords | device | Add, change and delete passwords kept in IT documentation |
 | Help requests | device | Reply to, take, close and open tickets for [help requests](HELP.md) from the devices' users |
 | Deploy software | device | Install and remove library packages from the Software page, and fix app policy violations there |
 | Approve patches | server-wide | Approve or decline updates, rings, ring membership |
@@ -50,7 +53,7 @@ device permissions only, because a server-wide permission such as Settings or De
 
 ## Four-eyes approval
 
-Tick **Four-eyes approval** for Run scripts, Device commands, Change with remote tools, Install patches, Restart devices or Deploy software on a role, and those
+Tick **Four-eyes approval** for Run scripts, Device commands, Change with remote tools, Install patches, Restart devices, Deploy software or Reveal passwords on a role, and those
 actions wait for a second person. For Administrators the same choice is on the Roles tab (keep at least two
 Administrators if you turn it on).
 
