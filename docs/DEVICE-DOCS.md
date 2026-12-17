@@ -27,8 +27,8 @@ device: actions `docs.entry_save`, `docs.entry_pin`, `docs.entry_delete`, `docs.
 - Attachments are always downloaded (`Content-Disposition: attachment`, `application/octet-stream`, a sandboxing
   Content-Security-Policy), never opened inside the console.
 - Links must be `http://` or `https://` and may not carry a user name or password.
-- **Do not put passwords in documentation.** Keep them in the [secrets vault](VAULT.md), where they are encrypted and
-  every use is audited.
+- **Do not put passwords in documentation.** Keep them on the Passwords tab of [IT documentation](IT-DOCS.md) (for
+  people) or in the [secrets vault](VAULT.md) (for scripts), where they are encrypted and every use is audited.
 
 ## Storage and limits
 
