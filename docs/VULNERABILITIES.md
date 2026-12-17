@@ -4,6 +4,8 @@ HyperX RMM knows what software runs on every device, and with the vulnerability 
 CVEs affect which devices, how urgent each one is and how to fix it. Nothing is ever changed on a device by this
 feature: fixes are proposed, and an administrator approves and runs them in **Patch management**.
 
+![The Vulnerabilities page: critical and known-exploited CVEs ranked first](assets/screenshot-vulnerabilities.png)
+
 ## Software inventory
 
 Agents send their software inventory after every patch scan (every 6 hours):

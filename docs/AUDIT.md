@@ -5,6 +5,8 @@ HyperX RMM user), from which workstation, which service, what action, on which d
 Filter by period, service, user, result and free text, open a record for its details, and download what you see
 as CSV. Read-only users can look at it; nobody can change it.
 
+![The audit log with an intact hash chain and records from every service](assets/screenshot-audit-log.png)
+
 ## What is recorded
 
 | Service | Records |

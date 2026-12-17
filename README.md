@@ -33,39 +33,44 @@ Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](
 
 ## New in 1.4.0-Build005
 
-Built for MSPs and for sites that cannot go down:
+Built for MSPs and for sites that cannot go down. Everything since 1.3.0-Build004 in one cumulative update:
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-**🏢 [Clients and sites](docs/CLIENTS.md)**<br>
+**🏢 [Clients and sites](#many-clients-one-rmm-that-stays-up)**<br>
 Multi-tenancy: put devices under clients and sites, limit a role to its clients (the server enforces it on every
 page and API), switch clients from the header, and scope API tokens, webhooks, reports and SIEM events per client.
 
-**🛟 [High availability](docs/HIGH-AVAILABILITY.md)**<br>
+**🛟 [High availability](#many-clients-one-rmm-that-stays-up)**<br>
 A warm standby restored every hour from the encrypted self-backup, with lag alerts and a promote that a person runs.
 Agents carry fallback addresses and switch on their own, checking the same pinned host key.
 
-**🛰️ [Agent relays](docs/HIGH-AVAILABILITY.md)**<br>
+**🛰️ [Agent relays](#many-clients-one-rmm-that-stays-up)**<br>
 One Linux agent at a remote site carries the other agents over a single outbound HTTPS link. The relay never sees
 inside, and it can reach the server only as the agent account.
+
+**🔐 Security review fixes**<br>
+Every feature in this release was security reviewed before it shipped. A relay reaches the server's SSH only as the
+agent account, with a key, and its service runs with one capability and no access to host keys or backups.
 
 </td>
 <td width="50%" valign="top">
 
-**🏠 [Home Assistant, OPNsense, pfSense, UniFi and TrueNAS](docs/APPLIANCES.md)**<br>
+**🏠 [Home Assistant, OPNsense, pfSense, UniFi and TrueNAS](#firewalls-wi-fi-and-nas-watched-like-your-servers)**<br>
 Read-only integrations: versions and pending updates, gateways, devices and clients, pools and alerts, each with a
 setup wizard and alerts.
 
-**✅ [Verify Backup Now](docs/PROXMOX.md)**<br>
+**✅ [Verify Backup Now](#firewalls-wi-fi-and-nas-watched-like-your-servers)**<br>
 Verify a VM's newest Proxmox Backup Server backup from the device page when it was never verified.
 
-**📊 Disk performance charts**<br>
-The device page's Performance tab: CPU and memory history, and throughput, IOPS and latency for every disk.
+**📊 [Disk performance charts](#firewalls-wi-fi-and-nas-watched-like-your-servers)**<br>
+The device page's Performance tab: CPU and memory history, and throughput, IOPS and latency for every disk, from
+24 hours to five years.
 
-**📚 Documentation site**<br>
-Every guide in `docs/`, published as a searchable site on GitHub Pages.
+**📚 [Documentation site](https://instaserver.github.io/hyperx-rmm/)**<br>
+Every guide in `docs/`, published as a site on GitHub Pages with a sidebar and a table of contents on every page.
 
 </td>
 </tr>
@@ -136,6 +141,7 @@ for web remote desktop with an RDP session open.
 | | |
 | --- | --- |
 | 🖥️ **Dashboard** | Every enrolled device at a glance: online state, operating system, health, Sentinel alerts and notifications |
+| 📊 **Performance** | CPU and memory history and per-disk throughput, IOPS and latency charts on every device page, from 24 hours to five years |
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks and approval requests. Nothing changes a device until an administrator approves it ([details](docs/AUTOMATION.md)) |
@@ -160,7 +166,7 @@ for web remote desktop with an RDP session open.
 | 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
 | 🎚️ **Warnings & thresholds** | One settings page decides what is critical, a warning or not worth a warning, from replication and backups to disks and certificates ([details](docs/WARNINGS.md)) |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
-| 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT) |
+| 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT), and read-only Home Assistant, OPNsense, pfSense, UniFi Network and TrueNAS ([details](docs/APPLIANCES.md)) |
 
 <p align="center">
   <img src="docs/assets/hyperx-rmm-vulnerabilities.png" alt="Vulnerability Intelligence: every CVE on every device, ranked and ready to fix" width="100%">
@@ -195,6 +201,63 @@ Findings feed everything else: alerts on every notification channel, automation 
 tickets and the scheduled vulnerability report (open, overdue, accepted, mean time to fix). See
 [docs/VULNERABILITIES.md](docs/VULNERABILITIES.md), [docs/CONFIG-CHECKS.md](docs/CONFIG-CHECKS.md) and
 [docs/POSTURE.md](docs/POSTURE.md).
+
+<p align="center">
+  <img src="docs/assets/hyperx-rmm-clients-ha.png" alt="Many clients. One RMM that stays up: clients and sites, warm standby and agent relays" width="100%">
+</p>
+
+## Many clients. One RMM that stays up.
+
+One HyperX RMM server can look after many customers, each seeing only its own devices, and a second server stands by
+to take over if the first one is lost.
+
+<p align="center">
+  <img src="docs/assets/screenshot-clients.png" alt="The Clients & sites page with four clients, their sites and device counts, and the client switcher in the header" width="100%">
+</p>
+
+| | |
+| --- | --- |
+| 🏢 **Clients and sites** | Every device belongs to a client and one of its sites. Move devices one by one or a whole device group at once; new devices start in Default ([details](docs/CLIENTS.md)) |
+| 🔒 **Isolation enforced by the server** | A role limited to clients sees and acts on only those clients' devices on every page, with totals and scores counted from them alone; whole-server pages are refused by the server, not just hidden |
+| 🔀 **Client switcher** | Pick a client in the header and every page narrows to its devices |
+| 🔗 **Per-client everything** | API tokens, webhooks, scheduled reports and SIEM routing scoped to one client |
+| 🛟 **Warm standby** | A second server restores the encrypted self-backup every hour, shows how far behind it is and alerts when it falls behind. Failover is a `promote` that a person runs, never automatic ([details](docs/HIGH-AVAILABILITY.md)) |
+| 📇 **Fallback server addresses** | Agents carry a list of addresses and move to the standby on their own, accepting only a server with the same pinned host key |
+| 🛰️ **Agent relays** | One Linux agent at a remote site carries the site's agents over a single outbound TLS link. It never sees inside the connections and reaches the server only as the agent account |
+
+<p align="center">
+  <img src="docs/assets/screenshot-high-availability.png" alt="High availability page: a healthy warm standby 41 minutes behind, two agent addresses and two agent relays" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/hyperx-rmm-appliances.png" alt="Firewalls, Wi-Fi and NAS, watched like your servers: Home Assistant, OPNsense, pfSense, UniFi and TrueNAS" width="100%">
+</p>
+
+## Firewalls, Wi-Fi and NAS, watched like your servers
+
+The boxes around your servers get the same alerts as the servers themselves. Every integration is **read-only**:
+HyperX RMM never changes a setting, starts an update or restarts anything on them.
+
+<p align="center">
+  <img src="docs/assets/screenshot-appliances.png" alt="Integration cards for Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS with their health and alerts" width="100%">
+</p>
+
+| | |
+| --- | --- |
+| 🏠 **Home Assistant** | Version, pending updates, unavailable entities and low batteries, through a non-administrator user's token |
+| 🧱 **OPNsense and pfSense** | Firmware version and available updates, gateway status (online, packet loss, down), and disk and memory use on pfSense |
+| 📶 **UniFi Network** | Every UniFi device of every site: online or not, firmware and available updates, devices waiting for adoption, client counts |
+| 🗄️ **TrueNAS** | Pool status and capacity and the active TrueNAS alerts, with a Read-only Administrator key |
+| 🔐 **Safe by design** | HTTPS only, pinned self-signed certificates, least-privilege accounts and keys kept on the server, with a GUI and CLI wizard for each ([details](docs/APPLIANCES.md)) |
+| 📊 **Disk performance charts** | The device page's Performance tab: CPU and memory history and throughput, IOPS and latency for every disk or all disks together |
+| ✅ **Verify Backup Now** | When Proxmox Backup Server never verified a VM's newest backup, verify it from the device page ([details](docs/PROXMOX.md)) |
+
+<p align="center">
+  <img src="docs/assets/screenshot-disk-performance.png" alt="Performance tab of a device: CPU and memory over seven days, and disk throughput, IOPS and latency charts" width="100%">
+</p>
+
+<sub>Home Assistant, OPNsense, pfSense, UniFi and TrueNAS are trademarks of their respective owners. HyperX RMM is an
+independent project, not affiliated with or endorsed by them.</sub>
 
 <p align="center">
   <img src="docs/assets/hyperx-rmm-automation.png" alt="Automation that asks before it acts: workflows, notifications, approvals and an API" width="100%">
@@ -266,7 +329,7 @@ token has exactly the privileges the features need.
 | 🗂️ **Virtualization overview** | Nodes, cluster quorum, HA groups, replication, ZFS pools and live node graphs |
 | 💽 **VM card on every device** | Every agent that runs as a Proxmox VM shows its VM: status, snapshots and recent backups |
 | 📸 **Snapshots** | Take, delete or delete all; an automatic snapshot before patching, cleaned up afterwards; open-snapshot badges in All Devices |
-| 💾 **Backups** | *Backup now* to Proxmox Backup Server, recent backups per VM, backup compliance for every VM and container |
+| 💾 **Backups** | *Backup now* to Proxmox Backup Server, recent backups per VM, *Verify Backup Now* for a backup PBS never verified, backup compliance for every VM and container |
 | 🚀 **Install Agent** | Lists Proxmox VMs without the HyperX agent and installs it through the QEMU guest agent, no SSH needed |
 | 🔄 **Rolling node maintenance** | Updates and restarts the nodes one at a time while live migration keeps the guests running, with HA maintenance mode, your own steps before and after each restart, a weekly schedule and notices |
 
@@ -323,21 +386,22 @@ Microsoft logos are used.</sub>
 <td width="50%" align="center"><img src="docs/assets/screenshot-config-checks.png" alt="Configuration checks with a failing SSH check opened"><br><sub><b>Configuration checks.</b> 57 checks, how to fix each one, drift alerts.</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><img src="docs/assets/screenshot-compliance.png" alt="Compliance view for CIS Controls v8 with evidence per control"><br><sub><b>Compliance view.</b> CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials.</sub></td>
 <td width="50%" align="center"><img src="docs/assets/screenshot-security-posture.png" alt="Security posture of every device: antivirus, firewall, disk encryption, Secure Boot, administrators and automatic updates"><br><sub><b>Security posture.</b> What protects each device, and what to fix.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-clients.png" alt="Clients & sites page with four clients and their sites"><br><sub><b>New: Clients &amp; sites.</b> Many customers on one server, each seeing only its own devices.</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><img src="docs/assets/screenshot-automation.png" alt="Automation page with a workflow waiting for approval and the run history"><br><sub><b>Automation.</b> Workflows that notify, check and ask for approval.</sub></td>
-<td width="50%" align="center"><img src="docs/assets/reports-page.png" alt="Reports page with scheduled PDF and CSV reports"><br><sub><b>Scheduled reports.</b> PDF and CSV by e-mail, weekly or monthly.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-high-availability.png" alt="High availability page with a healthy warm standby and two agent relays"><br><sub><b>New: High availability.</b> A warm standby, fallback addresses and relays for remote sites.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-appliances.png" alt="Home Assistant, OPNsense, UniFi and TrueNAS integration cards"><br><sub><b>New: Appliances.</b> Home Assistant, OPNsense, pfSense, UniFi and TrueNAS, read-only.</sub></td>
 </tr>
 </table>
 
 <p align="center">
-  <img src="docs/assets/screenshot-audit-log.png" alt="Audit log with an intact hash chain and records from every service" width="100%"><br>
-  <sub><b>Audit log.</b> Every change by every service, hash-chained, filterable and exportable.</sub>
+  <img src="docs/assets/screenshot-disk-performance.png" alt="Performance tab with CPU, memory and disk performance charts" width="100%"><br>
+  <sub><b>New: Performance tab.</b> CPU and memory history, and throughput, IOPS and latency for every disk.</sub>
 </p>
 
-<sub>Screenshots use sample data with example names (FS01, WEB01, 192.0.2.0/24).</sub>
+<sub>Screenshots use sample data with example names (FS01, WEB01, 192.0.2.0/24). More screenshots of automation,
+reports and the audit log are in the guides.</sub>
 
 ## Layout
 
@@ -408,6 +472,8 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [High availability: warm standby, fallback servers and agent relays](docs/HIGH-AVAILABILITY.md)
 - [Scheduled PDF and CSV reports](docs/REPORTS.md)
 - [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)
+- [Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS](docs/APPLIANCES.md)
+- [Proxmox VE and Proxmox Backup Server](docs/PROXMOX.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)
 - [Use a trusted certificate (Let's Encrypt with HTTP or Cloudflare DNS, or your own)](docs/CERTIFICATES.md)

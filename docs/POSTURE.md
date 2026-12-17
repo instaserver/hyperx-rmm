@@ -6,6 +6,8 @@ Select a row for the details. **Export CSV** saves what the filters show.
 The page is read-only. Agents only read the state below; nothing on a device is changed, and HyperX RMM never fixes a
 finding by itself. Fix findings on the device, or install updates through Patch management.
 
+![Security posture of every device](assets/screenshot-security-posture.png)
+
 ## Checks
 
 | Column | Windows | Linux |

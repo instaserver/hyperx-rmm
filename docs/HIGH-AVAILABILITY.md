@@ -13,6 +13,8 @@ Nothing here fails over by itself. Sentinel warns; a person decides.
 **Administration › High availability** shows the standby's lag, the address list and the relays, and changes the
 address list and relays (Settings permission). Pairing, promotion and repointing run on the server consoles only.
 
+![The High availability page: a healthy warm standby, the agents' server addresses and two agent relays](assets/screenshot-high-availability.png)
+
 ## Warm standby
 
 ### How it works
@@ -41,7 +43,7 @@ standby that can reach the primary on port 22.
 
    ```
    sudo apt-get update && sudo apt-get install -y curl
-   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.3.0-Build004/hyperx-rmm-1.3.0-Build004.tar.gz && tar xzf hyperx-rmm-1.3.0-Build004.tar.gz && sudo ./hyperx-rmm-1.3.0-Build004/installer/install.sh
+   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.4.0-Build005/hyperx-rmm-1.4.0-Build005.tar.gz && tar xzf hyperx-rmm-1.4.0-Build005.tar.gz && sudo ./hyperx-rmm-1.4.0-Build005/installer/install.sh
    sudo hyperx-rmm-standby init
    ```
 
