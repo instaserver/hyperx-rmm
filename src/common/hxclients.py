@@ -11,6 +11,7 @@ that checks roles already reads:
   clients          id, name, notes
   sites            id, client, name, notes
   client_devices   host -> client and site
+  client_field_values   client custom fields (HX CUSTOM FIELDS 1.1; defined in hxgroups, filled in here)
 
 Who sees what
   A custom role (Users > Roles) may be limited to clients. A person with such a role sees only those clients'
@@ -118,19 +119,22 @@ def snapshot(devs=None, only=None):
         sites = [dict(r) for r in c.execute('SELECT id, client, name, notes FROM sites ORDER BY name COLLATE NOCASE')]
         changes = [dict(r) for r in c.execute("SELECT ts, actor, summary FROM changes WHERE summary LIKE 'Client%' OR summary LIKE 'Site%' "
                                               "OR summary LIKE 'Moved%' ORDER BY id DESC LIMIT 25")]
+        fields = hxgroups.field_defs(c, 'client')   # HX CUSTOM FIELDS 1.1
+        values = hxgroups.client_values(c)
     known = sorted({d['name'] for d in devs} | {h for h in m}, key=str.upper)
     devices = {}
     for h in known:
         cl, st = m.get(h.upper(), (DEFAULT, None))
         devices[h] = {'client': cl, 'site': st, 'enrolled': any(d['name'].upper() == h.upper() for d in devs)}
     for cl in clients:
+        cl['fields'] = values.get(cl['id'], {})
         cl['devices'] = sum(1 for v in devices.values() if v['client'] == cl['id'])
         cl['sites'] = [dict(s, devices=sum(1 for v in devices.values() if v['site'] == s['id'])) for s in sites if s['client'] == cl['id']]
     if only is not None:
         clients = [cl for cl in clients if cl['id'] in only]
         devices = {h: v for h, v in devices.items() if v['client'] in only}
         changes = []
-    return {'schema': 1, 'default': DEFAULT, 'clients': clients, 'devices': devices, 'changes': changes}
+    return {'schema': 1, 'default': DEFAULT, 'clients': clients, 'devices': devices, 'changes': changes, 'fields': fields}
 
 
 def names():
@@ -183,9 +187,15 @@ def apply(action, d, actor):
             need(d.get('confirm') == cl['name'], 'Type the client name to confirm')
             n = c.execute('SELECT count(*) FROM client_devices WHERE client=?', (cl['id'],)).fetchone()[0]
             c.execute('DELETE FROM client_devices WHERE client=?', (cl['id'],))   # its devices fall back to Default
+            c.execute('DELETE FROM client_field_values WHERE client=?', (cl['id'],))
             c.execute('DELETE FROM clients WHERE id=?', (cl['id'],))
             hxgroups.log(c, actor, 'Client %s deleted; %d devices moved to Default' % (cl['name'], n))
             return {'ok': True, 'moved': n}
+        if action == 'fields_set':   # HX CUSTOM FIELDS 1.1: the client's own custom field values
+            cl = _client(c, d.get('id'))
+            hxgroups.set_values(c, 'client', cl['id'], d.get('values'), actor)
+            hxgroups.log(c, actor, 'Client %s: custom fields changed' % cl['name'])
+            return {'ok': True}
         if action == 'site_save':
             name = label(d.get('name'), 60, 'Site name')
             notes = label(d.get('notes') or '', 300, 'Notes', empty=True)

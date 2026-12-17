@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · Script Library</title><link rel="stylesheet" href="scripts.css?v=1.1.0"><script defer src="scripts.js?v=1.2.0"></script><script defer src="vault.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="scripts"></script></head><body><!-- HX SCRIPT LIBRARY 1.1.0 -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · Script Library</title><link rel="stylesheet" href="scripts.css?v=1.1.0"><script defer src="scripts.js?v=1.2.1"></script><script defer src="vault.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="scripts"></script></head><body><!-- HX SCRIPT LIBRARY 1.1.0 -->
 <main>
-<header><div><small>REMOTE MANAGEMENT</small><h1>Script Library</h1><p>Save PowerShell and Bash scripts with typed parameters and run them on one device or many. Windows scripts run as SYSTEM through the HyperX agent, Linux scripts as root over the managed SSH trust. Every saved change is a new version you can compare, run or restore. Every run is kept with its output, summarised across devices and written to the remote session audit. Scripts use vault secrets as <code>$HX_SECRET_NAME</code> (Bash) or <code>$env:HX_SECRET_NAME</code> (PowerShell).</p></div>
+<header><div><small>REMOTE MANAGEMENT</small><h1>Script Library</h1><p>Save PowerShell and Bash scripts with typed parameters and run them on one device or many. Windows scripts run as SYSTEM through the HyperX agent, Linux scripts as root over the managed SSH trust, macOS scripts (Bash) as root through the HyperX agent. Every saved change is a new version you can compare, run or restore. Every run is kept with its output, summarised across devices and written to the remote session audit. Scripts use vault secrets as <code>$HX_SECRET_NAME</code> (Bash) or <code>$env:HX_SECRET_NAME</code> (PowerShell).</p></div>
 <nav class="tabs" role="tablist"><button type="button" role="tab" data-tab="scripts" aria-selected="true">Scripts</button><button type="button" role="tab" data-tab="starter" aria-selected="false">Starter scripts</button><button type="button" role="tab" data-tab="groups" aria-selected="false">Host groups</button><button type="button" role="tab" data-tab="history" aria-selected="false">Run history</button><button type="button" role="tab" data-tab="secrets" aria-selected="false" data-hx-change>Secrets</button><button type="button" id="refresh" class="ghost" title="Refresh">↻</button></nav></header>
 <p id="msg" role="status"></p>
 
@@ -8,7 +8,7 @@
  <div class="panel list"><div class="row"><input id="s-search" type="search" placeholder="Find a script" autocomplete="off" aria-label="Find a script"><button type="button" id="s-new">New</button></div><ul id="s-list" class="items"></ul><p id="s-empty" class="muted" hidden>No scripts yet. Choose <b>New</b> to add one.</p></div>
  <div class="stack">
   <form id="s-form" class="panel" autocomplete="off"><div class="row head"><h2 id="s-title">New script</h2><span id="s-meta" class="muted"></span></div>
-   <div class="row"><label class="grow">Name<input id="s-name" maxlength="80" required placeholder="e.g. Restart print spooler"></label><label>Language<select id="s-shell"><option value="powershell">PowerShell (Windows)</option><option value="bash">Bash (Linux)</option></select></label></div>
+   <div class="row"><label class="grow">Name<input id="s-name" maxlength="80" required placeholder="e.g. Restart print spooler"></label><label>Language<select id="s-shell"><option value="powershell">PowerShell (Windows)</option><option value="bash">Bash (Linux and macOS)</option></select></label></div>
    <div class="row"><label class="grow">Description<input id="s-desc" maxlength="500" placeholder="What it does, when to use it"></label><label>Category<input id="s-cat" maxlength="40" list="s-cats" placeholder="e.g. Disk"></label><datalist id="s-cats"></datalist></div>
    <fieldset id="s-params" class="params"><legend>Parameters</legend>
     <div id="p-list" class="plist"></div>
@@ -42,7 +42,7 @@
 </section>
 
 <section id="tab-groups" class="cols" hidden>
- <div class="panel list"><div class="row"><h2 class="grow">Host groups</h2><button type="button" id="g-new">New</button></div><ul id="g-list" class="items"></ul><p class="muted">Built in: <b>All Windows</b> and <b>All Linux</b> (every enrolled device of that platform).</p></div>
+ <div class="panel list"><div class="row"><h2 class="grow">Host groups</h2><button type="button" id="g-new">New</button></div><ul id="g-list" class="items"></ul><p class="muted">Built in: <b>All Windows</b>, <b>All Linux</b> and <b>All macOS</b> (every enrolled device of that platform).</p></div>
  <form id="g-form" class="panel" autocomplete="off"><div class="row head"><h2 id="g-title">New group</h2><span id="g-meta" class="muted"></span></div>
   <label>Name<input id="g-name" maxlength="60" required placeholder="e.g. File servers"></label>
   <div class="row"><input id="g-filter" type="search" placeholder="Filter devices" aria-label="Filter devices"><span id="g-count" class="muted push"></span></div>

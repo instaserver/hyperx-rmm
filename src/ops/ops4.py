@@ -605,13 +605,22 @@ def inventory_search(q):
 # HX CLIENTS 1.0: what a role limited to clients may read (filtered to its devices); everything else is refused.
 CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/api/checks','/api/vulnerabilities','/api/inventory',
                '/api/inventory/host','/api/inventory/search','/api/groups','/api/docs','/api/docs/counts','/api/docs/file','/api/history',
-               '/api/device-history','/api/alerts','/api/help','/api/help/screenshot','/api/lifecycle','/api/lifecycle/device','/api/psa')
+               '/api/device-history','/api/alerts','/api/help','/api/help/screenshot','/api/lifecycle','/api/lifecycle/device','/api/psa',
+               '/api/itdocs','/api/itdocs/search')
 HOST_ROUTES={'/api/help/screenshot':'host','/api/lifecycle/device':'host','/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
 CLIENT_KINDS={'/api/status':'status','/api/agent-fleet':'fleet','/api/posture':'posture','/api/checks':'checks','/api/vulnerabilities':'vulnerabilities'}
 FILES['/clients.js']=('clients.js','application/javascript; charset=utf-8'); FILES['/clients.css']=('clients.css','text/css; charset=utf-8')
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
 # HX PSA 1.0: tickets, time entries, SLA timers and the per-client billing summary (src/common/hxpsa.py).
 FILES['/psa.js']=('psa.js','application/javascript; charset=utf-8'); FILES['/psa.css']=('psa.css','text/css; charset=utf-8')
+# HX IT DOCS 1.0: knowledge base, client documents, checklists and the password vault (src/common/hxitdocs.py).
+FILES['/itdocs.js']=('itdocs.js','application/javascript; charset=utf-8'); FILES['/itdocs.css']=('itdocs.css','text/css; charset=utf-8')
+def itdocs_scopes(who):
+    # The person's Scope for each IT documentation permission (None: not held), so the page marks what they may do.
+    import hxitdocs, hxrbac
+    if not who: return {}
+    s=hxitdocs.scope_of(who)
+    return {k:(s if hxrbac.can(who,p,hxrbac.STOP) else None) for k,p in (('docs','itdocs'),('reveal','passwords'),('edit','passwords.edit'))}
 def psa_billing_allowed(session):
     # The billing summary shows rates and amounts for every client: not for roles limited to clients or device groups.
     import hxrbac
@@ -746,6 +755,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxpsa.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Tickets store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def itdocs_post(self,actor):
+        # HX IT DOCS 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site). hxrbac let
+        # the request through on IT documentation, Reveal passwords or Manage passwords; hxitdocs checks the item's
+        # client and device against the role, and a reveal is audited (and confirmed) before the value is returned.
+        import hxitdocs
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-ITDocs')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=262144
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body={k:v for k,v in data.items() if k not in ('password','body','notes','steps')} # HX RMM AUDIT 1.0.0: never the password, nor long text
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxitdocs.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'),hxitdocs.scope_of(actor))
+        except hxitdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'IT documentation store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def incidents_post(self,actor):
         # HX SMART ALERTING 1.0: acknowledge an open Sentinel incident (hxcorrelate). Same-origin JSON only.
         import hxcorrelate
@@ -859,6 +883,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/psa': self.psa_post(actor); return # HX PSA 1.0
+        if self.path=='/api/itdocs': self.itdocs_post(actor); return # HX IT DOCS 1.0
         if self.path=='/api/policies': self.policies_post(actor); return # HX POLICIES 1.0
         if self.path=='/api/incidents': self.incidents_post(actor); return # HX SMART ALERTING 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
@@ -893,6 +918,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 d.update(user=(who or {}).get('user',''),can_work=bool(who) and hxrbac.can(who,'tickets',hxrbac.STOP),can_settings=bool(who) and hxrbac.can(who,'settings'),
                          can_billing=local or psa_billing_allowed(who),is_admin=bool(who) and hxrbac.is_admin(who))
                 raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/itdocs': # HX IT DOCS 1.0: what this person sees (never a password); the switcher narrows it too
+                import hxitdocs, hxrbac
+                q=urllib.parse.parse_qs(u.query); who=None if local else ops_identity(self.headers)
+                one=lambda k: int(q.get(k,[''])[0]) if q.get(k,[''])[0].isdigit() else None
+                d=hxitdocs.snapshot(clients=None if view.all else set(view.clients or []),article=one('article'),run=one('run'),**itdocs_scopes(who))
+                d.update(user=(who or {}).get('user',''),can_docs=bool(who) and hxrbac.can(who,'itdocs',hxrbac.STOP),
+                         can_reveal=bool(who) and hxrbac.can(who,'passwords',hxrbac.STOP),can_edit_passwords=bool(who) and hxrbac.can(who,'passwords.edit',hxrbac.STOP),
+                         reveal_approval=bool(who) and hxrbac.needs_approval(who,'passwords'),whole=not who or hxitdocs.scope_of(who).whole)
+                raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/itdocs/search': # HX IT DOCS 1.0: articles containing every word
+                import hxitdocs
+                q=urllib.parse.parse_qs(u.query).get('q',[''])[0][:200]
+                raw=json.dumps({'query':q,'articles':hxitdocs.search(q,None if view.all else set(view.clients or []))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/psa/billing': # HX PSA 1.0: JSON, or CSV with format=csv
                 import hxpsa
                 if not local and not psa_billing_allowed(ops_identity(self.headers)): self.lifecycle_reply({'error':'The billing summary is not available to a role limited to clients or device groups'},403); return
@@ -989,7 +1027,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path in FILES:
                 f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
             else: self.send_error(404); return
-            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies','/api/psa','/api/psa/billing'): # HX POLICIES 1.0: server-wide settings, not device data; HX PSA 1.0: hxpsa filters by client itself
+            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies','/api/psa','/api/psa/billing','/api/itdocs','/api/itdocs/search'): # HX POLICIES 1.0: server-wide settings, not device data; HX PSA 1.0: hxpsa filters by client itself; HX IT DOCS 1.0: so does hxitdocs
                 raw=json.dumps(hxclients.restrict(json.loads(raw),view,CLIENT_KINDS.get(u.path)),allow_nan=False).encode()
         except (ValueError,TypeError): self.send_error(400 if u.path in ('/api/history','/api/device-history') else 503); return
         except Exception: self.send_error(503); return

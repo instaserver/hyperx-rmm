@@ -1,4 +1,6 @@
 /* HX DEVICE GROUPS 1.0.0: tags, static and dynamic device groups, custom fields.
+ * HX CUSTOM FIELDS 1.1: fields for clients as well as devices (values on Clients & sites), rules on client fields,
+ * "Scripts may write", and the device's client fields shown read-only on its page.
  * Devices › Groups & tags (#groups) manages them; All devices gets group and tag filters and a Tags column; the device
  * page gets a "Tags, groups & custom fields" panel. Data: GET /api/groups (hxgroups.snapshot), changes: POST /api/groups.
  * Read-only users see everything and get no change controls (the server refuses their changes anyway). Change controls
@@ -31,7 +33,9 @@ const groupById = id => S && S.groups.find(g => g.id === id);
 const info = name => (S && S.devices[name]) || {tags: [], groups: [], fields: {}};
 const tagColor = name => (S && S.tags.find(t => t.name.toLowerCase() === String(name).toLowerCase()) || {}).color || 'slate';
 const chip = (name, extra) => h('span', {class: 'gx-chip gx-c-' + tagColor(name), title: 'Tag'}, name, extra);
-const fieldName = f => f.startsWith('field:') ? ((S.fields.find(x => x.key === f.slice(6)) || {}).label || f.slice(6)) : BASE_NAMES[f] || f;
+const clientFields = () => (S && S.client_fields) || [];
+const fieldName = f => f.startsWith('field:') ? ((S.fields.find(x => x.key === f.slice(6)) || {}).label || f.slice(6))
+ : f.startsWith('client_field:') ? 'Client field ' + ((clientFields().find(x => x.key === f.slice(13)) || {}).label || f.slice(13)) : BASE_NAMES[f] || f;
 function ruleText(rules) {
  if (!rules) return '';
  return rules.conditions.map(c => {
@@ -185,6 +189,14 @@ function renderDevice(force) {
    fieldsBox.append(form, edit);
   }
  }
+ // HX CUSTOM FIELDS 1.1: the client's fields, filled in on Clients & sites
+ const C = window.hxClients && window.hxClients.data, where = C && C.devices && C.devices[name];
+ const cl = where && C.clients.find(x => x.id === where.client);
+ if (cl && clientFields().length) {
+  const dl = h('dl', {class: 'hd-info gx-fields'});
+  for (const f of clientFields()) dl.append(h('dt', {text: f.label}), h('dd', {text: fieldValue(f, (cl.fields || {})[f.key])}));
+  fieldsBox = h('div', {}, fieldsBox, h('h4', {class: 'gx-sub-head', text: 'From client ' + cl.name}), dl);
+ }
  box.replaceChildren(
   h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Tags, groups & custom fields'}), h('p', {text: 'Groups decide where other features (patching, scripts) can be pointed. Rule-based groups update by themselves.'})), msg),
   h('div', {class: 'gx-device-grid'},
@@ -197,12 +209,14 @@ function renderDevice(force) {
 function condRow(c, onchange) {
  const fieldSel = h('select', {'aria-label': 'What to compare'},
   ...Object.entries(BASE_NAMES).map(([v, l]) => h('option', {value: v, text: l})),
-  ...S.fields.map(f => h('option', {value: 'field:' + f.key, text: 'Custom field: ' + f.label})));
+  ...S.fields.map(f => h('option', {value: 'field:' + f.key, text: 'Custom field: ' + f.label})),
+  ...clientFields().map(f => h('option', {value: 'client_field:' + f.key, text: 'Client field: ' + f.label})));
  fieldSel.value = c.field;
  const opSel = h('select', {'aria-label': 'Comparison'}), valBox = h('span', {class: 'gx-val'});
  const row = h('div', {class: 'gx-cond'}, fieldSel, opSel, valBox, h('button', {type: 'button', class: 'gx-x', title: 'Remove condition', 'aria-label': 'Remove condition', text: '×', onclick: () => { row.remove(); onchange(); }}));
  function fill(keepValue) {
-  const f = fieldSel.value, base = f.startsWith('field:') ? 'field' : f, def = base === 'field' ? S.fields.find(x => 'field:' + x.key === f) : null;
+  const f = fieldSel.value, base = f.startsWith('field:') ? 'field' : f.startsWith('client_field:') ? 'client_field' : f;
+  const def = base === 'field' ? S.fields.find(x => 'field:' + x.key === f) : base === 'client_field' ? clientFields().find(x => 'client_field:' + x.key === f) : null;
   let ops = S.ops[base] || [];
   if (def && def.type !== 'number') ops = ops.filter(o => o !== 'gt' && o !== 'lt');
   if (def && (def.type === 'choice' || def.type === 'yesno')) ops = ops.filter(o => o !== 'contains');
@@ -335,8 +349,9 @@ function tagsPanel(admin) {
 }
 function fieldsPanel(admin) {
  const msg = h('span', {class: 'gx-msg', role: 'status'});
- const rows = S.fields.map(f => h('tr', {},
-  h('td', {}, h('strong', {text: f.label}), h('small', {class: 'gx-sub', text: f.key})),
+ const rows = [...S.fields, ...clientFields()].map(f => h('tr', {},
+  h('td', {}, h('strong', {text: f.label}), h('small', {class: 'gx-sub', text: (f.scope === 'client' ? 'HX_CLIENT_FIELD_' : 'HX_FIELD_') + f.key})),
+  h('td', {}, f.scope === 'client' ? 'Per client' : 'Per device', f.scripts_write ? h('small', {class: 'gx-sub', text: 'Scripts may write'}) : null),
   h('td', {text: TYPE_NAMES[f.type] || f.type}),
   h('td', {class: 'gx-rule', text: f.type === 'choice' ? f.choices.join(', ') : ''}),
   admin ? h('td', {class: 'gx-rowact', 'data-hx-change': true},
@@ -348,21 +363,26 @@ function fieldsPanel(admin) {
   const key = h('input', {type: 'text', maxlength: 32, placeholder: 'Key, e.g. site', pattern: '[a-z][a-z0-9_]*', 'aria-label': 'Field key', title: 'Lower-case letters, digits and _; other features use it to read the value'});
   const type = h('select', {'aria-label': 'Field type'}, ...Object.entries(TYPE_NAMES).map(([v, l]) => h('option', {value: v, text: l})));
   const choices = h('input', {type: 'text', placeholder: 'Main office, Branch', 'aria-label': 'Choices, separated by commas', hidden: true});
+  const scope = h('select', {'aria-label': 'Field for', title: 'A device field holds one value per device; a client field one value per client'},
+   h('option', {value: 'device', text: 'Per device'}), h('option', {value: 'client', text: 'Per client'}));
+  const write = h('input', {type: 'checkbox', 'aria-label': 'Scripts may write this field'});
+  const writeLabel = h('label', {class: 'gx-check', title: 'Script Library scripts may set this field by printing HX_FIELD key=value'}, write, ' Scripts may write');
   let auto = true, existing = false;
   const submit = h('button', {type: 'submit', class: 'button', text: 'Add field'});
   label.addEventListener('input', () => { if (auto && !existing) key.value = label.value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 32); });
   key.addEventListener('input', () => { auto = false; });
   type.addEventListener('change', () => { choices.hidden = type.value !== 'choice'; });
-  fill = f => { existing = true; label.value = f.label; key.value = f.key; key.readOnly = true; type.value = f.type; type.disabled = true; choices.value = f.choices.join(', '); choices.hidden = f.type !== 'choice'; submit.textContent = 'Save field'; label.focus(); };
-  form = h('form', {class: 'gx-inline gx-fieldnew', 'data-hx-change': true}, label, key, type, choices, submit,
-   h('button', {type: 'button', class: 'button secondary', text: 'Clear', onclick: () => { existing = false; auto = true; key.readOnly = false; type.disabled = false; form.reset(); choices.hidden = true; submit.textContent = 'Add field'; }}));
+  fill = f => { existing = true; label.value = f.label; key.value = f.key; key.readOnly = true; type.value = f.type; type.disabled = true; scope.value = f.scope || 'device'; scope.disabled = true; write.checked = !!f.scripts_write; choices.value = f.choices.join(', '); choices.hidden = f.type !== 'choice'; submit.textContent = 'Save field'; label.focus(); };
+  form = h('form', {class: 'gx-inline gx-fieldnew', 'data-hx-change': true}, label, key, scope, type, choices, writeLabel, submit,
+   h('button', {type: 'button', class: 'button secondary', text: 'Clear', onclick: () => { existing = false; auto = true; key.readOnly = false; type.disabled = false; scope.disabled = false; form.reset(); choices.hidden = true; submit.textContent = 'Add field'; }}));
   form.addEventListener('submit', e => {
    e.preventDefault();
-   act(msg, {action: 'field_save', key: key.value.trim(), label: label.value, type: type.value, choices: type.value === 'choice' ? choices.value.split(',').map(x => x.trim()).filter(Boolean) : []});
+   act(msg, {action: 'field_save', key: key.value.trim(), label: label.value, type: type.value, scope: scope.value, scripts_write: write.checked,
+    choices: type.value === 'choice' ? choices.value.split(',').map(x => x.trim()).filter(Boolean) : []});
   });
  }
  return h('article', {class: 'panel gx-panel'},
-  h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Custom fields'}), h('p', {text: 'Your own details per device, such as site, owner, warranty end or rack position. Fill them in on each device page; rule-based groups can use them.'})), msg),
+  h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Custom fields'}), h('p', {text: 'Your own details per device (owner, warranty end, rack position) or per client (contract tier, backup window). Fill device fields in on each device page and client fields on Clients & sites. Rule-based groups, scripts and the Custom fields report use them.'})), msg),
   form,
   rows.length ? h('table', {class: 'gx-table'}, h('tbody', {}, ...rows)) : h('p', {class: 'gx-none', text: 'No custom fields yet.'}));
 }
@@ -396,6 +416,7 @@ function onRoute() {
 window.hxGroups = {match, cell, get data() { return S; }, reload: load};
 function init() {
  window.addEventListener('hashchange', onRoute);
+ window.addEventListener('hx-clients', () => { if (deviceName()) renderDevice(); }); // HX CUSTOM FIELDS 1.1: client fields on the device page
  window.addEventListener('hx-role', () => { if (deviceName()) renderDevice(true); if (location.hash === '#groups') renderPage(true); renderFilters(); });
  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
  setInterval(() => { if (!document.hidden && (location.hash === '#groups' || /^#agents/.test(location.hash) || deviceName())) load(); }, 30000);
