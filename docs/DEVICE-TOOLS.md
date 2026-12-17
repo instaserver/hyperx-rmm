@@ -14,6 +14,8 @@ desktop, and without disturbing the person who is signed in.
 
 Bigger files: use the [remote desktop's file transfer](REMOTE-ACCESS.md) on Windows, or the terminal.
 
+![Remote tools: the Files tab on a Windows device](assets/screenshot-remote-tools.png)
+
 ## How it reaches the device
 
 Remote tools use the same two paths as the terminal and the [Script Library](REMOTE-ACCESS.md), so nothing new is

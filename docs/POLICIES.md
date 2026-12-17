@@ -6,6 +6,8 @@ assign them, instead of changing every device. A **maintenance window** mutes al
 Open **Administration › Policies & maintenance**. Everyone who sees every client can read the page; changes need
 the **Settings** permission (Administrators have it). Roles limited to clients do not see the page.
 
+![Policies & maintenance: four policies and two maintenance windows](assets/screenshot-policies.png)
+
 ## What a policy sets
 
 | Section | What it does | Without a policy |

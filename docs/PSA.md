@@ -35,6 +35,8 @@ from incidents and vulnerability findings. When the conversation with the custom
 here too and put the external number (for example `OPS-12`) in **External ticket**: the time you log still adds up per
 client, and the number is in the billing CSV.
 
+![Tickets & time with SLA timers per ticket](assets/screenshot-tickets.png)
+
 ## SLA timers
 
 Every ticket has two timers:
