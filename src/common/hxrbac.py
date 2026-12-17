@@ -43,6 +43,9 @@ PERMISSIONS = {
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
+    # HX PSA 1.0: a device permission so that a role limited to clients can work its own clients' tickets; hxpsa checks
+    # the ticket's client and device against the role (the request names a ticket, not devices).
+    'tickets': ('Tickets and time', 'device', 'Open and work tickets, change their status and log time'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
     'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
@@ -386,6 +389,11 @@ def classify(service, path, body=None, query=None):
             return 'settings', []
         if path.startswith('/api/reports'):   # report schedules e-mail data about every device: Settings, like notifications
             return 'settings', []
+        if path.startswith('/api/psa'):   # HX PSA 1.0: SLA plans, rates and billing settings are server-wide
+            import hxpsa
+            if body.get('action') in hxpsa.SETTINGS_ACTIONS:
+                return 'settings', []
+            return 'tickets', STOP
         return 'settings', []
     if service == 'identity':
         return 'admin', []

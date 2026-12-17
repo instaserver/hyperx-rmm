@@ -56,6 +56,11 @@ switch between their own clients.
 - **SIEM export** adds the device's client to every event about a device (`cs6Label=client` in CEF, `client` in
   JSON), so the SIEM can route events per customer. Nothing is added on a server with one client.
 
+## Tickets and billing per client
+
+Workspace › Tickets keeps tickets, time and SLA timers per client, with a monthly billing summary per client. A role
+limited to clients sees and works only its own clients' tickets. See [PSA.md](PSA.md).
+
 ## Where it is stored
 
 Clients, sites and assignments live in the device groups database,

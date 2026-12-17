@@ -158,6 +158,7 @@ for web remote desktop with an RDP session open.
 | 🧩 **Enterprise integrations** | Optional: audit and security events to a SIEM (CEF or JSON over syslog), tickets in Jira, ServiceNow, Zendesk or a webhook from incidents and vulnerabilities, read-only Intune and Entra ID sync that flags unmanaged devices |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
+| 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
@@ -221,6 +222,7 @@ to take over if the first one is lost.
 | 🔒 **Isolation enforced by the server** | A role limited to clients sees and acts on only those clients' devices on every page, with totals and scores counted from them alone; whole-server pages are refused by the server, not just hidden |
 | 🔀 **Client switcher** | Pick a client in the header and every page narrows to its devices |
 | 🔗 **Per-client everything** | API tokens, webhooks, scheduled reports and SIEM routing scoped to one client |
+| 🎫 **Tickets, time and SLAs** | Built-in tickets per client with time entries, response and resolution timers (round the clock or business hours, paused while waiting on the customer), and a monthly billing summary per client with contract hours and CSV export ([details](docs/PSA.md)) |
 | 🛟 **Warm standby** | A second server restores the encrypted self-backup every hour, shows how far behind it is and alerts when it falls behind. Failover is a `promote` that a person runs, never automatic ([details](docs/HIGH-AVAILABILITY.md)) |
 | 📇 **Fallback server addresses** | Agents carry a list of addresses and move to the standby on their own, accepting only a server with the same pinned host key |
 | 🛰️ **Agent relays** | One Linux agent at a remote site carries the site's agents over a single outbound TLS link. It never sees inside the connections and reaches the server only as the agent account |
@@ -469,6 +471,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
 - [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
 - [Clients and sites (multi-tenancy)](docs/CLIENTS.md)
+- [Tickets, time and SLAs](docs/PSA.md)
 - [High availability: warm standby, fallback servers and agent relays](docs/HIGH-AVAILABILITY.md)
 - [Scheduled PDF and CSV reports](docs/REPORTS.md)
 - [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)
