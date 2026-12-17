@@ -4,6 +4,7 @@
  *   Patches    GET /updates/command/patches/api/state  (Patch management; this device's row)
  *   Security   GET /api/vulnerabilities, /api/posture, /api/checks (this device's findings)
  *   Activity   GET /updates/api/audit?q=NAME           (Audit log records that name the device)
+ * Summary tab: a Policy card from GET /api/policies (devices[HOST]); hidden when that route does not exist.
  * Read-only: every change is still made on its own page, which each tab links to. Data loads only while its tab is open. */
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
@@ -107,13 +108,29 @@ async function activity(name,box){
   table(['When','Who','Service','Action','Result'],ev.slice(0,100).map(r=>[new Date(r.ts).toLocaleString(),r.actor,r.service,r.action+(r.target&&String(r.target).toUpperCase()!==name.toUpperCase()?' · '+r.target:''),r.result==='ok'?pill('healthy','OK'):pill('warning',r.result)]),'No recorded activity for this device in the last 90 days.'),
   link('Audit log','#audit')));}
 
+// ---------------------------------------------------------------- Policy (Summary tab; needs the Policies backend)
+async function policy(){const box=$('hdx-policy'),name=host();if(!box)return;if(!name){box.hidden=true;return;}
+ let S;try{S=await once('pol',()=>getJSON('/api/policies'));}catch(e){box.hidden=true;return;}
+ const devs=S.devices||{},key=Object.keys(devs).find(k=>k.toUpperCase()===name.toUpperCase()),d=key&&devs[key];
+ const pname=id=>((S.policies||[]).find(p=>p.id===id)||{}).name||String(id),chan=k=>((S.channels||[]).find(c=>c.key===k)||{}).label||k;if(!d){box.hidden=true;return;}
+ const wins=new Map((S.windows||[]).map(w=>[w.id,w])),open=(d.maintenance||[]).map(id=>wins.get(id)).filter(Boolean);
+ const mons=Object.entries(d.monitors||{}).filter(([,m])=>m&&m.policy!=null);const cat=S.monitors||{};
+ const label=k=>{const c=Array.isArray(cat)?cat.find(x=>x.key===k):cat[k];return (c&&c.label)||k;};
+ const lv={all:'Every device',client:'Client',site:'Site',group:'Group'};
+ const a=card('Policy',(d.policies||[]).length?'Policies that apply to this device':'No policy applies to this device: the server-wide thresholds are used',
+  (d.policies||[]).length?table(['Policy','Applies through'],d.policies.map(p=>[p.name,(lv[p.level]||p.level)+(p.via?' · '+p.via:'')])):null,
+  open.length?n('p','hdx-maint','In a maintenance window now: '+open.map(w=>w.name+(w.ends?' until '+when(w.ends):'')).join(', ')):null,
+  add(n('div','hdx-stats'),stat('Patch ring',d.ring&&d.ring.value?d.ring.value:'Not set'),stat('Thresholds changed by policy',String(mons.length)),stat('Alerts go to',d.routing&&d.routing.channels?d.routing.channels.map(chan).join(', ')||'No channel':'Default channels')),
+  mons.length?table(['Monitor','Severity','Value','Policy'],mons.map(([k,m])=>[label(k),m.severity,m.value??'—',pname(m.policy)])):null,
+  link('Policies','#policies'));
+ box.hidden=false;box.replaceChildren(a);}
 const LOAD={software,patches,security,activity};
 async function refresh(force){const t=active(),name=host();if(!t||!name)return;const box=panel(t);if(!box)return;
  if(force)cache.clear();const my=++seq;if(box.dataset.for!==name+'/'+t){box.dataset.for=name+'/'+t;box.replaceChildren(note('Loading…'));}
  try{const tmp=n('div');await LOAD[t](name,tmp);if(my===seq&&host()===name&&active()===t)box.replaceChildren(...tmp.childNodes);}
  catch(e){if(my===seq)box.replaceChildren(note(e.message,'hd-bad'));}}
-document.addEventListener('click',e=>{if(e.target.closest('#device [data-hd-tab]'))setTimeout(()=>refresh(false),0);if(e.target.closest('#hd-refresh'))setTimeout(()=>refresh(true),0);});
-window.addEventListener('hashchange',()=>setTimeout(()=>refresh(false),0));
+document.addEventListener('click',e=>{if(e.target.closest('#device [data-hd-tab]'))setTimeout(()=>refresh(false),0);if(e.target.closest('#hd-refresh'))setTimeout(()=>{refresh(true);policy();},0);});
+window.addEventListener('hashchange',()=>setTimeout(()=>{refresh(false);policy();},0));
 setInterval(()=>{if(!document.hidden&&active())refresh(false);},60000);
-setTimeout(()=>refresh(false),0);
+setTimeout(()=>{refresh(false);policy();},0);
 })();

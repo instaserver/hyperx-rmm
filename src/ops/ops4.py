@@ -508,7 +508,7 @@ FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
 for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
 for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
-FILES['/layout.js']=('layout.js','application/javascript; charset=utf-8'); FILES['/devicehub.js']=('devicehub.js','application/javascript; charset=utf-8'); FILES['/layout.css']=('layout.css','text/css; charset=utf-8')  # HX RMM LAYOUT 2.0
+FILES['/layout.js']=('layout.js','application/javascript; charset=utf-8'); FILES['/devicehub.js']=('devicehub.js','application/javascript; charset=utf-8'); FILES['/dashboard.js']=('dashboard.js','application/javascript; charset=utf-8'); FILES['/alertcenter.js']=('alertcenter.js','application/javascript; charset=utf-8'); FILES['/layout.css']=('layout.css','text/css; charset=utf-8')  # HX RMM LAYOUT 2.0
 # HX DEVICE GROUPS 1.0.0: tags, static and dynamic device groups, custom fields (src/common/hxgroups.py).
 FILES['/groups.js']=('groups.js','application/javascript; charset=utf-8')
 FILES['/groups.css']=('groups.css','text/css; charset=utf-8')

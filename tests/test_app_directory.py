@@ -134,5 +134,17 @@ class Web(unittest.TestCase):
         self.assertNotIn("method:'POST'", js); self.assertNotIn('innerHTML', js); self.assertNotIn('eval(', js)
         self.assertFalse(re.search(r"fetch\('https?:", js + (WEB / 'layout.js').read_text()))
 
+    def test_alerts_and_dashboard(self):
+        html = (WEB / 'index.html').read_text(); ops = (ROOT / 'src' / 'ops' / 'ops4.py').read_text()
+        self.assertIn('<a href="#alerts" data-tab="alerts">', html); self.assertIn('<section id="alerts" class="page" hidden>', html)
+        self.assertIn('data-hd-tab="alerts"', html); self.assertIn('<div id="hdx-policy" hidden>', html)
+        for f in ('alertcenter.js', 'dashboard.js'):
+            self.assertIn(f"'/{f}'", ops); self.assertIn(f'/{f}?v=', html)
+            js = (WEB / f).read_text(); self.assertNotIn('innerHTML', js); self.assertNotIn('eval(', js)
+        ac = (WEB / 'alertcenter.js').read_text()
+        # acknowledge goes only to the incidents API, with its request guard; Read-only users get no button
+        self.assertEqual(ac.count("method:'POST'"), 1); self.assertIn("'X-HX-Incidents':'1'", ac); self.assertIn('hxReadOnly', ac)
+        self.assertIn('window.hxDashboard(fr)', (WEB / 'app.js').read_text())
+
 if __name__ == '__main__':
     unittest.main()
