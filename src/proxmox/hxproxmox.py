@@ -1452,6 +1452,8 @@ def handle(d, peer_uid):
         return migrate_guest(d, peer_uid, actor)
     if a == 'features':
         return features_now()
+    if a == 'health':
+        return HEALTH.report(d.get('force') is True)
     if a == 'pbs_setup':
         return pbs_setup(d, actor)
     if a == 'pbs_forget':
@@ -1610,8 +1612,8 @@ def cli(argv):
     return 1 if r.get('error') else 0
 
 
-def _load_guest():
-    spec = importlib.util.spec_from_file_location('hxguest', pathlib.Path(__file__).resolve().with_name('hxguest.py'))
+def _load_guest(name='hxguest'):
+    spec = importlib.util.spec_from_file_location(name, pathlib.Path(__file__).resolve().with_name(name + '.py'))
     m = importlib.util.module_from_spec(spec)
     saved, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # no __pycache__ in /opt/hyperx-rmm/proxmox
     try:
@@ -1630,6 +1632,7 @@ class _Self:
 
 
 GUEST = _load_guest()
+HEALTH = _load_guest('hxpvehealth')  # health checks, ZFS and cluster analysis (read-only)
 
 
 if __name__ == '__main__':
