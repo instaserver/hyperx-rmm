@@ -1,0 +1,28 @@
+/* HyperX RMM Proxmox health & ZFS 1.0 */
+.ph-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.ph-areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:14px 0}
+.ph-area{padding:12px 14px;cursor:pointer;text-align:left;color:var(--text);font:inherit}
+.ph-area[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:1px}
+.ph-area b{display:block;font-size:13px}.ph-area small{color:var(--muted);font-size:11px}
+.ph-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}
+.ph-controls input[type=search]{min-width:220px;flex:1 1 220px}
+.ph-list{display:flex;flex-direction:column;gap:6px}
+.ph-item{border:1px solid var(--border);border-left:4px solid var(--tone,var(--border));border-radius:9px;background:rgba(10,32,48,.85)}
+.ph-item[data-level=ok]{--tone:var(--healthy)}.ph-item[data-level=info]{--tone:var(--accent)}
+.ph-row{display:grid;grid-template-columns:90px minmax(120px,170px) minmax(200px,1fr) minmax(120px,190px);gap:10px;align-items:center;padding:9px 12px;cursor:pointer;list-style:none}
+.ph-row::-webkit-details-marker{display:none}
+.ph-sev{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tone)}
+.ph-subject{font-weight:650;overflow-wrap:anywhere}.ph-title{overflow-wrap:anywhere}.ph-areaname{color:var(--muted);font-size:12px}
+.ph-detail{padding:0 14px 12px;display:grid;gap:8px}.ph-detail p{font-size:13px}
+.ph-fix{border:1px solid #2d647c;border-radius:8px;padding:9px 12px;background:#0b2434}.ph-fix h4{margin:0 0 4px;font-size:12px;color:#c9f5ff}
+.ph-nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.ph-nodes .card{padding:12px 14px}
+.zf-pool{padding:14px 16px;margin-bottom:12px}
+.zf-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.zf-head h3{margin:0;font-size:16px}
+.zf-meta{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:8px 0}
+.zf-meta b{color:var(--text)}
+.zf-tree td:first-child{font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+.zf-tree table{min-width:520px}
+.zf-bad{color:var(--critical);font-weight:700}
+@media(max-width:850px){.ph-row{grid-template-columns:80px 1fr}.ph-areaname,.ph-subject{grid-column:2}}
