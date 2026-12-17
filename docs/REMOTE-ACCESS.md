@@ -91,14 +91,18 @@ Off on a new installation. When it is on, the person at the device must click **
   to another signed-in user's session, that user is asked too.
 - **Linux terminal**: when someone is signed in at the computer's graphical desktop, the agent shows the same
   question with `zenity` (GNOME and most desktops) or `kdialog` (KDE). Servers without a desktop have nobody to ask.
+- **Windows PowerShell**: the [HyperX Help app](HELP.md) asks the person signed in at the console (it must be turned
+  on under Help requests > Settings). Enter and Esc choose Deny. Only an answer file owned by that person's account
+  counts. Without the app running, the device "cannot show a prompt" and `unattended` decides.
 
-No answer within the timeout refuses the session. When nobody is signed in, the screen is locked or (Linux) the
-device has no dialog tool, the `unattended` setting decides: `allow` (the default) starts the session, `deny` refuses
+No answer within the timeout refuses the session. When nobody is signed in, the screen is locked or the device
+cannot show a prompt (Linux without a dialog tool, Windows without the HyperX Help app), the `unattended` setting decides: `allow` (the default) starts the session, `deny` refuses
 it. The answer is shown to the operator and written to Remote session audit and the audit log.
 
 ```bash
 sudo hxremote-session consent windows-desktop on
 sudo hxremote-session consent linux-terminal on
+sudo hxremote-session consent windows-terminal on   # PowerShell, through the HyperX Help app
 sudo hxremote-session consent timeout 45          # seconds to answer, 10-90 (default 30)
 sudo hxremote-session consent unattended deny     # refuse when nobody is there to answer
 sudo hxremote-session consent windows-desktop off

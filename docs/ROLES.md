@@ -21,6 +21,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Device commands | device | Command actions (diagnostics, inventories, service and process control, agent updates), patch scans |
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |
+| Help requests | device | Reply to, take, close and open tickets for [help requests](HELP.md) from the devices' users |
 | Deploy software | device | Install and remove library packages from the Software page, and fix app policy violations there |
 | Approve patches | server-wide | Approve or decline updates, rings, ring membership |
 | Edit scripts | server-wide | Add, change, restore and delete Script Library scripts, add starter scripts, device lists and patching actions (they run scripts). Only an Administrator can save or restore a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |

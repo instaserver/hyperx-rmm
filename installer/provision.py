@@ -26,7 +26,8 @@ MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity',
 
 # System accounts: name -> (primary group, home, shell, supplementary groups)
 GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel', 'hxaudit',
-          'hxops-groups', 'hxops-reports', 'hxops-automation', 'hxops-docs', 'hxapprovals', 'hxapi', 'hxstandby')
+          'hxops-groups', 'hxops-reports', 'hxops-automation', 'hxops-docs', 'hxapprovals', 'hxapi', 'hxstandby',
+          'hxops-help')
 USERS = {
     # hxapprovals: four-eyes approval requests; hxops-groups: read device groups for role scopes (HX RMM ROLES 1.0.0)
     'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ('hxaudit', 'hxapprovals', 'hxops-groups')),
@@ -67,6 +68,7 @@ DIRS = {
     VAR / 'reports': ('root', 'hxops-reports', 0o2770),  # report schedules (written by the dashboard, sent by root)
     VAR / 'automation': ('root', 'hxops-automation', 0o2770),  # automation workflows (dashboard and the root engine)
     VAR / 'docs': ('root', 'hxops-docs', 0o2770),     # device notes, runbooks, links, attachments (written by the dashboard)
+    VAR / 'help': ('root', 'hxops-help', 0o2770),     # help requests from the HyperX Help app (dashboard and the root timer)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
     VAR / 'approvals': ('root', 'hxapprovals', 0o2770),  # four-eyes approval requests (Command and Remote file, identity decides)
     VAR / 'audit': ('hxaudit', 'hxaudit', 0o700),
@@ -89,6 +91,8 @@ DIRS = {
     pathlib.Path('/var/lib/hxsentinel'): ('hxsentinel', 'hxsentinel', 0o755),
     pathlib.Path('/var/lib/hxsentinel/.ssh'): ('hxsentinel', 'hxsentinel', 0o700),
     pathlib.Path('/var/lib/hxsentinel/inbox'): ('hxsentinel', 'hxsentinel', 0o700),
+    pathlib.Path('/var/lib/hxsentinel/inbox/help'): ('hxsentinel', 'hxsentinel', 0o700),  # help requests waiting for hxhelp
+    pathlib.Path('/var/lib/hxsentinel/help'): ('hxsentinel', 'hxsentinel', 0o700),        # what each device's Help app shows
     LIBEXEC: ('root', 'root', 0o755),
     ETC / 'backup': ('root', 'root', 0o700),                       # self-backup key and settings
     ETC / 'webpush': ('root', 'root', 0o700),                      # browser push (VAPID) key
@@ -108,7 +112,7 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.tim
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
             'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hyperx-rmm-autofix.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
-            'hxrelay.service')
+            'hxrelay.service', 'hyperx-rmm-help.timer')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 
