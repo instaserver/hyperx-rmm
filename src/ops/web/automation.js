@@ -94,7 +94,8 @@ function actionText(a) {
 }
 function approvalText(a) {
  const p = a.params || {};
- if (a.kind === 'script') return `Run the script “${p.script_name || p.script}” on ${a.device} (time limit ${Math.round((p.timeout || 300) / 60)} min)`;
+ if (a.kind === 'script') return `Run the script “${p.script_name || p.script}”${p.version ? ' version ' + p.version : ''} on ${a.device} (time limit ${Math.round((p.timeout || 300) / 60)} min)` +
+  (p.params && Object.keys(p.params).length ? ' with ' + Object.entries(p.params).map(([k, v]) => `${k} = ${String(v).slice(0, 60)}`).join(', ') : '');
  if (a.kind === 'patch') return `Install the approved pending updates on ${a.device} (restart: ${({never: 'never', if_required: 'if required', ring: 'as its ring says'})[p.reboot] || 'never'})`;
  return `Take a Proxmox snapshot of ${a.device}`;
 }
@@ -110,7 +111,11 @@ async function callJSON(url, body, headers) {
 async function execute(a) {
  const p = a.params || {};
  if (a.kind === 'script') {
-  const j = await callJSON('/updates/remote/scripts/api/start', {script: p.script, hosts: [a.device], timeout: p.timeout || 300, confirm: true});
+  // HX SCRIPT LIBRARY 1.1.0: the run route is scripts/api/run; parameter values and a pinned version go with it.
+  const body = {script: p.script, hosts: [a.device], timeout: p.timeout || 300, confirm: true, target: ('Automation: ' + a.name).slice(0, 80)};
+  if (p.params && Object.keys(p.params).length) body.params = p.params;
+  if (p.version) body.version = p.version;
+  const j = await callJSON('/updates/remote/scripts/api/run', body);
   return 'Script run started (run ' + j.id + '); see Script Library';
  }
  if (a.kind === 'patch') {
@@ -307,8 +312,35 @@ function actionRow(a, list) {
      more.replaceChildren(h('span', {class: 'au-msg', text: 'Loading scripts…'}));
      const list = await loadScripts();
      const s = sel(list.map(x => [x.id, `${x.name} (${x.shell === 'bash' ? 'Bash' : 'PowerShell'})`]), c.script), t = sel([60, 300, 600, 1800, 3600].map(x => [x, x / 60 + ' min']), c.timeout || 300);
-     more.replaceChildren(list.length ? field('Script', s) : h('span', {class: 'au-msg au-err', text: 'No Script Library scripts yet.'}), field('Time limit', t));
-     more.get = () => ({script: s.value, script_name: (list.find(x => x.id === s.value) || {}).name || '', timeout: Number(t.value)});
+     // HX SCRIPT LIBRARY 1.1.0: the newest version or the one saved now, and a value for each of its parameters.
+     const ver = h('select', {}), vals = h('span', {class: 'au-inline'});
+     const drawScript = () => {
+      const x = list.find(y => y.id === s.value) || {params: []}, same = x.id === c.script;
+      ver.replaceChildren(h('option', {value: '', text: 'Newest version'}), ...(x.version ? [h('option', {value: same && c.version ? c.version : x.version, text: `Always version ${same && c.version ? c.version : x.version}`})] : []));
+      ver.value = same && c.version ? String(c.version) : '';
+      vals.replaceChildren(...(x.params || []).map(p => {
+       const old = same && c.params && p.name in c.params ? c.params[p.name] : p.default;
+       let f;
+       if (p.type === 'boolean') f = h('input', {type: 'checkbox'}), f.checked = old === true;
+       else if (p.type === 'choice') f = sel([...(p.required ? [] : [['', '(none)']]), ...p.choices.map(v => [v, v])], old == null ? '' : old);
+       else f = h('input', {type: p.type === 'integer' ? 'number' : 'text', value: old == null ? '' : String(old), placeholder: p.required ? 'Required' : ''});
+       f.dataset.param = p.name; f.dataset.type = p.type;
+       return field(p.label || p.name, f);
+      }));
+     };
+     s.addEventListener('change', drawScript); drawScript();
+     more.replaceChildren(list.length ? field('Script', s) : h('span', {class: 'au-msg au-err', text: 'No Script Library scripts yet.'}), field('Version', ver), field('Time limit', t), vals);
+     more.get = () => {
+      const params = {};
+      for (const f of vals.querySelectorAll('[data-param]')) {
+       if (f.dataset.type === 'boolean') params[f.dataset.param] = f.checked;
+       else if (f.value.trim() === '') continue;
+       else params[f.dataset.param] = f.dataset.type === 'integer' && /^-?\d+$/.test(f.value.trim()) ? Number(f.value.trim()) : f.value;
+      }
+      const out = {script: s.value, script_name: (list.find(x => x.id === s.value) || {}).name || '', timeout: Number(t.value), params};
+      if (ver.value) out.version = Number(ver.value);
+      return out;
+     };
     } else if (kind.value === 'patch') {
      const r = sel([['never', 'Never restart'], ['if_required', 'Restart if required'], ['ring', 'As its ring says']], c.reboot || 'never');
      more.replaceChildren(field('Restart', r)); more.get = () => ({reboot: r.value});
