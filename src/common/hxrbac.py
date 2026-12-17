@@ -412,6 +412,20 @@ def classify(service, path, body=None, query=None):
         if path.startswith('/api/proxmox'):
             return 'proxmox', []
         if path.startswith('/api/automation'):   # workflows act on devices by themselves: Settings, like other server-wide setup
+            # HX SECURITY REVIEW 1.5.0: auto-fix playbooks run Script Library scripts and restart services on devices
+            # with no other check, so writing one, turning auto-fix on and approving a playbook run are Administrator
+            # only (like a software policy with automatic enforcement).
+            act = body.get('action')
+            if act in ('playbook_save', 'autofix_switch'):
+                return 'admin', []
+            if act == 'approval_approve':
+                try:
+                    import hxautomation
+                    kind = hxautomation.approval_kind(body.get('id'))
+                except Exception:
+                    kind = None
+                if kind != 'script' and kind != 'patch' and kind != 'snapshot':
+                    return 'admin', []
             return 'settings', []
         if path.startswith('/api/incidents'):    # acknowledging a device's incident: Device commands on that device
             import hxcorrelate
