@@ -331,7 +331,18 @@ PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch
          # editing what runs, so it needs Edit scripts (HX SECURITY REVIEW 1.2.0), not only Approve patches.
          'action': 'scripts.edit', 'action_delete': 'scripts.edit',
          'scan': 'commands', 'install': 'patch.install', 'cancel': 'patch.install', 'reboot': 'restart',
-         'action_test': 'scripts', 'action_retry': 'scripts', 'action_resolve': 'scripts'}
+         'action_test': 'scripts', 'action_retry': 'scripts', 'action_resolve': 'scripts',
+         # HX APP CATALOG 1.0: application rules. A rule that approves updates by itself ("Update automatically") is
+         # Administrator only, like the Software page's automatic policies (see patch_auto_rule).
+         'app_rule': 'patch.approve', 'app_rules': 'patch.approve', 'app_custom': 'patch.approve', 'app_custom_delete': 'patch.approve'}
+
+
+def patch_auto_rule(op, body):
+    """Does this App catalog request turn on, or keep, a rule that approves application updates on its own?"""
+    if op not in ('app_rule', 'app_rules'):
+        return False
+    rules = body.get('rules') if op == 'app_rules' else [body.get('rule')]
+    return isinstance(rules, list) and any(isinstance(r, dict) and r.get('mode') == 'auto' for r in rules)
 # HX DEVICE TOOLS 1.0.0 (src/remote/device_tools.py): the actions that only look at a device.
 TOOLS = ('files', 'services', 'processes', 'events', 'registry', 'tasks')
 TOOLS_LOOK = ('list',)   # a download reads any file as root or SYSTEM (keys, /etc/shadow): Change with remote tools
@@ -371,6 +382,8 @@ def classify(service, path, body=None, query=None):
         if sub.startswith('patches/api/'):
             op = sub[len('patches/api/'):]
             perm = PATCH.get(op, 'settings')
+            if patch_auto_rule(op, body):
+                return 'admin', []
             if op == 'cancel':
                 return perm, STOP
             return perm, (_hosts(body, 'host', 'hosts') if PERMISSIONS[perm][1] == 'device' else [])

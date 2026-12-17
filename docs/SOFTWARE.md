@@ -12,7 +12,9 @@ agent already sends. It has five tabs:
 | Changes | What was installed, removed or updated on each device between two inventories (kept 90 days) |
 
 Updates of installed applications stay in Patch management (classification *Applications*, see
-[APP-UPDATES.md](APP-UPDATES.md)), with their approvals and rings. Nothing here updates an application by itself.
+[APP-UPDATES.md](APP-UPDATES.md)), with their approvals and rings. Nothing here updates an application by itself: to keep
+common applications up to date automatically, use Patch Center's
+[App catalog](APP-UPDATES.md#app-catalog-update-common-apps-automatically).
 
 ![Deploying 7-Zip to three workstations](assets/screenshot-software-deploy.png)
 

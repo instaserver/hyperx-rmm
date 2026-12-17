@@ -12,11 +12,14 @@ classification **Applications**:
 | Linux | Flatpak | Applications and runtimes of the system-wide installation (`flatpak --system`) |
 | Linux | Snap | Every installed snap |
 
-## Nothing runs on its own
+The **App catalog** tab decides, application by application, what happens to new versions: approve them by hand (the
+default), **update automatically**, or **keep the installed version**. See [App catalog](#app-catalog-update-common-apps-automatically).
+
+## Nothing runs outside Patch Center
 
 - The agent's patch scan (every 6 hours, or **Scan now**) only **lists** updates. It never installs one.
-- Applications are **never auto-approved**, whatever the Auto-approval settings say. An administrator approves each
-  update on the **Updates** tab, the same way as Windows and APT updates.
+- The classification Auto-approval settings never cover applications. An application update is approved by an
+  administrator on the **Updates** tab, or by the application's rule in the [App catalog](#app-catalog-update-common-apps-automatically).
 - An approved update installs only through Patch Center's usual paths: **Install approved…** on the Hosts tab, or a
   ring's maintenance window after its delay. Both send a signed install ticket that names the exact update IDs.
 - The agent installs exactly what was approved: the winget **version**, the Flatpak **commit** or the Snap
@@ -25,6 +28,42 @@ classification **Applications**:
 
 An update's ID is derived from the application and the target version (`sha256("<source>|<app>@<version>")`), so a
 newer version is a new update that needs its own approval.
+
+## App catalog: update common apps automatically
+
+![The App catalog tab](assets/screenshot-app-catalog.png)
+
+**Patch Center › App catalog** lists 46 well-known applications with their package IDs: browsers (Chrome,
+Firefox, Brave, Opera), meetings and chat (Zoom, Slack, Webex, Teams, Discord), documents (Adobe Acrobat Reader, Foxit,
+LibreOffice), tools (7-Zip, Notepad++, WinRAR, PowerToys), media (VLC, GIMP, Paint.NET), password managers, developer
+tools, Java runtimes, cloud storage and remote access clients. Each has one rule:
+
+| Rule | What happens to a new version |
+| --- | --- |
+| Approve by hand (default) | It waits on the Updates tab for an administrator, as before |
+| Update automatically | It is approved once it has been out for the **wait** (0–30 days, default 2), counted from the first time any agent reported it. It then installs like any approved update: in each device's ring window, after the ring's delay |
+| Keep the installed version | It is declined, so the application stays where it is |
+
+**Other applications** at the bottom of the list is the rule for every application update the catalog does not list.
+
+- **Add an application** for one the catalog does not know: a name and its winget IDs, Flatpak application IDs and/or
+  Snap names (`winget list`, `flatpak list --app --columns=application`, `snap list`). An ID belongs to one application
+  only. Up to 200 of your own.
+- An update belongs to an application when the package ID the agent reports is one of the application's IDs (winget
+  IDs in any case). Agents report the ID from the release that brings the App catalog on. Until an agent has updated
+  itself, its application updates follow **Other applications**.
+- **Nothing installs on a device that is in no ring with a schedule.** The tab counts the devices waiting for an
+  automatically updated application that have no scheduled ring and names them. Rings stay the place to stage a
+  rollout: Pilot with no delay, Broad a few days later.
+- Approvals made by the catalog show "App catalog · <application>" as who approved them, on the Updates tab and in the
+  Activity log. When a rule changes, the catalog takes its own approvals back: to *needs review* (Approve by hand) or
+  *declined* (Keep the installed version). Decisions an administrator made by hand stay.
+- Updates that a rule decides never send a "waiting for approval" push.
+- Only an **Administrator** can save a rule that updates automatically, because it installs software by itself. The
+  other rules and your own applications need *Approve patches*.
+
+The rules and your own applications are in Patch Center's database (`/var/lib/hyperx-rmm/command/patches.sqlite3`,
+tables `app_rules` and `app_custom`).
 
 ## Windows: install the WinGet PowerShell module once
 

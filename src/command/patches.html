@@ -1,12 +1,13 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Patch management</title><link rel="stylesheet" href="patches.css?v=1.6.0"><script defer src="patches.js?v=1.6.2"></script><script src="/auth/readonly.js?v=1.0.0" data-app="patches"></script></head>
-<body><!-- HX PATCH CENTER 1.6.0 --><main>
-<header><div><div class="eyebrow">HYPERX RMM / REMOTE MANAGEMENT</div><h1>Patch Center <small>1.6.0</small></h1><p>Windows, Linux and macOS updates through the HyperX agent: approve, schedule in rings, follow results and restarts.</p></div>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Patch management</title><link rel="stylesheet" href="patches.css?v=1.7.0"><script defer src="patches.js?v=1.7.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="patches"></script></head>
+<body><!-- HX PATCH CENTER 1.7.0 --><main>
+<header><div><div class="eyebrow">HYPERX RMM / REMOTE MANAGEMENT</div><h1>Patch Center <small>1.7.0</small></h1><p>Windows, Linux and macOS updates through the HyperX agent: approve, schedule in rings, follow results and restarts.</p></div>
 <div class="head-right"><span id="chip-command" class="chip">Checking…</span><span id="chip-scheduler" class="chip">Scheduler</span><span id="chip-snapshot" class="chip">Snapshots</span><button type="button" id="pause" class="secondary">Pause patching</button></div></header>
 <p id="message" role="status"></p>
 <div class="kpis" id="kpis"></div>
 <nav class="tabs" role="tablist" aria-label="Patch Center views">
 <button type="button" role="tab" data-tab="hosts" aria-selected="true">Hosts</button>
 <button type="button" role="tab" data-tab="updates" aria-selected="false">Updates <span class="count" id="count-review"></span></button>
+<button type="button" role="tab" data-tab="catalog" aria-selected="false">App catalog <span class="count" id="count-catalog"></span></button>
 <button type="button" role="tab" data-tab="rings" aria-selected="false">Rings &amp; schedule</button>
 <button type="button" role="tab" data-tab="actions" aria-selected="false">Patching actions <span class="count" id="count-actions"></span></button>
 <button type="button" role="tab" data-tab="activity" aria-selected="false">Activity <span class="count" id="count-active"></span></button>
@@ -29,7 +30,24 @@
 <span class="spacer"></span><span class="muted" id="update-selected">0 selected</span>
 <button type="button" id="approve">Approve</button><button type="button" class="secondary" id="decline">Decline</button><button type="button" class="secondary" id="reset">Reset</button></div>
 <div class="table-wrap"><table class="grid" id="updates-table"><thead><tr><th class="check"><input type="checkbox" id="updates-all" aria-label="Select all updates"></th><th>KB</th><th>Title</th><th>Classification</th><th>Severity</th><th>Size</th><th>Hosts</th><th>Approval</th><th>Rings</th></tr></thead><tbody></tbody></table></div>
-<details class="auto"><summary>Auto-approval</summary><p class="muted small">New updates in these classifications are approved as soon as a host reports them. Approval alone installs nothing: rings install approved updates in their window, after their delay. Upgrades (feature updates) and Applications (third-party winget, Flatpak and Snap updates) always need a manual approval.</p><div id="auto-classes" class="checks"></div><button type="button" class="secondary" id="auto-save">Save auto-approval</button></details>
+<details class="auto"><summary>Auto-approval</summary><p class="muted small">New updates in these classifications are approved as soon as a host reports them. Approval alone installs nothing: rings install approved updates in their window, after their delay. Upgrades (feature updates) always need a manual approval. Applications (third-party winget, Flatpak and Snap updates) follow their rule on the App catalog tab.</p><div id="auto-classes" class="checks"></div><button type="button" class="secondary" id="auto-save">Save auto-approval</button></details>
+</section>
+
+<section class="panel" data-view="catalog" hidden>
+<p class="muted small">Choose what happens to new versions of each third-party application (winget on Windows, Flatpak and Snap on Linux). <b>Update automatically</b> approves a new version once it has been out for the wait you set; it then installs like any approved update, in the device's ring window after the ring's delay. Nothing installs on a device that is in no ring with a schedule. <b>Keep the installed version</b> declines new versions. Only an Administrator can turn on automatic updates.</p>
+<div id="catalog-warning"></div>
+<div class="toolbar"><input id="catalog-search" type="search" placeholder="Filter applications or IDs" aria-label="Filter applications">
+<select id="catalog-category" aria-label="Category"></select>
+<select id="catalog-mode" aria-label="Rule"><option value="">Any rule</option><option value="manual">Approve by hand</option><option value="auto">Update automatically</option><option value="hold">Keep the installed version</option><option value="waiting">With waiting updates</option></select>
+<span class="spacer"></span><span class="muted" id="catalog-dirty"></span>
+<button type="button" class="secondary" id="catalog-discard" data-hx-change hidden>Discard</button><button type="button" id="catalog-save" data-hx-change disabled>Save rules</button></div>
+<div class="table-wrap"><table class="grid" id="catalog-table"><thead><tr><th>Application</th><th>Category</th><th>Package IDs</th><th>Rule</th><th>Wait (days)</th><th>Waiting updates</th><th>Devices</th><th></th></tr></thead><tbody></tbody></table></div>
+<details class="auto" id="app-form-box"><summary>Add an application</summary>
+<form id="app-form" class="app-form"><p class="muted small">For an application the catalog does not know yet. Give the IDs exactly as the package manager shows them: <code>winget list</code> on Windows, <code>flatpak list --app --columns=application</code> or <code>snap list</code> on Linux. Several IDs are separated by commas.</p>
+<div class="ring-grid"><label>Name<input id="app-name" maxlength="60" required></label><label>Category<input id="app-category" maxlength="60" placeholder="Custom"></label>
+<label>winget IDs<input id="app-winget" maxlength="600" spellcheck="false" placeholder="Example.App"></label><label>Flatpak IDs<input id="app-flatpak" maxlength="600" spellcheck="false" placeholder="org.example.App"></label>
+<label>Snap names<input id="app-snap" maxlength="600" spellcheck="false" placeholder="example-app"></label></div>
+<div class="row end"><button type="button" class="secondary" id="app-cancel" hidden>Cancel</button><button type="submit" id="app-save" data-hx-change>Add application</button></div></form></details>
 </section>
 
 <section class="panel" data-view="rings" hidden>

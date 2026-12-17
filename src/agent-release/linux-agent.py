@@ -981,7 +981,7 @@ def patch_inventory():
     rows=inv.get('rows') or []
     out.update(available=True,ok=inv.get('ok') is True,scanned=inv.get('scanned'),total=len(rows),truncated=len(rows)>PATCH_LIST_MAX,error=inv.get('error') or '',
                updates=[{k:x[k] for k in ('i','k','t','c','s','m','r','d','p')} for x in rows[:PATCH_LIST_MAX]])
-    out['updates']+=[{k:x.get(k) for k in ('i','k','t','c','s','m','r','d','p','src')} for x in apps_rows()[:APP_MAX]]
+    out['updates']+=[dict({k:x.get(k) for k in ('i','k','t','c','s','m','r','d','p','src')},app=app_key(x),v=x.get('version') or '') for x in apps_rows()[:APP_MAX]]
     out['apps']=apps_state()
     return out
 def patch_last():
@@ -1098,6 +1098,11 @@ def apps_record():
 def apps_rows():
     try:return [x for x in json.loads((BASE/'app-inventory.json').read_text()).get('rows') or [] if isinstance(x,dict) and x.get('src') in ('flatpak','snap')]
     except (OSError,ValueError,AttributeError):return []
+def app_key(x):
+    """HX APP CATALOG 1.0: the package an update belongs to, for the App catalog: the Flatpak application or runtime ID
+    (org.example.Editor from app/org.example.Editor/x86_64/stable) or the Snap name."""
+    if x.get('src')=='flatpak':return (str(x.get('ref') or '').split('/')+['',''])[1]
+    return str(x.get('name') or '') if x.get('src')=='snap' else ''
 def apps_state():
     try:a=json.loads((BASE/'app-inventory.json').read_text())
     except (OSError,ValueError):return dict(scanned=0,sources={},error='')
