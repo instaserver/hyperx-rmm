@@ -44,7 +44,9 @@ class Roles(unittest.TestCase):
             # ...but scripts without secrets are theirs to edit.
             lib.save_script(dict(script, id=sid, body='uptime\n'), 'helpdesk', admin=False)
         src = (ROOT / 'src/remote/script_library.py').read_text()
-        self.assertIn("lib.save_script(d, op, admin=hxrbac.is_admin(g['ops_identity'](r.headers)))", src)
+        self.assertIn("return hxrbac.is_admin(g['ops_identity'](r.headers))", src)
+        for call in ('lib.save_script(d, op, admin=is_admin(r))', 'lib.restore(d, op, admin=is_admin(r))'):
+            self.assertIn(call, src)
 
 
 class StoredSecrets(unittest.TestCase):

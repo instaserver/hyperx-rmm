@@ -504,10 +504,13 @@ def inventory_packages():
         return 'rpm',rows[:INVENTORY_MAX]
     return 'none',rows
 def inventory_hardware():
+    import re
     dmi=pathlib.Path('/sys/class/dmi/id'); hw={}
     for key,name in (('sys_vendor','vendor'),('product_name','model'),('product_serial','serial'),('bios_version','bios')):
         v=safe(lambda:inv_text((dmi/key).read_text(errors='replace'),120))
         if v:hw[name]=v
+    m=re.fullmatch(r'(\d{2})/(\d{2})/(\d{4})',safe(lambda:(dmi/'bios_date').read_text(errors='replace').strip(),'') or '')
+    if m:hw['bios_date']='%s-%s-%s'%(m.group(3),m.group(1),m.group(2))   # firmware release date: a lower bound for hardware age
     for line in safe(lambda:pathlib.Path('/proc/cpuinfo').read_text(errors='replace').splitlines(),[]):
         if line.startswith('model name'):hw['cpu']=inv_text(line.split(':',1)[1],120);break
     hw['cores']=os.cpu_count()

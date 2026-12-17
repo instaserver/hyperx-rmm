@@ -148,8 +148,8 @@ class Routes(Base):
             out.append(('command', '/updates/command/patches/api/' + op))
         out += [('command', '/updates/command/maintenance/api/x'), ('command', '/updates/command/integrations/api/x')]
         sl = (ROOT / 'src/remote/script_library.py').read_text()
-        posts = re.findall(r"\('([a-z/]+)', (?:save_script|delete_script|save_group|delete_group|start|cancel)\)", sl)
-        self.assertEqual(len(posts), 6)
+        posts = re.findall(r"\('([a-z/]+)', (?:save_script|delete_script|save_group|delete_group|start|cancel|restore|import_starter)\)", sl)
+        self.assertEqual(len(posts), 8)
         for x in posts:
             self.assertIn(x, hxrbac.SCRIPTS)
             out.append(('remote', '/updates/remote/scripts/api/' + x))
