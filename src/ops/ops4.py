@@ -506,6 +506,8 @@ FILES['/start.css']=('start.css','text/css; charset=utf-8')
 FILES['/pxsetup.js']=('pxsetup.js','application/javascript; charset=utf-8')
 FILES['/pxhealth.js']=('pxhealth.js','application/javascript; charset=utf-8') # HX PROXMOX HEALTH 1.0
 FILES['/pxhealth.css']=('pxhealth.css','text/css; charset=utf-8')
+FILES['/pxnet.js']=('pxnet.js','application/javascript; charset=utf-8') # HX PROXMOX NETWORKS 1.0
+FILES['/pxnet.css']=('pxnet.css','text/css; charset=utf-8')
 FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
 for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
@@ -607,7 +609,7 @@ def report_download(q):
     items=hxreports.files(report,[fmt])
     if len(items)==1: return items[0]
     return hxreports.bundle(items,'hyperx-reports-csv-'+time.strftime('%Y-%m-%d')+'.zip')
-PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget')
+PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget','net_label')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
     def lifecycle_reply(self, obj, status=200):
@@ -621,8 +623,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif name=='job': d={'action':'job','id':q.get('id',[''])[0][:64]}
             elif name=='features': d={'action':'features'}
             elif name=='health': d={'action':'health','force':q.get('force',[''])[0]=='1'}
+            elif name=='networks': d={'action':'networks','force':q.get('force',[''])[0]=='1'}
             else: self.send_error(404); return
-            r=proxmox_request(d,120 if name=='health' else 20)
+            r=proxmox_request(d,120 if name in ('health','networks') else 20)
         except (FileNotFoundError,ConnectionRefusedError):
             # The optional Proxmox integration is not set up: say so instead of failing.
             if name in ('status','vms'): self.lifecycle_reply({'configured':False,'state':'not_configured'}); return
