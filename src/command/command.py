@@ -92,8 +92,9 @@ def mutation_allowed(host,kind,action):
     if action.startswith('shell_open:'):return kind=='windows' and bool(windows_shell.WIRE.fullmatch(action)) and windows_shell.allowed(host)
     if action.startswith('desktop_open:'):return kind=='windows' and bool(windows_desktop.WIRE.fullmatch(action)) and windows_desktop.allowed(host)
     if action.startswith(('patch_install:','patch_reboot:')):return patch_center.allowed(host,kind,action)  # HX PATCH CENTER 1.0.0
+    if action.startswith(('sw_install:','sw_remove:','sw_status:')):return software.allowed(host,kind,action)  # HX SOFTWARE 1.0
     if action.startswith('pve_'):return node_maintenance.allowed(host,kind,action)  # HX NODE MAINTENANCE 1.0.0
-    if action.startswith('consent_ask:'):return kind=='linux' and bool(CONSENT_WIRE.fullmatch(action))  # HX REMOTE EXTRAS 1.0.0
+    if action.startswith('consent_ask:'):return kind in ('linux','windows') and bool(CONSENT_WIRE.fullmatch(action))  # HX REMOTE EXTRAS 1.0.0; Windows: HX HELP 1.0.0
     if action.startswith('wake_on_lan:'):return bool(hxwake.WIRE.fullmatch(action)) and hxwake.enabled()
     if action.startswith('net_scan:'):return network_discovery.allowed(host,kind,action)  # HX NETWORK DISCOVERY 1.0
     if action.startswith('relay_on:') or action=='relay_off':return high_availability.allowed(host,kind,action)  # HX HIGH AVAILABILITY 1.0
@@ -159,8 +160,10 @@ import integrations  # HX INTEGRATIONS 1.0.0
 import approvals  # HX RMM PUSH 1.0.0: Approvals page (Patch Center and any other source that registers)
 import network_discovery  # HX NETWORK DISCOVERY 1.0
 import high_availability, hxha  # HX HIGH AVAILABILITY 1.0: fallback servers, agent relays, warm standby status
+import software  # HX SOFTWARE 1.0: software inventory changes, package library, deployments and app policies
+import file_backup  # HX FILE BACKUP 1.0: endpoint file backup to S3 or Proxmox Backup Server, restore from the device page
 SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
-SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; HANDED=set(); SHELL_WAIT=60
+SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; SOFTWARE_CAPS={}; HANDED=set(); SHELL_WAIT=60
 def shell_request(conn,broker_uid):
     token=None
     try:
@@ -214,11 +217,11 @@ def consent_request(conn,d):
     with LOCK,db() as c:
         now=time.time();clean(c,now)
         need(available(),'Command execution disabled or maintenance/update active')
-        need(registered().get(host)=='linux','Not an enrolled Linux agent')
-        need(channel_ready(host,'linux'),'Agent command channel not connected')
+        kind=registered().get(host);need(kind in ('linux','windows'),'Not an enrolled agent')   # Windows asks through the HyperX Help app (HX HELP 1.0.0)
+        need(channel_ready(host,kind),'Agent command channel not connected')
         need(not c.execute("SELECT 1 FROM jobs WHERE host=? AND state IN ('queued','dispatched','running')",(host,)).fetchone(),'The agent on '+host+' is busy with another job; try again in a minute')
         need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
-        j=secrets.token_hex(16);c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,'linux',wire,now,now+45,actor+' via Remote terminal (consent prompt)','queued',None,None,None))
+        j=secrets.token_hex(16);c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,kind,wire,now,now+45,actor+(' via Remote terminal' if kind=='linux' else ' via Remote PowerShell')+' (consent prompt)','queued',None,None,None))
         WAKE.notify_all()
     conn.settimeout(seconds+70);deadline=time.monotonic()+seconds+60
     while time.monotonic()<deadline:
@@ -327,6 +330,7 @@ def result(host,kind,r):
             need(row['state']==state and row['result']==raw,'Conflicting duplicate result');return {'ok':True}
         need(row['state'] in ('dispatched','running','unknown','acknowledged'),'Job not dispatched');c.execute('UPDATE jobs SET state=?,finished=?,result=? WHERE id=?',(state,time.time(),raw,j))
         if row['actor'].startswith(patch_center.ACTOR):patch_center.kick()  # follow Patch Center's own jobs right away
+        if row['actor'].startswith(software.ACTOR+' · '):software.KICK.set()  # HX SOFTWARE 1.0: and the Software page's
         if row['action'].startswith('net_scan:'):  # HX NETWORK DISCOVERY 1.0: keep the hosts the scan found
             try:network_discovery.finished(row,state,data)
             except Exception as e:print('Network scan not recorded:',type(e).__name__,flush=True)
@@ -372,6 +376,7 @@ class Agent(socketserver.StreamRequestHandler):
             elif r.get('mode')=='command_poll':out={'job':None} # legacy agents only submit previous results
             elif r.get('mode')=='command_wait':
                 if kind=='windows':SHELL_CAPS[(host,kind)]=r.get('shell_capable') is True;DESKTOP_CAPS[(host,kind)]=r.get('desktop_capable') is True
+                SOFTWARE_CAPS[(host,kind)]=r.get('software_capable') is True  # HX SOFTWARE 1.0: the agent takes sw_* tickets
                 out=wait_job(host,kind,r.get('agent_version'),r.get('watch_updates',True) is True)
                 out['tls']=tls_hint()  # the HyperX RMM URL's certificate, delivered over the authenticated SSH channel
                 out['servers']=servers_hint(host)  # HX HIGH AVAILABILITY 1.0: site relay, primary, fallback servers
@@ -401,8 +406,8 @@ class AgentServer(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
         else:super().shutdown_request(request)
 # HX CLIENTS 1.0: what a role limited to clients may use here (answers are filtered to its clients' devices). Node
 # maintenance, integrations, API access, network discovery, enrollment and compliance endpoints are whole-server pages.
-CLIENT_ROUTES=(PREFIX,PREFIX+'app.js',PREFIX+'style.css',PREFIX+'patches/*',PREFIX+'approvals/*',PREFIX+'api/status',PREFIX+'api/run',
-               PREFIX+'api/bulk',PREFIX+'api/ack',PREFIX+'api/wake')
+CLIENT_ROUTES=(PREFIX,PREFIX+'app.js',PREFIX+'style.css',PREFIX+'patches/*',PREFIX+'approvals/*',PREFIX+'software/*',PREFIX+'api/status',PREFIX+'api/run',
+               PREFIX+'api/bulk',PREFIX+'api/ack',PREFIX+'api/wake',PREFIX+'file-backup/*')
 class Web(http.server.BaseHTTPRequestHandler):
     hx_view=None
     def setup(self):super().setup();self.connection.settimeout(12)
@@ -434,11 +439,13 @@ class Web(http.server.BaseHTTPRequestHandler):
             if not post and p in (PREFIX,PREFIX+'app.js',PREFIX+'style.css'):
                 f,m={PREFIX:('index.html','text/html; charset=utf-8'),PREFIX+'app.js':('app.js','application/javascript'),PREFIX+'style.css':('style.css','text/css')}[p];self.reply(200,(APP/f).read_bytes(),m);return
             if p.startswith(PREFIX+'patches/'):patch_center.web(self,post,p,actor);return  # HX PATCH CENTER 1.0.0
+            if p.startswith(PREFIX+'software/'):software.web(self,post,p,actor);return  # HX SOFTWARE 1.0
             if p.startswith(PREFIX+'approvals/'):approvals.web(self,post,p,actor,PREFIX,HOST);return  # HX RMM PUSH 1.0.0: Approvals page
             if p.startswith(PREFIX+'maintenance/'):node_maintenance.web(self,post,p,actor);return  # HX NODE MAINTENANCE 1.0.0
             if p.startswith(PREFIX+'api-access/'):api_access.web(self,post,p,actor);return  # HX API ACCESS 1.0.0
             if p.startswith(PREFIX+'network/'):network_discovery.web(self,post,p,actor,sys.modules[__name__]);return  # HX NETWORK DISCOVERY 1.0
             if p.startswith(PREFIX+'ha/'):high_availability.web(self,post,p,actor,sys.modules[__name__]);return  # HX HIGH AVAILABILITY 1.0
+            if p.startswith(PREFIX+'file-backup/'):file_backup.web(self,post,p,actor,sys.modules[__name__]);return  # HX FILE BACKUP 1.0
             if p.startswith(PREFIX+'integrations/'):integrations.web(self,post,p,actor,sys.modules[__name__],patch_center.broker_call,patch_center.in_use,patch_center.log_event);return  # HX INTEGRATIONS 1.0.0
             need(self.headers.get('X-HX-Command')=='1','Request guard missing')
             if post:need(self.headers.get('Origin')=='https://'+HOST,'Invalid origin')
@@ -498,5 +505,5 @@ class Server(http.server.ThreadingHTTPServer):
 def main():
     os.umask(0o077);setup();pathlib.Path(SOCKET).unlink(missing_ok=True)
     with AgentServer(SOCKET,Agent) as agent:
-        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);approvals.register('patch','Patch Center',*approvals.patch_provider(patch_center));approvals.register('requests','Four-eyes requests',*approvals.four_eyes_provider());approvals.register('api','REST API requests',*approvals.api_provider());approvals.start_notifier();node_maintenance.start(sys.modules[__name__]);api_access.start(sys.modules[__name__],patch_center);integrations.ups_integration.start(sys.modules[__name__],patch_center.broker_call,patch_center.log_event);integrations.start_enterprise(sys.modules[__name__],patch_center.log_event);Server((BIND,PORT),Web).serve_forever()
+        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);file_backup.start(sys.modules[__name__]);software.start(sys.modules[__name__]);approvals.register('patch','Patch Center',*approvals.patch_provider(patch_center));approvals.register('requests','Four-eyes requests',*approvals.four_eyes_provider());approvals.register('api','REST API requests',*approvals.api_provider());approvals.start_notifier();node_maintenance.start(sys.modules[__name__]);api_access.start(sys.modules[__name__],patch_center);integrations.ups_integration.start(sys.modules[__name__],patch_center.broker_call,patch_center.log_event);integrations.start_enterprise(sys.modules[__name__],patch_center.log_event);Server((BIND,PORT),Web).serve_forever()
 if __name__=='__main__':main()

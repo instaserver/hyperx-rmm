@@ -27,8 +27,8 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.tim
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
-            'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
-            'hxrelay.service')
+            'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hyperx-rmm-autofix.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
+            'hxrelay.service', 'hyperx-rmm-help.timer')
 PORTS = {'Dashboard': 61211, 'Identity': 8449, 'Command': 8447, 'Remote': 8448, 'Update Center': 8446, 'Agent release': 8445, 'API': 8450, 'Relay hub': 8451}
 COOKIE = 'hxrmm-setup'
 

@@ -27,11 +27,11 @@ SITE_NAME = 'HyperX RMM'
 # Sidebar sections. A doc not named here lands in "More", so a new doc never goes missing from the site.
 SECTIONS = [
     ('Get started', ['INSTALL', 'CERTIFICATES', 'TESTING-VM', 'RELEASES', 'ARCHITECTURE', 'HIGH-AVAILABILITY']),
-    ('Devices', ['GROUPS', 'CLIENTS', 'PSA', 'DEVICE-DOCS', 'LIFECYCLE', 'REMOTE-ACCESS', 'NETWORK-DEVICES', 'UPTIME-PROBES', 'WARNINGS']),
-    ('Patching & software', ['PATCHING-ACTIONS', 'APP-UPDATES', 'APP-DIRECTORY', 'VULNERABILITIES', 'CONFIG-CHECKS']),
+    ('Devices', ['GROUPS', 'CLIENTS', 'PSA', 'DEVICE-DOCS', 'HELP', 'LIFECYCLE', 'REMOTE-ACCESS', 'NETWORK-DEVICES', 'UPTIME-PROBES', 'WARNINGS']),
+    ('Patching & software', ['PATCHING-ACTIONS', 'SOFTWARE', 'APP-UPDATES', 'APP-DIRECTORY', 'VULNERABILITIES', 'CONFIG-CHECKS']),
     ('Security & access', ['ROLES', 'DIRECTORY', 'VAULT', 'AUDIT', 'POSTURE', 'COMPLIANCE']),
-    ('Automation & alerts', ['SCRIPTS', 'AUTOMATION', 'POLICIES', 'NOTIFICATIONS', 'REPORTS', 'API']),
-    ('Integrations', ['INTEGRATIONS', 'APPLIANCES', 'PROXMOX', 'ENTERPRISE-INTEGRATIONS', 'BACKUP']),
+    ('Automation & alerts', ['SCRIPTS', 'AUTOMATION', 'POLICIES', 'SMART-ALERTING', 'NOTIFICATIONS', 'REPORTS', 'API']),
+    ('Integrations', ['INTEGRATIONS', 'APPLIANCES', 'VMWARE', 'PROXMOX', 'ENTERPRISE-INTEGRATIONS', 'BACKUP', 'FILE-BACKUP']),
     ('Project', ['ROADMAP', 'CHANGELOG']),
 ]
 

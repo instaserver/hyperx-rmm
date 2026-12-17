@@ -144,7 +144,7 @@ for web remote desktop with an RDP session open.
 | 📊 **Performance** | CPU and memory history and per-disk throughput, IOPS and latency charts on every device page, from 24 hours to five years |
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
-| ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks and approval requests. Nothing changes a device until an administrator approves it ([details](docs/AUTOMATION.md)) |
+| ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks, approval requests and auto-fix playbooks. Nothing changes a device until an administrator approves it, or turned on auto-fix for an automatic playbook ([details](docs/AUTOMATION.md)) |
 | 🛠️ **Patch Center** | Windows Update and APT patching, plus winget, Flatpak and Snap applications, with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop (multi-monitor), PowerShell, SSH terminal and file transfer; Script Library (versioned scripts with typed parameters, results across devices, starter scripts); session audit; optional session recording and user consent; Wake-on-LAN |
 | 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack, a signed webhook and browser push to phones; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
@@ -153,21 +153,25 @@ for web remote desktop with an RDP session open.
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🌐 **Network devices** | Switches, printers and UPS without an agent, read over SNMP v2c/v3 or ping: port, toner, battery and reachability alerts; read-only network scans from a Linux agent ([details](docs/NETWORK-DEVICES.md)) |
 | 🧾 **Software inventory** | Installed packages and programs, OS update level and hardware of every device, with a fleet-wide "where is it installed?" search |
+| 📦 **Software deployment & app policies** | A package library to install and remove applications with winget, Chocolatey or APT on chosen devices, policies for applications you do not allow and packages every device needs (report only, or fixed automatically), and a history of what changed between inventories ([details](docs/SOFTWARE.md)) |
 | ⏳ **Asset lifecycle** | Warranty and license expiry with reminders, hardware age (from the purchase date or the firmware date), seats in use, and a yearly refresh plan with costs ([details](docs/LIFECYCLE.md)) |
 | 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each. Also covers Proxmox VE/Backup Server and Synology DSM advisories, the images on Docker hosts, and air-gapped sites through signed offline bundles |
 | 📊 **Reports** | Weekly or monthly PDF and CSV reports e-mailed to you: patch compliance, vulnerabilities (open, overdue, accepted, mean time to fix), inventory, backups, security posture, uptime, warranties and licenses, and a hardware refresh plan, for every device or one device group ([details](docs/REPORTS.md)) |
 | 🧩 **Enterprise integrations** | Optional: audit and security events to a SIEM (CEF or JSON over syslog), tickets in Jira, ServiceNow, Zendesk or a webhook from incidents and vulnerabilities, read-only Intune and Entra ID sync that flags unmanaged devices |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 📋 **Policies & maintenance windows** | One policy per client, site or device group bundles alert thresholds, the patch ring and alert routing, inherited from all devices down to the group; maintenance windows (one-off, weekly or "mute now") silence alerts during planned work ([details](docs/POLICIES.md)) |
+| 💾 **Endpoint file backup** | Folders and files of Windows and Linux devices on a schedule, encrypted on the device, to S3-compatible storage or a Proxmox Backup Server; keys in the secrets vault, retention, restore from the device page into a new folder or over the original ([details](docs/FILE-BACKUP.md)) |
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
 | 🛟 **High availability** | A warm standby restores the nightly self-backup every hour and shows its lag; failover is a human-approved `promote`. Agents carry fallback server addresses, and a Linux agent can relay a remote site over one outbound TLS link ([details](docs/HIGH-AVAILABILITY.md)) |
+| 🙋 **HyperX Help for end users** | A tray app on Windows and a "Request IT help" launcher on Linux: people describe the problem, add a screenshot if they choose, and read your answers; requests land on the Help requests page with notifications, webhooks and optional tickets ([details](docs/HELP.md)) |
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
 | 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
 | 🎚️ **Warnings & thresholds** | One settings page decides what is critical, a warning or not worth a warning, from replication and backups to disks and certificates ([details](docs/WARNINGS.md)) |
+| 🧠 **Smart alerting** | Each device's learned normal per hour of the day, disk-full forecasts, one notice per problem (flapping, outage storms, related incidents, acknowledge) and auto-fix playbooks that check their own result ([details](docs/SMART-ALERTING.md)) |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
 | 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT), and read-only Home Assistant, OPNsense, pfSense, UniFi Network and TrueNAS ([details](docs/APPLIANCES.md)) |
 
@@ -462,8 +466,11 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [REST API and webhooks](docs/API.md)
 - [Automation workflows](docs/AUTOMATION.md)
 - [Policies and maintenance windows](docs/POLICIES.md)
+- [Smart alerting](docs/SMART-ALERTING.md)
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
+- [HyperX Help: the end-user app, help requests and the self-service portal](docs/HELP.md)
 - [Secrets vault for scripts](docs/VAULT.md)
+- [Endpoint file backup](docs/FILE-BACKUP.md)
 - [Roles, permissions and four-eyes approval](docs/ROLES.md)
 - [Remote access: terminal, desktop, files, scripts, recording, consent and Wake-on-LAN](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
@@ -472,6 +479,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
+- [Software deployment, package library and app policies](docs/SOFTWARE.md)
 - [Asset lifecycle: warranties, licenses, hardware age and refresh planning](docs/LIFECYCLE.md)
 - [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
 - [Clients and sites (multi-tenancy)](docs/CLIENTS.md)
@@ -480,6 +488,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Scheduled PDF and CSV reports](docs/REPORTS.md)
 - [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)
 - [Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS](docs/APPLIANCES.md)
+- [VMware vSphere (vCenter)](docs/VMWARE.md)
 - [Proxmox VE and Proxmox Backup Server](docs/PROXMOX.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)

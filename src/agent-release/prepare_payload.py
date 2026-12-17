@@ -15,6 +15,8 @@ Placeholders
   __HX_COMMAND_PEM_B64__        Command signing public key, PEM, for the Linux agent
   __HX_COMMAND_XML_B64__        the same key as .NET RSAKeyValue XML, for the Windows agent
   __HX_REMOTE_PUBLIC_KEY__      Remote broker SSH public key (Linux terminal sessions)
+  __HX_HELP_LINUX_B64__         the HyperX Help app for Linux desktops (linux-help.py), base64
+  __HX_HELP_WINDOWS_B64__       the HyperX Help tray app for Windows (windows-help.ps1), base64
 """
 import base64, fnmatch, pathlib, re, subprocess, sys
 import hxsettings as HXS
@@ -40,6 +42,10 @@ def render_text(s, extra=None):
         if not HXS.SERVER_IP:
             raise ValueError('server_ip is not set in /etc/hyperx-rmm/rmm.json')
         values['__HX_SERVER_IP__'] = HXS.SERVER_IP
+    # HX HELP 1.0.0: the end-user app travels inside the signed agent payload, which installs it when it is turned on.
+    for k, f in (('__HX_HELP_LINUX_B64__', 'linux-help.py'), ('__HX_HELP_WINDOWS_B64__', 'windows-help.ps1')):
+        if k in s:
+            values[k] = base64.b64encode((HERE / f).read_bytes()).decode('ascii')
     values.update(extra or {})
     for k, v in values.items():
         if "'" in v or '"' in v or '\n' in v:

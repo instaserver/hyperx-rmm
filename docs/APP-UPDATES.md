@@ -1,5 +1,8 @@
 # Third-party application updates
 
+To install or remove applications, or to keep applications you do not allow off your devices, use the Software
+page ([SOFTWARE.md](SOFTWARE.md)). Their updates arrive here.
+
 Patch Center lists updates for third-party applications next to the operating system updates, under the
 classification **Applications**:
 

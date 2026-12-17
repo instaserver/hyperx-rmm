@@ -1,4 +1,4 @@
-"""HyperX RMM appliance integrations 1.0.0: Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS.
+"""HyperX RMM appliance integrations 1.1.0: Home Assistant, OPNsense and pfSense, UniFi Network, TrueNAS and VMware vCenter.
 
 Optional and read only. Each system is added with a wizard on the Integrations page (api/appliances/*, served through
 integrations.web after hxcommand's private-network, workstation, sign-in and role checks: changing them needs the
@@ -15,6 +15,10 @@ What is read, every POLL seconds and when someone clicks "Check now":
     TrueNAS          the JSON-RPC WebSocket API (TrueNAS 25.04 and later; the REST API is gone in 26): system
                      information, pools (status, capacity) and active alerts, with an API key of a Read-only
                      Administrator account
+    VMware vCenter   the vSphere Automation REST API (vCenter Server 7.0 Update 2 and later), signed in as a user with
+                     the built-in Read-only role: ESXi hosts (connection state), datastores (capacity), every VM (power
+                     state, vCPU, memory, guest host name and IP from VMware Tools) and which HyperX agent runs in it
+                     (hxhypervisors.match). The session is deleted after each reading.
 
 Settings: /etc/hyperx-rmm/integrations/appliances.json (root only, 0600)
     {"systems": {"FW01": {"kind": "opnsense", "url": "https://fw01.example.com", "key": "...", "secret": "...",
@@ -31,16 +35,20 @@ A new warning or critical problem, an unreachable system and the return to norma
 trail of the page and (when notifications are set up) a notification.
 """
 import base64, hashlib, json, os, pathlib, re, secrets, struct, threading, time
-import hxhttp
+import hxhttp, hxhypervisors
 from hxhttp import Problem, need
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
 FILE = DIR / 'appliances.json'
 RESULT = pathlib.Path(os.environ.get('HX_APPLIANCES_STATE', '/var/lib/hyperx-rmm/command/appliances.json'))
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 SECRET_VALUE = re.compile(r'[\x21-\x7e]{8,1024}\Z')
 USER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\Z')
+SSO_USER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}(@[A-Za-z0-9][A-Za-z0-9.-]{0,252})?\Z')   # hx-rmm@vsphere.local
+VM_ID = re.compile(r'vm-[0-9]{1,10}\Z')
+HOST_ID = re.compile(r'host-[0-9]{1,10}\Z')
+MAX_GUESTS = 400     # VMware: guest identity calls per reading (one per running VM)
 FPR = re.compile(r'[0-9a-f]{64}\Z')
 SITE_ID = re.compile(r'[A-Za-z0-9-]{1,64}\Z')
 MAX_SYSTEMS = 40
@@ -56,6 +64,8 @@ KINDS = {
     'pfsense': dict(label='pfSense', example='https://fw01.example.com', secrets={'token': 'REST API key'}, account=None),
     'unifi': dict(label='UniFi Network', example='https://unifi.example.com', secrets={'token': 'UniFi API key'}, account=None),
     'truenas': dict(label='TrueNAS', example='https://nas02.example.com', secrets={'token': 'TrueNAS API key'}, account='username'),
+    'vmware': dict(label='VMware vCenter', example='https://vcenter.example.com', secrets={'password': 'password'}, account='username',
+                   user=SSO_USER, user_hint='Enter the vCenter user name with its domain, for example hx-rmm@vsphere.local'),
 }
 LOCK = threading.RLock()
 MEM = {}              # name -> last reading (as in RESULT)
@@ -97,7 +107,7 @@ def clean_name(v):
 
 
 def clean_kind(v):
-    need(v in KINDS, 'Choose Home Assistant, OPNsense, pfSense, UniFi or TrueNAS')
+    need(v in KINDS, 'Choose Home Assistant, OPNsense, pfSense, UniFi, TrueNAS or VMware vCenter')
     return v
 
 
@@ -112,7 +122,7 @@ def config(d, old=None):
     cfg = dict(kind=kind, url=url)
     if k['account']:
         user = str(d.get(k['account']) or '').strip()
-        need(USER.fullmatch(user), 'Enter the TrueNAS user name the API key belongs to, for example hx-rmm')
+        need((k.get('user') or USER).fullmatch(user), k.get('user_hint') or 'Enter the TrueNAS user name the API key belongs to, for example hx-rmm')
         cfg[k['account']] = user
     same = old.get('kind') == kind and old.get('url') == url and (not k['account'] or old.get(k['account']) == cfg[k['account']])
     for f, label in k['secrets'].items():
@@ -368,7 +378,7 @@ def read_unifi(c, cfg):
             out += [x for x in items if isinstance(x, dict)]; offset += len(items)
             if not items or offset >= int(d.get('totalCount') or 0) or len(out) >= cap: return out[:cap]
         return out[:cap]
-    sites = []
+    sites, net = [], []
     for s in paged('sites', 50):
         sid = str(s.get('id') or '')
         if not SITE_ID.fullmatch(sid): continue
@@ -378,8 +388,40 @@ def read_unifi(c, cfg):
         except Problem as e:
             if e.detail.get('status') not in (403, 404): raise
             clients = None
-        sites.append(dict(name=text(s.get('name'), 60) or text(s.get('internalReference'), 60), devices=devices, clients=clients if isinstance(clients, int) else None))
-    return parse_unifi(info, sites)
+        name = text(s.get('name'), 60) or text(s.get('internalReference'), 60)
+        sites.append(dict(name=name, devices=devices, clients=clients if isinstance(clients, int) else None))
+        # HX PROXMOX NETWORKS 1.0: networks (VLANs) and connected clients, for the Proxmox VLAN cross-check. Facts only
+        # (names, VLAN IDs, MAC and IP addresses), handed to the Proxmox connector; older Network versions skip it.
+        nets = _optional(lambda: paged(f'sites/{sid}/networks', 500), [], 'networks') or []
+        cls = _optional(lambda: paged(f'sites/{sid}/clients', UNIFI_CLIENTS), [], 'clients') if clients else []
+        devs = {str(d.get('id')): text(d.get('name'), 60) or text(d.get('macAddress'), 20) for d in devices if isinstance(d, dict)}
+        net.append(unifi_network_facts(name, nets, cls or [], devs))
+    out = parse_unifi(info, sites)
+    out['network_facts'] = net
+    return out
+
+
+UNIFI_CLIENTS = 5000
+MAC = re.compile(r'[0-9a-f]{2}(:[0-9a-f]{2}){5}\Z')
+
+
+def unifi_network_facts(site, networks, clients, devices):
+    """Pure. The parts of a UniFi site that the Proxmox network cross-check uses."""
+    nets = []
+    for n in networks:
+        if not isinstance(n, dict): continue
+        v = n.get('vlanId')
+        if not (isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 4094):
+            v = 1 if v is None and n.get('default') is True else None   # the default network is untagged (VLAN 1)
+        nets.append(dict(name=text(n.get('name'), 60), vlan=v, enabled=n.get('enabled') is not False))
+    cl = []
+    for x in clients:
+        if not isinstance(x, dict): continue
+        mac = str(x.get('macAddress') or '').lower()
+        if not MAC.fullmatch(mac): continue
+        cl.append(dict(mac=mac, ip=text(x.get('ipAddress'), 45) or None, name=text(x.get('name') or x.get('hostname'), 60) or None,
+                       type=text(x.get('type'), 20) or None, uplink=devices.get(str(x.get('uplinkDeviceId'))) or None))
+    return dict(site=site, networks=nets[:500], clients=cl[:UNIFI_CLIENTS])
 
 
 # ---------------------------------------------------------------------------------------------- TrueNAS (JSON-RPC 2.0 over WebSocket)
@@ -525,7 +567,96 @@ def read_truenas(c, cfg):
     return parse_truenas(sysinfo, pools, alerts)
 
 
-READERS = dict(homeassistant=read_homeassistant, opnsense=read_opnsense, pfsense=read_pfsense, unifi=read_unifi, truenas=read_truenas)
+# ---------------------------------------------------------------------------------------------- VMware vCenter (vSphere Automation REST API)
+VM_STATE = {'POWERED_ON': 'running', 'POWERED_OFF': 'stopped', 'SUSPENDED': 'suspended'}
+HOST_BAD = {'DISCONNECTED': 'disconnected', 'NOT_RESPONDING': 'not responding'}
+
+
+def agents():
+    """Host names of the enrolled HyperX agents (set by start()); empty in tests and before the service started."""
+    try: return list((CTX.get('registered') or dict)())
+    except Exception: return []
+
+
+def parse_vmware(version, hosts, vms_by_host, datastores, guests, agent_names=(), denied=()):
+    """Pure. hosts: /api/vcenter/host. vms_by_host: {host id: /api/vcenter/vm?hosts=id}. datastores: /api/vcenter/datastore
+    or None. guests: {vm id: guest/identity or None (VMware Tools not running)}."""
+    need(isinstance(hosts, list), 'vCenter did not list its hosts')
+    problems, inv, names = [], [], {}
+    for hst in hosts:
+        if not isinstance(hst, dict): continue
+        hid = text(hst.get('host'), 40); name = text(hst.get('name'), 120) or hid; names[hid] = name
+        cs = str(hst.get('connection_state') or '').upper()
+        if cs in HOST_BAD: problems.append(problem('critical', f'ESXi host {name} is {HOST_BAD[cs]}'))
+        elif str(hst.get('power_state') or '').upper() == 'STANDBY': problems.append(problem('info', f'ESXi host {name} is in standby'))
+    for hid, lst in (vms_by_host or {}).items():
+        for v in lst if isinstance(lst, list) else []:
+            if not isinstance(v, dict) or not VM_ID.fullmatch(str(v.get('vm') or '')): continue
+            g = guests.get(v['vm']) if isinstance(guests, dict) else None
+            st = VM_STATE.get(str(v.get('power_state') or '').upper(), 'unknown')
+            g = g if isinstance(g, dict) else None
+            full = g.get('full_name') if g and isinstance(g.get('full_name'), dict) else {}
+            tools = 'running' if g else ('not_running' if st == 'running' and v['vm'] in (guests or {}) else '')
+            inv.append(hxhypervisors.vm('vmware', v['vm'], v.get('name'), st, names.get(hid, hid), v.get('cpu_count'), v.get('memory_size_MiB'),
+                                        g.get('host_name') if g else '', (full.get('default_message') or g.get('name')) if g else '',
+                                        [g['ip_address']] if g and g.get('ip_address') else [], tools))
+    for lv, msg in hxhypervisors.problems(inv, agent_names): problems.append(problem(lv, msg))
+    for ds in datastores if isinstance(datastores, list) else []:
+        if not isinstance(ds, dict): continue
+        cap, free = number(ds.get('capacity')), number(ds.get('free_space'))
+        if cap and free is not None:
+            pct = 100 * (cap - free) / cap
+            if pct >= 80: problems.append(problem('critical' if pct >= 90 else 'warning', f'Datastore {text(ds.get("name"), 60)} is {pct:.0f} % full'))
+    for p in denied: problems.append(problem('info', f'Not shown: the account may not read {p}'))
+    s = hxhypervisors.summary(inv, agent_names)
+    ver = version if isinstance(version, dict) else {}
+    vtext = text(ver.get('version'), 30) + (f' (build {text(ver.get("build"), 20)})' if ver.get('build') else '')
+    connected = sum(str(h.get('connection_state') or '').upper() == 'CONNECTED' for h in hosts if isinstance(h, dict))
+    facts = [('vCenter', vtext), ('ESXi hosts', f'{connected} of {len(names)} connected'),
+             ('VMs', f'{s["running"]} of {s["total"]} running'), ('With a HyperX agent', s['with_agent']),
+             ('Datastores', len(datastores) if isinstance(datastores, list) else '')]
+    if s['without_agent']: problems.append(problem('info', f'{len(s["without_agent"])} running VM{"" if len(s["without_agent"]) == 1 else "s"} without a HyperX agent'))
+    out = result('VMware vCenter', vtext, ', '.join(sorted(names.values())[:3]), facts, problems, hxhypervisors.ROW_HEAD, hxhypervisors.rows(inv, agent_names))
+    out['hypervisor'] = s
+    return out
+
+
+def read_vmware(c, cfg):
+    basic = 'Basic ' + base64.b64encode(f'{cfg["username"]}:{cfg["password"]}'.encode()).decode()
+    status, raw = c.request('/api/session', method='POST', headers={'Authorization': basic})
+    if status == 404: raise Problem('This address does not answer like vCenter Server 7.0 Update 2 or later (no /api/session). A standalone ESXi host has no REST API: add the vCenter that manages it.', status=404)
+    if status == 401: raise Problem('vCenter refused the user name or password (HTTP 401). Check both; the user name needs its domain, such as @vsphere.local.', status=401)
+    if status == 503: raise Problem('vCenter is starting or its services are down (HTTP 503). Try again in a few minutes.', status=503)
+    need(200 <= status < 300, f'VMware vCenter: HTTP {status} for /api/session', status=status)
+    try: sid = json.loads(raw)
+    except ValueError: sid = None
+    need(isinstance(sid, str) and re.fullmatch(r'[A-Za-z0-9_.:-]{8,200}', sid), 'This address does not answer like vCenter Server (no session id)')
+    h = {'vmware-api-session-id': sid}; hint = 'The session ended early. Test again.'
+    g = lambda p: _get(c, p, h, 'VMware vCenter', hint)
+    try:
+        denied = []
+        hosts = g('/api/vcenter/host')
+        vms = {}
+        for hst in hosts[:64] if isinstance(hosts, list) else []:
+            hid = str(hst.get('host') or '') if isinstance(hst, dict) else ''
+            if HOST_ID.fullmatch(hid): vms[hid] = g('/api/vcenter/vm?hosts=' + hid)
+        ds = _optional(lambda: g('/api/vcenter/datastore'), denied, 'datastores')
+        ver = _optional(lambda: g('/api/appliance/system/version'), [], 'the vCenter version')
+        guests = {}
+        on = [v['vm'] for lst in vms.values() if isinstance(lst, list) for v in lst
+              if isinstance(v, dict) and str(v.get('power_state')).upper() == 'POWERED_ON' and VM_ID.fullmatch(str(v.get('vm') or ''))]
+        for vid in on[:MAX_GUESTS]:
+            try: guests[vid] = g(f'/api/vcenter/vm/{vid}/guest/identity')
+            except Problem as e:
+                if e.detail.get('status') == 401: raise
+                guests[vid] = None   # 503: VMware Tools not running; 404/403: not readable
+    finally:
+        try: c.request('/api/session', method='DELETE', headers=h)
+        except Problem: pass
+    return parse_vmware(ver, hosts, vms, ds, guests, agents(), denied)
+
+
+READERS = dict(homeassistant=read_homeassistant, opnsense=read_opnsense, pfsense=read_pfsense, unifi=read_unifi, truenas=read_truenas, vmware=read_vmware)
 
 
 def read(cfg, timeout=20):
@@ -634,6 +765,8 @@ def check_one(name, v, read_fn=read):
     with LOCK: old = MEM.get(name)
     try:
         info = read_fn(v)
+        facts = info.pop('network_facts', None)
+        if facts is not None: share_network_facts(name, facts)
         new = dict(level=info['level'], info=info, error=None, failures=0, checked=info['checked'], problems=_notable(info))
     except Exception as e:
         msg = str(e) if isinstance(e, Problem) else type(e).__name__
@@ -643,6 +776,23 @@ def check_one(name, v, read_fn=read):
         _event(text_, notify, v.get('alerts', True) is not False)
     _remember(name, new)
     return new
+
+
+PROXMOX_SOCK = os.environ.get('HXPX_SOCK', '/run/hyperx-proxmox/control.sock')
+
+
+def share_network_facts(name, facts):
+    """HX PROXMOX NETWORKS 1.0: hand UniFi networks and clients (no credentials) to the Proxmox connector, which compares
+    them with the VLANs and NICs of the Proxmox guests. Best effort: without the Proxmox integration nothing happens."""
+    import socket
+    if not os.path.exists(PROXMOX_SOCK): return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(10); s.connect(PROXMOX_SOCK)
+            s.sendall(json.dumps({'action': 'unifi_facts', 'system': name, 'sites': facts}).encode() + b'\n')
+            s.makefile('rb').readline(65536)
+        return True
+    except (OSError, ValueError, TypeError): return False
 
 
 def poll_once(read_fn=read):
@@ -667,8 +817,8 @@ def monitor():
         time.sleep(max(5.0, POLL - (time.monotonic() - started)))
 
 
-def start(log):
-    CTX.update(log=log)
+def start(log, registered=None):
+    CTX.update(log=log, registered=registered)
     threading.Thread(target=monitor, daemon=True, name='appliance-monitor').start()
 
 

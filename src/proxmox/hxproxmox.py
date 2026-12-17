@@ -903,6 +903,7 @@ def features(major):
         ('backup', 'Backup now, recent backups and backup compliance', [('VM.Backup', '/vms'), ('Datastore.Audit', '/storage'), ('Datastore.AllocateSpace', '/storage')]),
         ('install', 'Install Agent through the QEMU guest agent', [(p, '/vms') for p in guest_privs(major)]),
         ('migrate', 'Rolling node maintenance (moves VMs between nodes)', [('VM.Migrate', '/vms')]),
+        ('networks', 'SDN zones and VNets on Networks & VLANs (bridges and guest NICs need only the inventory)', [('SDN.Audit', '/sdn')]),
     ]
 
 
@@ -1454,6 +1455,12 @@ def handle(d, peer_uid):
         return features_now()
     if a == 'health':
         return HEALTH.report(d.get('force') is True)
+    if a == 'networks':
+        return NET.report(d.get('force') is True)
+    if a == 'unifi_facts':
+        return NET.unifi_save(d, peer_uid)
+    if a == 'net_label':
+        return NET.set_label(d, actor)
     if a == 'pbs_setup':
         return pbs_setup(d, actor)
     if a == 'pbs_forget':
@@ -1633,6 +1640,7 @@ class _Self:
 
 GUEST = _load_guest()
 HEALTH = _load_guest('hxpvehealth')  # health checks, ZFS and cluster analysis (read-only)
+NET = _load_guest('hxpvenet')        # networks, VLANs, guest NICs, UniFi cross-check
 
 
 if __name__ == '__main__':

@@ -9,7 +9,8 @@ HyperX RMM used before this setting existed.
 {
   "schema": 1,
   "rules": {"backup.aging": {"severity": "warning", "value": 26}, "patch.pending": {"severity": "off"}},
-  "replication_vms": {"105": {"hours": 744, "note": "Replicated monthly"}, "9000": {"hours": 0, "note": "Template"}}
+  "replication_vms": {"105": {"hours": 744, "note": "Replicated monthly"}, "9000": {"hours": 0, "note": "Template"}},
+  "smart": {"sensitivity": "normal", "learn_days": 7, "flap_count": 3, "flap_minutes": 60, "storm_devices": 5}
 }
 
 severity is what the condition raises: "critical", "warning" or "off" (the row is still shown with its status, but it
@@ -19,6 +20,9 @@ notification channels route on (hxnotify severities). value is the rule's thresh
 replication_vms sets the expected replication interval of single VMs or containers (by VM ID): hours is how old the
 last successful replication may get before the "replication.stale" rule applies; 0 means never warn about its age
 (templates and VMs that are replicated by hand). Failed jobs still alert.
+
+smart tunes the smart alerting of HyperX RMM 1.5 (SMART below): how unusual a value must be against a device's learned
+normal (hxbaselines), and when incidents count as flapping or are folded into one notice (hxcorrelate).
 """
 import json, os, pathlib, re, tempfile
 
@@ -63,17 +67,47 @@ RULES = (
     ('netdev.ups_on_battery', 'Network devices', 'A UPS runs on battery', 'UPS read over SNMP (UPS-MIB). UPS read through Network UPS Tools follow Integrations > UPS.', 'warning', None),
     ('netdev.ups_battery_low', 'Network devices', 'A UPS battery charge is down to', 'Also when the UPS itself reports a low or depleted battery.', 'critical', ('percent', 30, 1, 99)),
     ('netdev.ups_load', 'Network devices', 'A UPS load reaches', '', 'warning', ('percent', 90, 1, 100)),
+    ('baseline.cpu', 'Learned baselines', 'CPU use is above the device\'s normal by at least', 'Normal is learned per device and hour of the day over the last 4 weeks (hxbaselines). Quiet while it is still learning.', 'warning', ('points', 25, 5, 90)),
+    ('baseline.memory', 'Learned baselines', 'Memory use is above the device\'s normal by at least', '', 'warning', ('points', 20, 5, 90)),
+    ('forecast.disk_full', 'Learned baselines', 'A disk will be full within', 'Forecast from the growth of the last 7 days.', 'warning', ('days', 7, 1, 90)),
 )
 BY_KEY = {r[0]: r for r in RULES}
-UNITS = {'minutes': 60, 'hours': 3600, 'days': 86400, 'percent': 1}
+UNITS = {'minutes': 60, 'hours': 3600, 'days': 86400, 'percent': 1, 'points': 1}
 VMID = re.compile(r'[1-9][0-9]{2,8}\Z')   # Proxmox VM IDs are 100 to 999999999
+# Smart alerting (Settings -> Warnings & thresholds -> Smart alerting): how baselines learn and how incidents are grouped.
+#   key: (label, default, min, max) for whole numbers, or (label, default, choices) for a choice
+SMART = {
+    'sensitivity': ('How far from normal counts as unusual', 'normal', ('low', 'normal', 'high')),
+    'learn_days': ('Days of history before a device\'s normal is used', 7, 3, 28),
+    'flap_count': ('An incident is flapping when it opens this many times', 3, 2, 20),
+    'flap_minutes': ('... within this many minutes', 60, 10, 1440),
+    'storm_devices': ('Agents going offline together that become one notice', 5, 2, 500),
+    'group_related': ('Fold the incidents of an offline device into its offline notice', 'on', ('on', 'off')),
+}
 
 _cache = {'key': None, 'value': None}
 
 
 def defaults():
     return {'schema': 1, 'rules': {k: dict(severity=r[4], **({'value': r[5][1]} if r[5] else {})) for k, r in BY_KEY.items()},
-            'replication_vms': {}}
+            'replication_vms': {}, 'smart': {k: v[1] for k, v in SMART.items()}}
+
+
+def _smart(raw, out):
+    if raw in (None, {}):
+        return
+    if not isinstance(raw, dict):
+        raise ValueError('smart must be an object')
+    for k, v in raw.items():
+        if k not in SMART:
+            continue       # a setting a newer release added or an older one removed
+        spec = SMART[k]
+        if len(spec) == 3:
+            if v not in spec[2]:
+                raise ValueError('%s: choose %s' % (spec[0], ', '.join(spec[2])))
+            out[k] = v
+        else:
+            out[k] = _int(v, spec[2], spec[3], spec[0])
 
 
 def _int(v, lo, hi, what):
@@ -114,6 +148,7 @@ def normalize(raw):
             raise ValueError('The %s warning level must not be above its critical level' % kind)
     if d['rules']['storage.capacity_warning']['value'] > d['rules']['storage.capacity_critical']['value']:
         raise ValueError('The storage warning level must not be above its critical level')
+    _smart(raw.get('smart'), d['smart'])
     vms = raw.get('replication_vms') or {}
     if not isinstance(vms, dict) or len(vms) > MAX_VMS:
         raise ValueError('replication_vms must be an object with up to %d VMs' % MAX_VMS)
@@ -190,12 +225,19 @@ def replication_policy(vmid, template, cfg=None):
     return seconds('replication.stale', cfg), 'default'
 
 
+def smart(key, cfg=None):
+    """One smart alerting setting (see SMART)."""
+    return (cfg or load()).get('smart', {}).get(key, SMART[key][1])
+
+
 def public(cfg=None):
     """Settings plus the rule catalog, for the settings pane (no secrets in either)."""
     cfg = cfg or load()
     catalog = [dict(key=k, group=g, label=lb, help=h, default=s, unit=t[0] if t else None, default_value=t[1] if t else None,
                     min=t[2] if t else None, max=t[3] if t else None) for k, g, lb, h, s, t in RULES]
-    return dict(cfg, catalog=catalog, severities=list(SEVERITIES))
+    smart_catalog = [dict(key=k, label=v[0], default=v[1], choices=list(v[2])) if len(v) == 3 else
+                     dict(key=k, label=v[0], default=v[1], min=v[2], max=v[3]) for k, v in SMART.items()]
+    return dict(cfg, catalog=catalog, severities=list(SEVERITIES), smart_catalog=smart_catalog)
 
 
 def save(cfg, path=None):
@@ -215,14 +257,19 @@ def save(cfg, path=None):
 
 
 def apply(change, path=None):
-    """One change from the settings pane: {"rules": {...}} (merged), {"reset": true} (all rules back to defaults; VM
-    intervals kept) or {"vm": {"vmid": "105", "hours": 744 | null, "note": "..."}} (null removes the VM's own interval)."""
+    """One change from the settings pane: {"rules": {...}} (merged), {"smart": {...}} (merged), {"reset": true} (all
+    rules and smart alerting back to defaults; VM intervals kept) or {"vm": {"vmid": "105", "hours": 744 | null, "note": "..."}} (null removes the VM's own interval)."""
     if not isinstance(change, dict):
         raise ValueError('Expected an object')
     cur = load(path); new = {'schema': 1, 'rules': {k: dict(v) for k, v in cur['rules'].items()},
-                              'replication_vms': {k: dict(v) for k, v in cur['replication_vms'].items()}}
+                              'replication_vms': {k: dict(v) for k, v in cur['replication_vms'].items()},
+                              'smart': dict(cur.get('smart') or {})}
     if change.get('reset') is True:
-        new['rules'] = defaults()['rules']
+        new['rules'] = defaults()['rules']; new['smart'] = defaults()['smart']
+    if 'smart' in change:
+        if not isinstance(change['smart'], dict) or set(change['smart']) - set(SMART):
+            raise ValueError('Unknown smart alerting setting')
+        new['smart'].update(change['smart'])
     if 'rules' in change:
         if not isinstance(change['rules'], dict) or set(change['rules']) - set(BY_KEY):
             raise ValueError('Unknown warning rule')

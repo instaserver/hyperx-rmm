@@ -22,11 +22,15 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |
 | Tickets and time | device | Open and work tickets, change their status and log time, on the clients (and devices) the role covers ([details](PSA.md)) |
+| Help requests | device | Reply to, take, close and open tickets for [help requests](HELP.md) from the devices' users |
+| Deploy software | device | Install and remove library packages from the Software page, and fix app policy violations there |
 | Approve patches | server-wide | Approve or decline updates, rings, ring membership |
 | Edit scripts | server-wide | Add, change, restore and delete Script Library scripts, add starter scripts, device lists and patching actions (they run scripts). Only an Administrator can save or restore a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
+| Edit software library | server-wide | The Software page's package library and report-only app policies. Only an Administrator can save a policy with automatic enforcement, because it removes and installs software by itself |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
-| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, HyperX RMM updates |
+| File backup | per device | Back up now, restore files to the device, test storage from it, stop a run ([file backup](FILE-BACKUP.md)) |
+| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, file backup storage and plans, HyperX RMM updates |
 
 Seeing pages needs no permission: every role sees every page.
 
@@ -40,7 +44,7 @@ device permissions only, because a server-wide permission such as Settings or De
 
 ## Four-eyes approval
 
-Tick **Four-eyes approval** for Run scripts, Device commands, Install patches or Restart devices on a role, and those
+Tick **Four-eyes approval** for Run scripts, Device commands, Install patches, Restart devices or Deploy software on a role, and those
 actions wait for a second person. For Administrators the same choice is on the Roles tab (keep at least two
 Administrators if you turn it on).
 
