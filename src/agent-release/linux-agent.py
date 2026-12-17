@@ -562,6 +562,7 @@ def valid_action(action):
     if action.startswith(('patch_install:','patch_reboot:')):return bool((re.fullmatch(PATCH_INSTALL_RE,action) or re.fullmatch(PATCH_REBOOT_RE,action)) and not re.match(PATCH_LIFECYCLE_HOST,HOST) and not IS_PVE)
     if action.startswith('pve_'):return IS_PVE and pve_wire(action) is not None
     if action.startswith('net_scan:'):return net_scan_wire(action) is not None
+    if action.startswith(('sw_install:','sw_remove:','sw_status:')):return sw_wire(action) is not None  # HX SOFTWARE 1.0
     if action=='relay_off' or action.startswith('relay_on:'):return relay_wire(action) is not None
     if action.startswith('process_stop:'):
         m=re.fullmatch(r'process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})',action)
@@ -873,6 +874,8 @@ def command_action(action,r):
     if action.startswith('wake_on_lan:'):return wake_on_lan(action)
     if action=='pve_node_status' or action.startswith('pve_'):return pve_action(action)
     if action.startswith('net_scan:'):return net_scan(action)
+    if action.startswith('sw_status:'):return sw_status(action)
+    if action.startswith(('sw_install:','sw_remove:')):return sw_start(action)
     if action=='relay_off' or action.startswith('relay_on:'):return relay_action(action)
     if action=='patch_inventory':return patch_inventory()
     if action=='patch_status':return patch_status()
@@ -1243,6 +1246,108 @@ def handle_servers(response):
     except (OSError,ValueError):pass
     atomic_json(SERVERS,new);print('Server addresses updated:',', '.join('%s:%d'%(e['host'],e['port']) for e in new['servers']),flush=True)
 
+# HX SOFTWARE 1.0: install or remove one APT package from a signed sw_install / sw_remove ticket (Software page).
+# The ticket names the operation, the source and the package, and for an install optionally the exact version. Nothing
+# else from the server reaches apt-get, never through a shell. The work runs in its own systemd unit and writes
+# software-<deployment>.json; the server reads it with sw_status tickets. Protected packages (the agent, SSH, the package
+# manager, the operating system's core) are never removed, and a change that would remove any other package, or an
+# essential or required one, is refused. Proxmox VE nodes and hosts marked as infrastructure are left alone.
+SW_RE=r'sw_(install|remove):([0-9a-f]{32}):(winget|choco|apt):([A-Za-z0-9][A-Za-z0-9._+-]{0,127})(?:=([A-Za-z0-9][A-Za-z0-9._+~:-]{0,63}))?'
+SW_STATUS_RE=r'sw_status:([0-9a-f]{32})'
+SW_APT=r'[a-z0-9][a-z0-9+.-]{1,62}'
+SW_PROTECTED=(r'(?i)(?:hyperx|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|'
+              r'^linux-(?:image|headers|modules|base)|^grub|^shim|^init|^bash$|coreutils|util-linux|proxmox|^pve|ceph|'
+              r'corosync|zfs|^docker|containerd|netplan|ifupdown|network-manager|^openssl$|ca-certificates|^chocolatey$|'
+              r'^Microsoft\.(?:Windows|VCLibs|UI\.Xaml|DesktopAppInstaller|WinGet|PowerShell|DotNet|AppInstaller)|defender)')
+SW_KEEP=14*86400
+def sw_wire(action):
+    """(operation, deployment, source, package, version) of a valid ticket for this agent, or None."""
+    import re
+    if not isinstance(action,str):return None
+    m=re.fullmatch(SW_STATUS_RE,action)
+    if m:return ('status',m[1],'','','')
+    m=re.fullmatch(SW_RE,action)
+    if not m or m[3]!='apt' or not re.fullmatch(SW_APT,m[4]):return None
+    if m[1]=='remove' and (m[5] or re.search(SW_PROTECTED,m[4])):return None
+    return (m[1],m[2],m[3],m[4],m[5] or '')
+def sw_path(dep):return BASE/('software-'+dep+'.json')
+def sw_locked():
+    import fcntl
+    with (BASE/'software.lock').open('a+b') as f:
+        try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return True
+        fcntl.flock(f,fcntl.LOCK_UN);return False
+def sw_refuse(msg):return {'started':False,'state':'refused','message':msg}
+def sw_start(action):
+    import re
+    w=sw_wire(action)
+    if not w or w[0]=='status':raise ValueError('Software action prohibited')
+    op,dep,src,pkg,ver=w
+    if re.match(PROTECTED_HOST,HOST):return sw_refuse('This device is marked as infrastructure in HyperX RMM Settings')
+    if IS_PVE:return sw_refuse('Proxmox VE node: change its packages on the node itself')
+    if (BASE/'software.disabled').exists():return sw_refuse('Software deployment is turned off on this device (software.disabled in the agent folder)')
+    if not pathlib.Path('/usr/bin/apt-get').is_file():return sw_refuse('APT is not available on this device')
+    if sw_path(dep).exists():return {'started':True,'deployment':dep,'note':'already started'}
+    if sw_locked() or patch_status()['running']:return sw_refuse('Another installation is running on this device; deploy again later')
+    for p in BASE.glob('software-*.json'):
+        if p.is_file() and not p.is_symlink() and time.time()-p.stat().st_mtime>SW_KEEP:p.unlink()
+    atomic_json(sw_path(dep),dict(deployment=dep,operation=op,source=src,package=pkg,version=ver,state='running',message='Starting',started=int(time.time()),agent_version=VERSION))
+    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-software-'+dep[:12],'--description=HyperX RMM software '+op+' '+dep[:8],
+                    '/usr/bin/python3',str(BASE/'agent.py'),'software',action],check=True,timeout=20,capture_output=True)
+    return {'started':True,'deployment':dep,'operation':op,'package':pkg}
+def sw_status(action):
+    w=sw_wire(action)
+    if not w or w[0]!='status':raise ValueError('Software action prohibited')
+    try:st=json.loads(sw_path(w[1]).read_text())
+    except (OSError,ValueError):return {'state':'missing','deployment':w[1]}
+    if st.get('state')=='running' and not sw_locked() and time.time()-(st.get('started') or 0)>120:
+        st.update(state='failed',message='The installer stopped unexpectedly')
+    return {k:st.get(k) for k in ('deployment','operation','source','package','state','message','version','reboot_required','exit','started','ended') if k in st}
+def sw_last(p):return app_text(((p.stderr or p.stdout).strip().splitlines() or [''])[-1],200)
+def sw_removed(text):return sorted({l.split()[1].split(':')[0] for l in text.splitlines() if l.startswith('Remv ') and len(l.split())>1})
+def sw_apply(op,pkg,ver):
+    """The APT change itself. Returns (state, message, extra)."""
+    env={**ENV,'NEEDRESTART_MODE':'a','APT_LISTCHANGES_FRONTEND':'none'}
+    opts=['-o','Dpkg::Options::=--force-confdef','-o','Dpkg::Options::=--force-confold']
+    cur=patch_installed(pkg)
+    if op=='install':
+        if cur is not None and (not ver or cur==ver):return 'not_applicable','Already installed ('+cur+')',{'version':cur}
+        spec=pkg+('='+ver if ver else '')
+        subprocess.run(['/usr/bin/apt-get','-q','update'],capture_output=True,text=True,timeout=600,env=env,stdin=subprocess.DEVNULL)
+        sim=subprocess.run(['/usr/bin/apt-get','-s','install','--no-install-recommends',spec],capture_output=True,text=True,timeout=600,env=env,stdin=subprocess.DEVNULL)
+        if sim.returncode!=0:return 'failed','APT cannot install '+spec+': '+sw_last(sim),{}
+        gone=sw_removed(sim.stdout)
+        if gone:return 'refused','Refused: installing '+pkg+' would remove '+', '.join(gone[:8]),{}
+        p=subprocess.run(['/usr/bin/apt-get','-y','-q','install','--no-install-recommends',*opts,spec],capture_output=True,text=True,timeout=5400,env=env,stdin=subprocess.DEVNULL)
+        new=patch_installed(pkg)
+        if new is not None and (not ver or new==ver):return 'succeeded','Installed '+new,{'version':new,'exit':p.returncode}
+        return 'failed','apt-get exit '+str(p.returncode)+': '+sw_last(p),{'exit':p.returncode}
+    if cur is None:return 'not_applicable','Not installed',{}
+    ess,_,prio=subprocess.run(['/usr/bin/dpkg-query','-W','-f=${Essential}|${Priority}',pkg],capture_output=True,text=True,timeout=20,env=env).stdout.strip().partition('|')
+    if ess=='yes' or prio in ('required','important'):return 'refused','Refused: '+pkg+' is an essential or required package',{}
+    sim=subprocess.run(['/usr/bin/apt-get','-s','remove',pkg],capture_output=True,text=True,timeout=600,env=env,stdin=subprocess.DEVNULL)
+    if sim.returncode!=0:return 'failed','APT cannot remove '+pkg+': '+sw_last(sim),{}
+    also=[x for x in sw_removed(sim.stdout) if x!=pkg]
+    if also:return 'refused','Refused: removing '+pkg+' would also remove '+', '.join(also[:8]),{}
+    p=subprocess.run(['/usr/bin/apt-get','-y','-q','remove',*opts,pkg],capture_output=True,text=True,timeout=3600,env=env,stdin=subprocess.DEVNULL)
+    if patch_installed(pkg) is None:return 'succeeded','Removed '+pkg+' '+cur,{'exit':p.returncode}
+    return 'failed','apt-get exit '+str(p.returncode)+': '+sw_last(p),{'exit':p.returncode}
+def sw_run(action):
+    import fcntl
+    w=sw_wire(action)
+    if not w or w[0]=='status':raise ValueError('Software action prohibited')
+    op,dep,src,pkg,ver=w
+    with (BASE/'software.lock').open('a+b') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        st=json.loads(sw_path(dep).read_text())
+        if st.get('deployment')!=dep or st.get('package')!=pkg or st.get('operation')!=op or st.get('state')!='running':raise RuntimeError('Plan does not match this deployment')
+        st.update(message=('Installing ' if op=='install' else 'Removing ')+pkg);atomic_json(sw_path(dep),st)
+        try:state,msg,extra=sw_apply(op,pkg,ver)
+        except Exception as e:state,msg,extra='failed',type(e).__name__+': '+app_text(str(e),150),{}
+        st.update(extra,state=state,message=msg[:300],ended=int(time.time()),reboot_required=patch_reboot_pending())
+        atomic_json(sw_path(dep),st)
+        print('Software',op,pkg,ver,state,msg[:200],flush=True)
+
 # HX RELAY 1.0: optional site relay. An administrator turns it on with a signed relay_on job; this agent then listens on
 # the given port for agents from the given site networks and carries each connection, unread, over one outbound TLS
 # link to the server (__HX_OPS_URL__/agents/relay/link), where it reaches the server's SSH port. The relay proves who it
@@ -1415,7 +1520,7 @@ def command_cycle(key,r=None,expected=None):
         now=time.time()
         for p in seen.iterdir():
             if p.is_file() and not p.is_symlink() and now-p.stat().st_mtime>86400:p.unlink()
-        request={'mode':'command_wait','agent_version':VERSION,'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
+        request={'mode':'command_wait','agent_version':VERSION,'software_capable':True,'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
         response=command_transport(key,request);env=response.get('job');handle_tls(response)
         try:handle_servers(response)
         except Exception as e:print('Server list not updated:',type(e).__name__,file=sys.stderr,flush=True)
@@ -1741,6 +1846,7 @@ def help_cycle(key):
 if __name__=='__main__':
     mode=sys.argv[1]
     if mode=='patchinstall' and len(sys.argv)==3:patch_install_run(sys.argv[2]);sys.exit(0)
+    if mode=='software' and len(sys.argv)==3:sw_run(sys.argv[2]);sys.exit(0)
     if mode=='pveop' and len(sys.argv)==4 and sys.argv[2] in ('plan','upgrade'):pve_op_run(sys.argv[2],sys.argv[3]);sys.exit(0)
     if mode=='command':command_worker();sys.exit(0)
     if mode=='relay':relay_main();sys.exit(0)
