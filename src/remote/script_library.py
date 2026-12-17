@@ -1,4 +1,8 @@
-"""HX SCRIPT LIBRARY 1.0.0: saved PowerShell and Bash scripts, run on one device or a group of devices.
+"""HX SCRIPT LIBRARY 1.1.0: saved PowerShell and Bash scripts, run on one device or a group of devices.
+
+1.1.0 adds versions (every saved change is kept and can be compared, run or restored), typed parameters
+(script_params.py), results gathered across every device of a run (identical outputs grouped, HX_RESULT key=value
+lines collected into a table), and a bundled set of starter scripts (starter/catalog.json).
 
 Lives inside the Remote broker (hxremote-native) and reuses its two existing, already-authorised paths:
   * Linux: root SSH with the managed, lease-based trust (same key, pinned host key and options as the terminal,
@@ -18,9 +22,11 @@ Ops user, workstation, device, script name, start, end and result, and kept with
 import asyncio, base64, hashlib, json, logging, math, os, pathlib, re, secrets, socket, sqlite3, struct, time
 from aiohttp import web
 import hxvault  # HX SECRETS VAULT 1.0.0: secrets put in front of a script at run time (src/common/hxvault.py)
+import script_params as SP  # HX SCRIPT LIBRARY 1.1.0: typed parameters
 
-MARK = 'HX SCRIPT LIBRARY 1.0.0'
+MARK = 'HX SCRIPT LIBRARY 1.1.0'
 APP = pathlib.Path(__file__).resolve().parent
+STARTER = pathlib.Path(os.environ.get('HX_SCRIPTS_STARTER', str(APP / 'starter')))
 DIR = pathlib.Path(os.environ.get('HX_SCRIPTS_DIR', '/var/lib/hyperx-rmm/remote/scripts'))
 DISABLED = pathlib.Path(os.environ.get('HX_SCRIPTS_DISABLED', '/etc/hyperx-rmm/remote/script-library.disabled'))
 LOG = logging.getLogger('hyperx-remote')
@@ -38,6 +44,11 @@ ACTION_PEERS = {0} | ({int(os.environ['HX_ACTION_PEER_UID'])} if os.environ.get(
 ACTION_OUTPUT = 8 * 1024
 LINUX_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
 HOST_FINAL = ('success', 'failed', 'timeout', 'error', 'cancelled', 'skipped', 'interrupted')
+KEEP_VERSIONS = 100       # saved versions kept per script (the current one is always kept)
+CATEGORY = 40
+# A line "HX_RESULT key=value" in a script's output becomes a column of the run's results table.
+RESULT_LINE = re.compile(r'^[ \t]*HX_RESULT[ \t]+([A-Za-z][A-Za-z0-9_.-]{0,39})[ \t]*=[ \t]*(.*?)[ \t]*$', re.M)
+MAX_RESULTS = 20; MAX_RESULT_VALUE = 200
 
 
 class Refused(Exception):
@@ -72,7 +83,23 @@ CREATE TABLE IF NOT EXISTS run_hosts(run_id TEXT NOT NULL REFERENCES runs(id) ON
   exit_code INTEGER, started REAL, finished REAL, message TEXT NOT NULL DEFAULT '', output BLOB NOT NULL DEFAULT x'', output_bytes INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(run_id, host));
 CREATE INDEX IF NOT EXISTS runs_created ON runs(created);
+CREATE TABLE IF NOT EXISTS script_versions(script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE, version INTEGER NOT NULL,
+  name TEXT NOT NULL, description TEXT NOT NULL, shell TEXT NOT NULL, body TEXT NOT NULL, params TEXT NOT NULL, category TEXT NOT NULL,
+  saved REAL NOT NULL, saved_by TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', PRIMARY KEY(script_id, version));
 ''')
+        # HX SCRIPT LIBRARY 1.1.0: versions, parameters, categories, starter scripts, run versions and results.
+        add = {'scripts': (('version', 'INTEGER NOT NULL DEFAULT 1'), ('params', "TEXT NOT NULL DEFAULT '[]'"),
+                           ('category', "TEXT NOT NULL DEFAULT ''"), ('starter', 'TEXT'), ('starter_version', 'INTEGER')),
+               'runs': (('version', 'INTEGER'), ('params', "TEXT NOT NULL DEFAULT '{}'")),
+               'run_hosts': (('results', "TEXT NOT NULL DEFAULT '{}'"),)}
+        for table, cols in add.items():
+            have = {r['name'] for r in c.execute(f'PRAGMA table_info({table})')}
+            for col, decl in cols:
+                if col not in have:
+                    c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {decl}')
+        # Scripts saved before versions existed become version 1 of their own history.
+        c.execute("""INSERT OR IGNORE INTO script_versions(script_id,version,name,description,shell,body,params,category,saved,saved_by,note)
+                     SELECT id,version,name,description,shell,body,params,category,updated,updated_by,'' FROM scripts""")
         # Runs cut off by a broker restart can never finish: say so instead of showing them as running forever.
         now = time.time()
         c.execute("UPDATE run_hosts SET state='interrupted',finished=?,message='Remote service restarted during the run' WHERE state IN ('queued','running')", (now,))
@@ -121,6 +148,86 @@ def script_fields(d):
     body = text(d.get('body'), 1, MAX_BODY, 'Script', True).replace('\r\n', '\n')
     need(len(body.encode()) <= MAX_BODY and body.strip(), 'Script is empty or larger than 64 KB')
     return name, desc, shell, body
+
+
+def script_extras(d):
+    """HX SCRIPT LIBRARY 1.1.0: (parameters, category, change note) of a script being saved."""
+    try:
+        params = SP.definitions(d.get('params'))
+    except SP.Invalid as e:
+        raise Refused(str(e))
+    category = text(d.get('category') or '', 0, CATEGORY, 'Category').strip()
+    note = text(d.get('note') or '', 0, 200, 'Change note').strip()
+    return params, category, note
+
+
+def results_of(output):
+    """{key: value} from the HX_RESULT key=value lines of a device's output (the last value of a key wins)."""
+    out = {}
+    t = output.decode('utf-8', 'replace') if isinstance(output, (bytes, bytearray)) else output or ''
+    for k, v in RESULT_LINE.findall(t.replace('\r', '')):
+        if k in out or len(out) < MAX_RESULTS:
+            out[k] = v[:MAX_RESULT_VALUE]
+    return out
+
+
+def fingerprint(host, output):
+    """Output with the device's own name replaced, trimmed: devices that answered the same thing compare equal."""
+    t = bytes(output).decode('utf-8', 'replace').replace('\r\n', '\n').strip()
+    t = re.sub(re.escape(host), '<device>', t, flags=re.I) if host else t
+    t = re.sub(r'[ \t]+\n', '\n', t)
+    return hashlib.sha256(t.encode()).hexdigest()[:16], t
+
+
+def aggregate(hosts):
+    """Devices of one run grouped by result and identical output, and the HX_RESULT values across devices.
+    Only device lists are sent (no counts), so a role limited to clients sees only its own devices in every group."""
+    groups = {}
+    for h in hosts:
+        if h['state'] in ('queued', 'running'):
+            continue
+        fp, t = fingerprint(h['host'], h['output_raw'])
+        key = (h['state'], h['exit_code'], fp)
+        g = groups.setdefault(key, {'state': h['state'], 'exit_code': h['exit_code'], 'message': h['message'], 'sample': t[:4096],
+                                    'truncated': len(t) > 4096, 'hosts': []})
+        g['hosts'].append(h['host'])
+    order = {'failed': 0, 'error': 1, 'timeout': 2, 'interrupted': 3, 'success': 4, 'cancelled': 5, 'skipped': 6}
+    out = sorted(groups.values(), key=lambda g: (order.get(g['state'], 9), -len(g['hosts'])))
+    keys, values = [], {}
+    for h in hosts:
+        for k, v in h['results'].items():
+            if k not in values:
+                keys.append(k); values[k] = {}
+            values[k].setdefault(v, []).append(h['host'])
+    results = [{'key': k, 'values': [{'value': v, 'hosts': hs} for v, hs in sorted(values[k].items(), key=lambda x: -len(x[1]))]} for k in keys]
+    return out, results
+
+
+def load_starter():
+    """The bundled starter scripts: catalog.json plus one script file each. Broken entries are left out."""
+    try:
+        cat = json.loads((STARTER / 'catalog.json').read_text())
+    except (OSError, ValueError):
+        return []
+    out = []
+    for e in cat.get('scripts', []) if isinstance(cat, dict) else []:
+        try:
+            key = e['key']
+            need(isinstance(key, str) and re.fullmatch(r'[a-z0-9][a-z0-9-]{1,60}', key), 'key')
+            f = STARTER / e['file']
+            need(f.parent == STARTER and f.suffix in ('.ps1', '.sh'), 'file')
+            body = f.read_text()
+            name, desc, shell, body = script_fields({'name': e['name'], 'description': e.get('description', ''), 'shell': e['shell'], 'body': body})
+            need((shell == 'bash') == (f.suffix == '.sh'), 'language')
+            params, category, _ = script_extras({'params': e.get('params', []), 'category': e.get('category', '')})
+            version = e.get('version', 1)
+            need(type(version) is int and version >= 1, 'version')
+            need(not hxvault.references(body), 'secret')
+            out.append({'key': key, 'name': name, 'description': desc, 'shell': shell, 'body': body, 'params': params,
+                        'category': category, 'version': version})
+        except (KeyError, TypeError, OSError, Refused) as x:
+            LOG.warning('Starter script left out (%s): %s', getattr(x, 'args', [''])[0], str(e)[:80] if not isinstance(e, dict) else e.get('key'))
+    return out
 
 
 def host_list(v, limit, what='devices'):
@@ -185,24 +292,51 @@ class Library:
             hosts.append({'name': x['name'], 'kind': x['kind'], 'version': x.get('reported_version'), 'online': x.get('online') is True,
                           'shell': shell, 'reason': why, 'busy': x['name'] in self.busy})
         with db() as c:
-            scripts = [dict(r) for r in c.execute('SELECT id,name,description,shell,length(body) AS size,created,created_by,updated,updated_by FROM scripts ORDER BY name COLLATE NOCASE')]
+            scripts = [dict(r) for r in c.execute('''SELECT id,name,description,shell,length(body) AS size,created,created_by,updated,updated_by,
+                                                     version,params,category,starter,starter_version FROM scripts ORDER BY name COLLATE NOCASE''')]
             groups = [dict(r, hosts=json.loads(r['hosts'])) for r in c.execute('SELECT id,name,hosts,updated,updated_by FROM groups ORDER BY name COLLATE NOCASE')]
             last = {r['script_id']: r['created'] for r in c.execute('SELECT script_id,max(created) AS created FROM runs GROUP BY script_id')}
         for s in scripts:
             s['last_run'] = last.get(s['id'])
+            s['params'] = SP.load(s['params'])
         return {'operator': operator, 'disabled': DISABLED.exists(), 'hosts': hosts, 'scripts': scripts, 'groups': groups,
-                'limits': {'body': MAX_BODY, 'hosts': MAX_HOSTS, 'timeouts': TIMEOUTS}}
+                'starter': self.starter_state(scripts),
+                'limits': {'body': MAX_BODY, 'hosts': MAX_HOSTS, 'timeouts': TIMEOUTS, 'params': SP.MAX_PARAMS, 'param_types': SP.TYPES}}
 
     def script(self, sid):
         need(isinstance(sid, str) and ID.fullmatch(sid), 'Invalid script')
         with db() as c:
             row = c.execute('SELECT * FROM scripts WHERE id=?', (sid,)).fetchone()
-        need(row, 'Script not found')
-        return dict(row)
+            need(row, 'Script not found')
+            versions = c.execute('SELECT count(*) FROM script_versions WHERE script_id=?', (sid,)).fetchone()[0]
+        return dict(row, params=SP.load(row['params']), versions=versions)
+
+    # ---- versions (HX SCRIPT LIBRARY 1.1.0) --------------------------------------------------------------------
+    def versions(self, sid):
+        need(isinstance(sid, str) and ID.fullmatch(sid), 'Invalid script')
+        with db() as c:
+            need(c.execute('SELECT 1 FROM scripts WHERE id=?', (sid,)).fetchone(), 'Script not found')
+            rows = [dict(r) for r in c.execute('''SELECT v.version,v.name,v.shell,v.saved,v.saved_by,v.note,length(v.body) AS size,v.params,
+                                                  (SELECT count(*) FROM runs WHERE script_id=v.script_id AND version=v.version) AS runs
+                                                  FROM script_versions v WHERE v.script_id=? ORDER BY v.version DESC''', (sid,))]
+        for r in rows:
+            r['params'] = len(SP.load(r['params']))
+        return {'versions': rows}
+
+    def version(self, sid, v):
+        need(isinstance(sid, str) and ID.fullmatch(sid), 'Invalid script')
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            raise Refused('Invalid version')
+        with db() as c:
+            row = c.execute('SELECT * FROM script_versions WHERE script_id=? AND version=?', (sid, v)).fetchone()
+        need(row, 'Version not found (only the newest 100 are kept)')
+        return dict(row, params=SP.load(row['params']))
 
     def history(self, limit=200, script=None):
         with db() as c:
-            q = '''SELECT r.id,r.script_id,r.script_name,r.shell,r.target,r.operator,r.client,r.timeout,r.created,r.finished,r.state,
+            q = '''SELECT r.id,r.script_id,r.script_name,r.shell,r.target,r.operator,r.client,r.timeout,r.created,r.finished,r.state,r.version,r.params,
                    count(h.host) AS total, sum(h.state='success') AS success, sum(h.state IN ('failed','timeout','error','interrupted')) AS failed,
                    sum(h.state IN ('queued','running')) AS pending, sum(h.state IN ('skipped','cancelled')) AS skipped
                    FROM runs r LEFT JOIN run_hosts h ON h.run_id=r.id'''
@@ -210,7 +344,10 @@ class Library:
             if script:
                 q += ' WHERE r.script_id=?'; args = (script,)
             q += ' GROUP BY r.id ORDER BY r.created DESC LIMIT ?'
-            return [dict(r) for r in c.execute(q, args + (limit,))]
+            out = [dict(r) for r in c.execute(q, args + (limit,))]
+        for r in out:
+            r['params'] = json.loads(r['params'] or '{}')
+        return out
 
     def run_detail(self, run_id):
         need(isinstance(run_id, str) and ID.fullmatch(run_id), 'Invalid run')
@@ -218,9 +355,14 @@ class Library:
             run = c.execute('SELECT * FROM runs WHERE id=?', (run_id,)).fetchone()
             need(run, 'Run not found (it may have been removed from history)')
             hosts = []
-            for h in c.execute('SELECT host,kind,state,exit_code,started,finished,message,output,output_bytes FROM run_hosts WHERE run_id=? ORDER BY host', (run_id,)):
-                d = dict(h); d['output'] = bytes(d['output']).decode('utf-8', 'replace'); hosts.append(d)
-        return {'run': dict(run), 'hosts': hosts}
+            for h in c.execute('SELECT host,kind,state,exit_code,started,finished,message,output,output_bytes,results FROM run_hosts WHERE run_id=? ORDER BY host', (run_id,)):
+                d = dict(h); d['output_raw'] = bytes(d['output']); d['output'] = d['output_raw'].decode('utf-8', 'replace')
+                d['results'] = json.loads(d['results'] or '{}'); hosts.append(d)
+        groups, results = aggregate(hosts)
+        for d in hosts:
+            del d['output_raw']
+        run = dict(run); run['params'] = json.loads(run['params'] or '{}')
+        return {'run': run, 'hosts': hosts, 'groups': groups, 'results': results}
 
     def output(self, run_id, host):
         need(isinstance(run_id, str) and ID.fullmatch(run_id) and isinstance(host, str) and NAME.fullmatch(host), 'Invalid request')
@@ -230,26 +372,108 @@ class Library:
         return bytes(row['output']), row['script_name']
 
     # ---- library changes ---------------------------------------------------------------------------------------
-    def save_script(self, d, operator, admin=True):
+    def save_script(self, d, operator, admin=True, starter=None):
         name, desc, shell, body = script_fields(d)
+        params, category, note = script_extras(d)
         # HX SECURITY REVIEW 1.2.0: the vault is Administrator-only, and a script that names a secret receives its value
         # on the device (where the script can print or send it anywhere). Only an Administrator may save one.
         need(admin or not hxvault.references(body), 'Only an Administrator can save a script that uses secrets from the vault (HX_SECRET_...)')
-        sid = d.get('id'); now = time.time()
+        sid = d.get('id'); now = time.time(); pj = json.dumps(params, separators=(',', ':'))
         with db() as c:
             try:
+                c.execute('BEGIN IMMEDIATE')
                 if sid:
                     need(isinstance(sid, str) and ID.fullmatch(sid), 'Invalid script')
-                    need(c.execute('UPDATE scripts SET name=?,description=?,shell=?,body=?,updated=?,updated_by=? WHERE id=?',
-                                   (name, desc, shell, body, now, operator, sid)).rowcount == 1, 'Script not found')
+                    cur = c.execute('SELECT * FROM scripts WHERE id=?', (sid,)).fetchone()
+                    need(cur, 'Script not found')
+                    same = (cur['name'], cur['description'], cur['shell'], cur['body'], SP.load(cur['params']), cur['category']) == (name, desc, shell, body, params, category)
+                    if same and starter is None:
+                        c.execute('COMMIT')
+                        return sid
+                    version = cur['version'] + 1
+                    c.execute('UPDATE scripts SET name=?,description=?,shell=?,body=?,params=?,category=?,version=?,updated=?,updated_by=? WHERE id=?',
+                              (name, desc, shell, body, pj, category, version, now, operator, sid))
                 else:
                     need(c.execute('SELECT count(*) FROM scripts').fetchone()[0] < MAX_SCRIPTS, 'The library is full (500 scripts)')
-                    sid = secrets.token_hex(8)
-                    c.execute('INSERT INTO scripts VALUES(?,?,?,?,?,?,?,?,?)', (sid, name, desc, shell, body, now, operator, now, operator))
+                    sid = secrets.token_hex(8); version = 1
+                    c.execute('''INSERT INTO scripts(id,name,description,shell,body,created,created_by,updated,updated_by,version,params,category)
+                                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''', (sid, name, desc, shell, body, now, operator, now, operator, version, pj, category))
+                if starter is not None:
+                    c.execute('UPDATE scripts SET starter=?,starter_version=? WHERE id=?', (starter[0], starter[1], sid))
+                c.execute('''INSERT OR REPLACE INTO script_versions(script_id,version,name,description,shell,body,params,category,saved,saved_by,note)
+                             VALUES(?,?,?,?,?,?,?,?,?,?,?)''', (sid, version, name, desc, shell, body, pj, category, now, operator, note))
+                c.execute('DELETE FROM script_versions WHERE script_id=? AND version<=?', (sid, version - KEEP_VERSIONS))
+                c.execute('COMMIT')
             except sqlite3.IntegrityError:
+                c.execute('ROLLBACK')
                 raise Refused('A script with this name already exists')
-        LOG.info('Script saved id=%s name=%r shell=%s operator=%s sha256=%s', sid, name, shell, operator, hashlib.sha256(body.encode()).hexdigest()[:16])
+            except BaseException:
+                if c.in_transaction:
+                    c.execute('ROLLBACK')
+                raise
+        LOG.info('Script saved id=%s version=%s name=%r shell=%s params=%s operator=%s sha256=%s', sid, version, name, shell, len(params), operator,
+                 hashlib.sha256(body.encode()).hexdigest()[:16])
         return sid
+
+    def restore(self, d, operator, admin=True):
+        """Save an older version again as the newest one (its history stays as it was)."""
+        need(isinstance(d, dict) and set(d) <= {'id', 'version'}, 'Invalid request')
+        old = self.version(d.get('id'), d.get('version'))
+        with db() as c:
+            cur = c.execute('SELECT version FROM scripts WHERE id=?', (d['id'],)).fetchone()
+        need(cur, 'Script not found')
+        need(old['version'] != cur['version'], 'This is already the current version')
+        return self.save_script({'id': d['id'], 'name': old['name'], 'description': old['description'], 'shell': old['shell'], 'body': old['body'],
+                                 'params': old['params'], 'category': old['category'], 'note': f"Restored version {old['version']}"}, operator, admin=admin)
+
+    # ---- starter scripts (HX SCRIPT LIBRARY 1.1.0) -------------------------------------------------------------
+    def starter_state(self, scripts):
+        have = {s['starter']: s for s in scripts if s.get('starter')}
+        out = []
+        for e in load_starter():
+            mine = have.get(e['key'])
+            out.append({'key': e['key'], 'name': e['name'], 'description': e['description'], 'shell': e['shell'], 'category': e['category'],
+                        'version': e['version'], 'params': len(e['params']), 'script': mine['id'] if mine else None,
+                        'update': bool(mine and (mine['starter_version'] or 0) < e['version'])})
+        return out
+
+    def starter_body(self, key):
+        for e in load_starter():
+            if e['key'] == key:
+                return e
+        raise Refused('Starter script not found')
+
+    def import_starter(self, d, operator, admin=True):
+        """Add (or update) the chosen starter scripts. Returns what happened to each."""
+        need(isinstance(d, dict) and set(d) <= {'keys'} and isinstance(d.get('keys'), list) and 1 <= len(d['keys']) <= 200, 'Choose starter scripts')
+        catalog = {e['key']: e for e in load_starter()}
+        need(catalog, 'The starter scripts are missing from this install')
+        with db() as c:
+            have = {r['starter']: dict(r) for r in c.execute('SELECT id,name,starter,starter_version FROM scripts WHERE starter IS NOT NULL')}
+            names = {r['name'].lower(): r['id'] for r in c.execute('SELECT id,name FROM scripts')}
+        added, updated, skipped = [], [], []
+        for key in dict.fromkeys(d['keys']):
+            e = catalog.get(key) if isinstance(key, str) else None
+            if not e:
+                skipped.append({'key': str(key)[:60], 'reason': 'Not a starter script'}); continue
+            mine = have.get(key)
+            fields = {'name': e['name'], 'description': e['description'], 'shell': e['shell'], 'body': e['body'], 'params': e['params'], 'category': e['category']}
+            try:
+                if mine:
+                    if (mine['starter_version'] or 0) >= e['version']:
+                        skipped.append({'key': key, 'reason': 'Already up to date'}); continue
+                    fields['name'] = mine['name']   # keep a name the user changed
+                    self.save_script(dict(fields, id=mine['id'], note=f"Starter script updated to version {e['version']}"), operator, admin, starter=(key, e['version']))
+                    updated.append(key)
+                else:
+                    if e['name'].lower() in names:
+                        skipped.append({'key': key, 'reason': 'A script with this name already exists'}); continue
+                    self.save_script(dict(fields, note='Added from the starter scripts'), operator, admin, starter=(key, e['version']))
+                    added.append(key)
+            except Refused as x:
+                skipped.append({'key': key, 'reason': str(x)})
+        LOG.info('Starter scripts imported added=%s updated=%s skipped=%s operator=%s', len(added), len(updated), len(skipped), operator)
+        return {'added': added, 'updated': updated, 'skipped': skipped}
 
     def delete_script(self, d, operator):
         sid = d.get('id') if isinstance(d, dict) else None
@@ -291,7 +515,7 @@ class Library:
     # ---- running -----------------------------------------------------------------------------------------------
     def start(self, d, operator, client):
         need(not DISABLED.exists(), 'Script runs are turned off on the RMM server (script-library.disabled)')
-        need(isinstance(d, dict) and set(d) <= {'script', 'hosts', 'timeout', 'target', 'confirm'}, 'Invalid request')
+        need(isinstance(d, dict) and set(d) <= {'script', 'hosts', 'timeout', 'target', 'confirm', 'params', 'version'}, 'Invalid request')
         need(d.get('confirm') is True, 'Confirm the run')
         sid = d.get('script'); need(isinstance(sid, str) and ID.fullmatch(sid), 'Choose a script')
         hosts = host_list(d.get('hosts'), MAX_HOSTS)
@@ -300,9 +524,8 @@ class Library:
         target = d.get('target', '')
         target = text(target, 0, 80, 'Target') if target else ', '.join(hosts[:3]) + (f' +{len(hosts) - 3}' if len(hosts) > 3 else '')
         need(sum(1 for x in self.runs.values() if not x['done']) < MAX_ACTIVE_RUNS, 'Three runs are already in progress; wait for one to finish')
-        with db() as c:
-            s = c.execute('SELECT * FROM scripts WHERE id=?', (sid,)).fetchone()
-        need(s, 'Script not found')
+        s = self.pick(sid, d.get('version'))
+        s['values'] = self.values(s, d.get('params'))
         now = time.time(); data, rows = self.fleet(now)
         kinds = {x['name']: x['kind'] for x in rows}
         rid = secrets.token_hex(8); plan = []
@@ -319,17 +542,41 @@ class Library:
                 plan.append((h, kind, 'queued', '') if shell else (h, kind, 'skipped', why))
         need(any(p[2] == 'queued' for p in plan), 'None of the chosen devices can run this script now: ' + '; '.join(f'{p[0]}: {p[3]}' for p in plan[:3]))
         queued, job = self.record(rid, s, plan, target, operator, client, timeout, now)
-        LOG.info('Script run started run=%s script=%r shell=%s operator=%s client=%s devices=%s skipped=%s timeout=%ss', rid, s['name'], s['shell'], operator, client,
-                 len(queued), len(plan) - len(queued), timeout)
-        job['task'] = asyncio.get_running_loop().create_task(self.execute(rid, dict(s), [(h, k) for h, k, *_ in queued], timeout, operator, client))
+        LOG.info('Script run started run=%s script=%r version=%s shell=%s operator=%s client=%s devices=%s skipped=%s timeout=%ss params=%r', rid, s['name'],
+                 s['version'], s['shell'], operator, client, len(queued), len(plan) - len(queued), timeout, SP.describe(s['values'])[:300])
+        job['task'] = asyncio.get_running_loop().create_task(self.execute(rid, s, [(h, k) for h, k, *_ in queued], timeout, operator, client))
         return rid
+
+    def pick(self, sid, version=None):
+        """The script to run: its current version, or an older one kept in its history (HX SCRIPT LIBRARY 1.1.0)."""
+        need(isinstance(sid, str) and ID.fullmatch(sid), 'Choose a script')
+        need(version is None or (type(version) is int and version >= 1), 'Invalid version')
+        with db() as c:
+            s = c.execute('SELECT * FROM scripts WHERE id=?', (sid,)).fetchone()
+            need(s, 'Script not found')
+            s = dict(s)
+            if version is not None and version != s['version']:
+                v = c.execute('SELECT * FROM script_versions WHERE script_id=? AND version=?', (sid, version)).fetchone()
+                need(v, f'Version {version} of this script is no longer kept')
+                s.update(name=v['name'], shell=v['shell'], body=v['body'], params=v['params'], version=v['version'])
+        s['defs'] = SP.load(s.get('params'))
+        return s
+
+    @staticmethod
+    def values(s, given):
+        try:
+            return SP.resolve(s['defs'], given)
+        except SP.Invalid as e:
+            raise Refused(str(e))
 
     def record(self, rid, s, plan, target, operator, client, timeout, now):
         """Write a new run and its devices, and mark the queued devices busy."""
         with db() as c:
             c.execute('BEGIN IMMEDIATE')
-            c.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', (rid, s['id'], s['name'], s['shell'], s['body'], hashlib.sha256(s['body'].encode()).hexdigest(),
-                                                                         target, operator, client, timeout, now, None, 'running'))
+            c.execute('''INSERT INTO runs(id,script_id,script_name,shell,body,sha256,target,operator,client,timeout,created,finished,state,version,params)
+                         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                      (rid, s['id'], s['name'], s['shell'], s['body'], hashlib.sha256(s['body'].encode()).hexdigest(), target, operator, client, timeout,
+                       now, None, 'running', s.get('version'), json.dumps(s.get('values') or {}, separators=(',', ':'))))
             c.executemany('INSERT INTO run_hosts(run_id,host,kind,state,message,finished) VALUES(?,?,?,?,?,?)',
                           [(rid, h, k, st, m, now if st == 'skipped' else None) for h, k, st, m in plan])
             prune(c)
@@ -356,13 +603,17 @@ class Library:
         actor = text(d.get('actor', 'Patch Center'), 1, 80, 'Operator'); target = text(d.get('target', host), 1, 80, 'Target')
         if d.get('script') is not None:
             sid = d['script']; need(isinstance(sid, str) and ID.fullmatch(sid), 'Invalid script')
-            with db() as c:
-                row = c.execute('SELECT * FROM scripts WHERE id=?', (sid,)).fetchone()
-            need(row, 'The saved script no longer exists in the Script Library')
-            s = dict(row)
+            try:
+                s = self.pick(sid)
+            except Refused:
+                raise Refused('The saved script no longer exists in the Script Library')
+            # A patching step runs a saved script with its default parameter values (HX SCRIPT LIBRARY 1.1.0).
+            gone = SP.missing(s['defs'])
+            need(not gone, 'The script needs a value for ' + ', '.join(gone) + '; give the parameter a default in the Script Library')
+            s['values'] = self.values(s, {})
         else:
             name, _, shell, body = script_fields({'name': d.get('name'), 'shell': d.get('shell'), 'body': d.get('body')})
-            s = {'id': None, 'name': name, 'shell': shell, 'body': body}
+            s = {'id': None, 'name': name, 'shell': shell, 'body': body, 'version': None, 'defs': [], 'values': {}}
         need(len(self.runs) < 50, 'Too many script runs in progress')
         now = time.time(); data, rows = self.fleet(now)
         kind = {x['name']: x['kind'] for x in rows}.get(host)
@@ -499,6 +750,8 @@ class Library:
                 self.masks[(rid, host)] = hxvault.masker(values)
                 body = hxvault.prepare(shell, body, values)
                 del values
+            # HX SCRIPT LIBRARY 1.1.0: parameter values as variables in front (checked when the run started).
+            body = SP.apply(shell, body, script.get('defs') or [], script.get('values') or {})
             if shell == 'bash':
                 await self.run_linux(rid, host, body, timeout, cancel, result)
             else:
@@ -511,8 +764,11 @@ class Library:
             result.update(state='error', message=result['message'] or 'Unexpected error: ' + type(e).__name__)
         finally:
             out = result['output']
+            mask = self.masks.get((rid, host))
+            found = results_of(mask(bytes(out)) if mask else bytes(out))
             self.update(rid, host, state=result['state'], exit_code=result['code'], finished=time.time(), message=result['message'][:500],
-                        output=keep(out) if len(out) > KEEP_HEAD + KEEP_TAIL else bytes(out), output_bytes=result.get('bytes', len(out)))
+                        output=keep(out) if len(out) > KEEP_HEAD + KEEP_TAIL else bytes(out), output_bytes=result.get('bytes', len(out)),
+                        results=json.dumps(found, separators=(',', ':')))
             label = {'success': 'exit 0', 'failed': f"exit {result['code']}", 'timeout': 'timed out', 'cancelled': 'cancelled'}.get(result['state'], 'failure')
             if audit:
                 audit.end(sid, 'script', host, operator, fake, time.time() - started, label, script=script['name'], run=rid)
@@ -787,9 +1043,20 @@ def routes(app, prefix, broker, g):
     async def runs(r, d, op): return {'runs': lib.history(script=r.query.get('script') or None)}
     async def run(r, d, op): return lib.run_detail(r.query.get('id'))
     async def script(r, d, op): return lib.script(r.query.get('id'))
-    async def save_script(r, d, op):
+    def is_admin(r):
         import hxrbac  # HX SECURITY REVIEW 1.2.0: custom roles may edit scripts, but not ones that read vault secrets
-        return {'id': lib.save_script(d, op, admin=hxrbac.is_admin(g['ops_identity'](r.headers)))}
+        return hxrbac.is_admin(g['ops_identity'](r.headers))
+
+    async def save_script(r, d, op):
+        return {'id': lib.save_script(d, op, admin=is_admin(r))}
+    # HX SCRIPT LIBRARY 1.1.0: versions and starter scripts. Restoring a version is saving it again, with the same rule.
+    async def restore(r, d, op): return {'id': lib.restore(d, op, admin=is_admin(r))}
+    async def import_starter(r, d, op): return lib.import_starter(d, op, admin=is_admin(r))
+    async def versions(r, d, op): return lib.versions(r.query.get('id'))
+    async def version(r, d, op): return lib.version(r.query.get('id'), r.query.get('v'))
+    async def starter_script(r, d, op):
+        e = lib.starter_body(r.query.get('key'))
+        return {k: e[k] for k in ('key', 'name', 'description', 'shell', 'body', 'params', 'category', 'version')}
     async def delete_script(r, d, op): lib.delete_script(d, op); return {'ok': True}
     async def save_group(r, d, op): return {'id': lib.save_group(d, op)}
     async def delete_group(r, d, op): lib.delete_group(d, op); return {'ok': True}
@@ -832,13 +1099,14 @@ def routes(app, prefix, broker, g):
     app.router.add_get(p + 'vault', wrap(vault_list))
     app.router.add_post(p + 'vault', wrap(vault_save, True))
     app.router.add_post(p + 'vault/delete', wrap(vault_delete, True))
-    for path, fn in (('state', state), ('runs', runs), ('run', run), ('script', script)):
+    for path, fn in (('state', state), ('runs', runs), ('run', run), ('script', script), ('versions', versions), ('version', version),
+                     ('starter/script', starter_script)):
         app.router.add_get(p + path, wrap(fn))
     app.router.add_get(p + 'output', output)
     async def actions_socket(app):
         app['hx_action_server'] = await lib.serve_actions()
     app.on_startup.append(actions_socket)
     for path, fn in (('script', save_script), ('script/delete', delete_script), ('group', save_group), ('group/delete', delete_group),
-                     ('run', start), ('run/cancel', cancel)):
+                     ('run', start), ('run/cancel', cancel), ('script/restore', restore), ('starter/import', import_starter)):
         app.router.add_post(p + path, wrap(fn, True))
     return lib

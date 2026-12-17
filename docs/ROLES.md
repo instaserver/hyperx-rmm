@@ -23,7 +23,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Restart devices | device | Restart from Patch Center |
 | Deploy software | device | Install and remove library packages from the Software page, and fix app policy violations there |
 | Approve patches | server-wide | Approve or decline updates, rings, ring membership |
-| Edit scripts | server-wide | Add, change and delete Script Library scripts, device lists and patching actions (they run scripts). Only an Administrator can save a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
+| Edit scripts | server-wide | Add, change, restore and delete Script Library scripts, add starter scripts, device lists and patching actions (they run scripts). Only an Administrator can save or restore a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
 | Edit software library | server-wide | The Software page's package library and report-only app policies. Only an Administrator can save a policy with automatic enforcement, because it removes and installs software by itself |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |

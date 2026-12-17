@@ -321,6 +321,7 @@ PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch
 SOFTWARE = {'package': 'software.edit', 'package_delete': 'software.edit', 'policy': 'software.edit', 'policy_delete': 'software.edit',
             'deploy': 'software.deploy', 'fix': 'software.deploy', 'cancel': 'software.deploy'}
 SCRIPTS = {'script': 'scripts.edit', 'script/delete': 'scripts.edit', 'group': 'scripts.edit', 'group/delete': 'scripts.edit',
+           'script/restore': 'scripts.edit', 'starter/import': 'scripts.edit',   # HX SCRIPT LIBRARY 1.1.0: versions, starter scripts
            'run': 'scripts', 'run/cancel': 'scripts'}
 
 
@@ -394,6 +395,8 @@ def classify(service, path, body=None, query=None):
             return 'admin', []
         if path.startswith('/api/groups') or path.startswith('/api/docs'):   # device groups; device documentation
             return 'devices', []
+        if path.startswith('/api/lifecycle'):   # asset lifecycle: records like device documentation; its settings are server-wide
+            return ('settings' if body.get('action') == 'settings_save' else 'devices'), []
         if path.startswith('/api/proxmox'):
             return 'proxmox', []
         if path.startswith('/api/automation'):   # workflows act on devices by themselves: Settings, like other server-wide setup
