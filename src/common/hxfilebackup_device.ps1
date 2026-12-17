@@ -366,6 +366,19 @@ public class Engine {
         var t = Field(h, off, len).Trim(' ', '\0'); return t.Length == 0 ? 0 : Convert.ToInt64(t, 8);
     }
     static bool ReadFull(Stream s, byte[] b, int n) { int got = 0; while (got < n) { int r = s.Read(b, got, n - got); if (r <= 0) return false; got += r; } return true; }
+    // HX SECURITY REVIEW 1.5.0: a restore runs as SYSTEM, so it never goes through a junction or link that is in the way
+    // (one a person could have put in their own folder to send the files elsewhere). Backups never follow them either.
+    static bool Linked(string path) {
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; } catch (Exception) { return false; }
+    }
+    static bool Clear(string root, string target) {
+        string p = Path.GetFullPath(target);
+        string top = (string.IsNullOrEmpty(root) ? Path.GetPathRoot(p) : Path.GetFullPath(root)).TrimEnd('\\');
+        if (Linked(top + "\\")) return false;
+        for (string d = Path.GetDirectoryName(p); d != null && d.TrimEnd('\\').Length > top.Length; d = Path.GetDirectoryName(d))
+            if (Linked(d)) return false;
+        return true;
+    }
     static void Skip(Stream s, long n, byte[] buf) { while (n > 0) { int r = s.Read(buf, 0, (int)Math.Min(buf.Length, n)); if (r <= 0) throw new Fail("The archive ends too early"); n -= r; } }
 
     // dest: a new folder (entries keep their drive letter as the first folder) or "" for the original locations.
@@ -445,11 +458,14 @@ public class Engine {
                         }
                         if (!safe) { refused++; Skip(gz, sz + pad, buf); continue; }
                         if (target == null) { Skip(gz, sz + pad, buf); continue; }
+                        if (!Clear(dest, target) || Linked(target)) { refused++; Skip(gz, sz + pad, buf); continue; }
                         if (dir) { Directory.CreateDirectory(target); folders++; Skip(gz, sz + pad, buf); continue; }
                         string part = target + ".hx-restore-tmp";
                         try {
                             Directory.CreateDirectory(Path.GetDirectoryName(target));
-                            using (var o = new FileStream(part, FileMode.Create, FileAccess.Write)) {
+                            if (!Clear(dest, target)) { refused++; Skip(gz, sz + pad, buf); continue; }
+                            if (File.Exists(part) || Directory.Exists(part)) File.Delete(part);   // a leftover or planted name: the link itself goes
+                            using (var o = new FileStream(part, FileMode.CreateNew, FileAccess.Write)) {
                                 long left = sz; while (left > 0) { int n = gz.Read(buf, 0, (int)Math.Min(buf.Length, left)); if (n <= 0) throw new Fail("The archive ends too early"); o.Write(buf, 0, n); left -= n; }
                             }
                             Skip(gz, pad, buf);

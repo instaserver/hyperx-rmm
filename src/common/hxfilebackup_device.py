@@ -380,11 +380,102 @@ def safe_member(m, only):
     return True
 
 
+def _step(fd, name, create):
+    """The folder NAME inside the open folder fd, opened without following a link that another account could have
+    put there (HX SECURITY REVIEW 1.5.0): a restore runs as root, so a link planted in a person's own folder must not
+    send the files somewhere else. A link is followed only when root owns it and the folder holding it is root's
+    and not writable by others (for example /bin -> usr/bin). Returns a new fd, or raises Fail."""
+    import stat as S
+    for _ in range(2):
+        try:
+            return os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+        except FileNotFoundError:
+            if not create:
+                raise Fail('%s does not exist' % name)
+            try:
+                os.mkdir(name, 0o700, dir_fd=fd)
+            except FileExistsError:
+                pass
+        except (OSError, NotADirectoryError) as e:
+            try:
+                st = os.lstat(name, dir_fd=fd); parent = os.fstat(fd)
+            except OSError:
+                raise Fail('%s cannot be opened (%s)' % (name, type(e).__name__))
+            if not S.S_ISLNK(st.st_mode):
+                raise Fail('%s is in the way (not a folder)' % name)
+            if st.st_uid != 0 or parent.st_uid != 0 or (parent.st_mode & 0o022 and not parent.st_mode & S.S_ISVTX):
+                raise Fail('%s is a link that another account controls; not followed' % name)
+            return os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=fd)
+    raise Fail('%s cannot be created' % name)
+
+
+def open_folder(path, create=True, base=None):
+    """An fd for the folder path (absolute, or relative to the open folder base), walked one name at a time."""
+    parts = [p for p in path.split('/') if p and p != '.']
+    need('..' not in parts, 'Unsafe path')
+    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC) if base is None else os.dup(base)
+    try:
+        for p in parts:
+            nfd = _step(fd, p, create)
+            os.close(fd); fd = nfd
+        return fd
+    except BaseException:
+        os.close(fd); raise
+
+
+def write_member(root, m, src):
+    """Write one regular file or link of the archive below the open folder root, never through a link and never
+    over a link or a non-file. Returns True when written, False when refused (in the way)."""
+    import stat as S
+    folder, _, name = m.name.rpartition('/')
+    try:
+        fd = open_folder(folder, True, root)
+    except Fail:
+        return False
+    try:
+        try:
+            st = os.lstat(name, dir_fd=fd)
+            if not S.S_ISREG(st.st_mode):
+                return False
+        except FileNotFoundError:
+            st = None
+        if m.issym():
+            if st is None:
+                os.symlink(m.linkname, name, dir_fd=fd)
+            return True
+        tmp = name + '.hx-restore-tmp'
+        try:
+            os.unlink(tmp, dir_fd=fd)
+        except FileNotFoundError:
+            pass
+        out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=fd)
+        try:
+            with os.fdopen(out, 'wb') as f:
+                shutil.copyfileobj(src, f, 1024 * 1024)
+                f.flush()
+                try:
+                    os.fchown(f.fileno(), m.uid, m.gid)
+                except OSError:
+                    pass
+                os.fchmod(f.fileno(), m.mode & 0o7777)
+                os.utime(f.fileno(), (m.mtime, m.mtime))
+            os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
+        except BaseException:
+            try:
+                os.unlink(tmp, dir_fd=fd)
+            except OSError:
+                pass
+            raise
+        return True
+    finally:
+        os.close(fd)
+
+
 def destination(job):
     dest = job['dest']
     need(isinstance(dest, str) and dest.startswith('/') and '..' not in dest.split('/'), 'The restore destination is not valid')
     if dest != '/':
-        os.makedirs(dest, mode=0o700, exist_ok=True)
+        os.close(open_folder(dest, True))      # made without following another account's links
     return dest
 
 
@@ -427,6 +518,7 @@ def s3_restore(job, secret, passphrase, clock=time.time):
                         pass
             th = threading.Thread(target=feed, daemon=True); th.start()
             files = folders = refused = 0
+            root = open_folder(dest, True)
             try:
                 with tarfile.open(fileobj=proc.stdout, mode='r|gz') as tar:
                     for m in tar:
@@ -434,28 +526,18 @@ def s3_restore(job, secret, passphrase, clock=time.time):
                             refused += 1; continue
                         if only and not safe_member(m, only):
                             continue
-                        target = os.path.join(dest, m.name)
                         if m.isdir():
-                            os.makedirs(target, exist_ok=True); folders += 1; continue
-                        os.makedirs(os.path.dirname(target), exist_ok=True)
-                        if os.path.lexists(target) and (os.path.islink(target) or not os.path.isfile(target)):
-                            refused += 1; continue
-                        if m.issym():
-                            if not os.path.lexists(target):
-                                os.symlink(m.linkname, target)
+                            try:
+                                os.close(open_folder(m.name, True, root)); folders += 1
+                            except Fail:
+                                refused += 1
                             continue
-                        src = tar.extractfile(m)
-                        tmp = target + '.hx-restore-tmp'
-                        with open(tmp, 'wb') as out:
-                            shutil.copyfileobj(src, out, 1024 * 1024)
-                        os.chmod(tmp, m.mode & 0o7777)
-                        try:
-                            os.chown(tmp, m.uid, m.gid)
-                        except OSError:
-                            pass
-                        os.utime(tmp, (m.mtime, m.mtime))
-                        os.replace(tmp, target); files += 1
+                        if write_member(root, m, tar.extractfile(m) if m.isreg() else None):
+                            files += 0 if m.issym() else 1
+                        else:
+                            refused += 1
             finally:
+                os.close(root)
                 th.join(); rc = proc.wait(); proc.stdout.close()
             need(rc == 0, 'openssl could not decrypt the archive (exit %d)' % rc)
     finally:
