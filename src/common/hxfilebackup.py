@@ -172,7 +172,7 @@ def delete_target(tid):
     rows = load_targets()
     need(any(t['id'] == tid for t in rows), 'That storage target no longer exists')
     with db() as c:
-        used = [r['host'] for r in c.execute('SELECT host FROM plans WHERE target=?', (tid,))]
+        used = sorted({r['host'] for r in c.execute('SELECT host FROM plans WHERE target=? UNION SELECT host FROM image_plans WHERE target=?', (tid, tid))})
     need(not used, 'Still used by the backup plan of ' + ', '.join(sorted(used)[:5]) + ('…' if len(used) > 5 else ''))
     save_targets([t for t in rows if t['id'] != tid])
 
@@ -190,6 +190,9 @@ CREATE TABLE IF NOT EXISTS points(id INTEGER PRIMARY KEY AUTOINCREMENT, host TEX
   platform TEXT NOT NULL, created REAL NOT NULL, location TEXT NOT NULL, size INTEGER, files INTEGER, bytes INTEGER, archives TEXT,
   paths TEXT NOT NULL, run TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'present');
 CREATE INDEX IF NOT EXISTS points_host ON points(host, target, created);
+CREATE TABLE IF NOT EXISTS image_plans(host TEXT PRIMARY KEY, platform TEXT NOT NULL, target TEXT NOT NULL, disks TEXT NOT NULL,
+  days TEXT NOT NULL, at TEXT NOT NULL, keep INTEGER NOT NULL, hours INTEGER NOT NULL, enabled INTEGER NOT NULL, updated REAL NOT NULL,
+  updated_by TEXT NOT NULL, last_slot REAL NOT NULL DEFAULT 0, retry_at REAL NOT NULL DEFAULT 0);
 '''
 
 
@@ -334,6 +337,19 @@ def due(now=None):
                 continue
             out.append((p, s))
     return out
+
+
+def slot_done(host, s, table='plans'):
+    """The plan (file backup plans, or image_plans) has handled its slot s."""
+    need(table in ('plans', 'image_plans'), 'Invalid plan table')
+    with db() as c:
+        c.execute('UPDATE %s SET last_slot=?, retry_at=0 WHERE host=?' % table, (s, host))
+
+
+def retry_later(host, when, table='plans'):
+    need(table in ('plans', 'image_plans'), 'Invalid plan table')
+    with db() as c:
+        c.execute('UPDATE %s SET retry_at=? WHERE host=?' % table, (when, host))
 
 
 def give_up(host, s, why, now=None):
@@ -492,12 +508,23 @@ def finish(rid, answer, now=None):
     elif not res['ok']:
         state, msg = 'failed', str(res.get('error') or 'Failed')[:500]
     else:
-        state = 'warning' if res.get('skipped') or res.get('refused') or res.get('failed') else 'success'
+        state = 'warning' if res.get('skipped') or res.get('refused') or res.get('failed') or res.get('warnings') else 'success'
         msg = summary(run['op'], res)
     point = None
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         try:
+            if res and res['ok'] and run['op'] == 'image':     # HX IMAGE BACKUP 1.0
+                job = json.loads(run['job'] or '{}')
+                m = res.get('manifest') if isinstance(res.get('manifest'), dict) else {}
+                disks = ['%s %s' % (d.get('model') or 'disk %s' % d.get('n'), d.get('size')) for d in m.get('disks') or [] if isinstance(d, dict)]
+                cur = c.execute('INSERT INTO points(host,target,kind,platform,created,location,size,files,bytes,archives,paths,run) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                                (run['host'], run['target'], 'image', job.get('platform', 'linux'), job.get('time') or now, str(res.get('location', ''))[:1000],
+                                 res.get('size'), res.get('files'), res.get('bytes'), json.dumps(m), json.dumps(disks), rid))
+                point = cur.lastrowid
+                gone = [x for x in res.get('deleted') or [] if isinstance(x, str)]
+                if gone:
+                    c.execute("UPDATE points SET state='expired' WHERE host=? AND kind='image' AND location IN (%s)" % ','.join('?' * len(gone)), [run['host']] + gone)
             if res and res['ok'] and run['op'] == 'backup':
                 job = json.loads(run['job'] or '{}'); t = job.get('target', {})
                 cur = c.execute('INSERT INTO points(host,target,kind,platform,created,location,size,files,bytes,archives,paths,run) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -535,6 +562,12 @@ def summary(op, r):
         if r.get('archives'):
             return 'Backed up %d folder(s) as %s' % (len(r['archives']), r.get('location', ''))
         return '%s files, %s stored%s' % (r.get('files', 0), size(r.get('size')), '; %d skipped (see the run output)' % r['skipped'] if r.get('skipped') else '')
+    if op == 'image':
+        w = r.get('warnings') or []
+        return '%s partition(s): %s read, %s stored%s' % (r.get('files', 0), size(r.get('bytes')), size(r.get('size')),
+                                                          ('; ' + str(w[0])[:150] + (' (and %d more warnings)' % (len(w) - 1) if len(w) > 1 else '')) if w else '')
+    if op == 'image_test':
+        return 'Storage reachable; %s disk(s) would be imaged (see the run output)' % r.get('disks', 0)
     if op == 'restore':
         if r.get('archives'):
             return 'Restored %s into %s' % (', '.join(r['archives']), r.get('dest', ''))
@@ -552,7 +585,7 @@ def runs(host=None, limit=50):
 
 def points(host, all_states=False):
     with db() as c:
-        rows = c.execute('SELECT * FROM points WHERE host=?' + ('' if all_states else " AND state='present'") + ' ORDER BY created DESC LIMIT 400',
+        rows = c.execute("SELECT * FROM points WHERE host=? AND kind!='image'" + ('' if all_states else " AND state='present'") + ' ORDER BY created DESC LIMIT 400',
                          (host_of(host),)).fetchall()
     out = []
     for r in rows:
@@ -564,7 +597,7 @@ def points(host, all_states=False):
 def point(pid, host):
     need(type(pid) is int, 'Choose a backup to restore')
     with db() as c:
-        r = c.execute("SELECT * FROM points WHERE id=? AND host=? AND state='present'", (pid, host_of(host))).fetchone()
+        r = c.execute("SELECT * FROM points WHERE id=? AND host=? AND kind!='image' AND state='present'", (pid, host_of(host))).fetchone()
     need(r, 'That backup is no longer available')
     return dict(r)
 

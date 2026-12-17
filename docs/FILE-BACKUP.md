@@ -2,7 +2,8 @@
 
 Back up folders and files of Windows and Linux devices on a schedule, encrypted on the device, to S3-compatible
 storage or to a Proxmox Backup Server, and restore them from the device page. It is optional: nothing changes until
-you add a storage target and a plan.
+you add a storage target and a plan. For a whole computer (every partition, bare-metal restore) see
+[full-machine image backup](IMAGE-BACKUP.md), which uses the same storage targets.
 
 | | S3 storage | Proxmox Backup Server |
 | --- | --- | --- |

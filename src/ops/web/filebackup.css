@@ -16,3 +16,5 @@
 .fb-state[data-state="warning"],.fb-state[data-state="missed"]{background:#5a4416;color:#ffe3a8}
 .fb-state[data-state="failed"],.fb-state[data-state="interrupted"]{background:#5a1f27;color:#ffc6cc}
 .fb-state[data-state="running"],.fb-state[data-state="queued"]{background:#1d4f8f;color:#d9ebff}
+.fb-kit ol{margin:6px 0 6px 18px;padding:0;display:grid;gap:6px}
+.fb-kit code{display:inline;padding:1px 5px;border-radius:4px;background:#10202f}

@@ -137,8 +137,9 @@ class S3:
         sig = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
         return ('AWS4-HMAC-SHA256 Credential=%s/%s,SignedHeaders=%s,Signature=%s' % (self.t['access_key'], scope, signed, sig)), cq
 
-    def call(self, method, key='', query=None, body=b'', out=None, timeout=300, tries=4):
-        """One request; retried on network errors and 5xx. out: a file to stream a GET body into."""
+    def call(self, method, key='', query=None, body=b'', out=None, timeout=300, tries=4, headers=None):
+        """One request; retried on network errors and 5xx. out: a file to stream a GET body into. headers: extra
+        unsigned headers (Range, for the image recovery kit)."""
         query = query or {}
         last = None
         for attempt in range(tries):
@@ -152,6 +153,7 @@ class S3:
             try:
                 h = {'Host': self.host, 'X-Amz-Date': amz_date, 'X-Amz-Content-Sha256': payload, 'Authorization': auth,
                      'User-Agent': 'HyperX-RMM-FileBackup', 'Content-Length': str(len(body))}
+                h.update(headers or {})
                 c.request(method, path + ('?' + cq if cq else ''), body=body if body or method in ('PUT', 'POST') else None, headers=h)
                 r = c.getresponse()
                 if 200 <= r.status < 300 and out is not None:
