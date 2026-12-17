@@ -230,14 +230,14 @@ check('Wrong secret reported as 401', '401' in r.get('error', ''), r)
 PVE['perms'] = {'/vms': {'VM.Audit': 1}}
 r = call({'action': 'setup', 'token_id': TOKEN, 'secret': SECRET, 'endpoints': EP, 'trust': {EP: FP}})
 check('Missing Sys.Audit (needed by everything) refused', 'Sys.Audit' in r.get('error', ''), r)
-FULL = {'Sys.Audit': 1, 'VM.Audit': 1, 'VM.Snapshot': 1, 'VM.Backup': 1, 'Datastore.Audit': 1, 'Datastore.AllocateSpace': 1, 'VM.GuestAgent.Audit': 1, 'VM.GuestAgent.Unrestricted': 1, 'VM.Migrate': 1}
+FULL = {'Sys.Audit': 1, 'VM.Audit': 1, 'VM.Snapshot': 1, 'VM.Backup': 1, 'Datastore.Audit': 1, 'Datastore.AllocateSpace': 1, 'VM.GuestAgent.Audit': 1, 'VM.GuestAgent.Unrestricted': 1, 'VM.Migrate': 1, 'SDN.Audit': 1}
 PVE['perms'] = {'/': {'Sys.Audit': 1, 'VM.Audit': 1, 'VM.Snapshot': 1, 'VM.PowerMgmt': 1, 'Sys.Modify': 1}}
 r = call({'action': 'setup', 'token_id': TOKEN, 'secret': SECRET, 'endpoints': EP, 'trust': {EP: FP}, 'save': False})
 check('Test only: reports, saves nothing', r.get('tested') is True and call({'action': 'status'})['configured'] is False, r)
 check('Test only: cluster nodes recorded', [n['name'] for n in r['nodes']] == ['pve1', 'pve2'] and r['cluster'] == 'lab', r)
 fr = {f['key']: f for f in r['features']}
 check('Feature report: snapshots ready, backup/install/migrate missing', fr['inventory']['ok'] and fr['snapshots']['ok'] and not fr['backup']['ok'] and 'VM.GuestAgent.Unrestricted' in fr['install']['missing'] and fr['migrate']['missing'] == ['VM.Migrate'], r['features'])
-check('One command updates the role', r['commands']['update'].startswith('pveum role modify HyperXRMM -privs "Sys.Audit,VM.Audit,VM.Snapshot,VM.Backup,Datastore.Audit,Datastore.AllocateSpace,VM.GuestAgent.Audit,VM.GuestAgent.Unrestricted,VM.Migrate"'), r['commands'])
+check('One command updates the role', r['commands']['update'].startswith('pveum role modify HyperXRMM -privs "Sys.Audit,VM.Audit,VM.Snapshot,VM.Backup,Datastore.Audit,Datastore.AllocateSpace,VM.GuestAgent.Audit,VM.GuestAgent.Unrestricted,VM.Migrate,SDN.Audit"'), r['commands'])
 r = call({'action': 'setup', 'token_id': TOKEN, 'secret': SECRET, 'endpoints': DEAD + ',' + EP, 'trust': {EP: FP}})
 check('Connect works with a dead first node (reported)', r.get('ok') is True and r['vms'] == len(VMS) and DEAD in r['offline'][0], r)
 check('Over-privileged token warned', r['too_much'] == ['Sys.Modify', 'VM.PowerMgmt'] and 'more than HyperX RMM needs' in r['warning'], r)
@@ -663,6 +663,34 @@ for target, path in (('pve', '/nodes/pve1/qemu/104/agent/file-read?file=/etc/sha
         ok = True
     check('Relay refuses ' + target + ' ' + path, ok)
 check('Relay reads PBS', px.read({'target': 'pbs', 'path': '/status/datastore-usage'}, 0)['data'][0]['store'] == 'store1')
+
+# Health & recommendations (read-only): GET requests only, every gap reported, cached
+class NoDNS:
+    def forward(self, name):
+        raise OSError('no DNS in tests')
+
+    def reverse(self, ip):
+        raise OSError('no DNS in tests')
+px.HEALTH.Resolver = NoDNS
+before = len(PVE['requests'])
+r = call({'action': 'health', 'force': True, 'actor': 'chris'})
+sent = PVE['requests'][before:]
+check('Health: report with findings, summary and nodes', r.get('cached') is False and r['summary']['counts']['critical'] >= 0 and [n_['name'] for n_ in r['nodes']] == ['pve1', 'pve2'], r)
+check('Health: only GET requests reach Proxmox', sent and all(m == 'GET' for m, _ in sent), sent[:5])
+check('Health: two-node cluster without QDevice is flagged', any(f['check'] == 'cluster.two_node' for f in r['findings']), r['findings'][:5])
+check('Health: missing DNS records are reported', any(f['check'] == 'dns.forward' and f['severity'] == 'warning' for f in r['findings']))
+check('Health: unreadable paths are listed, not fatal', isinstance(r['unreadable'], list) and r['unreadable'])
+check('Health: second request is served from the cache', call({'action': 'health'}).get('cached') is True)
+
+# Networks & VLANs: read-only towards Proxmox; UniFi facts from root only; labels saved in the settings
+before = len(PVE['requests'])
+r = call({'action': 'networks', 'force': True})
+check('Networks: report with guests and counts', isinstance(r.get('guests'), list) and 'counts' in r and r['unifi']['connected'] is False, r)
+check('Networks: only GET requests reach Proxmox', all(m == 'GET' for m, _ in PVE['requests'][before:]))
+r = call({'action': 'net_label', 'vlan': 20, 'label': 'Servers', 'actor': 'chris'})
+check('Networks: VLAN label saved', r.get('ok') and json.loads((TMP / 'state' / 'config.json').read_text())['vlan_labels'] == {'20': 'Servers'}, r)
+r = call({'action': 'unifi_facts', 'system': 'GW01', 'sites': []})
+check('Networks: UniFi facts only from root', ('ok' in r) if os.getuid() == 0 else 'Command service only' in r.get('error', ''), r)
 for path in ('/cluster/tasks', '/nodes/pve1/qemu/104/migrate', '/nodes/pve1/qemu/104/migrate?target=pve2', '/nodes/pve1/lxc/104/status/current',
              '/nodes/pve1/tasks/UPID:pve1:0000AAAA:qmigrate:104:root@pam:/status'):
     check('Relay allows the node maintenance read ' + path, any(rx.fullmatch(path) for rx in px.READ['pve']))
@@ -791,7 +819,7 @@ PVE['perms'] = saved_perms
 
 # ------------------------------------------------------------------------------------------- installed Ops server
 ops4_src = ops_file('ops4.py').read_text()
-check('Ops relays the wizard actions', "'pbs_setup','pbs_forget')" in ops4_src)
+check('Ops relays the wizard actions', "'pbs_setup','pbs_forget','net_label')" in ops4_src)
 js = (WEB / 'proxmox.js').read_text()
 check('UI makes no external requests', not re.search(r'https?://', js) and 'eval(' not in js and 'innerHTML' not in js)
 check('UI has no browser confirm() (uses its own popup)', 'confirm(' not in js and 'Delete all snapshots' in js)

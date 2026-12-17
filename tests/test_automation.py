@@ -233,11 +233,15 @@ class Approvals(Base):
         self.assertEqual(states, {a['id']: 'rejected', b['id']: 'expired'})
 
     def test_no_action_reaches_a_device(self):
-        # The engine has no code path that runs a script, installs updates or takes a snapshot.
+        # The engine has no code path that runs a script, installs updates or takes a snapshot. The only path to a
+        # device is an auto-fix playbook, run by the separate runner (hxautomation fixes) through the Script Library
+        # socket: tests/test_smart_alerting.py covers when it may run.
         src = (ROOT / 'src/common/hxautomation.py').read_text()
         for word in ('scripts/api/start', 'patches/api/install', 'proxmox_request', 'subprocess', 'urllib.request'):
             self.assertNotIn(word, src)
-        self.assertEqual(A.ACTIONS, ('notify', 'incident', 'tag', 'group', 'check', 'approval'))
+        self.assertEqual(A.ACTIONS, ('notify', 'incident', 'tag', 'group', 'check', 'approval', 'playbook'))
+        run = src[src.index('def run(now=None'):src.index('def log_run(')]
+        self.assertNotIn('run_fixes', run); self.assertNotIn('broker', run)
 
 
 class Incidents(Base):

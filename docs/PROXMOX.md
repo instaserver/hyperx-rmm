@@ -27,7 +27,7 @@ interface (GUI tab), tests the token before saving, and then lists which feature
 Proxmox VE 9 (on Proxmox VE 8 the wizard uses `VM.Monitor` instead of the two `VM.GuestAgent.*` privileges):
 
 ```
-pveum role add HyperXRMM -privs "Sys.Audit,VM.Audit,VM.Snapshot,VM.Backup,Datastore.Audit,Datastore.AllocateSpace,VM.GuestAgent.Audit,VM.GuestAgent.Unrestricted,VM.Migrate"
+pveum role add HyperXRMM -privs "Sys.Audit,VM.Audit,VM.Snapshot,VM.Backup,Datastore.Audit,Datastore.AllocateSpace,VM.GuestAgent.Audit,VM.GuestAgent.Unrestricted,VM.Migrate,SDN.Audit"
 pveum user add hyperx-rmm@pve --comment "HyperX RMM"
 pveum acl modify / -user hyperx-rmm@pve -role HyperXRMM
 pveum user token add hyperx-rmm@pve rmm --privsep 0 --comment "HyperX RMM"
@@ -40,6 +40,7 @@ pveum user token add hyperx-rmm@pve rmm --privsep 0 --comment "HyperX RMM"
 | VM.Backup, Datastore.Audit, Datastore.AllocateSpace | Backup now, recent backups, backup compliance |
 | VM.GuestAgent.Audit, VM.GuestAgent.Unrestricted | Install Agent (runs the installer inside the VM through the guest agent) |
 | VM.Migrate | Rolling node maintenance |
+| SDN.Audit | Networks & VLANs: SDN zones and VNets (optional) |
 
 The wizard refuses a token with more than it needs (for example `Sys.Modify`, `VM.PowerMgmt` or `VM.Allocate`).
 
@@ -119,3 +120,50 @@ for start, end and stop go through Administration › Notifications. Every step 
 
 The agent accepts the node actions only on Proxmox VE hosts, and HyperX RMM sends each one only while a run is
 waiting for it. Nothing is rolled back automatically.
+
+## Health & recommendations and ZFS pools
+
+**Virtualization › Health & recommendations** checks every Proxmox VE node and the cluster as a whole, and says
+for each finding what was found and how to fix it. **Virtualization › ZFS pools** shows every pool on every node
+with its layout (vdev tree), capacity, fragmentation, last scrub and device errors. Both are read-only: the
+connector only sends GET requests with the token you already gave it (the inventory feature, `Sys.Audit` on `/`),
+and nothing on Proxmox changes. The result is kept for five minutes; **Check again** refreshes it.
+
+| Area | What is checked |
+| --- | --- |
+| IP addressing | Each node's cluster address is valid (not loopback such as `127.0.1.1`, not link-local), unique, configured on an interface, static (not DHCP); one default gateway; unapplied network changes; nodes in one subnet |
+| DNS records | Forward record of the node name (with the node's search domain) points to the cluster address; reverse (PTR) record names the node; `/etc/hosts` maps the node name to the cluster address, not to loopback; DNS servers set, more than one, the same on every node. Lookups are made from the HyperX RMM server |
+| Cluster, quorum and corosync | Quorum, offline nodes, two-node clusters without a QDevice, even node counts, QDevice state, quorum votes, redundant corosync links, nodes missing from `corosync.conf`, and whether HyperX RMM knows every node's address |
+| High availability | HA manager active, HA resources in error, fence or recovery, HA guests on local storage (and replicated local ZFS), clusters with no HA guests |
+| Capacity and failover reserve | N+1: whether the other nodes have the memory for any one node's running guests; memory, swap and vCPU overcommit per node; storage usage |
+| ZFS pools | Health, allocation (80% / 90%), fragmentation, deduplication, data and device errors, redundancy of every vdev, scrub age (35 days) and repairs, available pool features |
+| Physical disks | SMART health and SSD wear-out |
+| Versions, updates, repositories | Same Proxmox VE version and kernel on every node, end-of-life majors, pending updates, enterprise repository without a subscription, pvetest |
+| Certificates, time | Node certificates expiring in 30 / 14 days; clocks more than 5 s (warning) or 60 s (critical) off the HyperX RMM server; one time zone |
+| Backup coverage | Guests in no backup job, no enabled backup job, Proxmox Backup Server not connected |
+
+Rights that a token lacks, or endpoints an older Proxmox VE does not have, never stop the check: the page lists
+what it could not read. Roles limited to clients do not see these pages (they cover whole servers).
+
+## Networks & VLANs
+
+**Virtualization › Networks & VLANs** shows the network side of the cluster:
+
+- **VLANs**: every VLAN in use, with its name. Click **Label** to name a VLAN in HyperX RMM (Proxmox permission;
+  saved in the connector settings). Until you do, the UniFi network name or the SDN VNet alias is used. For each
+  VLAN: the bridges and VLAN interfaces that carry it, SDN VNets, the UniFi network, and how many guests use it.
+- **Bridges and VLAN interfaces** on every node (VLAN aware and its `bridge-vids`, ports, address, comment), and
+  SDN VNets (needs `SDN.Audit`, part of the HyperXRMM role; run the wizard's "Fix the role" command on older roles).
+- **Guest network devices**: every NIC of every guest with MAC, model, bridge, VLAN (and its label), addresses
+  (QEMU guest agent, or the container's interfaces), firewall, disconnected link and trunks. Filter by VLAN.
+
+Findings: a bridge missing on some nodes (guests cannot migrate there), bridges set up differently per node, a NIC on
+a bridge its node does not have, a VLAN tag outside a VLAN-aware bridge's `bridge-vids`, duplicate MAC addresses,
+the same address on two guests, disconnected NICs on running guests.
+
+**UniFi cross-check.** When UniFi Network is set up (Integrations › UniFi Network), Command also reads its networks
+(VLAN IDs and names) and connected clients (MAC, IP, name, uplink device) and hands those facts, never the API key,
+to the Proxmox connector. Each guest NIC then shows how UniFi sees it, and the page flags VLANs that guests use but
+UniFi has no network for, labels that differ from the UniFi name, addresses UniFi and the guest disagree on, and
+Proxmox virtual NICs on the network that belong to no guest of this cluster. UniFi facts older than an hour are
+marked stale.

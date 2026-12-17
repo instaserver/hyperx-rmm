@@ -1,0 +1,18 @@
+[Unit]
+Description=HyperX RMM auto-fix playbooks: run the steps of approved or automatic playbook runs
+After=network-online.target
+[Service]
+Type=oneshot
+# Root because the Remote broker's Script Library socket accepts root only. Runs only what hxautomation queued: a run
+# an administrator approved, or a playbook an administrator made automatic while auto-fix is turned on for the server.
+ExecStart=/usr/bin/python3 /opt/hyperx-rmm/common/hxautomation.py fixes
+TimeoutStartSec=2h
+UMask=0007
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hyperx-rmm/automation
+InaccessiblePaths=-/etc/hyperx-rmm/agent-release/signing.key -/etc/hyperx-rmm/ops/sentinel-enrollment
+RestrictAddressFamilies=AF_UNIX
