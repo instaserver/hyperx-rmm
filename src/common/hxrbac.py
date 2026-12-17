@@ -387,7 +387,6 @@ def classify(service, path, body=None, query=None):
             return 'settings', []
         if path.startswith('/api/reports'):   # report schedules e-mail data about every device: Settings, like notifications
             return 'settings', []
-<<<<<<< HEAD
         if path.startswith('/api/help'):   # HX HELP 1.0.0: answering a request acts on its device; the app's settings are server-wide
             if body.get('action') == 'settings':
                 return 'settings', []
@@ -397,10 +396,8 @@ def classify(service, path, body=None, query=None):
             except Exception:
                 h = None
             return 'helpdesk', [h] if h else []
-=======
         if path.startswith('/api/policies'):   # policies and maintenance windows change alerting for many devices: Settings
             return 'settings', []
->>>>>>> origin/main
         return 'settings', []
     if service == 'identity':
         return 'admin', []
