@@ -3,7 +3,7 @@
 # installs updates, changes a setting or runs anything the server sends (macOS has no command channel yet).
 # Reports go over the same pinned SSH transport as the Linux agent (hxsentinel, forced command, Ed25519 identity).
 import json, os, pathlib, plistlib, re, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hyperx-agent'); VERSION='1.3.0'
+BASE=pathlib.Path('/opt/hyperx-agent'); VERSION='1.4.0'
 ENV={'PATH':'/usr/bin:/bin:/usr/sbin:/sbin','LC_ALL':'C','LANG':'C'}
 POSTURE_EVERY=3600
 def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()
