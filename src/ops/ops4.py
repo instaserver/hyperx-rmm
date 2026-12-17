@@ -514,6 +514,9 @@ FILES['/groups.css']=('groups.css','text/css; charset=utf-8')
 # HX DEVICE DOCS 1.0.0: notes, runbooks, links and attachments per device (src/common/hxdocs.py).
 FILES['/docs.js']=('docs.js','application/javascript; charset=utf-8')
 FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
+# HX HELP 1.0.0: help requests from the HyperX Help app on devices (src/common/hxhelp.py).
+FILES['/help.js']=('help.js','application/javascript; charset=utf-8')
+FILES['/help.css']=('help.css','text/css; charset=utf-8')
 def groups_meta():
     import hxgroups
     return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}
@@ -569,8 +572,8 @@ def inventory_search(q):
 # HX CLIENTS 1.0: what a role limited to clients may read (filtered to its devices); everything else is refused.
 CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/api/checks','/api/vulnerabilities','/api/inventory',
                '/api/inventory/host','/api/inventory/search','/api/groups','/api/docs','/api/docs/counts','/api/docs/file','/api/history',
-               '/api/device-history','/api/alerts')
-HOST_ROUTES={'/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
+               '/api/device-history','/api/alerts','/api/help','/api/help/screenshot')
+HOST_ROUTES={'/api/help/screenshot':'host','/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
 CLIENT_KINDS={'/api/status':'status','/api/agent-fleet':'fleet','/api/posture':'posture','/api/checks':'checks','/api/vulnerabilities':'vulnerabilities'}
 FILES['/clients.js']=('clients.js','application/javascript; charset=utf-8'); FILES['/clients.css']=('clients.css','text/css; charset=utf-8')
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
@@ -708,6 +711,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Disposition','attachment; filename="%s"; filename*=UTF-8\'\'%s'%(ascii_name,urllib.parse.quote(name,safe='')))
         for k,v in (('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; sandbox")): self.send_header(k,v)
         self.end_headers(); self.wfile.write(raw)
+    def help_post(self,actor):
+        # HX HELP 1.0.0: replies, notes, states and the app's settings. Same-origin JSON only.
+        import hxhelp
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('X-HX-Help')!='1' or self.headers.get('Content-Type','').split(';')[0]!='application/json': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<=65536: raise ValueError()
+            data=json.loads(self.rfile.read(length))
+            if not isinstance(data,dict) or not isinstance(data.get('action'),str): raise ValueError()
+            self.hx_body={k:v for k,v in data.items() if k!='text'} # HX RMM AUDIT 1.0.0: the action and request, not the reply text
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxhelp.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxhelp.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Help request store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
+    def help_screenshot(self,u):
+        # HX HELP 1.0.0: a JPEG or PNG the agent checked by its first bytes; never sniffed, never framed.
+        import hxhelp
+        q=urllib.parse.parse_qs(u.query)
+        try: mime,raw=hxhelp.screenshot(q.get('id',[''])[0],q.get('host',[''])[0])
+        except (ValueError,TypeError): self.send_error(404); return
+        self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw)))
+        for k,v in (('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; sandbox")): self.send_header(k,v)
+        self.end_headers(); self.wfile.write(raw)
     def send_response(self,code,message=None): self.hx_status=code; super().send_response(code,message)
     def do_POST(self):
         self.hx_body=self.hx_status=None
@@ -728,6 +755,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
+        if self.path=='/api/help': self.help_post(actor); return # HX HELP 1.0.0
         self.send_error(404)
     def do_GET(self):
         if self.client_address[0] not in self.server.allowed or self.headers.get('Host','').split(':')[0].lower() not in self.server.hosts: self.send_error(403); return
@@ -777,6 +805,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import hxdocs
                 try: out=hxdocs.counts() if u.path.endswith('/counts') else {**hxdocs.device(urllib.parse.parse_qs(u.query).get('host',[''])[0]),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'devices')}
                 except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+                raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/help/screenshot': # HX HELP 1.0.0
+                self.help_screenshot(u); return
+            elif u.path=='/api/help': # HX HELP 1.0.0: everyone who sees the dashboard reads requests; changes need Help requests
+                import hxhelp, hxrbac
+                ident=ops_identity(self.headers)
+                out=hxhelp.snapshot()
+                out.update(read_only=local or 'helpdesk' not in hxrbac.role_of(ident)['permissions'],can_settings=not local and hxrbac.can(ident,'settings'),me=(ident or {}).get('user',''))
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/agent-fleet':
                 raw=(ROOT/'agent-fleet.json').read_bytes(); mime='application/json; charset=utf-8'

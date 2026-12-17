@@ -1590,6 +1590,151 @@ def remote_provision(key):
         if command_transport(key,request).get('ok') is not True:raise ValueError('Remote lease not acknowledged')
         print('Native SSH managed lease renewed in '+filename,flush=True)
 
+# HX HELP 1.0.0: the HyperX Help app for the person signed in at the desktop. Installed only while the server says an
+# administrator turned it on (mode help_status, at most every 5 minutes or when the app asks). The app runs as that
+# person and only drops files in HELP_DIR/outbox (sticky, write-only: nobody can list or read other people's files);
+# this agent names the account from each file's owner, never from the file's contents, sends the request and gives
+# each account only its own requests and answers (HELP_DIR/status/<uid>.json, readable by that account alone).
+HELP_DIR=pathlib.Path('/var/lib/hyperx-help'); HELP_APP=pathlib.Path('/opt/hyperx-help'); HELP_DESKTOP=pathlib.Path('/usr/share/applications/hyperx-help.desktop')
+HELP_SOURCE='__HX_HELP_LINUX_B64__'
+HELP_EVERY=300; HELP_FILE_MAX=1100000; HELP_PER_RUN=5
+def help_status_fetch(key,force=False):
+    path=BASE/'help-status.json'
+    try:
+        old=json.loads(path.read_text())
+        if not force and 0<=time.time()-path.stat().st_mtime<HELP_EVERY and isinstance(old,dict):return old
+    except (OSError,ValueError):old=None
+    try:raw=ssh_call(key,json.dumps(dict(mode='help_status',host=HOST,kind='linux')).encode(),timeout=30)
+    except subprocess.CalledProcessError as e:
+        if e.returncode==255:raise
+        raw=b'{"schema":1,"enabled":false}'   # a server without help requests: ask again in 5 minutes
+    d=json.loads(raw.decode('utf-8'))
+    if not isinstance(d,dict) or type(d.get('enabled')) is not bool:raise ValueError('Invalid help status')
+    atomic_json(path,d);return d
+def help_dir(path,mode,owner=0):
+    try:st=os.lstat(path)
+    except FileNotFoundError:os.mkdir(path,mode);st=os.lstat(path)
+    import stat as S
+    if not S.S_ISDIR(st.st_mode) or st.st_uid!=owner:raise ValueError('Unsafe help folder '+str(path))
+    if S.S_IMODE(st.st_mode)!=mode:os.chmod(path,mode)
+def help_write(path,data,mode=0o644,uid=0):
+    import tempfile
+    fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.hx-')
+    try:
+        with os.fdopen(fd,'wb') as f:f.write(data);os.fchmod(f.fileno(),mode);os.fchown(f.fileno(),uid,-1)
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+def help_install(cfg):
+    import base64,hashlib
+    help_dir(HELP_DIR,0o755);help_dir(HELP_DIR/'outbox',0o1733);help_dir(HELP_DIR/'status',0o711);help_dir(HELP_APP,0o755)
+    help_write(HELP_DIR/'settings.json',json.dumps(dict(cfg,enabled=True)).encode())
+    if HELP_SOURCE.startswith('__'):return   # unrendered source (tests)
+    app=base64.b64decode(HELP_SOURCE);target=HELP_APP/'hyperx-help'
+    if not target.is_file() or hashlib.sha256(target.read_bytes()).digest()!=hashlib.sha256(app).digest():help_write(target,app,0o755)
+    desktop=b'[Desktop Entry]\nType=Application\nName=Request IT help\nComment=Send a help request to IT support and read the answers\nExec=/opt/hyperx-help/hyperx-help\nIcon=help-browser\nTerminal=false\nCategories=Utility;\n'
+    if HELP_DESKTOP.parent.is_dir() and (not HELP_DESKTOP.is_file() or HELP_DESKTOP.read_bytes()!=desktop):help_write(HELP_DESKTOP,desktop)
+def help_remove():
+    import shutil
+    HELP_DESKTOP.unlink(missing_ok=True)
+    for p in (HELP_APP,HELP_DIR):
+        if p.is_dir() and not p.is_symlink():shutil.rmtree(p,ignore_errors=True)
+    (BASE/'help-sent.json').unlink(missing_ok=True)
+def help_device():
+    d={}
+    o=safe(os_info,{}) or {}
+    if o.get('pretty'):d['os']=o['pretty'][:120]
+    ips=[]
+    for n in safe(nics,[]) or []:ips+=[x.split('/')[0] for x in n.get('ipv4',[])]
+    if ips:d['ip']=ips[:8]
+    up=safe(lambda:float(pathlib.Path('/proc/uptime').read_text().split()[0]))
+    if up is not None:d['uptime']=int(up)
+    return d
+def help_take(entry):
+    """(uid, parsed JSON, stable id) of one dropped file, or None (the file is unusable and removed)."""
+    import hashlib,re,stat as S
+    path=HELP_DIR/'outbox'/entry
+    try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    except OSError:return None
+    try:
+        st=os.fstat(fd)
+        if not S.S_ISREG(st.st_mode) or st.st_nlink!=1 or st.st_size>HELP_FILE_MAX:raise ValueError('Unusable help file')
+        with os.fdopen(fd,'rb') as f:fd=None;raw=f.read(HELP_FILE_MAX+1)
+        d=json.loads(raw.decode('utf-8'))
+        if not isinstance(d,dict):raise ValueError('Invalid help file')
+        rid=hashlib.sha256(('%s:%d:%d:%d:%s'%(HOST,st.st_uid,st.st_ino,st.st_mtime_ns,entry)).encode()).hexdigest()[:32]
+        return st.st_uid,d,rid
+    except (OSError,ValueError,UnicodeDecodeError):
+        path.unlink(missing_ok=True);return None
+    finally:
+        if fd is not None:os.close(fd)
+def help_report(uid,d,rid):
+    import pwd,re
+    try:user=pwd.getpwuid(uid).pw_name
+    except KeyError:user='uid %d'%uid
+    pick=lambda k,n:(d.get(k) if isinstance(d.get(k),str) else '')[:n]
+    r=dict(mode='help',host=HOST,kind='linux',version=VERSION,id=rid,user=user,sid='uid:%d'%uid,subject=pick('subject',120) or 'Help request',message=pick('message',4000),
+           urgency=d.get('urgency') if d.get('urgency') in ('low','normal','high') else 'normal',device=help_device(),sampled=time.time())
+    c=d.get('contact') if isinstance(d.get('contact'),dict) else {}
+    r['contact']={k:c[k][:n] for k,n in (('phone',40),('email',120)) if isinstance(c.get(k),str) and c[k].strip()}
+    if r['contact'].get('email') and not re.fullmatch(r'[^@\s]{1,64}@[^@\s]{1,120}',r['contact']['email']):del r['contact']['email']
+    if isinstance(d.get('session'),str) and re.fullmatch(r'[a-z0-9-]{1,20}',d['session']):r['device']['session']=d['session']
+    shot=d.get('screenshot')
+    if isinstance(shot,dict) and shot.get('type') in ('png','jpeg') and isinstance(shot.get('data'),str) and len(shot['data'])<=960000:r['screenshot']={'type':shot['type'],'data':shot['data']}
+    return r
+def help_collect(key,cfg):
+    """Send what people dropped. True when a refresh was asked for or a request was sent."""
+    import re
+    out=HELP_DIR/'outbox';asked=False;sent=0;per={}
+    try:names=sorted(os.listdir(out))
+    except OSError:return False
+    for name in names:
+        if re.fullmatch(r'refresh-[0-9a-f]{32}\.json',name):
+            (out/name).unlink(missing_ok=True);asked=True;continue
+        if name.startswith('.new-'):
+            try:
+                if time.time()-os.lstat(out/name).st_mtime>3600:(out/name).unlink(missing_ok=True)   # left behind by a closed app
+            except OSError:pass
+            continue
+        if not re.fullmatch(r'[0-9a-f]{32}\.json',name):(out/name).unlink(missing_ok=True);continue
+        if sent>=HELP_PER_RUN:break
+        got=help_take(name)
+        if not got:continue
+        uid,d,rid=got
+        if per.get(uid,0)>=2:continue   # two a minute per person; the rest wait for the next run
+        r=help_report(uid,d,rid)
+        if cfg.get('screenshots') is not True:r.pop('screenshot',None)
+        try:send(key,r)
+        except subprocess.CalledProcessError as e:
+            if e.returncode==255:raise   # server not reachable: the file stays and is sent next minute
+            print('Help request refused by the server; dropped',file=sys.stderr)
+        (out/name).unlink(missing_ok=True);sent+=1;per[uid]=per.get(uid,0)+1;asked=True
+    return asked
+def help_publish(st):
+    """Give each account its own requests (status/<uid>.json, that account only)."""
+    import re
+    by={}
+    for r in st.get('requests') or []:
+        if isinstance(r,dict) and isinstance(r.get('sid'),str) and re.fullmatch(r'uid:[0-9]{1,10}',r['sid']):by.setdefault(int(r['sid'][4:]),[]).append({k:v for k,v in r.items() if k!='sid'})
+    folder=HELP_DIR/'status';keep=set()
+    for uid,rows in by.items():
+        p=folder/('%d.json'%uid);data=json.dumps(dict(requests=rows,published=st.get('published'))).encode();keep.add(p.name)
+        try:
+            if p.read_bytes()==data:continue
+        except OSError:pass
+        help_write(p,data,0o400,uid)
+    for p in folder.glob('*.json'):
+        if p.name not in keep:p.unlink(missing_ok=True)
+def help_cycle(key):
+    st=help_status_fetch(key)
+    if st.get('enabled') is not True:
+        if HELP_DIR.exists() or HELP_DESKTOP.exists():help_remove()
+        return
+    cfg=st.get('settings') if isinstance(st.get('settings'),dict) else {}
+    help_install(cfg)
+    if help_collect(key,cfg):st=help_status_fetch(key,True)
+    help_publish(st)
+
 if __name__=='__main__':
     mode=sys.argv[1]
     if mode=='patchinstall' and len(sys.argv)==3:patch_install_run(sys.argv[2]);sys.exit(0)
@@ -1608,6 +1753,8 @@ if __name__=='__main__':
         except Exception as e:print('Posture not sent:',type(e).__name__,file=sys.stderr)
         try:facts_send(key)
         except Exception as e:print('Configuration facts not sent:',type(e).__name__,file=sys.stderr)
+        try:help_cycle(key)   # HX HELP 1.0.0
+        except Exception as e:print('HyperX Help:',type(e).__name__,str(e)[:120],file=sys.stderr)
     if mode=='patch':
         try:
             inv=inventory();inv.update(host=HOST,kind='linux',sampled=time.time());send(key,inv)

@@ -10,6 +10,7 @@ Events
   finding.opened, finding.resolved                         Vulnerability Intelligence findings (one per device and CVE)
   patch_run.queued, patch_run.finished                     Patch management install and restart runs
   approval.requested                                       an API token asked for an action (see hxapi.py)
+  help.requested                                           a person sent a help request from the HyperX Help app
   ping                                                     the Test button
 A receiver subscribes to some of them and to every device or to device groups. An event about devices outside a
 receiver's groups is not sent to it; an event about no device (a cluster incident, an approval request) goes only to
@@ -39,7 +40,7 @@ import hashlib, hmac, http.client, ipaddress, json, os, pathlib, re, secrets, so
 
 DB = pathlib.Path(os.environ.get('HX_WEBHOOKS_DB', '/var/lib/hyperx-rmm/webhooks/webhooks.sqlite3'))
 EVENTS = ('incident.opened', 'incident.changed', 'incident.resolved', 'finding.opened', 'finding.resolved',
-          'patch_run.queued', 'patch_run.finished', 'approval.requested')
+          'patch_run.queued', 'patch_run.finished', 'approval.requested', 'help.requested')
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._()-]{0,47}\Z')
 ID = re.compile(r'[0-9a-f]{12}\Z')
 MAX_HOOKS, MAX_OUTBOX, MAX_BODY, MAX_ATTEMPTS, GIVE_UP = 20, 2000, 256 * 1024, 14, 24 * 3600

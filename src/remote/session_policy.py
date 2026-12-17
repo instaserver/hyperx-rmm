@@ -6,7 +6,7 @@ Both are off on a new installation and are turned on by root with `hxremote-sess
     {
       "recording": {"enabled": false, "desktop": true, "terminal": true,
                     "retention_days": 30, "max_session_mb": 2048, "max_total_gb": 50},
-      "consent":   {"windows_desktop": false, "linux_terminal": false,
+      "consent":   {"windows_desktop": false, "linux_terminal": false, "windows_terminal": false,
                     "timeout": 30, "unattended": "allow"}
     }
 
@@ -15,7 +15,10 @@ recording  Windows remote desktop pictures and terminal output (Linux SSH, Windo
            passes max_total_gb. Keystrokes, clipboard text and file contents are never recorded.
 consent    The person signed in on the device must click Allow before the session starts. "unattended" decides
            what happens when nobody is signed in (or the screen is locked): "allow" starts the session, "deny"
-           refuses it. No answer within "timeout" seconds refuses it.
+           refuses it. No answer within "timeout" seconds refuses it. windows_terminal (HX HELP 1.0.0) asks through
+           the HyperX Help app, which must be turned on (Help requests > Settings): the prompt appears in the session
+           of the person signed in at the console. A device where the app is not running counts as "cannot show a
+           prompt", which "unattended" decides like a Linux desktop without zenity.
 
 A missing file means both are off. A file that exists but is unsafe or invalid turns recording off and asks for
 consent everywhere, so a broken policy never records silently and never skips a prompt that was asked for.
@@ -25,7 +28,7 @@ import json, pathlib, stat
 CONF = pathlib.Path('/etc/hyperx-rmm/remote')
 POLICY = CONF / 'sessions.json'
 RECORDING = {'enabled': False, 'desktop': True, 'terminal': True, 'retention_days': 30, 'max_session_mb': 2048, 'max_total_gb': 50}
-CONSENT = {'windows_desktop': False, 'linux_terminal': False, 'timeout': 30, 'unattended': 'allow'}
+CONSENT = {'windows_desktop': False, 'linux_terminal': False, 'windows_terminal': False, 'timeout': 30, 'unattended': 'allow'}
 LIMITS = {'retention_days': (1, 3650), 'max_session_mb': (10, 65536), 'max_total_gb': (1, 10240), 'timeout': (10, 90)}
 UNATTENDED = ('allow', 'deny')
 
@@ -75,7 +78,7 @@ def safe(policy=None):
         return load(policy)
     except (OSError, ValueError, TypeError, AttributeError):
         d = defaults()
-        d['consent'].update(windows_desktop=True, linux_terminal=True, unattended='deny')
+        d['consent'].update(windows_desktop=True, linux_terminal=True, windows_terminal=True, unattended='deny')
         return d
 
 

@@ -9,6 +9,12 @@ ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report
 BOOT=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' enroll" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-bootstrap\Z')
 MAX_AGENTS=500
 INBOX_MAX=2*1048576 # stored reports; inventories are the largest
+# HX HELP 1.0.0: help requests from the HyperX Help app wait in inbox/help (one file per request) until
+# hyperx-rmm-help.timer (root, hxhelp.py sync) takes them. HELP_OUT holds, per device, what the app may show:
+# the end-user settings and that device's requests with the replies meant for the person (written by root).
+HELP_INBOX=INBOX/'help'
+HELP_OUT=HOME/'help'
+HELP_PENDING=20      # requests from one device waiting to be taken; more are refused until the timer has run
 
 def need(ok,msg):
     if not ok: raise ValueError(msg)
@@ -273,8 +279,51 @@ def validate_config(r,host,kind,now):
         elif isinstance(v,list) and len(v)<=400 and all(isinstance(x,str) and len(x)<=200 for x in v): d['facts'][k]=[''.join(c if c.isprintable() else ' ' for c in x) for x in v]
     return d
 
+# HX HELP 1.0.0: a request for help typed by the person signed in on the device (HyperX Help app). The account comes
+# from the owner of the file the app dropped for the agent (Windows SID / Linux uid), never from the app's own claim.
+HELP_ID=re.compile(r'[0-9a-f]{32}\Z')
+HELP_SID=re.compile(r'(?:S-1-[0-9]{1,14}(?:-[0-9]{1,10}){1,15}|uid:[0-9]{1,10})\Z')
+HELP_URGENCY=('low','normal','high')
+HELP_SHOT=700*1024   # screenshot bytes after base64 decoding
+def help_text(v,n,empty=True):
+    need(isinstance(v,str),'Invalid help text')
+    v=v.replace('\r\n','\n').replace('\r','\n').strip()
+    need(len(v)<=n and (empty or v) and all(c in '\n\t' or (ord(c)>=32 and ord(c)!=127 and not 0xD800<=ord(c)<=0xDFFF) for c in v),'Invalid help text')
+    return v
+def help_line(v,n,empty=True):
+    v=' '.join(help_text(v,n,empty).split()); return v
+def validate_help(r,host,kind,now):
+    rid=r.get('id'); need(isinstance(rid,str) and HELP_ID.fullmatch(rid),'Invalid help request id')
+    sid=r.get('sid'); need(isinstance(sid,str) and HELP_SID.fullmatch(sid) and (sid.startswith('uid:'))==(kind=='linux'),'Invalid account id')
+    urgency=r.get('urgency','normal'); need(urgency in HELP_URGENCY,'Invalid urgency')
+    d=dict(host=host,kind=kind,mode='help',id=rid,sampled=num(r.get('sampled'),now-7*86400,now+300),received=now,version=string(r.get('version'),32),
+           user=help_line(r.get('user'),120,False),sid=sid,subject=help_line(r.get('subject'),120,False),message=help_text(r.get('message',''),4000),
+           urgency=urgency,contact={},device={},screenshot=None)
+    c=r.get('contact') or {}; need(isinstance(c,dict) and set(c)<={'phone','email'},'Invalid contact')
+    if c.get('phone'): d['contact']['phone']=help_line(c['phone'],40)
+    if c.get('email'):
+        e=help_line(c['email'],120); need(re.fullmatch(r'[^@\s]{1,64}@[^@\s]{1,120}',e),'Invalid e-mail address'); d['contact']['email']=e
+    dev=r.get('device') or {}
+    if isinstance(dev,dict):   # what the app saw on the device; optional, a bad field is dropped
+        for k,n in (('os',120),('session',40),('domain',120)):
+            try: d['device'][k]=help_line(dev[k],n,False)
+            except (KeyError,ValueError,TypeError): pass
+        ips=dev.get('ip')
+        if isinstance(ips,list): d['device']['ip']=[x for x in ips[:8] if isinstance(x,str) and re.fullmatch(r'[0-9a-fA-F.:]{2,45}',x)]
+        if type(dev.get('uptime')) in (int,float) and 0<=dev['uptime']<10**9: d['device']['uptime']=int(dev['uptime'])
+    shot=r.get('screenshot')
+    if shot is not None:
+        need(isinstance(shot,dict) and shot.get('type') in ('jpeg','png') and isinstance(shot.get('data'),str) and len(shot['data'])<=(HELP_SHOT*4)//3+4,'Invalid screenshot')
+        try: raw=base64.b64decode(shot['data'],validate=True)
+        except (ValueError,binascii.Error): raise ValueError('Invalid screenshot')
+        magic=b'\xff\xd8\xff' if shot['type']=='jpeg' else b'\x89PNG\r\n\x1a\n'
+        need(0<len(raw)<=HELP_SHOT and raw.startswith(magic),'Invalid screenshot')
+        d['screenshot']={'type':shot['type'],'data':shot['data']}
+    return d
+
 def validate(r,host,kind,now):
     need(isinstance(r,dict) and r.get('host')==host and r.get('kind')==kind,'Agent identity mismatch')
+    if r.get('mode')=='help': return validate_help(r,host,kind,now)  # HX HELP 1.0.0
     if r.get('mode')=='posture': return validate_posture(r,host,kind,now)  # HX POSTURE 1.0
     if r.get('mode')=='config': return validate_config(r,host,kind,now)  # HX CONFIG CHECKS 1.0
     stamp=num(r.get('sampled'),now-3600,now+300)
@@ -302,11 +351,24 @@ def receive(r,host,kind,now=None):
     now=time.time() if now is None else now; d=validate(r,host,kind,now)
     with locked():
         need(registry()[1].get(host,{}).get('kind')==kind,'Agent no longer enrolled')
+        if d['mode']=='help':   # HX HELP 1.0.0: one file per request; the same request sent again is accepted once
+            path=HELP_INBOX/(host+'.'+d['id']+'.json')
+            if not path.exists():
+                need(sum(1 for _ in HELP_INBOX.glob(host+'.*.json'))<HELP_PENDING,'Too many help requests waiting')
+                atomic(path,json.dumps(d,allow_nan=False))
+            return host
         path=INBOX/(host+'.'+d['mode']+'.json')
         if path.exists():
             old=read_json(path,INBOX_MAX); need(d['sampled']>=old['sampled'],'Out-of-order report')
         atomic(path,json.dumps(d,allow_nan=False))
     return host
+
+def help_status(host,kind):
+    """HX HELP 1.0.0: what the HyperX Help app on this device may show (written by hxhelp.py sync)."""
+    need(registry()[1].get(host,{}).get('kind')==kind,'Agent no longer enrolled')
+    try: d=read_json(HELP_OUT/(host+'.json'),65536)
+    except FileNotFoundError: d=None
+    return d if isinstance(d,dict) else {'schema':1,'enabled':False}
 
 def report(host,mode):
     try: return read_json(INBOX/(host+'.'+mode+'.json'),INBOX_MAX)

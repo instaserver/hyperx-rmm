@@ -315,6 +315,7 @@ function Test-HxAction($action){
     if($action -cmatch '^shell_open:[0-9a-f]{32}$'){return $true}
     if($action -cmatch '^desktop_open:[0-9a-f]{32}$'){return $true}
     if($action -cmatch '^wake_on_lan:[0-9a-f]{12}:(?:[0-9]{1,3}\.){3}[0-9]{1,3}$'){return $true}  # HX REMOTE EXTRAS 1.0.0
+    if($action -cmatch '^consent_ask:[1-9][0-9]:[01]:[a-z][a-z0-9_.-]{1,31}$'){return $true}  # HX HELP 1.0.0: PowerShell consent through the Help app
     # HX PATCH CENTER 1.8.0
     if($action -cin @('patch_inventory','patch_status')){return $true}
     if($action -cmatch '^patch_install:[0-9a-f]{32}:r[01]:[0-9a-f]{32}(?:,[0-9a-f]{32}){0,39}$'){return $true}
@@ -764,6 +765,7 @@ function Invoke-HxCommandCycle([string]$expected) {
                     if($j.action -cmatch '^shell_open:([0-9a-f]{32})$'){$stage='shell_start';$out.data=Start-HxAgentShell $Matches[1] $j.id;break}
                     if($j.action -cmatch '^desktop_open:([0-9a-f]{32})$'){$stage='desktop_start';$out.data=Start-HxAgentDesktop $Matches[1] $j.id;break}
                     if($j.action -cmatch '^wake_on_lan:'){$stage='wake_on_lan';$out.data=Send-HxWakeOnLan $j.action;break}
+                    if($j.action -cmatch '^consent_ask:'){$stage='consent';$out.data=Invoke-HxConsentAsk $j.action;break}  # HX HELP 1.0.0
                     $verb,$name=$j.action.Split(':',2);$svc=Get-Service -Name $name -ErrorAction Stop
                     if($svc.Name -cne $name){throw 'Service name mismatch'}
                     switch -CaseSensitive ($verb){'service_start'{Start-Service -InputObject $svc -ErrorAction Stop};'service_stop'{Stop-Service -InputObject $svc -ErrorAction Stop};'service_restart'{Restart-Service -InputObject $svc -ErrorAction Stop};default{throw 'Unsupported action'}}
@@ -2443,6 +2445,167 @@ if($Mode -eq 'desktopcapture'){
     try{$code=Invoke-HxDesktopCapture $Pipe;exit ([int]$code)}catch{Write-HxDesktopLog ('capture failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 4}
 }
 
+# HX HELP 1.0.0: the HyperX Help tray app for the people who sign in to this computer. Installed only while the
+# server says an administrator turned it on (mode help_status, at most every 5 minutes or when the app asks). The app
+# runs as the signed-in person and only drops files in HyperXHelp\outbox, where Users may create files but not list
+# or read them (CREATOR OWNER gets the file). This agent names the account from each file's owner, never from its
+# contents, sends the request and gives each account only its own requests (status\<SID>.json, that account alone).
+$helpRoot=Join-Path $env:ProgramData 'HyperXHelp'
+$helpApp=Join-Path $env:ProgramFiles 'HyperX RMM\Help'
+$helpSource='__HX_HELP_WINDOWS_B64__'
+function New-HxHelpRule([string]$sid,$rights,$inherit,$prop){return New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($sid)),[Security.AccessControl.FileSystemRights]$rights,[Security.AccessControl.InheritanceFlags]$inherit,[Security.AccessControl.PropagationFlags]$prop,'Allow')}
+function Set-HxHelpFolder([string]$path,$rules){
+    if(-not(Test-Path -LiteralPath $path)){[void][IO.Directory]::CreateDirectory($path)}
+    if((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Help folder must not be a reparse point'}
+    $acl=New-Object Security.AccessControl.DirectorySecurity;$acl.SetAccessRuleProtection($true,$false)
+    $acl.SetOwner((New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')))
+    foreach($sid in @('S-1-5-18','S-1-5-32-544')){$acl.AddAccessRule((New-HxHelpRule $sid 'FullControl' 'ContainerInherit,ObjectInherit' 'None'))}
+    foreach($r in $rules){$acl.AddAccessRule($r)}
+    [IO.Directory]::SetAccessControl($path,$acl)
+}
+function Get-HxHelpServer([bool]$force){
+    $path=Join-Path $base 'help-status.json'
+    if(-not $force -and (Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).LastWriteTimeUtc -gt [DateTime]::UtcNow.AddSeconds(-300))){try{return ([IO.File]::ReadAllText($path)|ConvertFrom-Json)}catch{}}
+    try{$raw=Invoke-HxSsh (@{mode='help_status';host=$hostName;kind='windows'}|ConvertTo-Json -Compress) $key 10 10}
+    catch{if($_.Exception.Message -like '*could not reach*'){throw};$raw='{"schema":1,"enabled":false}'}   # a server without help requests: ask again in 5 minutes
+    $st=$raw.Trim()|ConvertFrom-Json
+    if($null -eq $st -or $st.enabled -isnot [bool]){throw 'Invalid help status'}
+    Write-HxCommandJson $path $st
+    return $st
+}
+function Install-HxHelp($cfg){
+    $users='S-1-5-32-545'
+    Set-HxHelpFolder $helpRoot @((New-HxHelpRule $users 'ReadAndExecute' 'ObjectInherit' 'None'))
+    Set-HxHelpFolder (Join-Path $helpRoot 'outbox') @((New-HxHelpRule $users 'CreateFiles,Synchronize' 'None' 'None'),(New-HxHelpRule 'S-1-3-0' 'FullControl' 'ObjectInherit' 'InheritOnly'))
+    Set-HxHelpFolder (Join-Path $helpRoot 'status') @()
+    $settings=@{enabled=$true};if($cfg){foreach($p in $cfg.PSObject.Properties){$settings[$p.Name]=$p.Value}}
+    $json=$settings|ConvertTo-Json -Depth 4 -Compress;$sp=Join-Path $helpRoot 'settings.json'
+    if(-not(Test-Path -LiteralPath $sp) -or [IO.File]::ReadAllText($sp) -cne $json){[IO.File]::WriteAllText($sp,$json,(New-Object Text.UTF8Encoding($false)))}
+    if($helpSource.StartsWith('__')){return}
+    if(-not(Test-Path -LiteralPath $helpApp)){[void][IO.Directory]::CreateDirectory($helpApp)}
+    if((Get-Item -LiteralPath $helpApp -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Help app folder must not be a reparse point'}
+    $app=Join-Path $helpApp 'HyperXHelp.ps1';[byte[]]$bytes=[Convert]::FromBase64String($helpSource)
+    $sha=[Security.Cryptography.SHA256]::Create();$want=[BitConverter]::ToString($sha.ComputeHash($bytes))
+    if(-not(Test-Path -LiteralPath $app) -or [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($app))) -cne $want){[IO.File]::WriteAllBytes($app,$bytes)}
+    $sha.Dispose()
+    if(-not(Get-ScheduledTask -TaskName 'HyperX Help' -ErrorAction SilentlyContinue)){
+        $group=(New-Object Security.Principal.SecurityIdentifier($users)).Translate([Security.Principal.NTAccount]).Value
+        $action=New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -STA -File "'+$app+'"')
+        $principal=New-ScheduledTaskPrincipal -GroupId $group -RunLevel Limited
+        $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel
+        Register-ScheduledTask -TaskName 'HyperX Help' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $principal -Settings $settings -Force | Out-Null
+        try{Start-ScheduledTask -TaskName 'HyperX Help'}catch{}   # people already signed in get it now, everyone else at sign-in
+    }
+}
+function Remove-HxHelp{
+    if(Get-ScheduledTask -TaskName 'HyperX Help' -ErrorAction SilentlyContinue){Unregister-ScheduledTask -TaskName 'HyperX Help' -Confirm:$false}
+    foreach($p in @($helpApp,$helpRoot)){if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue}}   # a running app sees settings.json go and closes
+}
+function Get-HxHelpDevice{
+    $d=@{}
+    try{$os=Get-CimInstance Win32_OperatingSystem;$d.os=(([string]$os.Caption).Trim()+' '+[string]$os.BuildNumber).Substring(0,[Math]::Min(120,(([string]$os.Caption).Trim()+' '+[string]$os.BuildNumber).Length));$d.uptime=[long][Math]::Max(0,((Get-Date)-$os.LastBootUpTime).TotalSeconds)}catch{}
+    try{$d.ip=@(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop|Where-Object{$_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*'}|Select-Object -First 8|ForEach-Object{[string]$_.IPAddress})}catch{}
+    try{$dom=[string](Get-CimInstance Win32_ComputerSystem).Domain;if($dom){$d.domain=$dom.Substring(0,[Math]::Min(120,$dom.Length))}}catch{}
+    return $d
+}
+function Send-HxHelpDrops($cfg,[string]$version){
+    $out=Join-Path $helpRoot 'outbox';$asked=$false;$sent=0;$per=@{}
+    foreach($f in @(Get-ChildItem -LiteralPath $out -Force -File -ErrorAction Stop|Sort-Object Name)){
+        $name=$f.Name
+        if($name -cmatch '^refresh-[0-9a-f]{32}\.json$'){Remove-Item -LiteralPath $f.FullName -Force;$asked=$true;continue}
+        if($name.StartsWith('.new-')){if($f.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddHours(-1)){Remove-Item -LiteralPath $f.FullName -Force};continue}
+        if($name -cmatch '^consent-[0-9a-f]{32}\.json$'){if($f.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-3)){Remove-Item -LiteralPath $f.FullName -Force};continue}   # an answer the command worker reads
+        if($name -cnotmatch '^[0-9a-f]{32}\.json$' -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $f.Length -gt 1100000){Remove-Item -LiteralPath $f.FullName -Force;continue}
+        if($sent -ge 5){break}
+        # The owner is the account that created the file (Users cannot give a file away). Only people's accounts count.
+        $owner=(Get-Acl -LiteralPath $f.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value
+        if($owner -cnotmatch '^S-1-(5-21|12-1)(-[0-9]{1,10}){2,14}$'){Remove-Item -LiteralPath $f.FullName -Force;continue}
+        if([int]$per[$owner] -ge 2){continue}   # two a minute per person; the rest wait for the next run
+        try{$d=[IO.File]::ReadAllText($f.FullName,[Text.Encoding]::UTF8)|ConvertFrom-Json;if($null -eq $d -or $d -isnot [pscustomobject]){throw 'x'}}catch{Remove-Item -LiteralPath $f.FullName -Force;continue}
+        $user=$owner;try{$user=(New-Object Security.Principal.SecurityIdentifier($owner)).Translate([Security.Principal.NTAccount]).Value}catch{}
+        $sha=[Security.Cryptography.SHA256]::Create();$rid=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("$hostName`:$owner`:$name`:"+$f.CreationTimeUtc.Ticks))).Replace('-','').ToLowerInvariant()).Substring(0,32);$sha.Dispose()
+        $text={param($v,[int]$n)$t=if($v -is [string]){$v}else{''};if($t.Length -gt $n){$t=$t.Substring(0,$n)};return $t}
+        $r=@{mode='help';host=$hostName;kind='windows';version=$version;id=$rid;user=$user;sid=$owner;subject=(& $text $d.subject 120);message=(& $text $d.message 4000);urgency='normal';contact=@{};device=(Get-HxHelpDevice);sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()}
+        if(-not $r.subject.Trim()){$r.subject='Help request'}
+        if(@('low','normal','high') -ccontains $d.urgency){$r.urgency=[string]$d.urgency}
+        if($d.contact){$p=& $text $d.contact.phone 40;if($p.Trim()){$r.contact.phone=$p};$e=& $text $d.contact.email 120;if($e -match '^[^@\s]{1,64}@[^@\s]{1,120}$'){$r.contact.email=$e}}
+        if($d.session -is [string] -and $d.session -match '^[A-Za-z0-9#-]{1,40}$'){$r.device.session=$d.session}
+        if($cfg.screenshots -eq $true -and $d.screenshot -and @('jpeg','png') -ccontains $d.screenshot.type -and $d.screenshot.data -is [string] -and $d.screenshot.data.Length -le 950000){$r.screenshot=@{type=[string]$d.screenshot.type;data=$d.screenshot.data}}
+        try{Send-Report $key $r}catch{if($_.Exception.Message -like '*could not reach*'){throw};Write-Warning 'Help request refused by the server; dropped'}
+        Remove-Item -LiteralPath $f.FullName -Force;$sent++;$per[$owner]=[int]$per[$owner]+1;$asked=$true
+    }
+    return $asked
+}
+# A file in HyperXHelp\status that only SYSTEM, Administrators and one account (SID) can read.
+function Write-HxHelpPrivate([string]$path,[string]$json,[string]$sid){
+    $folder=Split-Path -Parent $path;$tmp=Join-Path $folder ('.'+[guid]::NewGuid().ToString('N'))
+    [IO.File]::WriteAllText($tmp,$json,(New-Object Text.UTF8Encoding($false)))
+    $acl=New-Object Security.AccessControl.FileSecurity;$acl.SetAccessRuleProtection($true,$false)
+    foreach($s in @('S-1-5-18','S-1-5-32-544')){$acl.AddAccessRule((New-HxHelpRule $s 'FullControl' 'None' 'None'))}
+    $acl.AddAccessRule((New-HxHelpRule $sid 'Read,Synchronize' 'None' 'None'))
+    [IO.File]::SetAccessControl($tmp,$acl)
+    if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path -Force}
+    [IO.File]::Move($tmp,$path)
+}
+# HX HELP 1.0.0: Allow / Deny for a remote PowerShell session, shown by the HyperX Help app of the person signed in
+# at the console. The answer is a file in the outbox owned by that person's account; nothing else counts.
+function Invoke-HxConsentAsk([string]$action){
+    if($action -cnotmatch '^consent_ask:([1-9][0-9]):([01]):([a-z][a-z0-9_.-]{1,31})$'){throw 'Invalid consent request'}
+    $seconds=[int]$Matches[1];$recorded=$Matches[2] -eq '1';$who=$Matches[3]
+    if(-not ('HxConsoleSession' -as [type])){Add-Type -TypeDefinition 'public static class HxConsoleSession{[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();}'}
+    $session=[HxConsoleSession]::WTSGetActiveConsoleSessionId()
+    if($session -eq [uint32]::MaxValue -or $session -eq 0){return @{answer='nobody'}}
+    $shell=@(Get-CimInstance Win32_Process -Filter "Name='explorer.exe' AND SessionId=$session")
+    if(-not $shell.Count){return @{answer='nobody'}}
+    $sid=[string](Invoke-CimMethod -InputObject $shell[0] -MethodName GetOwnerSid).Sid
+    if($sid -cnotmatch '^S-1-(5-21|12-1)(-[0-9]{1,10}){2,14}$'){return @{answer='nobody'}}
+    $user=$sid;try{$user=(New-Object Security.Principal.SecurityIdentifier($sid)).Translate([Security.Principal.NTAccount]).Value}catch{}
+    if(@(Get-CimInstance Win32_Process -Filter "Name='LogonUI.exe' AND SessionId=$session").Count){return @{answer='nobody';user=$user}}   # locked
+    $app=@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' AND SessionId=$session"|Where-Object{[string]$_.CommandLine -like '*\HyperX RMM\Help\HyperXHelp.ps1*'})
+    $outbox=Join-Path $helpRoot 'outbox';$status=Join-Path $helpRoot 'status'
+    if(-not $app.Count -or -not(Test-Path -LiteralPath $status) -or -not(Test-Path -LiteralPath $outbox)){return @{answer='unavailable';user=$user}}
+    $id=[guid]::NewGuid().ToString('N');$ask=Join-Path $status ('consent-'+$sid+'.json')
+    $expires=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()+$seconds
+    Write-HxHelpPrivate $ask (@{id=$id;who=$who;recorded=$recorded;expires=$expires}|ConvertTo-Json -Compress) $sid
+    try{
+        $deadline=(Get-Date).AddSeconds($seconds+3)
+        while((Get-Date) -lt $deadline){
+            foreach($f in @(Get-ChildItem -LiteralPath $outbox -Force -File -Filter 'consent-*.json')){
+                if($f.Name -cnotmatch '^consent-[0-9a-f]{32}\.json$' -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $f.Length -gt 4096){Remove-Item -LiteralPath $f.FullName -Force;continue}
+                $owner=(Get-Acl -LiteralPath $f.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value
+                $d=$null;try{$d=[IO.File]::ReadAllText($f.FullName)|ConvertFrom-Json}catch{}
+                Remove-Item -LiteralPath $f.FullName -Force
+                if($owner -ceq $sid -and $d -and [string]$d.consent -ceq $id -and @('allowed','declined') -ccontains [string]$d.answer){return @{answer=[string]$d.answer;user=$user}}
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        return @{answer='timeout';user=$user}
+    }finally{Remove-Item -LiteralPath $ask -Force -ErrorAction SilentlyContinue}
+}
+function Publish-HxHelp($st){
+    $folder=Join-Path $helpRoot 'status';$by=@{}
+    foreach($q in @($st.requests|Where-Object{$null -ne $_})){
+        if($q.sid -isnot [string] -or $q.sid -cnotmatch '^S-1-(5-21|12-1)(-[0-9]{1,10}){2,14}$'){continue}
+        if(-not $by.ContainsKey($q.sid)){$by[$q.sid]=New-Object Collections.ArrayList}
+        $copy=[ordered]@{};foreach($p in $q.PSObject.Properties){if($p.Name -cne 'sid'){$copy[$p.Name]=$p.Value}};[void]$by[$q.sid].Add($copy)
+    }
+    $keep=@{}
+    foreach($sid in @($by.Keys)){
+        $path=Join-Path $folder ($sid+'.json');$keep[$sid+'.json']=$true
+        $json=@{requests=@($by[$sid]);published=$st.published}|ConvertTo-Json -Depth 8 -Compress
+        if((Test-Path -LiteralPath $path) -and [IO.File]::ReadAllText($path) -ceq $json){continue}
+        Write-HxHelpPrivate $path $json $sid
+    }
+    foreach($f in @(Get-ChildItem -LiteralPath $folder -Force -File)){if(-not $keep[$f.Name] -and -not($f.Name.StartsWith('consent-') -and $f.LastWriteTimeUtc -gt [DateTime]::UtcNow.AddMinutes(-3))){Remove-Item -LiteralPath $f.FullName -Force}}
+}
+function Invoke-HxHelpCycle([string]$version){
+    $st=Get-HxHelpServer $false
+    if($st.enabled -ne $true){if((Test-Path -LiteralPath $helpRoot) -or (Get-ScheduledTask -TaskName 'HyperX Help' -ErrorAction SilentlyContinue)){Remove-HxHelp};return}
+    Install-HxHelp $st.settings
+    if(Send-HxHelpDrops $st.settings $version){$st=Get-HxHelpServer $true}
+    Publish-HxHelp $st
+}
+
 # HX PATCH CENTER 1.8.0: the install helper started by a signed patch_install ticket.
 if($Mode -eq 'patchinstall'){
     if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
@@ -2516,6 +2679,7 @@ if($Mode -eq 'heartbeat' -and $PSCommandPath -eq (Join-Path $base 'agent.ps1')){
 if($Mode -eq 'heartbeat'){
     try{Send-HxPosture ([string]$r.version)}catch{Write-Warning ('Posture not sent: '+$_.Exception.GetType().Name)}
     try{Send-HxFacts ([string]$r.version)}catch{Write-Warning ('Configuration facts not sent: '+$_.Exception.GetType().Name)}
+    try{Invoke-HxHelpCycle ([string]$r.version)}catch{Write-Warning ('HyperX Help: '+$_.Exception.GetType().Name+': '+$_.Exception.Message)}   # HX HELP 1.0.0
 }
 
 # HyperX Ops ran a native-OpenSSH password pilot on one named Windows Server host. HyperX RMM uses the agent shell on
