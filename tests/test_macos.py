@@ -1,5 +1,5 @@
 """macOS agent (HX MACOS 1.0): parsers, receiver validation, posture, fleet labels and the signed installer."""
-import base64, importlib.util, pathlib, re, shutil, subprocess, sys, tempfile, unittest
+import base64, importlib.util, os, pathlib, re, shutil, subprocess, sys, tempfile, unittest
 from helpers import ROOT, load_settings
 
 sys.path.insert(0, str(ROOT / 'src/ops/sentinel'))
@@ -197,6 +197,26 @@ class Release(unittest.TestCase):
             with tempfile.NamedTemporaryFile('w', suffix='.sh') as f:
                 f.write(out); f.flush()
                 self.assertEqual(subprocess.run(['bash', '-n', f.name]).returncode, 0)
+
+    @unittest.skipUnless(shutil.which('bash'), 'bash not installed')
+    def test_installer_only_trusts_a_root_owned_python(self):
+        # HX SECURITY REVIEW 1.5.0: the agent runs as root, so a Python that a person's account can change (Homebrew)
+        # would hand that account root.
+        t = (ROOT / 'src/agent-release/macos-install.template').read_text()
+        fn = t[t.index('hx_root_only() {'):t.index('PY=\'\'')]
+        self.assertNotIn('homebrew', t[t.index('PY=\'\''):t.index('for cmd in')])
+        self.assertEqual(t.count('"$PY" -E -s'), 4)
+        d = pathlib.Path(tempfile.mkdtemp()); (d / 'python3').write_text(''); os.chmod(d, 0o755)
+        if os.geteuid() == 0:
+            os.chown(d, 65534, 65534)
+        def check(path):
+            r = subprocess.run(['bash', '-c', fn + '\nhx_root_only "$1"', 'x', path], capture_output=True, text=True)
+            return r.returncode, r.stdout
+        self.assertNotEqual(check(str(d / 'python3'))[0], 0)                  # owned by another account
+        sh = os.path.realpath('/bin/sh')
+        if os.stat(sh).st_uid == 0:
+            rc, out = check('/bin/sh')                                     # root's, links resolved
+            self.assertEqual((rc, os.path.realpath(out)), (0, sh))
 
     def test_routes(self):
         server = (ROOT / 'src/agent-release/server.py').read_text()

@@ -8,9 +8,11 @@ Supported: macOS 11 Big Sur and later, on Apple silicon and Intel.
 
 ## Install
 
-The agent needs Python 3.9 or later. The installer uses, in this order, python.org's framework build, Homebrew's
-`python3`, or Apple's `/usr/bin/python3` when the Command Line Tools are installed. It never triggers the Command
-Line Tools install prompt by itself. On a Mac with none of them, install one first, for example:
+The agent needs Python 3.9 or later. The installer uses, in this order, python.org's framework build or Apple's
+`/usr/bin/python3` when the Command Line Tools are installed. It never triggers the Command Line Tools install prompt
+by itself. The agent runs as root, so the installer only uses a Python that root owns and that no other account can
+change (python.org's admin-group folders are accepted). Homebrew's `python3` is never used: your own account owns it,
+and anything running as that account could replace it and become root. On a Mac with none of them, install one first, for example:
 
 ```bash
 xcode-select --install
