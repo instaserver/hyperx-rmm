@@ -48,6 +48,13 @@ This is the short version.
 `notify.json` for notification channels and routing and `webpush/vapid.json` for the browser push key (see [NOTIFICATIONS.md](NOTIFICATIONS.md)) and `integrations/` (Portainer and Docker hosts, see
 [INTEGRATIONS.md](INTEGRATIONS.md)).
 
+## Policies and maintenance windows
+
+Policies (alert thresholds, Patch Center ring and alert routing per client, site or device group) and maintenance
+windows live in the device groups database (`hxpolicies`). The dashboard writes them; Sentinel reads them for
+per-device thresholds, muting and routing, Patch Center for rings, and the automation engine for its "policy"
+condition. See [POLICIES.md](POLICIES.md).
+
 ## Optional Proxmox
 
 Proxmox VE, HA and Proxmox Backup Server endpoints are stored by the Proxmox connector (`hxproxmox`), added through
