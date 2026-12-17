@@ -115,6 +115,26 @@ class LinuxDevice(unittest.TestCase):
         out = self.restore('/', only=only)       # the original location: replaced in place
         self.assertEqual((self.src / 'other' / 'c.txt').read_text(), 'gamma')
 
+    def test_restore_never_writes_through_a_planted_link(self):
+        # HX SECURITY REVIEW 1.5.0: a person replaces a backed-up folder with a link to somewhere else and asks for a
+        # restore in place; root must not write the files there.
+        self.backup()
+        elsewhere = self.dir / 'elsewhere'; elsewhere.mkdir()
+        import shutil as sh
+        sh.rmtree(self.src / 'other'); os.symlink(elsewhere, self.src / 'other')
+        if os.geteuid() == 0:
+            os.lchown(self.src / 'other', 65534, 65534)          # the link belongs to another account
+        out = self.restore('/', only=[str(self.src / 'other').lstrip('/')])
+        self.assertEqual(os.listdir(elsewhere), [])
+        self.assertGreaterEqual(out['refused'], 1)
+        # A leftover temporary name that is a link is replaced, not followed.
+        os.unlink(self.src / 'other'); (self.src / 'other').mkdir()
+        victim = self.dir / 'victim'; victim.write_text('keep')
+        os.symlink(victim, self.src / 'other' / 'c.txt.hx-restore-tmp')
+        self.restore('/', only=[str(self.src / 'other').lstrip('/')])
+        self.assertEqual(victim.read_text(), 'keep')
+        self.assertEqual((self.src / 'other' / 'c.txt').read_text(), 'gamma')
+
     def test_expired_archives_deleted_after_success_only(self):
         self.fake.objects['hx/WEB01/old.hxfb'] = b'old'
         r = self.backup(key='hx/WEB01/two.hxfb', delete=['hx/WEB01/old.hxfb'])

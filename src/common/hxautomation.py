@@ -715,6 +715,16 @@ def a_approval(c, a, wf, wid, ev, ctx):
 
 # ---------------------------------------------------------------- auto-fix playbooks
 
+def approval_kind(aid):
+    """The kind of a pending approval request ('script', 'patch', 'snapshot', 'playbook'), or None (hxrbac uses it:
+    approving a playbook run is Administrator only)."""
+    if not (isinstance(aid, str) and APPROVAL_ID.fullmatch(aid)):
+        return None
+    with db() as c:
+        r = c.execute('SELECT kind FROM approvals WHERE id=?', (aid,)).fetchone()
+    return r['kind'] if r else None
+
+
 def autofix_enabled(c):
     return get_state(c, 'autofix', {}).get('enabled') is True
 
