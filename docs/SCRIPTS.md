@@ -14,6 +14,10 @@ once, with the results of every device gathered in one place. It is in **Remote 
 **New** opens an empty script. Give it a name, a language, an optional description and category, and the script.
 The category groups the list on the left (for example *Disk*, *Services*, *Security*).
 
+Scripts can read the device's [custom fields](GROUPS.md#custom-fields-in-scripts) and its client's fields as
+`HX_FIELD_<key>` and `HX_CLIENT_FIELD_<key>`, and set fields marked *Scripts may write* by printing
+`HX_FIELD <key>=<value>`.
+
 Scripts that need a secret (a password or API key) read it from the [vault](VAULT.md) as `$HX_SECRET_NAME` (Bash) or
 `$env:HX_SECRET_NAME` (PowerShell). Only an Administrator can save, or restore, a script that does.
 

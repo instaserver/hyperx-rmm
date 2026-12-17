@@ -13,6 +13,7 @@ or every month. Nothing on a device changes.
 | Uptime | Per device: availability in the period, state now, running since and last heartbeat; uptime probes and their availability |
 | Warranties & licenses | Warranties expired, ending soon or not recorded, with coverage and supplier; licenses with seats, installs or assigned devices, expiry and renewal cost ([LIFECYCLE.md](LIFECYCLE.md)) |
 | Hardware age & refresh plan | Average age, devices past their lifespan or due within the planning window, devices to replace per year with estimated costs, the age distribution, and every device with its replace-by date |
+| Custom fields | Every device with its client, site and custom field values, and every client with its client field values (as they are now). The CSV has one column per field (`field.<key>`, `client_field.<key>`) |
 
 A **PDF** holds every report of a schedule, each with its figures first and then its tables (up to 600 rows per table).
 A **CSV** has every row, one file per report, in UTF-8 with a header row; a cell that starts with `=`, `+`, `-` or `@`
