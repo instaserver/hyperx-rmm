@@ -315,6 +315,7 @@ PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch
          'scan': 'commands', 'install': 'patch.install', 'cancel': 'patch.install', 'reboot': 'restart',
          'action_test': 'scripts', 'action_retry': 'scripts', 'action_resolve': 'scripts'}
 SCRIPTS = {'script': 'scripts.edit', 'script/delete': 'scripts.edit', 'group': 'scripts.edit', 'group/delete': 'scripts.edit',
+           'script/restore': 'scripts.edit', 'starter/import': 'scripts.edit',   # HX SCRIPT LIBRARY 1.1.0: versions, starter scripts
            'run': 'scripts', 'run/cancel': 'scripts'}
 
 
