@@ -40,6 +40,11 @@ actions work the same way.
 - On the device the script (with the values in front of it) is a private temporary file, deleted when the run ends,
   exactly like every other script run.
 
+## Endpoint file backup
+
+[File backup](FILE-BACKUP.md) storage targets name two secrets (storage secret and encryption key); each backup or
+restore reads them the same way, audited per run and device.
+
 ## Audit
 
 Every read of a value is written to the [audit log](AUDIT.md) **before** the value is released: one record per
