@@ -25,6 +25,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Edit scripts | server-wide | Add, change, restore and delete Script Library scripts, add starter scripts, device lists and patching actions (they run scripts). Only an Administrator can save or restore a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
+| Proxmox changes | server-wide | Create and destroy ZFS pools, create and delete VLAN networks (SDN), set up the Proxmox management token. Can need four-eyes approval |
 | Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, HyperX RMM updates |
 
 Seeing pages needs no permission: every role sees every page.

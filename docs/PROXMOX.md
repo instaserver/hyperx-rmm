@@ -167,3 +167,28 @@ to the Proxmox connector. Each guest NIC then shows how UniFi sees it, and the p
 UniFi has no network for, labels that differ from the UniFi name, addresses UniFi and the guest disagree on, and
 Proxmox virtual NICs on the network that belong to no guest of this cluster. UniFi facts older than an hour are
 marked stale.
+
+## Proxmox management: ZFS pools, VLAN networks and cluster wizards
+
+**Virtualization › Proxmox management** makes changes on Proxmox VE. HyperX RMM's everyday token cannot change
+anything on the nodes, so changes run with a second, optional **management token** (tab *Management token*):
+
+```
+pveum role add HyperXRMM-Manage -privs "Sys.Audit,Sys.Modify,SDN.Audit,SDN.Allocate,Datastore.Allocate,Datastore.Audit"
+pveum user add hyperx-rmm-manage@pve --comment "HyperX RMM changes"
+pveum acl modify / -user hyperx-rmm-manage@pve -role HyperXRMM-Manage
+pveum user token add hyperx-rmm-manage@pve manage --privsep 0 --comment "HyperX RMM changes"
+```
+
+The wizard refuses root, the everyday token, and tokens that can manage users, permissions, consoles or VMs.
+
+| Tab | What it does | Safety checks |
+| --- | --- | --- |
+| ZFS pools | Create a pool from unused disks: single, mirror, RAID10, RAIDZ1-3, ashift, compression, optionally added as storage. Destroy a pool (Proxmox VE 8 or later) | Only disks Proxmox reports as unused; the layout matches the disk count; the name is typed to confirm; rpool is never destroyed; a pool holding guest disks is refused |
+| VLAN networks | Create a VLAN network as an SDN VNet with a VLAN tag (a VLAN zone on a VLAN-aware bridge is created when needed), apply SDN, and label the VLAN. Delete a VNet | Host interfaces are never edited, so node connectivity stays up; the bridge must exist on every node; a VNet used by any guest NIC is refused; the name is typed to confirm |
+| Cluster wizards | Create a cluster, join a node, add a QDevice: pre-flight checks (names and addresses free, forward and reverse DNS, same network, quorum, node health, even node count for a QDevice) and the exact commands in order | Read-only. Proxmox VE accepts cluster changes only from root on the nodes, so you paste the commands |
+
+Every change needs the **Proxmox changes** permission (Users › Roles), which can require four-eyes approval:
+the first click files an approval request, and once someone else with the same permission approves it on
+Approvals, the same change runs when you repeat it. Each change runs as a job, and its request and result are in
+the audit log. Scrubs and disk replacement have no Proxmox VE API; ZFS pools shows the commands' results.

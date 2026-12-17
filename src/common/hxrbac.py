@@ -47,12 +47,14 @@ PERMISSIONS = {
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
     'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
+    'proxmox.manage': ('Proxmox changes', 'server', 'Create and destroy ZFS pools, create and delete VLAN networks (SDN) and set up the Proxmox management token'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
-APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart')
+APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'proxmox.manage')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
+PROXMOX_MANAGE = ('manage_setup', 'manage_forget', 'zfs_create', 'zfs_destroy', 'vlan_create', 'vlan_delete')
 ADMIN_ONLY = 'Only an Administrator can manage users, roles and sign-in settings'
 
 
@@ -383,8 +385,8 @@ def classify(service, path, body=None, query=None):
             return 'devices', []
         if path.startswith('/api/lifecycle'):   # asset lifecycle: records like device documentation; its settings are server-wide
             return ('settings' if body.get('action') == 'settings_save' else 'devices'), []
-        if path.startswith('/api/proxmox'):
-            return 'proxmox', []
+        if path.startswith('/api/proxmox'):   # ZFS, VLAN (SDN) and management-token changes: Proxmox changes (approvable)
+            return ('proxmox.manage' if body.get('action') in PROXMOX_MANAGE else 'proxmox'), []
         if path.startswith('/api/automation'):   # workflows act on devices by themselves: Settings, like other server-wide setup
             return 'settings', []
         if path.startswith('/api/incidents'):    # acknowledging a device's incident: Device commands on that device
