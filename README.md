@@ -6,7 +6,7 @@
   <a href="https://github.com/instaserver/hyperx-rmm/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/instaserver/hyperx-rmm?label=release&color=22b8d6&labelColor=0b1c2a&style=for-the-badge"></a>
   <a href="LICENSE"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-67d9e7?labelColor=0b1c2a&style=for-the-badge"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/server-Debian%2013-a5ddec?labelColor=0b1c2a&style=for-the-badge&logo=debian&logoColor=white">
-  <img alt="Windows and Linux agents" src="https://img.shields.io/badge/agents-Windows%20%7C%20Linux-8be8f5?labelColor=0b1c2a&style=for-the-badge">
+  <img alt="Windows, Linux and macOS agents" src="https://img.shields.io/badge/agents-Windows%20%7C%20Linux%20%7C%20macOS-8be8f5?labelColor=0b1c2a&style=for-the-badge">
   <img alt="Proxmox VE and PBS" src="https://img.shields.io/badge/Proxmox-VE%20%7C%20PBS-E57000?labelColor=0b1c2a&style=for-the-badge&logo=proxmox&logoColor=white">
 </p>
 
@@ -142,7 +142,7 @@ for web remote desktop with an RDP session open.
 | --- | --- |
 | 🖥️ **Dashboard** | Every enrolled device at a glance: online state, operating system, health, Sentinel alerts and notifications |
 | 📊 **Performance** | CPU and memory history and per-disk throughput, IOPS and latency charts on every device page, from 24 hours to five years |
-| 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
+| 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates; a read-only macOS agent for monitoring, posture and inventory ([details](docs/MACOS.md)) |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks, approval requests and auto-fix playbooks. Nothing changes a device until an administrator approves it, or turned on auto-fix for an automatic playbook ([details](docs/AUTOMATION.md)) |
 | 🛠️ **Patch Center** | Windows Update and APT patching, plus winget, Flatpak and Snap applications, with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
@@ -489,6 +489,8 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)
 - [Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS](docs/APPLIANCES.md)
 - [VMware vSphere (vCenter)](docs/VMWARE.md)
+- [Microsoft Hyper-V](docs/HYPERV.md)
+- [Microsoft 365 tenant health](docs/M365.md)
 - [Proxmox VE and Proxmox Backup Server](docs/PROXMOX.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)

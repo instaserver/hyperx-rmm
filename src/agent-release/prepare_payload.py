@@ -4,7 +4,7 @@
 Usage: prepare_payload.py OUT_DIR COMMAND_SIGNING_KEY [REMOTE_BROKER_PUBLIC_KEY]
 
 The agent sources in this folder carry placeholders instead of one lab's addresses. This fills them from
-/etc/hyperx-rmm/rmm.json (hxsettings) and the server's keys, writes linux-agent.py and windows-agent.ps1 to OUT_DIR,
+/etc/hyperx-rmm/rmm.json (hxsettings) and the server's keys, writes linux-agent.py, windows-agent.ps1 and macos-agent.py to OUT_DIR,
 and refuses if any placeholder is left. `hxagent-release publish OUT_DIR` then signs and publishes them.
 
 Placeholders
@@ -22,7 +22,7 @@ import base64, fnmatch, pathlib, re, subprocess, sys
 import hxsettings as HXS
 
 HERE = pathlib.Path(__file__).resolve().parent
-AGENTS = ('linux-agent.py', 'windows-agent.ps1')
+AGENTS = ('linux-agent.py', 'windows-agent.ps1', 'macos-agent.py')
 
 
 def protected_re():

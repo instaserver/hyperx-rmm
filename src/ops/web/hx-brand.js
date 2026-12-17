@@ -12,6 +12,8 @@ B.ups={t:'UPS',h:'FACC15',p:'M2 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1h1a1 1 0 0 1 1
 B.siem={t:'SIEM export',h:'A78BFA',p:'M3 4h18v3H3zm0 6.5h18v3H3zM3 17h12v3H3z'};
 B.ticket={t:'Ticketing',h:'60A5FA',p:'M2 6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3a3 3 0 0 0 0 6v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a3 3 0 0 0 0-6z'};
 B.intune={t:'Intune and Entra ID',h:'38BDF8',p:'M4 4h16a1 1 0 0 1 1 1v10H3V5a1 1 0 0 1 1-1zM1 17h22v2a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z'};
+B.hyperv={t:'Hyper-V',h:'38BDF8',p:'M3 3h18v7H3zm2 2v3h14V5zm1 1h2v1H6zM3 14h18v7H3zm2 2v3h14v-3zm1 1h2v1H6z'};
+B.m365={t:'Microsoft 365',h:'F97316',p:'M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z'};
 const NS='http://www.w3.org/2000/svg';
 function hxLogo(slug,title){const b=B[slug];if(!b)return null;const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox',b.v||'0 0 24 24');s.setAttribute('class','hx-logo hx-logo-'+slug+(b.v?' hx-wordmark':''));s.style.color='#'+b.h;
  if(title){s.setAttribute('role','img');const t=document.createElementNS(NS,'title');t.textContent=b.t;s.append(t);}else s.setAttribute('aria-hidden','true');

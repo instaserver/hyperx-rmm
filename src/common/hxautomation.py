@@ -251,7 +251,7 @@ def clean_condition(x, groups):
         v = label(v, 32, 'Tag')
         need(TAG.fullmatch(v), 'A tag uses letters, digits, spaces and . _ : - (up to 32)')
     elif f == 'platform':
-        need(v in ('windows', 'linux'), 'A platform is Windows or Linux')
+        need(v in ('windows', 'linux', 'macos'), 'A platform is Windows, Linux or macOS')
     elif f == 'name':
         v = label(v, 64, 'Name pattern')
     elif f == 'severity':
@@ -442,7 +442,7 @@ class Context:
 
     def platform(self, device):
         for h in self.sentinel.get('hosts', []):
-            if h.get('name') == device and h.get('kind') in ('windows', 'linux'):
+            if h.get('name') == device and h.get('kind') in ('windows', 'linux', 'macos'):
                 return h['kind']
         import hxgroups
         return next((d['platform'] for d in hxgroups.devices() if d['name'] == device), '')
@@ -714,6 +714,16 @@ def a_approval(c, a, wf, wid, ev, ctx):
 
 
 # ---------------------------------------------------------------- auto-fix playbooks
+
+def approval_kind(aid):
+    """The kind of a pending approval request ('script', 'patch', 'snapshot', 'playbook'), or None (hxrbac uses it:
+    approving a playbook run is Administrator only)."""
+    if not (isinstance(aid, str) and APPROVAL_ID.fullmatch(aid)):
+        return None
+    with db() as c:
+        r = c.execute('SELECT kind FROM approvals WHERE id=?', (aid,)).fetchone()
+    return r['kind'] if r else None
+
 
 def autofix_enabled(c):
     return get_state(c, 'autofix', {}).get('enabled') is True

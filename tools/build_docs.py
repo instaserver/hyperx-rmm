@@ -27,11 +27,11 @@ SITE_NAME = 'HyperX RMM'
 # Sidebar sections. A doc not named here lands in "More", so a new doc never goes missing from the site.
 SECTIONS = [
     ('Get started', ['INSTALL', 'CERTIFICATES', 'TESTING-VM', 'RELEASES', 'ARCHITECTURE', 'HIGH-AVAILABILITY']),
-    ('Devices', ['GROUPS', 'CLIENTS', 'PSA', 'DEVICE-DOCS', 'HELP', 'LIFECYCLE', 'REMOTE-ACCESS', 'NETWORK-DEVICES', 'UPTIME-PROBES', 'WARNINGS']),
+    ('Devices', ['MACOS', 'GROUPS', 'CLIENTS', 'PSA', 'DEVICE-DOCS', 'HELP', 'LIFECYCLE', 'REMOTE-ACCESS', 'NETWORK-DEVICES', 'UPTIME-PROBES', 'WARNINGS']),
     ('Patching & software', ['PATCHING-ACTIONS', 'SOFTWARE', 'APP-UPDATES', 'APP-DIRECTORY', 'VULNERABILITIES', 'CONFIG-CHECKS']),
     ('Security & access', ['ROLES', 'DIRECTORY', 'VAULT', 'AUDIT', 'POSTURE', 'COMPLIANCE']),
     ('Automation & alerts', ['SCRIPTS', 'AUTOMATION', 'POLICIES', 'SMART-ALERTING', 'NOTIFICATIONS', 'REPORTS', 'API']),
-    ('Integrations', ['INTEGRATIONS', 'APPLIANCES', 'VMWARE', 'PROXMOX', 'ENTERPRISE-INTEGRATIONS', 'BACKUP', 'FILE-BACKUP']),
+    ('Integrations', ['INTEGRATIONS', 'APPLIANCES', 'VMWARE', 'HYPERV', 'PROXMOX', 'ENTERPRISE-INTEGRATIONS', 'M365', 'BACKUP', 'FILE-BACKUP']),
     ('Project', ['ROADMAP', 'CHANGELOG']),
 ]
 

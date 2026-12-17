@@ -141,7 +141,7 @@ def devices(path=None):
     out = []
     for a in rows if isinstance(rows, list) else []:
         if isinstance(a, dict) and isinstance(a.get('name'), str) and HOST.fullmatch(a['name']):
-            out.append({'name': a['name'], 'platform': a.get('kind') if a.get('kind') in ('windows', 'linux') else '',
+            out.append({'name': a['name'], 'platform': a.get('kind') if a.get('kind') in ('windows', 'linux', 'macos') else '',
                         'os': a.get('os') if isinstance(a.get('os'), str) else '',
                         'os_detail': a.get('os_detail') if isinstance(a.get('os_detail'), str) else ''})
     return out
@@ -180,7 +180,7 @@ def clean_rules(rules, field_types):
         else:
             v = label(v, 120, 'Condition value')
         if base == 'platform':
-            need(v in ('windows', 'linux'), 'Platform must be windows or linux')
+            need(v in ('windows', 'linux', 'macos'), 'Platform must be windows, linux or macos')
         if op in ('gt', 'lt'):
             try:
                 float(v)

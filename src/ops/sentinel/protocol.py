@@ -5,7 +5,7 @@ AUTH=HOME/'.ssh/authorized_keys'
 INBOX=HOME/'inbox'
 BIN='/opt/hyperx-rmm/ops/sentinel/receiver.py'
 HOST=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
-ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report ([A-Z0-9][A-Z0-9-]*) (linux|windows)" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-agent\Z')
+ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report ([A-Z0-9][A-Z0-9-]*) (linux|windows|macos)" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-agent\Z')
 BOOT=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' enroll" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-bootstrap\Z')
 MAX_AGENTS=500
 INBOX_MAX=2*1048576 # stored reports; inventories are the largest
@@ -69,7 +69,7 @@ def locked():
     f=os.fdopen(fd,'r+'); fcntl.flock(f,fcntl.LOCK_EX); return f
 
 def enroll(r):
-    host=r.get('host'); kind=r.get('kind'); need(isinstance(host,str) and HOST.fullmatch(host) and kind in ('linux','windows'),'Invalid agent identity')
+    host=r.get('host'); kind=r.get('kind'); need(isinstance(host,str) and HOST.fullmatch(host) and kind in ('linux','windows','macos'),'Invalid agent identity')
     key=key_blob(r.get('public_key'))
     with locked():
         lines,agents,boots=registry(); need(bool(boots),'Enrollment disabled')
@@ -126,7 +126,8 @@ def validate_advanced(raw):
 
 # HX POSTURE 1.0: read-only security posture, sent by agents at most once an hour. A section that does not validate is
 # stored as None (shown as "No data") and never rejects the rest of the report.
-POSTURE_SECTIONS={'windows':('defender','firewall','bitlocker','secure_boot','admins'),'linux':('firewall','encryption','secure_boot','admins','updates')}
+POSTURE_SECTIONS={'windows':('defender','firewall','bitlocker','secure_boot','admins'),'linux':('firewall','encryption','secure_boot','admins','updates'),
+                  'macos':('firewall','filevault','sip','gatekeeper','admins','updates')}
 POSTURE_MOUNTS=('/','/home','/var','/srv','swap')
 SID=re.compile(r'(S-1-[0-9]{1,14}(-[0-9]{1,10}){1,15})?\Z')
 UNIX_NAME=re.compile(r'%?[A-Za-z0-9_.@\\ $+-]{1,64}\Z')
@@ -152,6 +153,8 @@ def posture_defender(v):
     return d
 def posture_firewall(v,kind):
     need(isinstance(v,dict),'Invalid firewall data')
+    if kind=='macos':  # HX MACOS 1.0: the application firewall
+        return dict(enabled=flag(v.get('enabled')),stealth=flag(v.get('stealth')),block_all=flag(v.get('block_all')))
     if kind=='linux':
         need(v.get('ufw') in ('active','inactive','absent','unknown') and v.get('firewalld') in ('running','stopped','absent') and v.get('input') in ('drop','accept','none','unknown'),'Invalid firewall state')
         return dict(ufw=v['ufw'],firewalld=v['firewalld'],input=v['input'],rules=whole(v.get('rules'),0,10**6))
@@ -182,6 +185,7 @@ def posture_admins(v,kind):
             need(SID.fullmatch(members[-1]['sid']) is not None,'Invalid SID')
         return dict(members=members,domain_controller=flag(v.get('domain_controller',False)))
     g=v.get('groups'); need(isinstance(g,dict) and set(g)<={'sudo','wheel','admin'},'Invalid administrator groups')
+    if kind=='macos': v=dict(v,uid0=[],sudoers=[])
     def name(x):
         need(isinstance(x,str) and UNIX_NAME.fullmatch(x) is not None,'Invalid account name'); return x
     sudoers=[]
@@ -189,13 +193,15 @@ def posture_admins(v,kind):
         need(isinstance(x,list) and len(x)==2,'Invalid sudoers row'); sudoers.append([name(x[0]),flag(x[1])])
     return dict(groups={k:[name(x) for x in rows(m,100)] for k,m in g.items()},uid0=[name(x) for x in rows(v.get('uid0',[]),20)],sudoers=sudoers)
 def posture_updates(v):
-    need(isinstance(v,dict) and v.get('manager') in ('apt','dnf','other'),'Invalid update data')
+    need(isinstance(v,dict) and v.get('manager') in ('apt','dnf','other','softwareupdate'),'Invalid update data')
     return dict(manager=v['manager'],installed=flag(v.get('installed')),enabled=flag(v.get('enabled'),True),detail=text(v.get('detail',''),200))
 def secure_boot(v,kind):
     need(v in ('on','off','bios','unknown')+(('container',) if kind=='linux' else ()),'Invalid Secure Boot state'); return v
 def validate_posture(r,host,kind,now):
     d=dict(host=host,kind=kind,mode='posture',sampled=num(r.get('sampled'),now-3600,now+300),received=now,version=string(r.get('version'),32))
+    state=lambda *ok:(lambda v:v if v in ok else (_ for _ in ()).throw(ValueError('Invalid state')))
     check={'defender':posture_defender,'bitlocker':posture_bitlocker,'encryption':posture_encryption,'updates':posture_updates,
+           'filevault':state('on','off','encrypting','decrypting','unknown'),'sip':state('on','off','unknown'),'gatekeeper':state('on','off','unknown'),
            'firewall':lambda v:posture_firewall(v,kind),'admins':lambda v:posture_admins(v,kind),
            'secure_boot':lambda v:secure_boot(v,kind)}
     for k in POSTURE_SECTIONS[kind]:
@@ -238,9 +244,9 @@ KB=re.compile(r'KB[0-9]{1,9}\Z')
 def field(v,n=120,empty=True):
     need(isinstance(v,str) and len(v)<=n and (empty or v) and all(ord(c)>=32 and ord(c)!=127 for c in v),'Invalid inventory text'); return v
 def validate_inventory(r,d,kind):
-    manager=r.get('manager'); need(manager in (('windows',) if kind=='windows' else ('dpkg','rpm','none')),'Invalid package manager')
+    manager=r.get('manager'); need(manager in {'windows':('windows',),'macos':('macos',)}.get(kind,('dpkg','rpm','none')),'Invalid package manager')
     d.update(manager=manager,truncated=r.get('truncated') is True,packages=[],programs=[],hotfixes=[],kernel='',os={},hardware={})
-    if kind=='linux':
+    if kind in ('linux','macos'):   # macOS: applications as [name, version, source]
         rows=r.get('packages'); need(isinstance(rows,list) and len(rows)<=INVENTORY_LIMITS['packages'],'Invalid package list')
         for row in rows:
             need(isinstance(row,list) and len(row) in (3,5),'Invalid package row')
@@ -321,11 +327,34 @@ def validate_help(r,host,kind,now):
         d['screenshot']={'type':shot['type'],'data':shot['data']}
     return d
 
+# HX HYPER-V 1.0: a Hyper-V host's VMs, read-only, from the Windows agent. A bad VM row is dropped, never the report.
+HYPERV_ID=re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z')
+HYPERV_IP=re.compile(r'[0-9a-fA-F.:]{3,45}\Z')
+def validate_hyperv(r,host,kind,now):
+    need(kind=='windows','Hyper-V reports come from Windows agents')
+    d=dict(host=host,kind=kind,mode='hyperv',sampled=num(r.get('sampled'),now-3600,now+300),received=now,version=string(r.get('version'),32),vms=[])
+    rows=r.get('vms'); need(isinstance(rows,list) and len(rows)<=300,'Invalid Hyper-V VM list')
+    def count(v,hi):
+        return v if type(v) is int and 0<=v<=hi else None
+    for v in rows:
+        try:
+            need(isinstance(v,dict) and isinstance(v.get('id'),str) and HYPERV_ID.fullmatch(v['id']),'Invalid VM id')
+            o=v.get('oldest_checkpoint')
+            d['vms'].append(dict(id=v['id'].lower(),name=string(v.get('name'),128),state=string(v.get('state'),30),cpus=count(v.get('cpus'),4096),
+                                 memory_mb=count(v.get('memory_mb'),2**31),uptime=count(v.get('uptime'),10**10),
+                                 heartbeat=text(v.get('heartbeat') or '',40),replication=text(v.get('replication') or '',30),
+                                 checkpoints=count(v.get('checkpoints'),100000),oldest_checkpoint=o if type(o) is int and 0<o<now+86400 else None,
+                                 guest_host=text(v.get('guest_host') or '',253),generation=count(v.get('generation'),9),config_version=text(v.get('config_version') or '',10),
+                                 ips=[x for x in (v.get('ips') or [])[:8] if isinstance(x,str) and HYPERV_IP.fullmatch(x)] if isinstance(v.get('ips'),list) else []))
+        except (ValueError,TypeError,AttributeError): continue
+    return d
+
 def validate(r,host,kind,now):
     need(isinstance(r,dict) and r.get('host')==host and r.get('kind')==kind,'Agent identity mismatch')
     if r.get('mode')=='help': return validate_help(r,host,kind,now)  # HX HELP 1.0.0
     if r.get('mode')=='posture': return validate_posture(r,host,kind,now)  # HX POSTURE 1.0
     if r.get('mode')=='config': return validate_config(r,host,kind,now)  # HX CONFIG CHECKS 1.0
+    if r.get('mode')=='hyperv': return validate_hyperv(r,host,kind,now)  # HX HYPER-V 1.0
     stamp=num(r.get('sampled'),now-3600,now+300)
     mode=r.get('mode'); need(mode in ('heartbeat','patch','inventory'),'Invalid report mode')
     d=dict(host=host,kind=kind,mode=mode,sampled=stamp,received=now)
