@@ -67,6 +67,11 @@ switch between their own clients.
 Workspace › Tickets keeps tickets, time and SLA timers per client, with a monthly billing summary per client. A role
 limited to clients sees and works only its own clients' tickets. See [PSA.md](PSA.md).
 
+## IT documentation per client
+
+Workspace › IT documentation keeps documents, checklist runs and passwords per client. A role limited to clients
+sees only its own clients' items and the shared knowledge base, never shared passwords. See [IT-DOCS.md](IT-DOCS.md).
+
 ## Where it is stored
 
 Clients, sites and assignments live in the device groups database,

@@ -68,6 +68,14 @@ Merged into `main`. Everything here is in 1.5.0-Build006 or an earlier release.
 | | Settings › Networks: change administrator and agent networks after setup | #2 |
 | | Web remote desktop no longer freezes when an RDP session is open | #3 |
 
+## Next
+
+In review, not merged yet.
+
+| ID | Feature | Pull request |
+| --- | --- | --- |
+| | IT documentation: knowledge base, client documents, checklists and a password vault per client | |
+
 ## Later
 
 Nothing planned yet beyond this list. New ideas start as an issue.
