@@ -388,6 +388,10 @@ def classify(service, path, body=None, query=None):
             return 'proxmox', []
         if path.startswith('/api/automation'):   # workflows act on devices by themselves: Settings, like other server-wide setup
             return 'settings', []
+        if path.startswith('/api/incidents'):    # acknowledging a device's incident: Device commands on that device
+            import hxcorrelate
+            dev = hxcorrelate.device(body.get('key', '')) if isinstance(body, dict) else None
+            return ('commands', [dev]) if dev else ('settings', [])
         if path.startswith('/api/reports'):   # report schedules e-mail data about every device: Settings, like notifications
             return 'settings', []
         if path.startswith('/api/help'):   # HX HELP 1.0.0: answering a request acts on its device; the app's settings are server-wide

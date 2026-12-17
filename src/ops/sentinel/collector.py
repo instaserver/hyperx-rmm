@@ -98,6 +98,10 @@ def advance(con,observations,now):
 def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backup=None,netdev=None,policies=False):
     pol=policy_resolver() if policies is False else policies
     obs={};hosts=[]; suppress=active_maintenance(pol,now)
+    # HX SMART ALERTING 1.0: each device's learned normal (hxbaselines). Never blocks the rest of the run.
+    try:
+        import hxbaselines; bl=hxbaselines.Baselines(con,now,cfg.get('alerts'))
+    except Exception as e:bl=None;print('Learned baselines not read:',type(e).__name__)
     expected={**cfg['expected'],**registered}
     def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s or incident_host(key,expected) in suppress)
     add('collector:ops','HyperX RMM telemetry','healthy' if ops.get('fresh') else 'critical','Source fresh' if ops.get('fresh') else 'HyperX RMM telemetry stale or unavailable')
@@ -115,6 +119,13 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backu
             for name,v in r.get('services',{}).items():add(h+':service:'+name,h+' '+name,'healthy' if v=='running' else 'critical' if v=='stopped' else 'unknown',v)
             for name,v in r.get('checks',{}).items():add(h+':check:'+name,h+' '+name,v,v)
             for k in ('disks','services','checks','network','uptime','advanced'):row[k]=r.get(k,{} if k!='uptime' else None)
+            if bl:
+                base={'disks':{}}
+                for metric in ('cpu','memory'):
+                    lev,msg,info=bl.usage(h,metric,hcfg.get('alerts'));base[metric]=info;add(h+':baseline:'+metric,h+' '+metric+' vs normal',lev,msg)
+                for mount,v in (row['disks'] or {}).items():
+                    lev,msg,info=bl.disk(h,mount,v,hcfg.get('alerts'));base['disks'][mount]=info;add(h+':forecast:'+mount,h+' '+mount+' growth',lev,msg)
+                row['baseline']=base
             vals={k:r.get(k) for k in ('cpu','memory')};vals.update({'disk:'+k:v for k,v in row['disks'].items()}); vals.update({'network:'+k:v for k,v in row['network'].items()})
             for k,v in vals.items():
                 if v is not None:con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(r['received'])//60*60,h,k,v))
@@ -294,10 +305,26 @@ def route(changes,routing=None):
         else: key=None
         out.setdefault(key,[]).append(ch)
     return [(None if k is None else list(k),v) for k,v in out.items()]
-def notify(changes,routing=None):
+def notify(changes,routing=None,smart=None):
     # Optional notification channels (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
-    # The notice is as severe as its worst change: a recovery alone is info.
+    # HX SMART ALERTING 1.0: smart=(changes to tell, notes, held, devices, alerts) from hxcorrelate.triage gives one
+    # grouped notice per routing batch (flapping and acknowledged changes held, storms and related changes folded).
+    # Without it (grouping failed) the plain list: as severe as its worst change, a recovery alone is info.
     import hxnotify
+    if smart is not None:
+        import hxcorrelate
+        left,notes,held,names,alerts=smart
+        batches={}
+        for channels,batch in route(left,routing):batches.setdefault(None if channels is None else tuple(channels),[[],[]])[0].extend(batch)
+        for channels,batch in route(notes,routing):batches.setdefault(None if channels is None else tuple(channels),[[],[]])[1].extend(batch)
+        outcomes=[];first=True
+        for channels,(batch,nb) in batches.items():
+            if channels==():outcomes.append(f'{len(batch)+len(nb)} change(s) not notified (policy routing: no channels)');continue
+            n=hxcorrelate.compose(batch,nb,held if first else [],names,alerts);first=False
+            if n is None:continue
+            subject,lines,severity=n
+            outcomes.append(hxnotify.send(subject,'\n'.join(lines)+'\n'+HXS.OPS_URL+'/#sentinel',severity=severity,only=None if channels is None else list(channels)))
+        return '; '.join(outcomes) or 'Nothing to send (flapping, acknowledged or policy routing)'
     outcomes=[]
     for channels,batch in route(changes,routing):
         if channels==[]: outcomes.append(f'{len(batch)} change(s) not notified (policy routing: no channels)'); continue
@@ -345,10 +372,20 @@ def main():
         except Exception: backup=('unknown','Self-backup status unavailable')
         pol=policy_resolver()
         result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes,backup,netdev,pol)
+        # HX SMART ALERTING 1.0: flapping, storms and related incidents (hxcorrelate), and the Incident center's groups.
+        smart=None
+        try:
+            import hxcorrelate
+            names={r['name'] for r in result['hosts']}
+            left,notes,held=hxcorrelate.triage(con,changes,names,now,cfg.get('alerts'))
+            smart=(left,notes,held,names,cfg.get('alerts'))
+            hxcorrelate.annotate(con,result['incidents'],names,now,cfg.get('alerts'))
+            con.commit()
+        except Exception as e:print('Incident grouping failed:',type(e).__name__)
     webhooks(changes,now)
     prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
-    if changes and cfg.get('notify') is True:
-        try:result['notification']=notify(changes,policy_routing(pol,{**cfg['expected'],**registered}))
+    if (changes or (smart and smart[1])) and cfg.get('notify') is True:
+        try:result['notification']=notify(changes,policy_routing(pol,{**cfg['expected'],**registered}),smart)
         except Exception:result['notification']='Notification failed'
     p.atomic(ROOT/'sentinel.json',json.dumps(result,allow_nan=False),0o644)
     try:  # HX POSTURE 1.0: the Posture page (read-only)
