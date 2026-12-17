@@ -3,7 +3,7 @@ Description=HyperX Command fixed-action broker
 After=network-online.target
 [Service]
 SupplementaryGroups=hxops-proxmox
-ReadWritePaths=/etc/hyperx-rmm/remote/managed /etc/hyperx-rmm/agent-release /etc/hyperx-rmm/compliance -/etc/hyperx-rmm/integrations
+ReadWritePaths=/etc/hyperx-rmm/remote/managed /etc/hyperx-rmm/agent-release /etc/hyperx-rmm/compliance -/etc/hyperx-rmm/integrations -/etc/hyperx-rmm/file-backup
 Type=simple
 User=root
 Group=root

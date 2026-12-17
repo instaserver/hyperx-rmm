@@ -520,6 +520,9 @@ FILES['/groups.css']=('groups.css','text/css; charset=utf-8')
 # HX DEVICE DOCS 1.0.0: notes, runbooks, links and attachments per device (src/common/hxdocs.py).
 FILES['/docs.js']=('docs.js','application/javascript; charset=utf-8')
 FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
+# HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).
+FILES['/filebackup.js']=('filebackup.js','application/javascript; charset=utf-8')
+FILES['/filebackup.css']=('filebackup.css','text/css; charset=utf-8')
 # HX HELP 1.0.0: help requests from the HyperX Help app on devices (src/common/hxhelp.py).
 FILES['/help.js']=('help.js','application/javascript; charset=utf-8')
 FILES['/help.css']=('help.css','text/css; charset=utf-8')
