@@ -4,7 +4,7 @@
 Usage: prepare_payload.py OUT_DIR COMMAND_SIGNING_KEY [REMOTE_BROKER_PUBLIC_KEY]
 
 The agent sources in this folder carry placeholders instead of one lab's addresses. This fills them from
-/etc/hyperx-rmm/rmm.json (hxsettings) and the server's keys, writes linux-agent.py and windows-agent.ps1 to OUT_DIR,
+/etc/hyperx-rmm/rmm.json (hxsettings) and the server's keys, writes linux-agent.py, windows-agent.ps1 and macos-agent.py to OUT_DIR,
 and refuses if any placeholder is left. `hxagent-release publish OUT_DIR` then signs and publishes them.
 
 Placeholders
@@ -15,12 +15,14 @@ Placeholders
   __HX_COMMAND_PEM_B64__        Command signing public key, PEM, for the Linux agent
   __HX_COMMAND_XML_B64__        the same key as .NET RSAKeyValue XML, for the Windows agent
   __HX_REMOTE_PUBLIC_KEY__      Remote broker SSH public key (Linux terminal sessions)
+  __HX_HELP_LINUX_B64__         the HyperX Help app for Linux desktops (linux-help.py), base64
+  __HX_HELP_WINDOWS_B64__       the HyperX Help tray app for Windows (windows-help.ps1), base64
 """
 import base64, fnmatch, pathlib, re, subprocess, sys
 import hxsettings as HXS
 
 HERE = pathlib.Path(__file__).resolve().parent
-AGENTS = ('linux-agent.py', 'windows-agent.ps1')
+AGENTS = ('linux-agent.py', 'windows-agent.ps1', 'macos-agent.py')
 
 
 def protected_re():
@@ -40,6 +42,10 @@ def render_text(s, extra=None):
         if not HXS.SERVER_IP:
             raise ValueError('server_ip is not set in /etc/hyperx-rmm/rmm.json')
         values['__HX_SERVER_IP__'] = HXS.SERVER_IP
+    # HX HELP 1.0.0: the end-user app travels inside the signed agent payload, which installs it when it is turned on.
+    for k, f in (('__HX_HELP_LINUX_B64__', 'linux-help.py'), ('__HX_HELP_WINDOWS_B64__', 'windows-help.ps1')):
+        if k in s:
+            values[k] = base64.b64encode((HERE / f).read_bytes()).decode('ascii')
     values.update(extra or {})
     for k, v in values.items():
         if "'" in v or '"' in v or '\n' in v:

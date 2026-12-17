@@ -36,7 +36,8 @@ def release_info(manifest,enabled,now):
     versions=manifest.get('versions'); published=stamp(manifest.get('published'))
     if not isinstance(versions,dict) or any(ver(versions.get(k)) is None for k in ('linux','windows')) or published is None or published>now+300:
         return dict(available=False,versions={},published=None,deployment_enabled=None)
-    return dict(available=True,versions={k:versions[k] for k in ('linux','windows')},published=published,deployment_enabled=bool(enabled and manifest.get('enrollment_downloads') is True))
+    # A release published before macOS support has no macOS version.
+    return dict(available=True,versions={k:versions[k] for k in ('linux','windows','macos') if ver(versions.get(k)) is not None},published=published,deployment_enabled=bool(enabled and manifest.get('enrollment_downloads') is True))
 
 # HX OS REPORT: operating system name for All Devices.
 def os_short(v):
@@ -61,6 +62,9 @@ def os_label(kind,o):
             if v=='10' and build.isdigit() and int(build)>=22000:v='11'
             return 'Windows '+v,detail
         return cap[:60],detail
+    if kind=='macos':  # HX MACOS 1.0: 'macOS 15.2', 'macOS Sequoia 15.2 (24C101)'
+        v=g('version_id')
+        return ('macOS '+os_short(v),g('pretty') or 'macOS '+v) if v else (None,None)
     if kind=='linux':
         pretty,name,ver,product,pv=g('pretty'),re.sub(r'\s+GNU/Linux$','',g('name')),g('version_id'),g('product'),g('product_version')
         if product and pv:return product+' '+os_short(pv),product+' '+pv+(' on '+pretty if pretty else '')

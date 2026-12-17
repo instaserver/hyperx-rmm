@@ -506,10 +506,13 @@ FILES['/start.css']=('start.css','text/css; charset=utf-8')
 FILES['/pxsetup.js']=('pxsetup.js','application/javascript; charset=utf-8')
 FILES['/pxhealth.js']=('pxhealth.js','application/javascript; charset=utf-8') # HX PROXMOX HEALTH 1.0
 FILES['/pxhealth.css']=('pxhealth.css','text/css; charset=utf-8')
+FILES['/pxnet.js']=('pxnet.js','application/javascript; charset=utf-8') # HX PROXMOX NETWORKS 1.0
+FILES['/pxnet.css']=('pxnet.css','text/css; charset=utf-8')
 FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
 for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
 for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
+FILES['/layout.js']=('layout.js','application/javascript; charset=utf-8'); FILES['/devicehub.js']=('devicehub.js','application/javascript; charset=utf-8'); FILES['/dashboard.js']=('dashboard.js','application/javascript; charset=utf-8'); FILES['/alertcenter.js']=('alertcenter.js','application/javascript; charset=utf-8'); FILES['/layout.css']=('layout.css','text/css; charset=utf-8')  # HX RMM LAYOUT 2.0
 # HX DEVICE GROUPS 1.0.0: tags, static and dynamic device groups, custom fields (src/common/hxgroups.py).
 FILES['/groups.js']=('groups.js','application/javascript; charset=utf-8')
 FILES['/groups.css']=('groups.css','text/css; charset=utf-8')
@@ -519,6 +522,12 @@ FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
 # HX DEVICE TOOLS 1.0.0: the device page's Tools tab (data from the Remote broker, /updates/remote/tools/api/).
 FILES['/tools.js']=('tools.js','application/javascript; charset=utf-8')
 FILES['/tools.css']=('tools.css','text/css; charset=utf-8')
+# HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).
+FILES['/filebackup.js']=('filebackup.js','application/javascript; charset=utf-8')
+FILES['/filebackup.css']=('filebackup.css','text/css; charset=utf-8')
+# HX HELP 1.0.0: help requests from the HyperX Help app on devices (src/common/hxhelp.py).
+FILES['/help.js']=('help.js','application/javascript; charset=utf-8')
+FILES['/help.css']=('help.css','text/css; charset=utf-8')
 # HX ASSET LIFECYCLE 1.0: warranties, licenses, hardware age and refresh planning (src/common/hxlifecycle.py).
 FILES['/lifecycle.js']=('lifecycle.js','application/javascript; charset=utf-8')
 FILES['/lifecycle.css']=('lifecycle.css','text/css; charset=utf-8')
@@ -594,11 +603,17 @@ def inventory_search(q):
 # HX CLIENTS 1.0: what a role limited to clients may read (filtered to its devices); everything else is refused.
 CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/api/checks','/api/vulnerabilities','/api/inventory',
                '/api/inventory/host','/api/inventory/search','/api/groups','/api/docs','/api/docs/counts','/api/docs/file','/api/history',
-               '/api/device-history','/api/alerts','/api/lifecycle','/api/lifecycle/device')
-HOST_ROUTES={'/api/lifecycle/device':'host','/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
+               '/api/device-history','/api/alerts','/api/help','/api/help/screenshot','/api/lifecycle','/api/lifecycle/device','/api/psa')
+HOST_ROUTES={'/api/help/screenshot':'host','/api/lifecycle/device':'host','/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
 CLIENT_KINDS={'/api/status':'status','/api/agent-fleet':'fleet','/api/posture':'posture','/api/checks':'checks','/api/vulnerabilities':'vulnerabilities'}
 FILES['/clients.js']=('clients.js','application/javascript; charset=utf-8'); FILES['/clients.css']=('clients.css','text/css; charset=utf-8')
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
+# HX PSA 1.0: tickets, time entries, SLA timers and the per-client billing summary (src/common/hxpsa.py).
+FILES['/psa.js']=('psa.js','application/javascript; charset=utf-8'); FILES['/psa.css']=('psa.css','text/css; charset=utf-8')
+def psa_billing_allowed(session):
+    # The billing summary shows rates and amounts for every client: not for roles limited to clients or device groups.
+    import hxrbac
+    r=hxrbac.role_of(session); return r.get('clients') is None and r.get('groups') is None
 FILES['/reports.css']=('reports.css','text/css; charset=utf-8')
 def report_download(q):
     """(file name, MIME type, bytes) for Reports > Download: one PDF, or CSV (a ZIP when more than one report)."""
@@ -610,7 +625,7 @@ def report_download(q):
     items=hxreports.files(report,[fmt])
     if len(items)==1: return items[0]
     return hxreports.bundle(items,'hyperx-reports-csv-'+time.strftime('%Y-%m-%d')+'.zip')
-PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget')
+PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget','net_label')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
     def lifecycle_reply(self, obj, status=200):
@@ -624,8 +639,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif name=='job': d={'action':'job','id':q.get('id',[''])[0][:64]}
             elif name=='features': d={'action':'features'}
             elif name=='health': d={'action':'health','force':q.get('force',[''])[0]=='1'}
+            elif name=='networks': d={'action':'networks','force':q.get('force',[''])[0]=='1'}
             else: self.send_error(404); return
-            r=proxmox_request(d,120 if name=='health' else 20)
+            r=proxmox_request(d,120 if name in ('health','networks') else 20)
         except (FileNotFoundError,ConnectionRefusedError):
             # The optional Proxmox integration is not set up: say so instead of failing.
             if name in ('status','vms'): self.lifecycle_reply({'configured':False,'state':'not_configured'}); return
@@ -710,6 +726,37 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxautomation.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Automation store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def psa_post(self,actor):
+        # HX PSA 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site). hxrbac let
+        # the request through on the Tickets and time (or Settings) permission; hxpsa checks the ticket's client and
+        # device against the role.
+        import hxpsa
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-PSA')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=65536
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body={k:v for k,v in data.items() if k not in ('text','description')} # HX RMM AUDIT 1.0.0: the action, ticket and minutes, not the note itself
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxpsa.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'),hxpsa.scope_of(actor))
+        except hxpsa.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Tickets store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
+    def incidents_post(self,actor):
+        # HX SMART ALERTING 1.0: acknowledge an open Sentinel incident (hxcorrelate). Same-origin JSON only.
+        import hxcorrelate
+        host=HXS.OPS_HOST.lower()
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Incidents')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=4096
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the incident
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try:
+            s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
+            r=hxcorrelate.acknowledge(data.get('action'),data.get('key'),s.get('incidents') or [],actor['user']+' @ '+self.headers.get('X-HX-Client','?'),data.get('note',''))
+        except ValueError as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Incident store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def docs_post(self,actor):
         # HX DEVICE DOCS 1.0.0. Same-origin only (the custom header cannot be sent cross-site). JSON changes, or one raw
         # file (application/octet-stream, up to 10 MB) for /api/docs/upload?host=...&name=...
@@ -763,6 +810,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Disposition','attachment; filename="%s"; filename*=UTF-8\'\'%s'%(ascii_name,urllib.parse.quote(name,safe='')))
         for k,v in (('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; sandbox")): self.send_header(k,v)
         self.end_headers(); self.wfile.write(raw)
+    def help_post(self,actor):
+        # HX HELP 1.0.0: replies, notes, states and the app's settings. Same-origin JSON only.
+        import hxhelp
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('X-HX-Help')!='1' or self.headers.get('Content-Type','').split(';')[0]!='application/json': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<=65536: raise ValueError()
+            data=json.loads(self.rfile.read(length))
+            if not isinstance(data,dict) or not isinstance(data.get('action'),str): raise ValueError()
+            self.hx_body={k:v for k,v in data.items() if k!='text'} # HX RMM AUDIT 1.0.0: the action and request, not the reply text
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxhelp.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxhelp.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Help request store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
+    def help_screenshot(self,u):
+        # HX HELP 1.0.0: a JPEG or PNG the agent checked by its first bytes; never sniffed, never framed.
+        import hxhelp
+        q=urllib.parse.parse_qs(u.query)
+        try: mime,raw=hxhelp.screenshot(q.get('id',[''])[0],q.get('host',[''])[0])
+        except (ValueError,TypeError): self.send_error(404); return
+        self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw)))
+        for k,v in (('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; sandbox")): self.send_header(k,v)
+        self.end_headers(); self.wfile.write(raw)
     def send_response(self,code,message=None): self.hx_status=code; super().send_response(code,message)
     def do_POST(self):
         self.hx_body=self.hx_status=None
@@ -782,8 +853,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/clients': self.clients_post(actor); return # HX CLIENTS 1.0
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
+        if self.path=='/api/psa': self.psa_post(actor); return # HX PSA 1.0
         if self.path=='/api/policies': self.policies_post(actor); return # HX POLICIES 1.0
+        if self.path=='/api/incidents': self.incidents_post(actor); return # HX SMART ALERTING 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
+        if self.path=='/api/help': self.help_post(actor); return # HX HELP 1.0.0
         if self.path=='/api/lifecycle': self.lifecycle_post(actor); return # HX ASSET LIFECYCLE 1.0
         self.send_error(404)
     def do_GET(self):
@@ -807,6 +881,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if u.path=='/api/clients':
                 d=hxclients.snapshot(only=view.clients if view.limited else None)
                 raw=json.dumps({**d,'selected':hxclients.selected(self.headers),'limited':view.limited,'can_edit':not local and __import__('hxrbac').is_admin(ops_identity(self.headers))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/psa': # HX PSA 1.0: tickets of the clients this person sees (the switcher narrows them too)
+                import hxpsa, hxrbac
+                q=urllib.parse.parse_qs(u.query); t=q.get('ticket',[''])[0]; who=None if local else ops_identity(self.headers)
+                d=hxpsa.snapshot(clients=None if view.all else set(view.clients or []),ticket=int(t) if t.isdigit() else None,status='all' if q.get('status',[''])[0]=='all' else 'active')
+                d.update(user=(who or {}).get('user',''),can_work=bool(who) and hxrbac.can(who,'tickets',hxrbac.STOP),can_settings=bool(who) and hxrbac.can(who,'settings'),
+                         can_billing=local or psa_billing_allowed(who),is_admin=bool(who) and hxrbac.is_admin(who))
+                raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/psa/billing': # HX PSA 1.0: JSON, or CSV with format=csv
+                import hxpsa
+                if not local and not psa_billing_allowed(ops_identity(self.headers)): self.lifecycle_reply({'error':'The billing summary is not available to a role limited to clients or device groups'},403); return
+                q=urllib.parse.parse_qs(u.query); month=q.get('month',[time.strftime('%Y-%m')])[0][:7]
+                try: rep=hxpsa.billing(month,None if view.all else set(view.clients or []))
+                except hxpsa.Error as e: self.lifecycle_reply({'error':str(e)},400); return
+                if q.get('format',[''])[0]=='csv':
+                    raw=hxpsa.billing_csv(rep); self.send_response(200); self.send_header('Content-Type','text/csv; charset=utf-8'); self.send_header('Content-Length',str(len(raw)))
+                    self.send_header('Content-Disposition','attachment; filename="hyperx-billing-%s.csv"'%rep['month'])
+                    for k,v in (('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; sandbox")): self.send_header(k,v)
+                    self.end_headers(); self.wfile.write(raw); return
+                raw=json.dumps(rep,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path.startswith('/api/proxmox/'): # HX OPS PROXMOX 1.0.0
                 self.proxmox_get(u); return
             elif u.path=='/api/remote-map': # HX REMOTE DISCOVERY 1.5.1
@@ -838,6 +931,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try: out=hxdocs.counts() if u.path.endswith('/counts') else {**hxdocs.device(urllib.parse.parse_qs(u.query).get('host',[''])[0]),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'devices')}
                 except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/help/screenshot': # HX HELP 1.0.0
+                self.help_screenshot(u); return
+            elif u.path=='/api/help': # HX HELP 1.0.0: everyone who sees the dashboard reads requests; changes need Help requests
+                import hxhelp, hxrbac
+                ident=ops_identity(self.headers)
+                out=hxhelp.snapshot()
+                out.update(read_only=local or 'helpdesk' not in hxrbac.role_of(ident)['permissions'],can_settings=not local and hxrbac.can(ident,'settings'),me=(ident or {}).get('user',''))
+                raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path in ('/api/lifecycle','/api/lifecycle/device'): # HX ASSET LIFECYCLE 1.0: Read-only users read it too
                 import hxlifecycle
                 ident=None if local else ops_identity(self.headers)
@@ -868,6 +969,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/sentinel':
                 raw=(ROOT/'sentinel.json').read_bytes(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/incidents': # HX SMART ALERTING 1.0: open incidents in groups, with acknowledgements
+                import hxcorrelate
+                s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
+                raw=json.dumps(hxcorrelate.view(s),allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/alerts': # Settings -> Warnings & thresholds (read; Update Center saves)
                 import hxalerts
                 raw=json.dumps(hxalerts.public()).encode(); mime='application/json; charset=utf-8'
@@ -879,7 +984,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path in FILES:
                 f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
             else: self.send_error(404); return
-            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies'): # HX POLICIES 1.0: server-wide settings, not device data
+            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies','/api/psa','/api/psa/billing'): # HX POLICIES 1.0: server-wide settings, not device data; HX PSA 1.0: hxpsa filters by client itself
                 raw=json.dumps(hxclients.restrict(json.loads(raw),view,CLIENT_KINDS.get(u.path)),allow_nan=False).encode()
         except (ValueError,TypeError): self.send_error(400 if u.path in ('/api/history','/api/device-history') else 503); return
         except Exception: self.send_error(503); return

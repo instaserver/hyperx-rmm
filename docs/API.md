@@ -90,6 +90,7 @@ made (or when you choose **Make a new signing secret**). The address is kept on 
 | `finding.opened`, `finding.resolved` | Vulnerability Intelligence finds a CVE on a device, or no longer finds it |
 | `patch_run.queued`, `patch_run.finished` | A Patch management install or restart run is queued, or ends (succeeded, partial, failed, ...) |
 | `approval.requested` | An API token asks for an action (receivers that cover every device only) |
+| `help.requested` | A person sends a help request from the [HyperX Help app](HELP.md) on a device |
 | `ping` | The **Test** button |
 
 An event about a device goes only to receivers whose devices include it; an event about no device (a cluster

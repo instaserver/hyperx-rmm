@@ -67,6 +67,14 @@ works. See [PROXMOX.md](PROXMOX.md).
 SSH keys and the SSH host keys to `/var/backups/hyperx-rmm`, optionally copied to S3, Synology or Proxmox Backup
 Server. Sentinel raises an incident when it fails or gets old. See [BACKUP.md](BACKUP.md).
 
+## Endpoint file backup
+
+hxcommand keeps file backup storage targets (`/etc/hyperx-rmm/file-backup`, vault names only) and per-device plans,
+and every 30 seconds starts the backups that are due through the Remote broker's action socket, like Patch Center's
+patching actions. The broker runs a generated script on the device (the device program in `hxfilebackup_device.py` or
+`.ps1`) with the storage secret and encryption key from the vault. S3 archives are encrypted and uploaded by the
+device; Linux devices can use Proxmox Backup Server instead. See [FILE-BACKUP.md](FILE-BACKUP.md).
+
 ## Software inventory and vulnerabilities
 
 Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` (every 15 minutes, `ops/vuln/hxvuln.py`)
@@ -75,6 +83,13 @@ the public feeds, matches them on the server and writes `vulnerabilities.json` f
 for Proxmox and Synology are read by `hxadvisories.py`; container images on Docker hosts are read through the Remote
 broker's action socket (`hxcontainers.py`, the Script Library path); `hxbundle.py` signs and checks offline feed bundles.
 See [VULNERABILITIES.md](VULNERABILITIES.md).
+
+## Software deployment and app policies
+
+Remote Management › Software (`command/software.py`, served by hxcommand) reads the inventory in `inventory.db`, keeps
+a package library, deployments and app policies in `/var/lib/hyperx-rmm/command/software.sqlite3`, and sends each
+device one signed `sw_install` or `sw_remove` ticket through the Command job table. The agent runs it in the background
+(winget, Chocolatey or APT) and answers `sw_status` tickets. See [SOFTWARE.md](SOFTWARE.md).
 
 ## Network devices
 

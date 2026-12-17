@@ -4,19 +4,19 @@ import base64, fcntl, grp, hashlib, json, os, pathlib, re, secrets, shutil, subp
 import hxsettings as HXS
 from prepare_payload import render_text
 BASE=pathlib.Path('/opt/hyperx-rmm/agent-release'); ROOT=pathlib.Path('/var/lib/hyperx-rmm/agent-release'); SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); BOOT=pathlib.Path('/etc/hyperx-rmm/ops/sentinel-enrollment/bootstrap'); AUTH=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); GROUP='hxagent-release'
-PLATFORMS={'linux':('linux-agent.py','Install-HyperXAgent.sh','linux-install.template','linux-run.py','linux-update.py'), 'windows':('windows-agent.ps1','Install-HyperXAgent.ps1','windows-install.template','windows-run.ps1','windows-update.ps1')}
+PLATFORMS={'linux':('linux-agent.py','Install-HyperXAgent.sh','linux-install.template','linux-run.py','linux-update.py'), 'windows':('windows-agent.ps1','Install-HyperXAgent.ps1','windows-install.template','windows-run.ps1','windows-update.ps1'), 'macos':('macos-agent.py','Install-HyperXAgent-macOS.sh','macos-install.template','linux-run.py','macos-update.py')}
 def b(x):return base64.b64encode(x).decode('ascii')
 def run(*args):return subprocess.check_output(args,timeout=30)
 def version(s):
     if not isinstance(s,str) or not re.fullmatch(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})',s):raise ValueError('Invalid version')
     return tuple(map(int,s.split('.')))
 def payload_version(platform,code):
-    pat=rb"\bVERSION='([0-9.]+)'" if platform=='linux' else rb"\bversion='([0-9.]+)'"
+    pat=rb"\bVERSION='([0-9.]+)'" if platform in ('linux','macos') else rb"\bversion='([0-9.]+)'"
     m=re.findall(pat,code)
     if len(m)!=1:raise ValueError('Invalid payload version marker')
     v=m[0].decode();version(v)
     if not code or len(code)>512*1024:raise ValueError('Payload too large')
-    if platform=='linux':compile(code,'agent.py','exec')
+    if platform in ('linux','macos'):compile(code,'agent.py','exec')
     return v
 def key_material(key):
     pem=run('openssl','pkey','-in',str(key),'-pubout')
@@ -57,12 +57,12 @@ def publish(source,refresh=False):
         try:
             for i,(platform,(filename,installer,*_)) in enumerate(PLATFORMS.items()):
                 code=(current/filename if refresh else source/filename).read_bytes(); v=payload_version(platform,code); versions[platform]=v; hashes[platform]=hashlib.sha256(code).hexdigest()
-                if old:
+                if old and platform in old['versions']:   # a platform new in this release (macOS) has nothing to compare
                     if version(v)<version(old['versions'][platform]):raise ValueError('Downgrade refused')
                     if v==old['versions'][platform] and hashes[platform]!=old['hashes'][platform]:raise ValueError('Changed payload requires a new version')
                 (stage/filename).write_bytes(code); (stage/(platform+'.json')).write_bytes(envelope(platform,v,code,key))
-                if boot is not None:(stage/installer).write_bytes(build_installer(platform,code,pins,boot,public[i]))
-            if len(set(versions.values()))!=1:raise ValueError('Publish matching Windows and Linux versions')
+                if boot is not None:(stage/installer).write_bytes(build_installer(platform,code,pins,boot,public[1] if platform=='windows' else public[0]))
+            if len(set(versions.values()))!=1:raise ValueError('Publish matching Windows, Linux and macOS versions')
             (stage/'release.json').write_text(json.dumps(dict(schema=1,versions=versions,hashes=hashes,enrollment_downloads=boot is not None,published=int(time.time())),indent=2)+'\n')
             for p in stage.iterdir():os.chown(p,0,gid);os.chmod(p,0o640)
             os.chown(stage,0,gid);os.chmod(stage,0o750)
@@ -88,7 +88,7 @@ def verify_proxy(enabled):
     expected=json.loads((ROOT/'current/release.json').read_text())
     observed=json.loads(proxy_probe('/agents/stable/release.json'))
     if observed!=expected:raise ValueError('Proxy did not return current release metadata')
-    for path in ('/deploy/debian','/deploy/debain','/deploy/ubuntu','/deploy/windows'):
+    for path in ('/deploy/debian','/deploy/debain','/deploy/ubuntu','/deploy/windows','/deploy/macos'):
         if proxy_probe(path,head=True)!=(b'200' if enabled else b'403'):raise ValueError('Unexpected proxy status for '+path)
         if proxy_probe(path,edge=True,head=True)!=b'403':raise ValueError('Cloudflare header guard failed for '+path)
     if proxy_probe('/agents/stable/release.json',edge=True,head=True)!=b'403':raise ValueError('Cloudflare update path guard failed')

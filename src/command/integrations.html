@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.0"><script defer src="/hx-brand.js?v=1.1.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.0.0"></script><script defer src="integrations-appliances.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.0"><script defer src="/hx-brand.js?v=1.2.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.0.0"></script><script defer src="integrations-appliances.js?v=1.1.0"></script><script defer src="integrations-hyperv.js?v=1.0.0"></script><script defer src="integrations-m365.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
 <header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
@@ -40,7 +40,7 @@
 <article class="card" id="card-intune"><div class="card-head"><span class="card-logo" data-logo="intune"></span><div><h2>Intune and Entra ID device sync</h2><p class="muted small">Compare your devices with Microsoft Intune and Entra ID and flag the ones that are not enrolled, not compliant or stale there. Read only, through Microsoft Graph.</p></div><span class="tag" id="intune-tag">Not connected</span></div>
 <div id="intune-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="intune-remove" hidden>Disconnect</button><button type="button" class="secondary small" id="intune-sync" hidden>Sync now</button><button type="button" id="intune-open">Connect Intune</button></div></article>
-<!-- Appliance integrations 1.0.0: Home Assistant, OPNsense and pfSense, UniFi Network, TrueNAS (read only) -->
+<!-- Appliance integrations 1.1.0: Home Assistant, OPNsense and pfSense, UniFi Network, TrueNAS, VMware vCenter (read only) -->
 <article class="card" id="card-homeassistant"><div class="card-head"><span class="card-logo" data-logo="homeassistant"></span><div><h2>Home Assistant</h2><p class="muted small">Version, pending updates, unavailable entities and low batteries of your Home Assistant, with alerts. Read only.</p></div><span class="tag" id="homeassistant-tag">None</span></div>
 <div id="homeassistant-summary"></div>
 <div class="row end"><button type="button" data-appliance-open="homeassistant">Add Home Assistant</button></div></article>
@@ -53,6 +53,15 @@
 <article class="card" id="card-truenas"><div class="card-head"><span class="card-logo" data-logo="truenas"></span><div><h2>TrueNAS</h2><p class="muted small">Pool status and capacity and the active TrueNAS alerts, with a Read-only Administrator API key over TrueNAS's WebSocket API. Read only.</p></div><span class="tag" id="truenas-tag">None</span></div>
 <div id="truenas-summary"></div>
 <div class="row end"><button type="button" data-appliance-open="truenas">Add a TrueNAS system</button></div></article>
+<article class="card" id="card-vmware"><div class="card-head"><span class="card-logo" data-logo="vmware"></span><div><h2>VMware vSphere (vCenter)</h2><p class="muted small">ESXi hosts, datastore capacity and every VM (power state, vCPU, memory, guest name), with the HyperX agent that runs in each VM, through vCenter's REST API and its Read-only role. Read only.</p></div><span class="tag" id="vmware-tag">None</span></div>
+<div id="vmware-summary"></div>
+<div class="row end"><button type="button" data-appliance-open="vmware">Add a vCenter</button></div></article>
+<article class="card" id="card-hyperv"><div class="card-head"><span class="card-logo" data-logo="hyperv"></span><div><h2>Microsoft Hyper-V</h2><p class="muted small">Every VM of every Hyper-V host that runs the HyperX agent: state, vCPU, memory, guest heartbeat, replication health and checkpoints, with the HyperX agent inside each VM. Nothing to set up and no credentials. Read only.</p></div><span class="tag" id="hyperv-tag">No hosts</span></div>
+<div id="hyperv-summary"></div>
+<div class="row end"><button type="button" class="secondary small" id="hyperv-alerts" hidden>Alerts off</button><button type="button" id="hyperv-check" hidden>Check now</button></div></article>
+<article class="card" id="card-m365"><div class="card-head"><span class="card-logo" data-logo="m365"></span><div><h2>Microsoft 365 tenant health</h2><p class="muted small">Licences (bought, assigned, expiring, suspended), users and administrators without MFA, users at risk and risky sign-ins, for one tenant or every client's tenant. Read only, through Microsoft Graph.</p></div><span class="tag" id="m365-tag">None</span></div>
+<div id="m365-summary"></div>
+<div class="row end"><button type="button" id="m365-open">Add a tenant</button></div></article>
 </section>
 
 <!-- Portainer wizard -->
@@ -68,6 +77,13 @@
 <li><b>An administrator account in Portainer</b>, to create an access token. On Portainer CE, use an administrator. On Business Edition, a user with the <i>Environment administrator</i> role on the environments you want to use also works.</li>
 <li><b>Stacks deployed through Portainer</b> (Docker Compose stacks). Stacks that were started outside Portainer show as <i>Limited</i>, and Portainer cannot stop or start them. For those, add the Docker host instead (the next card) and use the Docker container steps.</li>
 </ul>
+<div data-kind="vmware">
+<p>HyperX RMM reads vCenter every five minutes through the <b>vSphere Automation REST API</b>: every ESXi host and whether it is connected, every datastore's capacity, and every VM with its power state, vCPUs, memory and, when VMware Tools runs, the guest's host name and IP address. It links each VM to the HyperX agent that runs inside it, so you see which devices are VMs and which running VMs still have no agent. A host that disconnects, a datastore at 80 % or more, a VM with a HyperX agent that is powered off, or vCenter becoming unreachable raises an alert. HyperX RMM only reads: it never powers, snapshots, migrates or changes a VM.</p>
+<h3>You need</h3>
+<ul class="check-list">
+<li><b>vCenter Server 7.0 Update 2 or later</b> (vCenter 8 included), reachable over <b>HTTPS</b> from the RMM server. A standalone ESXi host has no REST API: add the vCenter that manages it.</li>
+<li><b>A dedicated vCenter user</b>, for example <code>hx-rmm@vsphere.local</code>, with the built-in <b>Read-only</b> role on the vCenter object, propagated to its children. That account can see everything and change nothing.</li>
+</ul></div>
 <h3>What is stored</h3>
 <p>The address and the access token are kept only on the RMM server, in <code>/etc/hyperx-rmm/integrations/portainer.json</code>, readable by root only. The token is never sent to your browser again. If Portainer uses a self-signed certificate, you compare and trust its fingerprint in step 4, and RMM accepts only that certificate.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
@@ -679,6 +695,73 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="iw-save" disabled>Save and sync</button></div>
 </div>
 </section>
+<!-- Microsoft 365 tenant health wizard -->
+<section class="wizard panel" id="mw" hidden aria-labelledby="mw-title">
+<div class="wiz-head"><h2 id="mw-title">Add a Microsoft 365 tenant</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Before you start</li><li data-n="2">App registration</li><li data-n="3">Name, IDs and secret</li><li data-n="4">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>HyperX RMM reads a Microsoft 365 tenant every hour through Microsoft Graph and shows:</p>
+<ul class="check-list">
+<li><b>Licences</b>: how many of each subscription are bought and assigned, unassigned ones, and subscriptions that expired (grace period) or are suspended.</li>
+<li><b>MFA</b>: administrators and users who have not registered a multi-factor method.</li>
+<li><b>Risk</b>: users Entra ID Protection marks at risk or compromised, and risky sign-ins of the last 7 days (needs Entra ID P1 or P2; P2 for users at risk).</li>
+</ul>
+<p>A new warning or critical problem, or a tenant that cannot be read, raises an alert. Add one tenant per client; each can be linked to a HyperX client.</p>
+<h3>Read only</h3>
+<ul class="check-list"><li>The app registration gets only the <b>read</b> application permissions <code>Organization.Read.All</code>, <code>AuditLog.Read.All</code>, <code>IdentityRiskyUser.Read.All</code> and <code>IdentityRiskEvent.Read.All</code>. HyperX RMM never assigns licences, dismisses risks or changes a user.</li>
+<li>Leave out a permission you do not want to grant: that part of the card then says it is not shown.</li></ul>
+<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/m365.json</code> (root only, mode 0600). The client secret never goes back to the browser, and is used again only for the same tenant and application. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<div class="tabs mini" role="tablist" aria-label="How to create the app registration"><button type="button" role="tab" aria-selected="true" data-pane="mw-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="mw-cli">Azure CLI</button></div>
+<div class="pane" id="mw-gui">
+<ol class="howto">
+<li>Sign in to the tenant's <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Entra admin center → App registrations</a> and click <b>New registration</b>. Name <code>HyperX RMM tenant health</code>, <b>Accounts in this organizational directory only</b>, no redirect URI. <b>Register</b>.</li>
+<li>On <b>Overview</b>, copy the <b>Application (client) ID</b> and the <b>Directory (tenant) ID</b>.</li>
+<li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b>: tick <code>Organization.Read.All</code>, <code>AuditLog.Read.All</code>, <code>IdentityRiskyUser.Read.All</code> and <code>IdentityRiskEvent.Read.All</code>. <b>Add permissions</b>.</li>
+<li>Click <b>Grant admin consent for …</b> and confirm (needs a Privileged Role Administrator or Global Administrator).</li>
+<li><b>Certificates &amp; secrets → New client secret</b>, description <code>HyperX RMM</code>, expiry 12 or 24 months. Copy the secret's <b>Value</b> right away (it is shown once).</li>
+</ol>
+</div>
+<div class="pane" id="mw-cli" hidden>
+<p>With the <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">Azure CLI</a>, signed in to the tenant as an administrator (<code>az login --tenant example.onmicrosoft.com --allow-no-subscriptions</code>):</p>
+<div class="code"><pre id="mw-cli-cmd">GRAPH=00000003-0000-0000-c000-000000000000
+APP=$(az ad app create --display-name 'HyperX RMM tenant health' --sign-in-audience AzureADMyOrg --query appId -o tsv)
+az ad sp create --id "$APP" >/dev/null
+for P in Organization.Read.All AuditLog.Read.All IdentityRiskyUser.Read.All IdentityRiskEvent.Read.All; do
+  ID=$(az ad sp show --id $GRAPH --query "appRoles[?value=='$P'].id" -o tsv)
+  az ad app permission add --id "$APP" --api $GRAPH --api-permissions "$ID=Role" 2>/dev/null
+done
+az ad app permission admin-consent --id "$APP"
+echo "Tenant ID: $(az account show --query tenantId -o tsv)"
+echo "Client ID: $APP"
+echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="mw-cli-cmd">Copy</button></div>
+<p class="muted small">The last lines print the three values for step 3. Admin consent can take a minute to apply; if the test in step 4 says HTTP 403, wait and test again.</p>
+</div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">Name in HyperX RMM<input id="mw-name" type="text" placeholder="CONTOSO" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">HyperX client (optional)<select id="mw-client"><option value="">None</option></select></label>
+<label class="field">Directory (tenant) ID<input id="mw-tenant" type="text" placeholder="00000000-0000-0000-0000-000000000000 or example.onmicrosoft.com" autocomplete="off" spellcheck="false" maxlength="253"></label>
+<label class="field">Application (client) ID<input id="mw-app" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false" maxlength="36"></label>
+<label class="field">Client secret (Value)<span class="token-row"><input id="mw-secret" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="mw-show">Show</button></span></label>
+<p class="muted small" id="mw-secret-note" hidden>Leave it empty to keep the one already stored. That works only while the tenant and application IDs stay the same.</p>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="mw-ids-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<p>HyperX RMM signs in to Microsoft with the app registration and reads the tenant. Nothing is changed.</p>
+<div class="row"><button type="button" id="mw-test">Test the connection</button></div>
+<div id="mw-result"></div>
+<label class="check-label"><input type="checkbox" id="mw-alerts" checked> Alerts for this tenant: a notification when a new warning or critical problem appears, when it cannot be read and when it is back to normal.</label>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="mw-save" disabled>Save</button></div>
+</div>
+</section>
 <!-- Appliance wizard: Home Assistant, OPNsense, pfSense, UniFi Network, TrueNAS -->
 <section class="wizard panel" id="aw" hidden aria-labelledby="aw-title">
 <div class="wiz-head"><h2 id="aw-title">Add a system</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
@@ -807,6 +890,30 @@ sudo midclt call user.create "{\"username\":\"hx-rmm\",\"full_name\":\"HyperX RM
 sudo midclt call api_key.create '{"name":"HyperX RMM","username":"hx-rmm"}' | python3 -c 'import json,sys;print("API key:",json.load(sys.stdin)["key"])'</pre><button type="button" class="secondary small" data-copy="aw-tn-create">Copy</button></div>
 <p class="muted small">The key is printed once. Copy it for step 4.</p>
 </div></div>
+<div data-kind="vmware">
+<div class="tabs mini" role="tablist" aria-label="How to create the account"><button type="button" role="tab" aria-selected="true" data-pane="aw-vw-gui">In the vSphere Client (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-vw-cli">With govc (CLI)</button></div>
+<div class="pane" id="aw-vw-gui"><ol class="howto">
+<li>Sign in to the <b>vSphere Client</b> as an administrator (for example <code>administrator@vsphere.local</code>).</li>
+<li>Open <b>Menu → Administration → Single Sign On → Users and Groups</b>, choose the domain <code>vsphere.local</code> and click <b>Add</b>. Username <code>hx-rmm</code>, a long random password. Click <b>Add</b>.</li>
+<li>Open <b>Menu → Inventory</b>, select the <b>vCenter</b> object at the top of the tree, open the <b>Permissions</b> tab and click <b>Add</b>.</li>
+<li>Domain <code>vsphere.local</code>, user <code>hx-rmm</code>, role <b>Read-only</b>, and tick <b>Propagate to children</b>. Click <b>OK</b>.</li>
+</ol></div>
+<div class="pane" id="aw-vw-cli" hidden>
+<p>On any computer with <a href="https://github.com/vmware/govmomi/releases" target="_blank" rel="noopener noreferrer">govc</a>, sign in as an administrator and run this (replace the address; you are asked for the administrator's password and for a new password for <code>hx-rmm</code>):</p>
+<div class="code"><pre id="aw-vw-create">export GOVC_URL=https://vcenter.example.com GOVC_USERNAME=administrator@vsphere.local
+read -rsp 'Administrator password: ' GOVC_PASSWORD; echo; export GOVC_PASSWORD
+read -rsp 'New password for hx-rmm: ' P; echo
+govc sso.user.create -p "$P" hx-rmm
+govc permissions.set -principal hx-rmm@vsphere.local -role ReadOnly -propagate=true /
+unset P GOVC_PASSWORD</pre><button type="button" class="secondary small" data-copy="aw-vw-create">Copy</button></div>
+<p class="muted small">vCenter's certificate is usually signed by its own CA: add <code>export GOVC_INSECURE=1</code> for these commands only. HyperX RMM asks you to compare and trust the certificate in step 5.</p>
+<p>To check the account from the RMM server before step 4:</p>
+<div class="code"><pre id="aw-vw-check">read -rsp 'Password of hx-rmm: ' P; echo
+S=$(curl -sS -X POST -u "hx-rmm@vsphere.local:$P" https://vcenter.example.com/api/session | tr -d '"')
+curl -sS -H "vmware-api-session-id: $S" https://vcenter.example.com/api/vcenter/host; echo
+curl -sS -X DELETE -H "vmware-api-session-id: $S" https://vcenter.example.com/api/session
+unset P S</pre><button type="button" class="secondary small" data-copy="aw-vw-check">Copy</button></div>
+</div></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
 </div>
 
@@ -822,7 +929,7 @@ sudo midclt call api_key.create '{"name":"HyperX RMM","username":"hx-rmm"}' | py
 </div>
 
 <div class="wiz-step" data-step="4" hidden>
-<label class="field" id="aw-user-field">TrueNAS user name<input id="aw-user" type="text" value="hx-rmm" autocomplete="off" spellcheck="false"></label>
+<label class="field" id="aw-user-field"><span id="aw-user-label">TrueNAS user name</span><input id="aw-user" type="text" value="hx-rmm" autocomplete="off" spellcheck="false"></label>
 <label class="field" id="aw-key-field">API key (the <code>key=</code> line)<span class="token-row"><input id="aw-key" type="password" autocomplete="new-password" spellcheck="false"></span></label>
 <label class="field"><span id="aw-token-label">Token</span><span class="token-row"><input id="aw-token" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="aw-show">Show</button></span></label>
 <p class="muted small" id="aw-keep-note" hidden>Leave the fields empty to keep what is stored for this system. That works only while the address and the account stay the same.</p>

@@ -45,14 +45,21 @@ PERMISSIONS = {
     'tools.change': ('Change with remote tools', 'device', 'Upload, rename and delete files, start and stop services, end processes, edit the registry and run, switch or add scheduled tasks'),
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
+    'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
+    'helpdesk': ('Help requests', 'device', 'Reply to, take, close and open tickets for help requests sent from the HyperX Help app'),
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
+    # HX PSA 1.0: a device permission so that a role limited to clients can work its own clients' tickets; hxpsa checks
+    # the ticket's client and device against the role (the request names a ticket, not devices).
+    'tickets': ('Tickets and time', 'device', 'Open and work tickets, change their status and log time'),
+    'backup': ('File backup', 'device', 'Back up files now, restore files to devices and test storage from them (HX FILE BACKUP 1.0)'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
+    'software.edit': ('Edit software library', 'server', 'Add, change and delete library packages and report-only app policies (automatic enforcement: Administrators only)'),
     'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
-APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'tools.change')
+APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'tools.change')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -320,6 +327,10 @@ PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch
 # HX DEVICE TOOLS 1.0.0 (src/remote/device_tools.py): the actions that only look at a device.
 TOOLS = ('files', 'services', 'processes', 'events', 'registry', 'tasks')
 TOOLS_LOOK = ('list', 'download')
+# HX SOFTWARE 1.0: the Software page. A policy with automatic enforcement removes and installs software by itself:
+# Administrators only, like other things that act on devices alone.
+SOFTWARE = {'package': 'software.edit', 'package_delete': 'software.edit', 'policy': 'software.edit', 'policy_delete': 'software.edit',
+            'deploy': 'software.deploy', 'fix': 'software.deploy', 'cancel': 'software.deploy'}
 SCRIPTS = {'script': 'scripts.edit', 'script/delete': 'scripts.edit', 'group': 'scripts.edit', 'group/delete': 'scripts.edit',
            'script/restore': 'scripts.edit', 'starter/import': 'scripts.edit',   # HX SCRIPT LIBRARY 1.1.0: versions, starter scripts
            'run': 'scripts', 'run/cancel': 'scripts'}
@@ -355,6 +366,14 @@ def classify(service, path, body=None, query=None):
             if op == 'cancel':
                 return perm, STOP
             return perm, (_hosts(body, 'host', 'hosts') if PERMISSIONS[perm][1] == 'device' else [])
+        if sub.startswith('software/api/'):
+            op = sub[len('software/api/'):]
+            perm = SOFTWARE.get(op, 'settings')
+            if op == 'policy' and isinstance(body.get('policy'), dict) and body['policy'].get('enforce') == 'auto':
+                return 'admin', []
+            if op == 'cancel':
+                return perm, STOP
+            return perm, (_hosts(body, 'hosts') if PERMISSIONS[perm][1] == 'device' else [])
         if sub.startswith('maintenance/'):
             return 'proxmox', []
         if sub.startswith('integrations/'):
@@ -363,6 +382,13 @@ def classify(service, path, body=None, query=None):
             return 'settings', []
         if sub.startswith('api-access/'):   # HX API ACCESS 1.0.0
             return api_access_permission(sub[len('api-access/'):], body)
+        if sub.startswith('file-backup/api/'):   # HX FILE BACKUP 1.0: storage targets and plans are server-wide settings
+            op = sub[len('file-backup/api/'):]
+            if op == 'cancel':
+                return 'backup', STOP
+            if op in ('run', 'restore', 'test'):
+                return 'backup', _hosts(body, 'host')
+            return 'settings', []
         if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body
             return 'commands', _hosts(body, 'host', 'hosts')
         if sub == 'api/ack':
@@ -396,9 +422,41 @@ def classify(service, path, body=None, query=None):
         if path.startswith('/api/proxmox'):
             return 'proxmox', []
         if path.startswith('/api/automation'):   # workflows act on devices by themselves: Settings, like other server-wide setup
+            # HX SECURITY REVIEW 1.5.0: auto-fix playbooks run Script Library scripts and restart services on devices
+            # with no other check, so writing one, turning auto-fix on and approving a playbook run are Administrator
+            # only (like a software policy with automatic enforcement).
+            act = body.get('action')
+            if act in ('playbook_save', 'autofix_switch'):
+                return 'admin', []
+            if act == 'approval_approve':
+                try:
+                    import hxautomation
+                    kind = hxautomation.approval_kind(body.get('id'))
+                except Exception:
+                    kind = None
+                if kind != 'script' and kind != 'patch' and kind != 'snapshot':
+                    return 'admin', []
             return 'settings', []
+        if path.startswith('/api/incidents'):    # acknowledging a device's incident: Device commands on that device
+            import hxcorrelate
+            dev = hxcorrelate.device(body.get('key', '')) if isinstance(body, dict) else None
+            return ('commands', [dev]) if dev else ('settings', [])
         if path.startswith('/api/reports'):   # report schedules e-mail data about every device: Settings, like notifications
             return 'settings', []
+        if path.startswith('/api/psa'):   # HX PSA 1.0: SLA plans, rates and billing settings are server-wide
+            import hxpsa
+            if body.get('action') in hxpsa.SETTINGS_ACTIONS:
+                return 'settings', []
+            return 'tickets', STOP
+        if path.startswith('/api/help'):   # HX HELP 1.0.0: answering a request acts on its device; the app's settings are server-wide
+            if body.get('action') == 'settings':
+                return 'settings', []
+            try:
+                import hxhelp
+                h = hxhelp.request_host(body.get('id'))
+            except Exception:
+                h = None
+            return 'helpdesk', [h] if h else []
         if path.startswith('/api/policies'):   # policies and maintenance windows change alerting for many devices: Settings
             return 'settings', []
         return 'settings', []

@@ -5,10 +5,16 @@ AUTH=HOME/'.ssh/authorized_keys'
 INBOX=HOME/'inbox'
 BIN='/opt/hyperx-rmm/ops/sentinel/receiver.py'
 HOST=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
-ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report ([A-Z0-9][A-Z0-9-]*) (linux|windows)" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-agent\Z')
+ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report ([A-Z0-9][A-Z0-9-]*) (linux|windows|macos)" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-agent\Z')
 BOOT=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' enroll" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-bootstrap\Z')
 MAX_AGENTS=500
 INBOX_MAX=2*1048576 # stored reports; inventories are the largest
+# HX HELP 1.0.0: help requests from the HyperX Help app wait in inbox/help (one file per request) until
+# hyperx-rmm-help.timer (root, hxhelp.py sync) takes them. HELP_OUT holds, per device, what the app may show:
+# the end-user settings and that device's requests with the replies meant for the person (written by root).
+HELP_INBOX=INBOX/'help'
+HELP_OUT=HOME/'help'
+HELP_PENDING=20      # requests from one device waiting to be taken; more are refused until the timer has run
 
 def need(ok,msg):
     if not ok: raise ValueError(msg)
@@ -63,7 +69,7 @@ def locked():
     f=os.fdopen(fd,'r+'); fcntl.flock(f,fcntl.LOCK_EX); return f
 
 def enroll(r):
-    host=r.get('host'); kind=r.get('kind'); need(isinstance(host,str) and HOST.fullmatch(host) and kind in ('linux','windows'),'Invalid agent identity')
+    host=r.get('host'); kind=r.get('kind'); need(isinstance(host,str) and HOST.fullmatch(host) and kind in ('linux','windows','macos'),'Invalid agent identity')
     key=key_blob(r.get('public_key'))
     with locked():
         lines,agents,boots=registry(); need(bool(boots),'Enrollment disabled')
@@ -120,7 +126,8 @@ def validate_advanced(raw):
 
 # HX POSTURE 1.0: read-only security posture, sent by agents at most once an hour. A section that does not validate is
 # stored as None (shown as "No data") and never rejects the rest of the report.
-POSTURE_SECTIONS={'windows':('defender','firewall','bitlocker','secure_boot','admins'),'linux':('firewall','encryption','secure_boot','admins','updates')}
+POSTURE_SECTIONS={'windows':('defender','firewall','bitlocker','secure_boot','admins'),'linux':('firewall','encryption','secure_boot','admins','updates'),
+                  'macos':('firewall','filevault','sip','gatekeeper','admins','updates')}
 POSTURE_MOUNTS=('/','/home','/var','/srv','swap')
 SID=re.compile(r'(S-1-[0-9]{1,14}(-[0-9]{1,10}){1,15})?\Z')
 UNIX_NAME=re.compile(r'%?[A-Za-z0-9_.@\\ $+-]{1,64}\Z')
@@ -146,6 +153,8 @@ def posture_defender(v):
     return d
 def posture_firewall(v,kind):
     need(isinstance(v,dict),'Invalid firewall data')
+    if kind=='macos':  # HX MACOS 1.0: the application firewall
+        return dict(enabled=flag(v.get('enabled')),stealth=flag(v.get('stealth')),block_all=flag(v.get('block_all')))
     if kind=='linux':
         need(v.get('ufw') in ('active','inactive','absent','unknown') and v.get('firewalld') in ('running','stopped','absent') and v.get('input') in ('drop','accept','none','unknown'),'Invalid firewall state')
         return dict(ufw=v['ufw'],firewalld=v['firewalld'],input=v['input'],rules=whole(v.get('rules'),0,10**6))
@@ -176,6 +185,7 @@ def posture_admins(v,kind):
             need(SID.fullmatch(members[-1]['sid']) is not None,'Invalid SID')
         return dict(members=members,domain_controller=flag(v.get('domain_controller',False)))
     g=v.get('groups'); need(isinstance(g,dict) and set(g)<={'sudo','wheel','admin'},'Invalid administrator groups')
+    if kind=='macos': v=dict(v,uid0=[],sudoers=[])
     def name(x):
         need(isinstance(x,str) and UNIX_NAME.fullmatch(x) is not None,'Invalid account name'); return x
     sudoers=[]
@@ -183,13 +193,15 @@ def posture_admins(v,kind):
         need(isinstance(x,list) and len(x)==2,'Invalid sudoers row'); sudoers.append([name(x[0]),flag(x[1])])
     return dict(groups={k:[name(x) for x in rows(m,100)] for k,m in g.items()},uid0=[name(x) for x in rows(v.get('uid0',[]),20)],sudoers=sudoers)
 def posture_updates(v):
-    need(isinstance(v,dict) and v.get('manager') in ('apt','dnf','other'),'Invalid update data')
+    need(isinstance(v,dict) and v.get('manager') in ('apt','dnf','other','softwareupdate'),'Invalid update data')
     return dict(manager=v['manager'],installed=flag(v.get('installed')),enabled=flag(v.get('enabled'),True),detail=text(v.get('detail',''),200))
 def secure_boot(v,kind):
     need(v in ('on','off','bios','unknown')+(('container',) if kind=='linux' else ()),'Invalid Secure Boot state'); return v
 def validate_posture(r,host,kind,now):
     d=dict(host=host,kind=kind,mode='posture',sampled=num(r.get('sampled'),now-3600,now+300),received=now,version=string(r.get('version'),32))
+    state=lambda *ok:(lambda v:v if v in ok else (_ for _ in ()).throw(ValueError('Invalid state')))
     check={'defender':posture_defender,'bitlocker':posture_bitlocker,'encryption':posture_encryption,'updates':posture_updates,
+           'filevault':state('on','off','encrypting','decrypting','unknown'),'sip':state('on','off','unknown'),'gatekeeper':state('on','off','unknown'),
            'firewall':lambda v:posture_firewall(v,kind),'admins':lambda v:posture_admins(v,kind),
            'secure_boot':lambda v:secure_boot(v,kind)}
     for k in POSTURE_SECTIONS[kind]:
@@ -232,9 +244,9 @@ KB=re.compile(r'KB[0-9]{1,9}\Z')
 def field(v,n=120,empty=True):
     need(isinstance(v,str) and len(v)<=n and (empty or v) and all(ord(c)>=32 and ord(c)!=127 for c in v),'Invalid inventory text'); return v
 def validate_inventory(r,d,kind):
-    manager=r.get('manager'); need(manager in (('windows',) if kind=='windows' else ('dpkg','rpm','none')),'Invalid package manager')
+    manager=r.get('manager'); need(manager in {'windows':('windows',),'macos':('macos',)}.get(kind,('dpkg','rpm','none')),'Invalid package manager')
     d.update(manager=manager,truncated=r.get('truncated') is True,packages=[],programs=[],hotfixes=[],kernel='',os={},hardware={})
-    if kind=='linux':
+    if kind in ('linux','macos'):   # macOS: applications as [name, version, source]
         rows=r.get('packages'); need(isinstance(rows,list) and len(rows)<=INVENTORY_LIMITS['packages'],'Invalid package list')
         for row in rows:
             need(isinstance(row,list) and len(row) in (3,5),'Invalid package row')
@@ -273,10 +285,76 @@ def validate_config(r,host,kind,now):
         elif isinstance(v,list) and len(v)<=400 and all(isinstance(x,str) and len(x)<=200 for x in v): d['facts'][k]=[''.join(c if c.isprintable() else ' ' for c in x) for x in v]
     return d
 
+# HX HELP 1.0.0: a request for help typed by the person signed in on the device (HyperX Help app). The account comes
+# from the owner of the file the app dropped for the agent (Windows SID / Linux uid), never from the app's own claim.
+HELP_ID=re.compile(r'[0-9a-f]{32}\Z')
+HELP_SID=re.compile(r'(?:S-1-[0-9]{1,14}(?:-[0-9]{1,10}){1,15}|uid:[0-9]{1,10})\Z')
+HELP_URGENCY=('low','normal','high')
+HELP_SHOT=700*1024   # screenshot bytes after base64 decoding
+def help_text(v,n,empty=True):
+    need(isinstance(v,str),'Invalid help text')
+    v=v.replace('\r\n','\n').replace('\r','\n').strip()
+    need(len(v)<=n and (empty or v) and all(c in '\n\t' or (ord(c)>=32 and ord(c)!=127 and not 0xD800<=ord(c)<=0xDFFF) for c in v),'Invalid help text')
+    return v
+def help_line(v,n,empty=True):
+    v=' '.join(help_text(v,n,empty).split()); return v
+def validate_help(r,host,kind,now):
+    rid=r.get('id'); need(isinstance(rid,str) and HELP_ID.fullmatch(rid),'Invalid help request id')
+    sid=r.get('sid'); need(isinstance(sid,str) and HELP_SID.fullmatch(sid) and (sid.startswith('uid:'))==(kind=='linux'),'Invalid account id')
+    urgency=r.get('urgency','normal'); need(urgency in HELP_URGENCY,'Invalid urgency')
+    d=dict(host=host,kind=kind,mode='help',id=rid,sampled=num(r.get('sampled'),now-7*86400,now+300),received=now,version=string(r.get('version'),32),
+           user=help_line(r.get('user'),120,False),sid=sid,subject=help_line(r.get('subject'),120,False),message=help_text(r.get('message',''),4000),
+           urgency=urgency,contact={},device={},screenshot=None)
+    c=r.get('contact') or {}; need(isinstance(c,dict) and set(c)<={'phone','email'},'Invalid contact')
+    if c.get('phone'): d['contact']['phone']=help_line(c['phone'],40)
+    if c.get('email'):
+        e=help_line(c['email'],120); need(re.fullmatch(r'[^@\s]{1,64}@[^@\s]{1,120}',e),'Invalid e-mail address'); d['contact']['email']=e
+    dev=r.get('device') or {}
+    if isinstance(dev,dict):   # what the app saw on the device; optional, a bad field is dropped
+        for k,n in (('os',120),('session',40),('domain',120)):
+            try: d['device'][k]=help_line(dev[k],n,False)
+            except (KeyError,ValueError,TypeError): pass
+        ips=dev.get('ip')
+        if isinstance(ips,list): d['device']['ip']=[x for x in ips[:8] if isinstance(x,str) and re.fullmatch(r'[0-9a-fA-F.:]{2,45}',x)]
+        if type(dev.get('uptime')) in (int,float) and 0<=dev['uptime']<10**9: d['device']['uptime']=int(dev['uptime'])
+    shot=r.get('screenshot')
+    if shot is not None:
+        need(isinstance(shot,dict) and shot.get('type') in ('jpeg','png') and isinstance(shot.get('data'),str) and len(shot['data'])<=(HELP_SHOT*4)//3+4,'Invalid screenshot')
+        try: raw=base64.b64decode(shot['data'],validate=True)
+        except (ValueError,binascii.Error): raise ValueError('Invalid screenshot')
+        magic=b'\xff\xd8\xff' if shot['type']=='jpeg' else b'\x89PNG\r\n\x1a\n'
+        need(0<len(raw)<=HELP_SHOT and raw.startswith(magic),'Invalid screenshot')
+        d['screenshot']={'type':shot['type'],'data':shot['data']}
+    return d
+
+# HX HYPER-V 1.0: a Hyper-V host's VMs, read-only, from the Windows agent. A bad VM row is dropped, never the report.
+HYPERV_ID=re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z')
+HYPERV_IP=re.compile(r'[0-9a-fA-F.:]{3,45}\Z')
+def validate_hyperv(r,host,kind,now):
+    need(kind=='windows','Hyper-V reports come from Windows agents')
+    d=dict(host=host,kind=kind,mode='hyperv',sampled=num(r.get('sampled'),now-3600,now+300),received=now,version=string(r.get('version'),32),vms=[])
+    rows=r.get('vms'); need(isinstance(rows,list) and len(rows)<=300,'Invalid Hyper-V VM list')
+    def count(v,hi):
+        return v if type(v) is int and 0<=v<=hi else None
+    for v in rows:
+        try:
+            need(isinstance(v,dict) and isinstance(v.get('id'),str) and HYPERV_ID.fullmatch(v['id']),'Invalid VM id')
+            o=v.get('oldest_checkpoint')
+            d['vms'].append(dict(id=v['id'].lower(),name=string(v.get('name'),128),state=string(v.get('state'),30),cpus=count(v.get('cpus'),4096),
+                                 memory_mb=count(v.get('memory_mb'),2**31),uptime=count(v.get('uptime'),10**10),
+                                 heartbeat=text(v.get('heartbeat') or '',40),replication=text(v.get('replication') or '',30),
+                                 checkpoints=count(v.get('checkpoints'),100000),oldest_checkpoint=o if type(o) is int and 0<o<now+86400 else None,
+                                 guest_host=text(v.get('guest_host') or '',253),generation=count(v.get('generation'),9),config_version=text(v.get('config_version') or '',10),
+                                 ips=[x for x in (v.get('ips') or [])[:8] if isinstance(x,str) and HYPERV_IP.fullmatch(x)] if isinstance(v.get('ips'),list) else []))
+        except (ValueError,TypeError,AttributeError): continue
+    return d
+
 def validate(r,host,kind,now):
     need(isinstance(r,dict) and r.get('host')==host and r.get('kind')==kind,'Agent identity mismatch')
+    if r.get('mode')=='help': return validate_help(r,host,kind,now)  # HX HELP 1.0.0
     if r.get('mode')=='posture': return validate_posture(r,host,kind,now)  # HX POSTURE 1.0
     if r.get('mode')=='config': return validate_config(r,host,kind,now)  # HX CONFIG CHECKS 1.0
+    if r.get('mode')=='hyperv': return validate_hyperv(r,host,kind,now)  # HX HYPER-V 1.0
     stamp=num(r.get('sampled'),now-3600,now+300)
     mode=r.get('mode'); need(mode in ('heartbeat','patch','inventory'),'Invalid report mode')
     d=dict(host=host,kind=kind,mode=mode,sampled=stamp,received=now)
@@ -302,11 +380,24 @@ def receive(r,host,kind,now=None):
     now=time.time() if now is None else now; d=validate(r,host,kind,now)
     with locked():
         need(registry()[1].get(host,{}).get('kind')==kind,'Agent no longer enrolled')
+        if d['mode']=='help':   # HX HELP 1.0.0: one file per request; the same request sent again is accepted once
+            path=HELP_INBOX/(host+'.'+d['id']+'.json')
+            if not path.exists():
+                need(sum(1 for _ in HELP_INBOX.glob(host+'.*.json'))<HELP_PENDING,'Too many help requests waiting')
+                atomic(path,json.dumps(d,allow_nan=False))
+            return host
         path=INBOX/(host+'.'+d['mode']+'.json')
         if path.exists():
             old=read_json(path,INBOX_MAX); need(d['sampled']>=old['sampled'],'Out-of-order report')
         atomic(path,json.dumps(d,allow_nan=False))
     return host
+
+def help_status(host,kind):
+    """HX HELP 1.0.0: what the HyperX Help app on this device may show (written by hxhelp.py sync)."""
+    need(registry()[1].get(host,{}).get('kind')==kind,'Agent no longer enrolled')
+    try: d=read_json(HELP_OUT/(host+'.json'),65536)
+    except FileNotFoundError: d=None
+    return d if isinstance(d,dict) else {'schema':1,'enabled':False}
 
 def report(host,mode):
     try: return read_json(INBOX/(host+'.'+mode+'.json'),INBOX_MAX)

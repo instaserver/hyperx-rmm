@@ -132,6 +132,7 @@ def request_consent(host,actor,consent,recorded):
   raise AgentShellError('Command relay unavailable')
  finally:s.close()
 CONSENT_TEXT={'allowed':'Allowed by the signed-in user','declined':'The signed-in user declined the session','timeout':'Nobody answered the consent prompt in time','nobody':'Nobody is signed in to answer the consent prompt','unavailable':'The device cannot show a consent prompt (install zenity or kdialog)','nobody-allowed':'Nobody signed in; started without a prompt (policy allows unattended sessions)','nobody-refused':'Nobody is signed in to allow the session, and the policy refuses unattended sessions'}
+CONSENT_WINDOWS_UNAVAILABLE='The HyperX Help app is not running for the person signed in on this device, so it cannot ask them (turn the app on under Help requests > Settings)'
 def consent_allows(answer,consent):
  """Allowed, or nobody there to ask (also no dialog tool) while the policy allows unattended sessions."""
  return answer in ('allowed','nobody-allowed') or (answer in ('nobody','unavailable') and consent['unattended']=='allow')
@@ -405,6 +406,19 @@ class Broker:
   ws=web.WebSocketResponse(heartbeat=20,max_msg_size=65536,compress=False);self.active+=1;sock=None;writer=None;tasks=[];started=time.monotonic();last=started;sid=secrets.token_hex(8);reason='ended';rec=None;extra={}
   try:
    await ws.prepare(r)
+   # HX HELP 1.0.0: the person signed in at the Windows console allows PowerShell first (through the HyperX Help app),
+   # when the policy asks for it.
+   consent=session_policy.consent('windows_terminal')
+   if consent:
+    await ws.send_bytes(b'\x1b[90m[Asking the person signed in on '+host.encode()+b' to allow this session...]\x1b[0m\r\n')
+    try:answer=await asyncio.to_thread(request_consent,host,sess[1],consent,session_policy.recording('terminal'))
+    except AgentShellError as e:answer='error';await ws.send_bytes(('\r\n['+str(e)+']\r\n').encode())
+    extra['consent']=answer
+    if not consent_allows(answer,consent):
+     reason='refused';session_audit.start(sid,'powershell',host,sess[1],r,**extra);LOG.warning('Agent shell consent refused id=%s host=%s answer=%s',sid,host,answer)
+     if answer in CONSENT_TEXT:await ws.send_bytes(('\r\n['+(CONSENT_WINDOWS_UNAVAILABLE if answer=='unavailable' else CONSENT_TEXT['nobody-refused' if answer=='nobody' else answer])+']\r\n').encode())
+     return ws
+    await ws.send_bytes(('\x1b[90m['+CONSENT_TEXT[answer if answer=='allowed' else 'nobody-allowed']+']\x1b[0m\r\n').encode())
    try:rec=session_record.start(sid,'terminal',host,sess[1],session_policy.safe()) # HX REMOTE EXTRAS 1.0.0
    except OSError as e:
     reason='refused';session_audit.start(sid,'powershell',host,sess[1],r);LOG.error('Recording unavailable id=%s host=%s: %s',sid,host,e)

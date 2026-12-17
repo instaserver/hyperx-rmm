@@ -1,0 +1,12 @@
+/* HyperX RMM Proxmox networks & VLANs 1.0 (findings reuse pxhealth.css) */
+.pn-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.pn-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.pn-controls input[type=search]{min-width:220px;flex:1 1 220px}
+.pn-vlan{font-variant-numeric:tabular-nums;font-weight:700}
+.pn-label{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pn-label input{min-height:32px;padding:4px 8px;width:170px}
+.pn-small{min-height:30px;padding:4px 10px;font-size:11px}
+.pn-chip{display:inline-block;font-size:11px;border:1px solid var(--border);border-radius:20px;padding:2px 8px;margin:1px 3px 1px 0;white-space:nowrap}
+.pn-chip.pn-warn{border-color:#866d41;color:#f6ce81}
+.pn-mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.pn-muted{color:var(--muted)}

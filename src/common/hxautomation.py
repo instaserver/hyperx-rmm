@@ -19,10 +19,24 @@ A workflow is a trigger, optional conditions and up to five actions:
               check           a read-only check: the device's current health, or an uptime probe run now
               approval        an approval request for a Script Library script, a Patch management install or a
                               Proxmox snapshot of the device
+              playbook        an auto-fix playbook on the device (see below)
 
-No action changes a device. A script, patch or snapshot only happens when an administrator approves the request on
-the Automation page; the browser then runs it through the same Script Library, Patch management or Proxmox call (and
-checks) as if the administrator had started it there. A request that nobody approves expires.
+Only a playbook can change a device without a person in the loop, and only when an administrator made both the
+playbook automatic and turned on auto-fix for the server. Any other script, patch or snapshot happens when an
+administrator approves the request on the Automation page; the browser then runs it through the same Script Library,
+Patch management or Proxmox call (and checks) as if the administrator had started it there. A request that nobody
+approves expires.
+
+Auto-fix playbooks (HX SMART ALERTING 1.0): up to five remediation steps (restart a service, run a Script Library
+script, clean up temporary files, wait) that a workflow starts for one device, then a check that the problem is gone:
+the Sentinel incident that fired the workflow resolved, or the metric is back under its threshold. A playbook that did
+not help (or a step that failed) escalates: a notification at the playbook's severity and an automation incident.
+  mode   approval    every run waits for an administrator's approval first (the default)
+         automatic   runs at once, but only while auto-fix is turned on for the server; otherwise it asks for approval
+A playbook runs at most max_runs times per device in 24 hours. The run that is approved or queued keeps a copy of the
+playbook as it was, so a later edit never changes what was approved. Steps run on hyperx-rmm-autofix.timer
+("hxautomation.py fixes", root) through the Remote broker's Script Library socket, over the same audited path as any
+library run (operator "Auto-fix: <playbook>"); a server with script runs turned off (script-library.disabled) runs none.
 
 Everything a workflow does is written to the audit log (service "automation") and to the workflow's run history.
 Workflows are saved from the dashboard (Management > Automation); the engine runs every minute
@@ -35,6 +49,8 @@ Command line (run as root on the server):
     hxautomation.py run              evaluate every enabled workflow once (the timer does this)
     hxautomation.py list             workflows with their trigger and last run
     hxautomation.py approvals        pending approval requests
+    hxautomation.py fixes            run the queued auto-fix playbook steps (hyperx-rmm-autofix.timer does this)
+    hxautomation.py playbooks        auto-fix playbooks and their recent runs
 """
 from contextlib import contextmanager
 import fcntl, fnmatch, json, os, pathlib, re, secrets, sqlite3, sys, time
@@ -62,8 +78,8 @@ CONDITIONS = {
     'weekday': ('in',),
     'policy': ('in', 'not_in'),     # HX POLICIES 1.0: the device is (not) covered by a policy
 }
-ACTIONS = ('notify', 'incident', 'tag', 'group', 'check', 'approval')
-APPROVAL_KINDS = ('script', 'patch', 'snapshot')
+ACTIONS = ('notify', 'incident', 'tag', 'group', 'check', 'approval', 'playbook')
+APPROVAL_KINDS = ('script', 'patch', 'snapshot', 'playbook')
 CHECKS = ('device_health', 'probe')
 METRICS = ('cpu', 'memory', 'disk')
 # One scale for every source: Sentinel (warning, critical), vulnerabilities (low ... critical) and notices (info ...).
@@ -76,6 +92,20 @@ MAX_EVENTS_PER_RUN = 20       # per workflow and run: a flood of matches becomes
 MAX_PENDING = 50              # pending approval requests per workflow
 KEEP_RUNS, KEEP_DAYS = 5000, 90
 SCHEDULE_GRACE = 30 * 60      # a schedule fires at most 30 minutes late (after a restart), never for older slots
+# Auto-fix playbooks
+MAX_PLAYBOOKS, MAX_STEPS = 50, 5
+STEP_TYPES = ('service_restart', 'script', 'disk_cleanup', 'wait')
+PLAYBOOK_MODES = ('approval', 'automatic')
+PLATFORMS = ('any', 'windows', 'linux')
+ESCALATE = ('off', 'warning', 'critical')
+SERVICE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}\Z')
+SERVICE_DENY = re.compile(r'(?i)ssh|hyperx|hxagent')     # the agent and its path back must stay up
+FIX_ID = re.compile(r'[0-9a-f]{16}\Z')
+FIX_ACTIVE = ('approval', 'queued', 'running', 'verifying', 'ran', 'steps_failed')
+FIX_PARALLEL = 4              # fixes (on different devices) whose steps run at the same time
+VERIFY_GRACE = 30 * 60        # verification waits this long for fresh Sentinel data, then reports "could not verify"
+BROKER_SOCKET = os.environ.get('HX_ACTION_SOCKET', '/run/hyperx-remote/actions.sock')
+OUTPUT = 2000                 # characters of a step's output kept with the run
 
 
 class Error(ValueError):
@@ -116,6 +146,12 @@ CREATE TABLE IF NOT EXISTS incidents(id INTEGER PRIMARY KEY, key TEXT NOT NULL, 
   level TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, workflow INTEGER, name TEXT NOT NULL,
   closed_by TEXT);
 CREATE INDEX IF NOT EXISTS incidents_open ON incidents(closed);
+CREATE TABLE IF NOT EXISTS playbooks(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, definition TEXT NOT NULL,
+  created REAL, updated REAL, actor TEXT);
+CREATE TABLE IF NOT EXISTS fixes(id TEXT PRIMARY KEY, created REAL NOT NULL, playbook INTEGER, name TEXT NOT NULL,
+  definition TEXT NOT NULL, device TEXT NOT NULL, workflow INTEGER, wname TEXT, reason TEXT NOT NULL, source TEXT,
+  verify TEXT, state TEXT NOT NULL, approval TEXT, steps TEXT, started REAL, finished REAL, verify_at REAL, result TEXT);
+CREATE INDEX IF NOT EXISTS fixes_state ON fixes(state);
 '''
 
 
@@ -215,7 +251,7 @@ def clean_condition(x, groups):
         v = label(v, 32, 'Tag')
         need(TAG.fullmatch(v), 'A tag uses letters, digits, spaces and . _ : - (up to 32)')
     elif f == 'platform':
-        need(v in ('windows', 'linux'), 'A platform is Windows or Linux')
+        need(v in ('windows', 'linux', 'macos'), 'A platform is Windows, Linux or macOS')
     elif f == 'name':
         v = label(v, 64, 'Name pattern')
     elif f == 'severity':
@@ -231,9 +267,12 @@ def clean_condition(x, groups):
     return {'field': f, 'op': op, 'value': v}
 
 
-def clean_action(a, groups):
+def clean_action(a, groups, playbooks=None):
     need(isinstance(a, dict) and a.get('type') in ACTIONS, 'Unknown action')
     kind = a['type']
+    if kind == 'playbook':
+        need(type(a.get('playbook')) is int and a['playbook'] in (playbooks or {}), 'Choose an auto-fix playbook')
+        return {'type': kind, 'playbook': a['playbook']}
     if kind == 'notify':
         need(a.get('severity', 'warning') in NOTIFY_SEVERITIES, 'A notice is info, warning or critical')
         return {'type': kind, 'severity': a.get('severity', 'warning'), 'message': label(a.get('message', ''), 300, 'Message', empty=True)}
@@ -252,7 +291,7 @@ def clean_action(a, groups):
             need(isinstance(a.get('probe'), str) and PROBE_ID.fullmatch(a['probe']), 'Choose an uptime probe')
             return {'type': kind, 'check': 'probe', 'probe': a['probe']}
         return {'type': kind, 'check': 'device_health'}
-    need(a.get('kind') in APPROVAL_KINDS, 'Choose what the approval request is for')
+    need(a.get('kind') in APPROVAL_KINDS[:3], 'Choose what the approval request is for')
     out = {'type': kind, 'kind': a['kind'], 'expires_hours': integer(a.get('expires_hours', 24), 1, 168, 'The expiry')}
     if a['kind'] == 'script':
         need(isinstance(a.get('script'), str) and SCRIPT_ID.fullmatch(a['script']), 'Choose a Script Library script')
@@ -278,8 +317,9 @@ def clean_action(a, groups):
     return out
 
 
-def clean(d, groups):
-    """A complete, validated workflow definition. groups maps group id to 'static' or 'dynamic'."""
+def clean(d, groups, playbooks=None):
+    """A complete, validated workflow definition. groups maps group id to 'static' or 'dynamic'; playbooks maps
+    playbook id to its definition."""
     need(isinstance(d, dict), 'Invalid workflow')
     out = {'name': label(d.get('name'), 60, 'Workflow name'), 'description': label(d.get('description', ''), 300, 'Description', empty=True)}
     need(type(d.get('enabled', True)) is bool, 'Invalid enabled setting')
@@ -292,16 +332,55 @@ def clean(d, groups):
     out['match'] = d.get('match', 'all')
     acts = d.get('actions')
     need(isinstance(acts, list) and 1 <= len(acts) <= MAX_ACTIONS, 'Add one to %d actions' % MAX_ACTIONS)
-    out['actions'] = [clean_action(a, groups) for a in acts]
+    out['actions'] = [clean_action(a, groups, playbooks) for a in acts]
     out['cooldown'] = integer(d.get('cooldown', 60), 0, 10080, 'The quiet period')
     tz = d.get('tz', 'UTC')     # for the schedule and the time and weekday conditions
     need(isinstance(tz, str) and len(tz) <= 64, 'Unknown time zone')
     _zone(tz)
     out['tz'] = tz
-    device_actions = [a['type'] for a in out['actions'] if a['type'] in ('tag', 'group', 'approval') or a.get('check') == 'device_health']
+    device_actions = [a['type'] for a in out['actions'] if a['type'] in ('tag', 'group', 'approval', 'playbook') or a.get('check') == 'device_health']
     if out['trigger']['type'] == 'schedule' and out['trigger']['group'] is None:
         need(not device_actions, 'A schedule without a device group has no device for: ' + ', '.join(sorted(set(device_actions))))
     return out
+
+
+def clean_step(x):
+    need(isinstance(x, dict) and x.get('type') in STEP_TYPES, 'Unknown playbook step')
+    kind = x['type']
+    if kind == 'service_restart':
+        name = x.get('service')
+        need(isinstance(name, str) and SERVICE.fullmatch(name), 'Enter the service name (letters, digits and _ . @ -)')
+        need(not SERVICE_DENY.search(name), 'The agent and SSH services cannot be restarted by a playbook')
+        return {'type': kind, 'service': name}
+    if kind == 'script':
+        need(isinstance(x.get('script'), str) and SCRIPT_ID.fullmatch(x['script']), 'Choose a Script Library script')
+        need(x.get('timeout', 300) in SCRIPT_TIMEOUTS, 'Invalid time limit')
+        return {'type': kind, 'script': x['script'], 'script_name': label(x.get('script_name', ''), 80, 'Script name', empty=True),
+                'timeout': x.get('timeout', 300)}
+    if kind == 'disk_cleanup':
+        return {'type': kind, 'days': integer(x.get('days', 7), 1, 90, 'Files older than (days)')}
+    return {'type': kind, 'minutes': integer(x.get('minutes', 2), 1, 10, 'The wait')}
+
+
+def clean_playbook(d):
+    """A complete, validated auto-fix playbook."""
+    need(isinstance(d, dict), 'Invalid playbook')
+    out = {'name': label(d.get('name'), 60, 'Playbook name'), 'description': label(d.get('description', ''), 300, 'Description', empty=True)}
+    need(d.get('mode', 'approval') in PLAYBOOK_MODES, 'A playbook asks for approval or runs automatically')
+    need(d.get('platform', 'any') in PLATFORMS, 'Choose Windows, Linux or any platform')
+    steps = d.get('steps')
+    need(isinstance(steps, list) and 1 <= len(steps) <= MAX_STEPS, 'Add one to %d steps' % MAX_STEPS)
+    out.update(mode=d.get('mode', 'approval'), platform=d.get('platform', 'any'), steps=[clean_step(x) for x in steps],
+               verify_minutes=integer(d.get('verify_minutes', 10), 0, 120, 'The check after the steps (minutes)'),
+               max_runs=integer(d.get('max_runs', 3), 1, 10, 'Runs per device in 24 hours'))
+    need(d.get('escalate', 'critical') in ESCALATE, 'Escalate with a warning, a critical notice or not at all')
+    need(type(d.get('escalate_incident', True)) is bool and type(d.get('notify_fixed', False)) is bool, 'Invalid escalation setting')
+    out.update(escalate=d.get('escalate', 'critical'), escalate_incident=d.get('escalate_incident', True), notify_fixed=d.get('notify_fixed', False))
+    return out
+
+
+def playbook_map(c):
+    return {r['id']: json.loads(r['definition']) for r in c.execute('SELECT id, definition FROM playbooks')}
 
 
 # ---------------------------------------------------------------- sources
@@ -363,7 +442,7 @@ class Context:
 
     def platform(self, device):
         for h in self.sentinel.get('hosts', []):
-            if h.get('name') == device and h.get('kind') in ('windows', 'linux'):
+            if h.get('name') == device and h.get('kind') in ('windows', 'linux', 'macos'):
                 return h['kind']
         import hxgroups
         return next((d['platform'] for d in hxgroups.devices() if d['name'] == device), '')
@@ -410,7 +489,9 @@ def t_incident(t, ctx, mem, first):
         text = '%s %s' % (inc.get('subject', ''), inc.get('message', ''))
         if t['contains'] and t['contains'].lower() not in text.lower():
             continue
-        out.append({'key': ident, 'device': incident_device(key, known), 'severity': inc.get('level'),
+        if inc.get('flapping'):
+            continue       # HX SMART ALERTING 1.0: a flapping incident does not start workflows again and again
+        out.append({'key': ident, 'device': incident_device(key, known), 'severity': inc.get('level'), 'source': key,
                     'title': 'Incident opened: %s' % str(inc.get('subject', ''))[:120], 'detail': str(inc.get('message', ''))[:300]})
     mem['seen'] = sorted(now_open)
     return out
@@ -437,6 +518,7 @@ def t_metric(t, ctx, mem, first):
             fired[name] = ctx.now
             what = {'cpu': 'CPU', 'memory': 'Memory', 'disk': 'Fullest disk'}[t['metric']]
             out.append({'key': '%s@%d' % (name, since[name]), 'device': name, 'severity': 'warning',
+                        'check': {'metric': t['metric'], 'op': t['op'], 'value': t['value']},
                         'title': '%s %s %d%% on %s' % (what, t['op'], t['value'], name),
                         'detail': '%s at %s%%%s' % (what, round(v, 1), ' for %d minutes' % t['minutes'] if t['minutes'] else '')})
     known = {h.get('name') for h in ctx.sentinel.get('hosts', [])}
@@ -631,13 +713,289 @@ def a_approval(c, a, wf, wid, ev, ctx):
     return 'ok', 'Approval requested: %s on %s (id %s)' % (what, dev, aid)
 
 
+# ---------------------------------------------------------------- auto-fix playbooks
+
+def approval_kind(aid):
+    """The kind of a pending approval request ('script', 'patch', 'snapshot', 'playbook'), or None (hxrbac uses it:
+    approving a playbook run is Administrator only)."""
+    if not (isinstance(aid, str) and APPROVAL_ID.fullmatch(aid)):
+        return None
+    with db() as c:
+        r = c.execute('SELECT kind FROM approvals WHERE id=?', (aid,)).fetchone()
+    return r['kind'] if r else None
+
+
+def autofix_enabled(c):
+    return get_state(c, 'autofix', {}).get('enabled') is True
+
+
+def a_playbook(c, a, wf, wid, ev, ctx):
+    """Start (or ask approval for) an auto-fix playbook on the event's device."""
+    dev = ev.get('device')
+    if not dev:
+        return 'skipped', 'No device'
+    row = c.execute('SELECT * FROM playbooks WHERE id=?', (a['playbook'],)).fetchone()
+    if row is None:
+        return 'failed', 'The auto-fix playbook no longer exists'
+    pb = json.loads(row['definition'])
+    if pb['platform'] != 'any':
+        plat = ctx.platform(dev)
+        if plat and plat != pb['platform']:
+            return 'skipped', '%s is a %s device; %s is for %s' % (dev, plat.capitalize(), pb['name'], pb['platform'].capitalize())
+    active = c.execute('SELECT id, state FROM fixes WHERE playbook=? AND device=? AND state IN (%s)' % ','.join('?' * len(FIX_ACTIVE)),
+                       (row['id'], dev) + FIX_ACTIVE).fetchone()
+    if active:
+        return 'ok', '%s is already %s on %s (run %s)' % (pb['name'], 'waiting for approval' if active['state'] == 'approval' else 'running', dev, active['id'])
+    used = c.execute("SELECT count(*) FROM fixes WHERE playbook=? AND device=? AND created>=? AND state NOT IN ('rejected','expired','cancelled')",
+                     (row['id'], dev, ctx.now - 86400)).fetchone()[0]
+    if used >= pb['max_runs']:
+        return 'skipped', '%s already ran %d time%s on %s in 24 hours (limit %d)' % (pb['name'], used, '' if used == 1 else 's', dev, pb['max_runs'])
+    fid = secrets.token_hex(8)
+    reason = ('%s. %s' % (ev['title'], ev.get('detail', ''))).strip()[:400]
+    automatic = pb['mode'] == 'automatic' and autofix_enabled(c)
+    approval = None
+    if not automatic:
+        approval = secrets.token_hex(8)
+        c.execute('INSERT INTO approvals(id, created, expires, workflow, name, kind, device, params, reason, state) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                  (approval, ctx.now, ctx.now + 24 * 3600, wid, wf['name'], 'playbook', dev,
+                   json.dumps({'playbook': row['id'], 'playbook_name': pb['name'], 'fix': fid}, sort_keys=True), reason, 'pending'))
+    c.execute('INSERT INTO fixes(id, created, playbook, name, definition, device, workflow, wname, reason, source, verify, state, approval) '
+              'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+              (fid, ctx.now, row['id'], pb['name'], json.dumps(pb), dev, wid, wf['name'], reason, ev.get('source'),
+               json.dumps(ev['check']) if ev.get('check') else None, 'queued' if automatic else 'approval', approval))
+    audit('automation.fix_queued', dev, 'ok', {'playbook': pb['name'], 'workflow': wf['name'], 'run': fid,
+                                               'mode': 'automatic' if automatic else 'approval'})
+    if automatic:
+        return 'ok', 'Auto-fix %s started on %s (run %s)' % (pb['name'], dev, fid)
+    why = '' if pb['mode'] == 'approval' else ' (auto-fix is turned off for the server)'
+    return 'ok', 'Approval requested: auto-fix %s on %s%s (id %s)' % (pb['name'], dev, why, approval)
+
+
+def fix_check(fix, ctx):
+    """Is the problem that started this fix gone? True, False, or None when it cannot be told right now."""
+    if ctx.sentinel.get('stale'):
+        return None
+    if fix['source']:
+        return not any(i.get('key') == fix['source'] for i in ctx.sentinel.get('incidents', []))
+    chk = json.loads(fix['verify']) if fix['verify'] else None
+    if chk:
+        h = ctx.host(fix['device'])
+        v = (disk_max(h) if chk['metric'] == 'disk' else h.get(chk['metric'])) if h else None
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            return None
+        return not (v > chk['value'] if chk['op'] == 'above' else v < chk['value'])
+    return True
+
+
+def settle_fixes(c, now, ctx):
+    """Finish auto-fix runs whose steps are done: verify, then report or escalate."""
+    for r in c.execute("SELECT * FROM fixes WHERE state IN ('ran','steps_failed','verifying')").fetchall():
+        pb = json.loads(r['definition'])
+        if r['state'] == 'verifying' and now < r['verify_at']:
+            continue
+        if r['state'] == 'steps_failed':
+            state, msg = 'failed', r['result'] or 'A step failed'
+        elif r['state'] == 'ran' and not (r['source'] or r['verify']):
+            state, msg = 'done', 'Steps completed (nothing to check afterwards)'
+        else:
+            ok = fix_check(r, ctx)
+            if ok is None and now < (r['verify_at'] or now) + VERIFY_GRACE:
+                continue
+            state, msg = {True: ('fixed', 'The problem is gone after the steps'),
+                          False: ('not_fixed', 'The problem is still there after the steps'),
+                          None: ('not_fixed', 'Could not check the result: no fresh Sentinel data')}[ok]
+        c.execute('UPDATE fixes SET state=?, finished=?, result=? WHERE id=?', (state, now, msg[:300], r['id']))
+        if r['approval']:
+            c.execute('UPDATE approvals SET state=?, result=? WHERE id=?', ('done' if state in ('fixed', 'done') else 'failed', msg[:300], r['approval']))
+        audit('automation.fix_result', r['device'], 'ok' if state in ('fixed', 'done') else 'failed',
+              {'playbook': r['name'], 'run': r['id'], 'state': state, 'result': msg})
+        steps = '\n'.join('  %s: %s' % (x.get('label', x.get('type')), x.get('message', '')) for x in json.loads(r['steps'] or '[]'))
+        body = '%s on %s: %s.\nWhy it ran: %s\nSteps:\n%s' % (r['name'], r['device'], msg, r['reason'], steps or '  (none)')
+        url = ops_url()
+        if url:
+            body += '\n' + url + '/#automation'
+        try:
+            import hxnotify
+            if state in ('fixed', 'done'):
+                if pb.get('notify_fixed'):
+                    hxnotify.send('HyperX Auto-fix: %s fixed %s' % (r['name'], r['device']), body, severity='info')
+                continue
+            if pb.get('escalate', 'critical') != 'off':
+                hxnotify.send('HyperX Auto-fix: %s did not fix %s' % (r['name'], r['device']), body, severity=pb['escalate'])
+        except Exception:
+            pass
+        if pb.get('escalate_incident', True):
+            key = 'automation:fix:%d:%s' % (r['playbook'] or 0, r['device'])
+            if not c.execute('SELECT 1 FROM incidents WHERE key=? AND closed IS NULL', (key,)).fetchone():
+                c.execute('INSERT INTO incidents(key, opened, level, subject, message, workflow, name) VALUES(?,?,?,?,?,?,?)',
+                          (key, now, 'critical' if pb.get('escalate') == 'critical' else 'warning', r['device'],
+                           ('Auto-fix %s: %s' % (r['name'], msg))[:300], r['workflow'], r['wname'] or r['name']))
+
+
+# --- the step runner (hyperx-rmm-autofix.timer, root)
+
+def q(v):
+    return "'" + v.replace("'", "'\\''") + "'"
+
+
+def step_script(step, kind):
+    """(shell, body) of a generated step script for a Linux or Windows device."""
+    if step['type'] == 'service_restart':
+        if kind == 'linux':
+            return 'bash', (f"u={q(step['service'])}; case \"$u\" in *.*) ;; *) u=\"$u.service\";; esac\n"
+                            "systemctl cat -- \"$u\" >/dev/null 2>&1 || { echo \"Unit $u not found\"; exit 3; }\n"
+                            "systemctl restart -- \"$u\" || exit 1\n"
+                            "for i in $(seq 1 30); do systemctl is-active --quiet -- \"$u\" && { echo \"$u restarted and active\"; exit 0; }; sleep 2; done\n"
+                            "echo \"$u did not become active ($(systemctl is-active -- \"$u\"))\"; exit 1\n")
+        n = step['service'].replace("'", "''")
+        return 'powershell', (f"$ErrorActionPreference='Stop'; $n='{n}'; $s=Get-Service -Name $n -ErrorAction SilentlyContinue\n"
+                              "if(-not $s){Write-Output \"Service $n not found\"; exit 3}\n"
+                              "try{Restart-Service -InputObject $s -Force; $s.WaitForStatus('Running',[TimeSpan]::FromSeconds(120))}catch{Write-Output $_.Exception.Message; exit 1}\n"
+                              "Write-Output \"$n restarted and running\"; exit 0\n")
+    days = int(step['days'])
+    if kind == 'linux':
+        return 'bash', ("before=$(df -Pk / | awk 'NR==2{print $4}')\n"
+                        f"command -v journalctl >/dev/null && journalctl --vacuum-time={days}d >/dev/null 2>&1\n"
+                        "command -v apt-get >/dev/null && apt-get clean >/dev/null 2>&1\n"
+                        "command -v dnf >/dev/null && dnf clean packages >/dev/null 2>&1\n"
+                        f"find /tmp /var/tmp -xdev -type f -atime +{days} -delete 2>/dev/null\n"
+                        "after=$(df -Pk / | awk 'NR==2{print $4}')\n"
+                        "echo \"Freed about $(( (after-before)/1024 )) MB on /\"; exit 0\n")
+    return 'powershell', ("$ErrorActionPreference='SilentlyContinue'; $before=(Get-PSDrive C).Free\n"
+                          f"$cut=(Get-Date).AddDays(-{days})\n"
+                          "$paths=@(\"$env:SystemRoot\\Temp\") + @(Get-ChildItem 'C:\\Users' -Directory -Force | ForEach-Object { Join-Path $_.FullName 'AppData\\Local\\Temp' })\n"
+                          "foreach($p in $paths){ if(Test-Path -LiteralPath $p){ Get-ChildItem -LiteralPath $p -Recurse -File -Force | "
+                          "Where-Object { $_.LastWriteTime -lt $cut } | Remove-Item -Force } }\n"
+                          "$after=(Get-PSDrive C).Free\n"
+                          "Write-Output ('Freed about {0} MB on C:' -f [math]::Round(($after-$before)/1MB)); exit 0\n")
+
+
+STEP_LABEL = {'service_restart': 'Restart service', 'script': 'Run script', 'disk_cleanup': 'Clean up temporary files', 'wait': 'Wait'}
+
+
+def broker(req, timeout, path=None):
+    """One request to the Remote broker's action socket (root only); the answer dict. Raises RuntimeError."""
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.settimeout(timeout); s.connect(path or BROKER_SOCKET)
+        s.sendall(json.dumps(req).encode() + b'\n'); buf = b''
+        while not buf.endswith(b'\n'):
+            b = s.recv(65536)
+            if not b:
+                raise RuntimeError('The Remote service closed the connection')
+            buf += b
+            need(len(buf) <= 1024 * 1024, 'Invalid answer from the Remote service')
+        d = json.loads(buf)
+        if not isinstance(d, dict):
+            raise RuntimeError('Invalid answer from the Remote service')
+        if 'error' in d:
+            raise RuntimeError(str(d['error'])[:300])
+        return d
+    except socket.timeout:
+        raise RuntimeError('No answer from the Remote service in time') from None
+    except (FileNotFoundError, ConnectionRefusedError):
+        raise RuntimeError('The Remote service (hxremote-native) is not running') from None
+    finally:
+        s.close()
+
+
+def run_step(step, fix, kind, call, sleep):
+    """One step on the device: (passed, message)."""
+    if step['type'] == 'wait':
+        sleep(step['minutes'] * 60)
+        return True, 'Waited %d min' % step['minutes']
+    actor, target = ('Auto-fix: ' + fix['name'])[:80], ('Auto-fix ' + fix['name'])[:80]
+    if step['type'] == 'script':
+        req = {'op': 'run', 'host': fix['device'], 'script': step['script'], 'timeout': step['timeout'], 'actor': actor, 'target': target}
+        limit = step['timeout']
+    else:
+        shell, body = step_script(step, kind)
+        req = {'op': 'run', 'host': fix['device'], 'name': STEP_LABEL[step['type']], 'shell': shell, 'body': body, 'timeout': 300,
+               'actor': actor, 'target': target}
+        limit = 300
+    try:
+        d = call(req, limit + 600)
+    except Exception as e:
+        return False, str(e)[:300]
+    out = (d.get('output') or '').strip()
+    last = out.splitlines()[-1][:200] if out else ''
+    if d.get('state') == 'success':
+        return True, last or 'Done'
+    return False, (d.get('message') or last or 'Step failed (%s)' % d.get('state'))[:300]
+
+
+def fix_kind(device):
+    try:
+        import hxgroups
+        return next((x['platform'] for x in hxgroups.devices() if x['name'] == device), '')
+    except Exception:
+        return ''
+
+
+def execute_fix(fix, call=broker, sleep=time.sleep, kind=None, now=time.time):
+    """Run one claimed fix's steps in order; the first failure stops the rest. Records the outcome."""
+    pb = json.loads(fix['definition'])
+    kind = kind or fix_kind(fix['device'])
+    results, ok = [], True
+    if kind not in ('windows', 'linux'):
+        ok, results = False, [{'type': 'device', 'label': 'Device', 'state': 'failed', 'message': '%s is not an enrolled agent' % fix['device']}]
+    for step in pb['steps'] if ok else []:
+        passed, msg = run_step(step, fix, kind, call, sleep)
+        label_ = STEP_LABEL[step['type']] + (' ' + step.get('service', '') if step['type'] == 'service_restart' else
+                                              ' ' + (step.get('script_name') or step.get('script', '')) if step['type'] == 'script' else '')
+        results.append({'type': step['type'], 'label': label_.strip(), 'state': 'passed' if passed else 'failed', 'message': msg[:OUTPUT]})
+        if not passed:
+            ok = False
+            break
+    t = now()
+    verify = bool(fix['source'] or fix['verify'])
+    state = ('verifying' if verify else 'ran') if ok else 'steps_failed'
+    first_fail = next((x for x in results if x['state'] == 'failed'), None)
+    result = None if ok else '%s failed: %s' % (first_fail['label'], first_fail['message'])
+    with db(write=True) as c:
+        c.execute('UPDATE fixes SET state=?, steps=?, finished=?, verify_at=?, result=? WHERE id=?',
+                  (state, json.dumps(results), t, t + pb['verify_minutes'] * 60 if verify else None, result and result[:300], fix['id']))
+    audit('automation.fix_run', fix['device'], 'ok' if ok else 'failed',
+          {'playbook': fix['name'], 'run': fix['id'], 'steps': '; '.join('%s %s' % (x['label'], x['state']) for x in results)})
+    return state
+
+
+def run_fixes(now=None, call=broker, sleep=time.sleep, kinds=None):
+    """Claim the queued fixes and run their steps (FIX_PARALLEL at a time, one per device). Returns how many ran."""
+    import concurrent.futures
+    now = time.time() if now is None else now
+    with db(write=True) as c:
+        c.execute("UPDATE fixes SET state='steps_failed', result=? WHERE state='running' AND started < ?",
+                  ('The auto-fix runner stopped during the steps', now - 4 * 3600))
+        busy = {r['device'] for r in c.execute("SELECT device FROM fixes WHERE state='running'")}
+        claimed = []
+        for r in c.execute("SELECT * FROM fixes WHERE state='queued' ORDER BY created").fetchall():
+            if r['device'] in busy:
+                continue
+            pb = json.loads(r['definition'])
+            if r['approval'] is None and not (pb['mode'] == 'automatic' and autofix_enabled(c)):
+                c.execute("UPDATE fixes SET state='cancelled', finished=?, result=? WHERE id=?", (now, 'Auto-fix was turned off before it ran', r['id']))
+                continue
+            busy.add(r['device'])
+            c.execute("UPDATE fixes SET state='running', started=? WHERE id=?", (now, r['id']))
+            claimed.append(dict(r))
+    if not claimed:
+        return 0
+    t0 = time.time()
+    clock = lambda: now + (time.time() - t0)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=FIX_PARALLEL) as pool:
+        list(pool.map(lambda f: execute_fix(f, call, sleep, (kinds or {}).get(f['device']), clock), claimed))
+    return len(claimed)
+
+
 def notify_body(wf, ev, results):
     lines = [ev['title']]
     if ev.get('detail'):
         lines.append(ev['detail'])
     if ev.get('device'):
         lines.append('Device: ' + ev['device'])
-    lines += [m for kind, m in results if kind in ('check', 'approval', 'incident')]
+    lines += [m for kind, m in results if kind in ('check', 'approval', 'incident', 'playbook')]
     url = ops_url()
     if url:
         lines.append(url + '/#automation')
@@ -671,6 +1029,8 @@ def perform(c, wf, wid, ev, ctx):
                     res = ('ok', 'Added %s to group %d' % (ev['device'], a['group']))
             elif kind == 'check':
                 res = a_check(a, ev, ctx)
+            elif kind == 'playbook':
+                res = a_playbook(c, a, wf, wid, ev, ctx)
             else:
                 res = a_approval(c, a, wf, wid, ev, ctx)
         except hxgroups.Error as e:
@@ -703,6 +1063,7 @@ def run(now=None, ctx=None):
     acted = 0
     with db(write=True) as c:
         expire(c, now)
+        settle_fixes(c, now, ctx)
         for row in c.execute('SELECT * FROM workflows WHERE enabled=1 ORDER BY id').fetchall():
             wf = json.loads(row['definition'])
             wid, t = row['id'], dict(wf['trigger'], tz=wf.get('tz', 'UTC'))
@@ -740,6 +1101,7 @@ def run(now=None, ctx=None):
         c.execute('DELETE FROM runs WHERE id <= (SELECT max(id) FROM runs) - ?', (KEEP_RUNS,))
         c.execute('DELETE FROM incidents WHERE closed IS NOT NULL AND closed < ?', (now - KEEP_DAYS * 86400,))
         c.execute("DELETE FROM approvals WHERE state != 'pending' AND created < ?", (now - KEEP_DAYS * 86400,))
+        c.execute('DELETE FROM fixes WHERE state NOT IN (%s) AND created < ?' % ','.join('?' * len(FIX_ACTIVE)), FIX_ACTIVE + (now - KEEP_DAYS * 86400,))
     return acted
 
 
@@ -751,6 +1113,7 @@ def log_run(c, now, wid, wf, trigger, device, outcome, detail):
 def expire(c, now):
     for r in c.execute("SELECT id, kind, device, name FROM approvals WHERE state='pending' AND expires < ?", (now,)).fetchall():
         c.execute("UPDATE approvals SET state='expired', decided=? WHERE id=?", (now, r['id']))
+        c.execute("UPDATE fixes SET state='expired', finished=? WHERE approval=? AND state='approval'", (now, r['id']))
         audit('automation.approval_expired', r['device'], 'ok', {'request': r['id'], 'kind': r['kind'], 'workflow': r['name']})
 
 
@@ -784,8 +1147,16 @@ def snapshot(now=None):
         pending = [public_approval(r) for r in c.execute("SELECT * FROM approvals WHERE state='pending' AND expires>=? ORDER BY created", (now,))]
         decided = [public_approval(r) for r in c.execute("SELECT * FROM approvals WHERE state!='pending' OR expires<? ORDER BY coalesce(decided, expires) DESC LIMIT 100", (now,))]
         incidents = [dict(r) for r in c.execute('SELECT * FROM incidents ORDER BY closed IS NOT NULL, id DESC LIMIT 100')]
+        playbooks = [{'id': r['id'], 'definition': json.loads(r['definition']), 'updated': r['updated'], 'actor': r['actor'],
+                      'runs_7d': c.execute('SELECT count(*) FROM fixes WHERE playbook=? AND created>=?', (r['id'], now - 7 * 86400)).fetchone()[0],
+                      'fixed_7d': c.execute("SELECT count(*) FROM fixes WHERE playbook=? AND created>=? AND state IN ('fixed','done')", (r['id'], now - 7 * 86400)).fetchone()[0]}
+                     for r in c.execute('SELECT * FROM playbooks ORDER BY name COLLATE NOCASE')]
+        fixes = [dict({k: r[k] for k in r.keys() if k != 'definition'}, steps=json.loads(r['steps'] or '[]'))
+                 for r in c.execute('SELECT * FROM fixes ORDER BY created DESC LIMIT 100')]
+        autofix = get_state(c, 'autofix', {'enabled': False})
     return {'schema': 1, 'now': now, 'workflows': wfs, 'runs': runs, 'approvals': pending, 'decided': decided, 'incidents': incidents,
-            'limits': {'workflows': MAX_WORKFLOWS, 'conditions': MAX_CONDITIONS, 'actions': MAX_ACTIONS}}
+            'playbooks': playbooks, 'fixes': fixes, 'autofix': autofix,
+            'limits': {'workflows': MAX_WORKFLOWS, 'conditions': MAX_CONDITIONS, 'actions': MAX_ACTIONS, 'playbooks': MAX_PLAYBOOKS, 'steps': MAX_STEPS}}
 
 
 def sentinel_observations(now=None):
@@ -805,7 +1176,9 @@ def sentinel_observations(now=None):
 def simulate(d, now=None, ctx=None):
     """What the workflow would act on right now, treating everything current as new. Changes nothing."""
     now = time.time() if now is None else now
-    wf = clean(d, group_kinds())
+    with db() as c:
+        books = playbook_map(c)
+    wf = clean(d, group_kinds(), books)
     ctx = ctx or Context(now)
     t = dict(wf['trigger'], tz=wf['tz'])
     if t['type'] == 'schedule':
@@ -830,7 +1203,7 @@ def apply(action, d, actor, now=None):
     kinds = group_kinds() if action == 'workflow_save' else {}
     with db(write=True) as c:
         if action == 'workflow_save':
-            wf = clean(d.get('workflow'), kinds)
+            wf = clean(d.get('workflow'), kinds, playbook_map(c))
             wid = d.get('id')
             clash = c.execute('SELECT id FROM workflows WHERE name=?', (wf['name'],)).fetchone()
             if wid is not None:
@@ -852,6 +1225,8 @@ def apply(action, d, actor, now=None):
                 c.execute('DELETE FROM workflows WHERE id=?', (wid,))
                 c.execute('DELETE FROM state WHERE key IN (?,?)', ('trigger:%d' % wid, 'cooldown:%d' % wid))
                 c.execute("UPDATE approvals SET state='cancelled', decided=?, actor=? WHERE workflow=? AND state='pending'", (now, actor, wid))
+                c.execute("UPDATE fixes SET state='cancelled', finished=?, result=? WHERE workflow=? AND state IN ('approval','queued')",
+                          (now, 'Workflow deleted by ' + actor, wid))
                 return {'ok': True}
             need(type(d.get('enabled')) is bool, 'Invalid enabled setting')
             wf = json.loads(row['definition'])
@@ -875,9 +1250,53 @@ def apply(action, d, actor, now=None):
             if action == 'approval_reject':
                 c.execute("UPDATE approvals SET state='rejected', decided=?, actor=?, result=? WHERE id=?",
                           (now, actor, label(d.get('reason', ''), 200, 'Reason', empty=True), aid))
+                c.execute("UPDATE fixes SET state='rejected', finished=? WHERE approval=? AND state='approval'", (now, aid))
                 return {'ok': True}
             c.execute("UPDATE approvals SET state='approved', decided=?, actor=? WHERE id=?", (now, actor, aid))
+            if r['kind'] == 'playbook':
+                # The server runs it (hyperx-rmm-autofix.timer), exactly as the copy kept with the request.
+                n = c.execute("UPDATE fixes SET state='queued' WHERE approval=? AND state='approval'", (aid,)).rowcount
+                c.execute('UPDATE approvals SET result=? WHERE id=?', ('Queued on the server' if n else 'The run no longer exists', aid))
             return {'approval': public_approval(c.execute('SELECT * FROM approvals WHERE id=?', (aid,)).fetchone())}
+        if action == 'playbook_save':
+            pb = clean_playbook(d.get('playbook'))
+            pid = d.get('id')
+            clash = c.execute('SELECT id FROM playbooks WHERE name=?', (pb['name'],)).fetchone()
+            if pid is not None:
+                need(type(pid) is int and c.execute('SELECT 1 FROM playbooks WHERE id=?', (pid,)).fetchone(), 'Unknown playbook')
+                need(not clash or clash['id'] == pid, 'A playbook with that name exists')
+                c.execute('UPDATE playbooks SET name=?, definition=?, updated=?, actor=? WHERE id=?', (pb['name'], json.dumps(pb), now, actor, pid))
+            else:
+                need(not clash, 'A playbook with that name exists')
+                need(c.execute('SELECT count(*) FROM playbooks').fetchone()[0] < MAX_PLAYBOOKS, 'Playbook limit reached (%d)' % MAX_PLAYBOOKS)
+                pid = c.execute('INSERT INTO playbooks(name, definition, created, updated, actor) VALUES(?,?,?,?,?)',
+                                (pb['name'], json.dumps(pb), now, now, actor)).lastrowid
+            return {'id': pid}
+        if action == 'playbook_delete':
+            pid = d.get('id')
+            need(type(pid) is int and c.execute('SELECT 1 FROM playbooks WHERE id=?', (pid,)).fetchone(), 'Unknown playbook')
+            users = [json.loads(r['definition'])['name'] for r in c.execute('SELECT definition FROM workflows')
+                     if any(a.get('type') == 'playbook' and a.get('playbook') == pid for a in json.loads(r['definition'])['actions'])]
+            need(not users, 'Remove the playbook from these workflows first: ' + ', '.join(users[:5]))
+            c.execute('DELETE FROM playbooks WHERE id=?', (pid,))
+            for f in c.execute("SELECT id, approval FROM fixes WHERE playbook=? AND state IN ('approval','queued')", (pid,)).fetchall():
+                c.execute("UPDATE fixes SET state='cancelled', finished=?, result=? WHERE id=?", (now, 'Playbook deleted by ' + actor, f['id']))
+                if f['approval']:
+                    c.execute("UPDATE approvals SET state='cancelled', decided=?, actor=? WHERE id=? AND state='pending'", (now, actor, f['approval']))
+            return {'ok': True}
+        if action == 'autofix_switch':
+            need(type(d.get('enabled')) is bool, 'Invalid auto-fix setting')
+            set_state(c, 'autofix', {'enabled': d['enabled'], 'by': actor, 'at': now})
+            return {'ok': True}
+        if action == 'fix_cancel':
+            fid = d.get('id')
+            need(isinstance(fid, str) and FIX_ID.fullmatch(fid), 'Unknown auto-fix run')
+            f = c.execute('SELECT * FROM fixes WHERE id=?', (fid,)).fetchone()
+            need(f and f['state'] in ('approval', 'queued'), 'Only a run that has not started can be cancelled')
+            c.execute("UPDATE fixes SET state='cancelled', finished=?, result=? WHERE id=?", (now, 'Cancelled by ' + actor, fid))
+            if f['approval']:
+                c.execute("UPDATE approvals SET state='cancelled', decided=?, actor=? WHERE id=? AND state='pending'", (now, actor, f['approval']))
+            return {'ok': True}
         if action == 'incident_close':
             iid = d.get('id')
             need(type(iid) is int and c.execute('SELECT 1 FROM incidents WHERE id=? AND closed IS NULL', (iid,)).fetchone(), 'Unknown or closed incident')
@@ -911,6 +1330,19 @@ def main(argv):
             last = w['last_run']
             print('%4d  %-3s %-14s %-40s %s' % (w['id'], 'on' if w['enabled'] else 'off', w['definition']['trigger']['type'], w['definition']['name'][:40],
                                                time.strftime('%Y-%m-%d %H:%M', time.localtime(last['ts'])) + ' ' + last['outcome'] if last else 'never'))
+        return 0
+    if argv[:1] == ['fixes']:
+        with single(str(DB) + '.fixes.lock'):
+            n = run_fixes()
+        print('HyperX Auto-fix: ran %d playbook%s' % (n, '' if n == 1 else 's'))
+        return 0
+    if argv[:1] == ['playbooks']:
+        snap = snapshot()
+        print('Auto-fix for the server: %s' % ('on' if snap['autofix'].get('enabled') else 'off'))
+        for b in snap['playbooks']:
+            print('%4d  %-9s %-40s %d runs, %d fixed (7 days)' % (b['id'], b['definition']['mode'], b['definition']['name'][:40], b['runs_7d'], b['fixed_7d']))
+        for f in snap['fixes'][:20]:
+            print('%s  %-12s %-16s %s' % (f['id'], f['state'], f['device'], f['name']))
         return 0
     if argv[:1] == ['approvals']:
         for a in snapshot()['approvals']:
