@@ -17,6 +17,9 @@ with a card and a page each; see [APPLIANCES.md](APPLIANCES.md).
 **VMware vSphere** reads ESXi hosts, datastores and VMs through vCenter with a Read-only account and links each VM to
 the HyperX agent inside it; see [VMWARE.md](VMWARE.md).
 
+**Hyper-V** lists the VMs of every Hyper-V host that runs the HyperX Windows agent, with no setup and no credentials,
+and links each VM to the HyperX agent inside it; see [HYPERV.md](HYPERV.md).
+
 Patching actions use them for four extra steps:
 
 | Step | Needs | What it does |
