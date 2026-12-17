@@ -20,6 +20,9 @@ the HyperX agent inside it; see [VMWARE.md](VMWARE.md).
 **Hyper-V** lists the VMs of every Hyper-V host that runs the HyperX Windows agent, with no setup and no credentials,
 and links each VM to the HyperX agent inside it; see [HYPERV.md](HYPERV.md).
 
+**Microsoft 365 tenant health** reads licences, MFA registration and risky sign-ins of one or more tenants through
+Microsoft Graph, read only; see [M365.md](M365.md).
+
 Patching actions use them for four extra steps:
 
 | Step | Needs | What it does |
