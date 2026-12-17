@@ -159,11 +159,13 @@ for web remote desktop with an RDP session open.
 | 🧩 **Enterprise integrations** | Optional: audit and security events to a SIEM (CEF or JSON over syslog), tickets in Jira, ServiceNow, Zendesk or a webhook from incidents and vulnerabilities, read-only Intune and Entra ID sync that flags unmanaged devices |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 📋 **Policies & maintenance windows** | One policy per client, site or device group bundles alert thresholds, the patch ring and alert routing, inherited from all devices down to the group; maintenance windows (one-off, weekly or "mute now") silence alerts during planned work ([details](docs/POLICIES.md)) |
+| 💾 **Endpoint file backup** | Folders and files of Windows and Linux devices on a schedule, encrypted on the device, to S3-compatible storage or a Proxmox Backup Server; keys in the secrets vault, retention, restore from the device page into a new folder or over the original ([details](docs/FILE-BACKUP.md)) |
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
 | 🛟 **High availability** | A warm standby restores the nightly self-backup every hour and shows its lag; failover is a human-approved `promote`. Agents carry fallback server addresses, and a Linux agent can relay a remote site over one outbound TLS link ([details](docs/HIGH-AVAILABILITY.md)) |
+| 🙋 **HyperX Help for end users** | A tray app on Windows and a "Request IT help" launcher on Linux: people describe the problem, add a screenshot if they choose, and read your answers; requests land on the Help requests page with notifications, webhooks and optional tickets ([details](docs/HELP.md)) |
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
 | 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
 | 🎚️ **Warnings & thresholds** | One settings page decides what is critical, a warning or not worth a warning, from replication and backups to disks and certificates ([details](docs/WARNINGS.md)) |
@@ -463,7 +465,9 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Policies and maintenance windows](docs/POLICIES.md)
 - [Smart alerting](docs/SMART-ALERTING.md)
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
+- [HyperX Help: the end-user app, help requests and the self-service portal](docs/HELP.md)
 - [Secrets vault for scripts](docs/VAULT.md)
+- [Endpoint file backup](docs/FILE-BACKUP.md)
 - [Roles, permissions and four-eyes approval](docs/ROLES.md)
 - [Remote access: terminal, desktop, files, scripts, recording, consent and Wake-on-LAN](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)

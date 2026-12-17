@@ -21,11 +21,13 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Device commands | device | Command actions (diagnostics, inventories, service and process control, agent updates), patch scans |
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |
+| Help requests | device | Reply to, take, close and open tickets for [help requests](HELP.md) from the devices' users |
 | Approve patches | server-wide | Approve or decline updates, rings, ring membership |
 | Edit scripts | server-wide | Add, change, restore and delete Script Library scripts, add starter scripts, device lists and patching actions (they run scripts). Only an Administrator can save or restore a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
-| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, HyperX RMM updates |
+| File backup | per device | Back up now, restore files to the device, test storage from it, stop a run ([file backup](FILE-BACKUP.md)) |
+| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, file backup storage and plans, HyperX RMM updates |
 
 Seeing pages needs no permission: every role sees every page.
 
