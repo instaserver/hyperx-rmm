@@ -40,6 +40,11 @@ Every notice is **info**, **warning** or **critical**:
 | Scheduled node maintenance did not start (readiness failed) | warning |
 | Node maintenance stopped on an error | critical |
 
+Sentinel incidents about a device first follow the **alert routing** of the device's [policy](POLICIES.md), when
+one sets it: only the policy's channels, and nothing below its lowest severity (a recovery goes where its incident
+went). A policy with no channels shows its devices' incidents without notifying anyone, and devices in an open
+[maintenance window](POLICIES.md#maintenance-windows) raise no incidents at all.
+
 Each channel then applies, in this order:
 
 1. **Send**: everything, warnings and critical, or critical only. Anything below is dropped for this channel.

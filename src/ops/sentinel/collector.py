@@ -32,10 +32,29 @@ def hxalerts_level(key,cfg):
     if not cfg.get('alerts'): return 'critical'
     import hxalerts
     return hxalerts.level(key,cfg['alerts'])
-def active_maintenance(lc,now):
-    # HyperX Ops muted alerts for hosts its lab maintenance orchestrator had taken down on purpose. HyperX RMM has no
-    # such orchestrator yet; Custom Patching Actions will report planned outages here (Phase 3).
-    return set()
+def policy_resolver():
+    # HX POLICIES 1.0: policies (per-device alert thresholds, notification routing) and maintenance windows.
+    try:
+        import hxpolicies
+        return hxpolicies.Resolver()
+    except Exception as e:
+        print('Policies not read:',type(e).__name__); return None
+def active_maintenance(pol,now):
+    # HX POLICIES 1.0: devices in an open maintenance window. Their incidents neither open nor notify.
+    try: return pol.maintenance(now) if pol else set()
+    except Exception as e: print('Maintenance windows not read:',type(e).__name__); return set()
+def host_alerts(pol,h,cfg):
+    # HX POLICIES 1.0: the device's own monitor thresholds; cfg itself when no policy sets any.
+    if not pol: return cfg
+    import hxalerts
+    base=cfg.get('alerts') or hxalerts.load()
+    try: mine=pol.alerts(h,base)
+    except Exception: return cfg
+    return cfg if mine is base else dict(cfg,alerts=mine,heartbeat_seconds=hxalerts.seconds('agent.offline',mine))
+def incident_host(key,known):
+    head,_,rest=str(key).partition(':')
+    if head in ('agent','patch'): return rest
+    return head if head in known else None
 
 def probe(item):
     name,url=item; begin=time.monotonic()
@@ -76,21 +95,23 @@ def advance(con,observations,now):
     for key,subject,lev,msg in changes:con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,key,subject,lev,msg))
     return changes
 
-def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backup=None,netdev=None):
-    obs={};hosts=[]; suppress=active_maintenance(lc,now)
-    def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s)
+def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backup=None,netdev=None,policies=False):
+    pol=policy_resolver() if policies is False else policies
+    obs={};hosts=[]; suppress=active_maintenance(pol,now)
     expected={**cfg['expected'],**registered}
+    def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s or incident_host(key,expected) in suppress)
     add('collector:ops','HyperX RMM telemetry','healthy' if ops.get('fresh') else 'critical','Source fresh' if ops.get('fresh') else 'HyperX RMM telemetry stale or unavailable')
     for h,kind in sorted(expected.items()):
-        r=reports.get(h) or {}; age=now-r.get('received',0); fresh=h in registered and 0<=age<=cfg['heartbeat_seconds'] and -300<=now-r.get('sampled',0)<=cfg['heartbeat_seconds']+300
+        hcfg=host_alerts(pol,h,cfg)  # HX POLICIES 1.0: thresholds from the device's policies
+        r=reports.get(h) or {}; age=now-r.get('received',0); fresh=h in registered and 0<=age<=hcfg['heartbeat_seconds'] and -300<=now-r.get('sampled',0)<=hcfg['heartbeat_seconds']+300
         status='online' if fresh else 'awaiting deployment' if h not in registered else 'offline / stale' if r else 'awaiting heartbeat'
-        lev='healthy' if fresh else (hxalerts_level('agent.offline',cfg) if h in registered else 'unknown'); muted=not fresh and h in suppress
+        lev='healthy' if fresh else (hxalerts_level('agent.offline',hcfg) if h in registered else 'unknown'); muted=h in suppress
         add('agent:'+h,h,lev,status,muted)
         row=dict(name=h,kind=kind,registered=h in registered,status=status,level=lev,maintenance=muted,age=round(age) if r else None,version=r.get('version'),cpu=None,memory=None,disks={},services={},checks={},network={},advanced={})
         if fresh:
             for metric in ('cpu','memory'):
-                v=r.get(metric);row[metric]=v;add(h+':'+metric,h+' '+metric,level(v,cfg,metric),f'{v}% utilization' if v is not None else 'No sample')
-            for mount,v in r.get('disks',{}).items():add(h+':disk:'+mount,h+' '+mount,level(v,cfg,'disk'),f'{v}% filesystem used')
+                v=r.get(metric);row[metric]=v;add(h+':'+metric,h+' '+metric,level(v,hcfg,metric),f'{v}% utilization' if v is not None else 'No sample')
+            for mount,v in r.get('disks',{}).items():add(h+':disk:'+mount,h+' '+mount,level(v,hcfg,'disk'),f'{v}% filesystem used')
             for name,v in r.get('services',{}).items():add(h+':service:'+name,h+' '+name,'healthy' if v=='running' else 'critical' if v=='stopped' else 'unknown',v)
             for name,v in r.get('checks',{}).items():add(h+':check:'+name,h+' '+name,v,v)
             for k in ('disks','services','checks','network','uptime','advanced'):row[k]=r.get(k,{} if k!='uptime' else None)
@@ -256,14 +277,42 @@ def close_removed_netdev(con,netdev,now):
         con.execute("UPDATE incidents SET state='clear',bad=0,good=0,last=? WHERE key=?",(now,r['key']))
         con.execute('INSERT INTO events(ts,key,subject,level,message) VALUES(?,?,?,?,?)',(now,r['key'],r['subject'],'healthy','Closed: device or check removed or paused'))
 
-def notify(changes):
+def route(changes,routing=None):
+    # HX POLICIES 1.0: [(channels or None for every channel, changes)]. A change about a device follows the alert routing
+    # of the device's policies: only their channels, and nothing below their lowest severity (a recovery follows the
+    # channels of its incident). Everything else goes to every channel, as before.
+    import hxnotify
+    out={}
+    for ch in changes:
+        rt=None
+        if routing:
+            try: rt=routing(ch[0])
+            except Exception: rt=None
+        if rt:
+            if ch[2]!='healthy' and hxnotify.rank(ch[2])<hxnotify.rank(rt.get('min_severity','info')): continue
+            key=tuple(rt['channels'])
+        else: key=None
+        out.setdefault(key,[]).append(ch)
+    return [(None if k is None else list(k),v) for k,v in out.items()]
+def notify(changes,routing=None):
     # Optional notification channels (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
     # The notice is as severe as its worst change: a recovery alone is info.
     import hxnotify
-    subject='HyperX Sentinel incident changes'; body='\n'.join(f'{lev.upper()} | {subject} | {message}' for _,subject,lev,message in changes[:30])+'\n'+HXS.OPS_URL+'/#sentinel'
-    levels={lev for _,_,lev,_ in changes}
-    severity='critical' if 'critical' in levels else 'warning' if levels-{'healthy'} else 'info'
-    return hxnotify.send(subject,body,severity=severity)
+    outcomes=[]
+    for channels,batch in route(changes,routing):
+        if channels==[]: outcomes.append(f'{len(batch)} change(s) not notified (policy routing: no channels)'); continue
+        subject='HyperX Sentinel incident changes'; body='\n'.join(f'{lev.upper()} | {subject} | {message}' for _,subject,lev,message in batch[:30])+'\n'+HXS.OPS_URL+'/#sentinel'
+        levels={lev for _,_,lev,_ in batch}
+        severity='critical' if 'critical' in levels else 'warning' if levels-{'healthy'} else 'info'
+        outcomes.append(hxnotify.send(subject,body,severity=severity,only=channels))
+    return '; '.join(outcomes) or 'Nothing to send (policy routing)'
+def policy_routing(pol,known):
+    # HX POLICIES 1.0: incident key -> the alert routing of its device's policies (None: every channel).
+    if not pol: return None
+    def routing(key):
+        h=incident_host(key,known)
+        return pol.routing(h) if h else None
+    return routing
 
 def webhooks(changes,now):
     # HX API ACCESS 1.0.0: incident.opened / incident.changed / incident.resolved for outbound webhooks (hxwebhooks).
@@ -294,11 +343,12 @@ def main():
         try:
             import hxbackup; backup=hxbackup.health(hxbackup.read_status(),now)
         except Exception: backup=('unknown','Self-backup status unavailable')
-        result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes,backup,netdev)
+        pol=policy_resolver()
+        result,changes=build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes,backup,netdev,pol)
     webhooks(changes,now)
     prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
     if changes and cfg.get('notify') is True:
-        try:result['notification']=notify(changes)
+        try:result['notification']=notify(changes,policy_routing(pol,{**cfg['expected'],**registered}))
         except Exception:result['notification']='Notification failed'
     p.atomic(ROOT/'sentinel.json',json.dumps(result,allow_nan=False),0o644)
     try:  # HX POSTURE 1.0: the Posture page (read-only)
