@@ -8,6 +8,9 @@ Lives inside the Remote broker (hxremote-native) and reuses its two existing, al
   * Linux: root SSH with the managed, lease-based trust (same key, pinned host key and options as the terminal,
     without a terminal). The script is copied to a private temporary file and run with a time limit; closing the
     connection stops it and everything it started.
+  * macOS (HX MACOS MANAGEMENT 1.0): a signed one-time script_open ticket. The Mac agent opens one more connection
+    over its enrolled SSH identity and Command hands that stream here; the script is sent with its SHA-256 and runs as
+    root with /bin/bash and a time limit. Closing the stream stops it and everything it started (see MacSession).
   * Windows: the signed one-time shell_open ticket from Remote Native 2.4.0 (agent 1.4.9 or later, PowerShell
     policy). The script runs as NT AUTHORITY\\SYSTEM in a child PowerShell started by script_runner.ps1; when the
     session closes, the agent's job object ends every process it started.
@@ -33,7 +36,8 @@ LOG = logging.getLogger('hyperx-remote')
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 ID = re.compile(r'[0-9a-f]{16}\Z')
 SHELLS = {'powershell': 'PowerShell', 'bash': 'Bash'}
-KIND_SHELL = {'linux': 'bash', 'windows': 'powershell'}
+KIND_SHELL = {'linux': 'bash', 'windows': 'powershell', 'macos': 'bash'}
+KIND_LABEL = {'linux': 'Linux', 'windows': 'Windows', 'macos': 'macOS'}
 MAX_BODY = 64 * 1024; MAX_HOSTS = 100; MAX_GROUP = 200; MAX_SCRIPTS = 500; MAX_GROUPS = 100
 KEEP_HEAD = 32 * 1024; KEEP_TAIL = 96 * 1024; KEEP_RUNS = 500; KEEP_DAYS = 180; DB_LIMIT = 512 * 1024 * 1024
 PER_RUN = 5; GLOBAL = 10; MAX_ACTIVE_RUNS = 3
@@ -271,12 +275,20 @@ class Library:
                 return ('bash', None) if g['trust_ready'](host, now) else (None, 'Linux SSH trust not ready (agent renews it every few minutes)')
             if kind == 'windows' and g['eligible'](host, data, now, 'windows'):
                 return ('powershell', None) if g['agent_shell_ready'](host, data) else (None, 'Needs HyperX agent 1.0.0 or later with PowerShell enabled in HyperX RMM')
+            if kind == 'macos' and g['eligible'](host, data, now, 'macos'):
+                return ('bash', None) if g['mac_script_ready'](host, data) else (None, 'Needs the HyperX agent with its command channel (update the Mac\'s agent), and macOS scripts on in HyperX RMM')
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             pass
         return None, 'Offline or not reporting'
 
-    def route(self, host):
+    def route(self, host, kind=None):
         """Authoritative check right before running, exactly as the terminal does it."""
+        if kind == 'macos':
+            try:
+                data = self.g['read'](self.g['FLEET']); now = time.time()
+                return 'bash' if self.g['eligible'](host, data, now, 'macos') and self.g['mac_script_ready'](host, data) else None
+            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+                return None
         try:
             r = self.g['connection'](host, time.time())
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
@@ -536,7 +548,7 @@ class Library:
             elif kind is None:
                 plan.append((h, None, 'skipped', 'Not in the agent list'))
             elif KIND_SHELL[kind] != s['shell']:
-                plan.append((h, kind, 'skipped', f"{SHELLS[s['shell']]} script; this is a {kind.capitalize()} device"))
+                plan.append((h, kind, 'skipped', f"{SHELLS[s['shell']]} script; this is a {KIND_LABEL[kind]} device"))
             else:
                 shell, why = self.status(h, kind, data, now) if data else (None, 'Device list unavailable')
                 plan.append((h, kind, 'queued', '') if shell else (h, kind, 'skipped', why))
@@ -618,7 +630,7 @@ class Library:
         now = time.time(); data, rows = self.fleet(now)
         kind = {x['name']: x['kind'] for x in rows}.get(host)
         need(kind is not None, host + ' is not in the agent list')
-        need(KIND_SHELL[kind] == s['shell'], f"{SHELLS[s['shell']]} script; {host} is a {kind.capitalize()} device")
+        need(KIND_SHELL[kind] == s['shell'], f"{SHELLS[s['shell']]} script; {host} is a {KIND_LABEL[kind]} device")
         need(host not in self.busy, 'Another script run is using ' + host)
         shell, why = self.status(host, kind, data, now) if data else (None, 'Device list unavailable')
         need(shell, host + ': ' + (why or 'not reachable'))
@@ -733,7 +745,7 @@ class Library:
             audit.start(sid, 'script', host, operator, fake, script=script['name'], run=rid)
         result = {'state': 'error', 'code': None, 'message': '', 'output': b''}
         try:
-            shell = self.route(host)
+            shell = self.route(host, kind)
             body = script['body']
             if shell != script['shell']:
                 result['message'] = 'Device is no longer reachable for ' + SHELLS[script['shell']] + ' (offline, trust expired or policy changed)'
@@ -752,7 +764,9 @@ class Library:
                 del values
             # HX SCRIPT LIBRARY 1.1.0: parameter values as variables in front (checked when the run started).
             body = SP.apply(shell, body, script.get('defs') or [], script.get('values') or {})
-            if shell == 'bash':
+            if kind == 'macos':
+                await self.run_macos(rid, host, body, timeout, operator, cancel, result)
+            elif shell == 'bash':
                 await self.run_linux(rid, host, body, timeout, cancel, result)
             else:
                 await self.run_windows(rid, host, body, timeout, operator, cancel, result)
@@ -842,6 +856,36 @@ class Library:
         else:
             result.update(state='success' if code == 0 else 'failed', code=code)
 
+    # ---- macOS: agent script stream (signed script_open ticket, HX MACOS MANAGEMENT 1.0) ------------------------
+    async def run_macos(self, rid, host, body, timeout, operator, cancel, result):
+        g = self.g; actor = (operator[:40] + ' (script ' + rid[:8] + ')')
+        try:
+            sock = await asyncio.to_thread(g['request_mac_script'], host, actor)
+        except g['AgentShellError'] as e:
+            result.update(state='error', message='Agent refused the script: ' + str(e)[:200]); return
+        sock.setblocking(False)
+        reader, writer = await asyncio.open_connection(sock=sock, limit=1 << 20)
+        session = MacSession(reader, writer, g['frame'])
+
+        def live(out, total):
+            self.update(rid, host, output=keep(out), output_bytes=total)
+        work = asyncio.create_task(session.run(body.encode(), timeout, live)); stop = asyncio.create_task(cancel.wait())
+        try:
+            done, _ = await asyncio.wait({work, stop}, timeout=timeout + 120, return_when=asyncio.FIRST_COMPLETED)
+            if work in done:
+                result.update(work.result())
+            elif stop in done:
+                await session.stop()
+                result.update(state='cancelled', output=bytes(session.out), bytes=session.total, message='Cancelled; the script was stopped on the device')
+            else:
+                result.update(state='timeout', output=bytes(session.out), bytes=session.total, message='No answer from the device within the time limit')
+        except MacError as e:
+            result.update(state='error', output=bytes(session.out), bytes=session.total, message=str(e))
+        finally:
+            stop.cancel(); work.cancel()
+            await asyncio.gather(work, stop, return_exceptions=True)
+            await session.close()
+
     # ---- Windows: agent PowerShell session (signed shell_open ticket) ------------------------------------------
     async def run_windows(self, rid, host, body, timeout, operator, cancel, result):
         g = self.g; actor = (operator[:40] + ' (script ' + rid[:8] + ')')
@@ -867,6 +911,71 @@ class Library:
             stop.cancel(); work.cancel()
             await asyncio.gather(work, stop, return_exceptions=True)
             await session.close()
+
+
+class MacError(Exception):
+    pass
+
+
+class MacSession:
+    """One macOS agent script stream (HX MACOS MANAGEMENT 1.0). Frames are 3 bytes (kind, length) and a payload.
+    Broker: b'HXSCRIPT1\\n', 3 = {"size","timeout","sha256"}, 0 = script bytes, 2 = stop. Agent: 0 = output,
+    4 = {"state","code","message"} once the script ended."""
+    CHUNK = 60000; LIVE = 2
+
+    def __init__(self, reader, writer, frame):
+        self.r = reader; self.w = writer; self.frame = frame; self.out = bytearray(); self.total = 0
+
+    async def read_frame(self):
+        try:
+            head = await self.r.readexactly(3)
+            kind, n = struct.unpack('>BH', head)
+            return kind, await self.r.readexactly(n)
+        except asyncio.IncompleteReadError:
+            raise MacError('The script stream from the device ended early')
+
+    async def run(self, body, timeout, live=None):
+        self.w.write(b'HXSCRIPT1\n' + self.frame(3, json.dumps({'size': len(body), 'timeout': int(timeout), 'sha256': hashlib.sha256(body).hexdigest()}).encode()))
+        for i in range(0, len(body), self.CHUNK):
+            self.w.write(self.frame(0, body[i:i + self.CHUNK]))
+        await self.w.drain()
+        last = 0
+        while True:
+            kind, data = await self.read_frame()
+            if kind == 0:
+                self.total += len(data); self.out.extend(data)
+                if len(self.out) > 4 * (KEEP_HEAD + KEEP_TAIL):
+                    self.out[:] = keep(self.out)
+                if live and time.monotonic() - last > self.LIVE:
+                    last = time.monotonic(); live(self.out, self.total)
+            elif kind == 4:
+                try:
+                    end = json.loads(data)
+                    state, code, message = end['state'], end['code'], str(end.get('message') or '')[:300]
+                except (ValueError, KeyError, TypeError):
+                    raise MacError('Invalid end of script from the device')
+                out = bytes(self.out)
+                if state == 'done' and type(code) is int:
+                    return {'state': 'success' if code == 0 else 'failed', 'code': code, 'message': '', 'output': out, 'bytes': self.total}
+                if state == 'timeout':
+                    return {'state': 'timeout', 'code': None, 'message': f'Stopped after the {max(1, timeout // 60)} min time limit', 'output': out, 'bytes': self.total}
+                if state == 'cancelled':
+                    return {'state': 'cancelled', 'code': None, 'message': 'Stopped on the device', 'output': out, 'bytes': self.total}
+                return {'state': 'error', 'code': None, 'message': 'The device could not run the script: ' + message, 'output': out, 'bytes': self.total}
+            else:
+                raise MacError('Unexpected data from the device')
+
+    async def stop(self):
+        try:
+            self.w.write(self.frame(2)); await asyncio.wait_for(self.w.drain(), 2)
+        except Exception:
+            pass
+
+    async def close(self):
+        try:
+            self.w.close()
+        except Exception:
+            pass
 
 
 ANSI = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[P^_][^\x1b]*\x1b\\|\x1b[@-Z\\-_]|[\x00-\x08\x0b-\x1f\x7f]')

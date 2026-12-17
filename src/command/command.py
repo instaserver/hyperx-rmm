@@ -14,7 +14,7 @@ FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json'); SOCKET='/run/hyp
 HOST=HXS.OPS_HOST; PREFIX='/updates/command/'; PROXY=HXS.PROXY; BIND=HXS.BIND; PORT=8447
 NETS=HXS.ADMIN_NETWORKS
 CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
-ACTIONS={'diagnostics':'Collect system diagnostics','services':'Collect service status','patch_scan':'Request existing patch scan','service_inventory':'List services','process_inventory':'List processes','time_health':'Time synchronization health','agent_status':'Agent component and updater status','agent_logs':'Agent task history / status','force_update':'Request signed agent update','heartbeat_now':'Request fresh heartbeat','service_start':'Start approved service','service_stop':'Stop approved service','service_restart':'Restart approved service','process_stop':'Stop approved Linux process'}
+ACTIONS={'diagnostics':'Collect system diagnostics','services':'Collect service status','patch_scan':'Request existing patch scan','service_inventory':'List services','process_inventory':'List processes','time_health':'Time synchronization health','agent_status':'Agent component and updater status','agent_logs':'Agent task history / status','force_update':'Request signed agent update','heartbeat_now':'Request fresh heartbeat','service_start':'Start approved service','service_stop':'Stop approved service','service_restart':'Restart approved service','process_stop':'Stop approved Linux or macOS process'}
 ID=re.compile(r'[0-9a-f]{32}\Z'); NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 LOCK=threading.RLock(); WAKE=threading.Condition(LOCK); CHANNELS={}; WAITERS={}; SESS={}; FAIL=[]
 RELEASE=pathlib.Path('/var/lib/hyperx-rmm/agent-release/current/release.json')
@@ -81,9 +81,10 @@ def approved_services(host,kind):
 def service_allowed(name,kind):
     if not isinstance(name,str) or not SERVICE_NAME.fullmatch(name):return False
     if kind=='linux' and not name.endswith('.service'):return False
+    if kind=='macos' and re.search(r'(?i)(?:^com\.apple\.|launchd|loginwindow|windowserver|mdm|xprotect|softwareupdate|syspolicy|trustd|tccd)',name):return False  # HX MACOS MANAGEMENT 1.0: launchd labels, never Apple's own
     return not re.search(r'(?i)(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)',name)
 def approved_processes(host,kind):
-    if kind!='linux' or HXS.protected(host):return []
+    if kind not in ('linux','macos') or HXS.protected(host):return []
     try:
         names=read(PROCESS_POLICY).get(host,[])
         return sorted(set(n for n in names if isinstance(n,str) and PROCESS_NAME.fullmatch(n) and service_allowed(n,'windows') and not re.search(r'(?i)(?:init|bash|sh$|python|perl|ruby|node|java|sudo|login|cron|apt|dpkg|qemu|kvm|rsync)',n)))[:40] if isinstance(names,list) else []
@@ -91,6 +92,7 @@ def approved_processes(host,kind):
 def mutation_allowed(host,kind,action):
     if action.startswith('shell_open:'):return kind=='windows' and bool(windows_shell.WIRE.fullmatch(action)) and windows_shell.allowed(host)
     if action.startswith('desktop_open:'):return kind=='windows' and bool(windows_desktop.WIRE.fullmatch(action)) and windows_desktop.allowed(host)
+    if action.startswith('script_open:'):return kind=='macos' and bool(macos_scripts.WIRE.fullmatch(action)) and macos_scripts.allowed(host)  # HX MACOS MANAGEMENT 1.0
     if action.startswith(('patch_install:','patch_reboot:')):return patch_center.allowed(host,kind,action)  # HX PATCH CENTER 1.0.0
     if action.startswith(('sw_install:','sw_remove:','sw_status:')):return software.allowed(host,kind,action)  # HX SOFTWARE 1.0
     if action.startswith('pve_'):return node_maintenance.allowed(host,kind,action)  # HX NODE MAINTENANCE 1.0.0
@@ -153,6 +155,7 @@ def poll(host,kind):
 # back over its enrolled SSH identity and Command hands that stream's descriptor to the broker.
 # HX WINDOWS AGENT DESKTOP 2.5.0: the same relay also carries agent remote desktop streams (desktop_open tickets).
 import windows_shell, windows_desktop
+import macos_scripts  # HX MACOS MANAGEMENT 1.0: Script Library streams from Mac agents (script_open tickets)
 import patch_center  # HX PATCH CENTER 1.0.0
 import api_access  # HX API ACCESS 1.0.0: API tokens, approval requests, webhooks
 import node_maintenance  # HX NODE MAINTENANCE 1.0.0
@@ -163,7 +166,7 @@ import high_availability, hxha  # HX HIGH AVAILABILITY 1.0: fallback servers, ag
 import software  # HX SOFTWARE 1.0: software inventory changes, package library, deployments and app policies
 import file_backup  # HX FILE BACKUP 1.0: endpoint file backup to S3 or Proxmox Backup Server, restore from the device page
 SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
-SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; SOFTWARE_CAPS={}; HANDED=set(); SHELL_WAIT=60
+SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; SCRIPT_CAPS={}; SOFTWARE_CAPS={}; HANDED=set(); SHELL_WAIT=60
 def shell_request(conn,broker_uid):
     token=None
     try:
@@ -173,8 +176,9 @@ def shell_request(conn,broker_uid):
             b=conn.recv(4096);need(b and len(raw)+len(b)<=4096,'Invalid request');raw+=b
         d=json.loads(raw)
         if isinstance(d,dict) and d.get('op')=='consent':consent_request(conn,d);return  # HX REMOTE EXTRAS 1.0.0
-        need(isinstance(d,dict) and set(d)=={'op','host','actor'} and d['op'] in ('open','desktop'),'Invalid request')
+        need(isinstance(d,dict) and set(d)=={'op','host','actor'} and d['op'] in ('open','desktop','script'),'Invalid request')
         host=d['host'];actor=d['actor'];need(isinstance(host,str) and NAME.fullmatch(host),'Invalid host');need(isinstance(actor,str) and 0<len(actor)<=64 and actor.isprintable(),'Invalid operator')
+        if d['op']=='script':mac_script_request(conn,host,actor);return  # HX MACOS MANAGEMENT 1.0
         ident=(host,'windows');desk=d['op']=='desktop';policy=windows_desktop if desk else windows_shell;wire=('desktop_open:' if desk else 'shell_open:')
         with LOCK,db() as c:
             now=time.time();clean(c,now)
@@ -252,12 +256,61 @@ def wake(host,confirm,actor,client):
         WAKE.notify_all()
     hxaudit.record('command','device.wake',actor,client,host,'ok',{'peer':peer,'mac':p['mac'],'network':p['network'],'job':j})
     return {'id':j,'host':host,'peer':peer,'network':p['network'],'mac':p['mac']}
+def mac_script_request(conn,host,actor):
+    """HX MACOS MANAGEMENT 1.0: a signed script_open ticket for a Mac agent; hand its stream to the broker."""
+    token=None
+    try:
+        with LOCK,db() as c:
+            now=time.time();clean(c,now);ident=(host,'macos')
+            need(available(),'Command execution disabled or maintenance/update active')
+            need(registered().get(host)=='macos','Not an enrolled macOS agent')
+            need(macos_scripts.allowed(host),'macOS scripts not enabled for this host on '+HXS.SERVER_NAME)
+            need(channel_ready(host,'macos'),'Agent command channel not connected')
+            need(macos_scripts.agent_version_ok(CHANNEL_VERSIONS.get(ident)) and SCRIPT_CAPS.get(ident) is True,'The agent on this Mac does not take scripts (update it, or scripts are turned off on the Mac)')
+            need(sum(1 for p in SHELL_PENDING.values() if p['host']==host)<2,'Script request already pending')
+            need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
+            token=secrets.token_hex(16);j=secrets.token_hex(16);wire='script_open:'+token
+            c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,'macos',wire,now,now+45,actor+' via Script Library','queued',None,None,None))
+            SHELL_PENDING[token]={'host':host,'kind':'macos','job':j,'action':wire,'expires':now+SHELL_WAIT,'conn':conn,'done':threading.Event()}
+            WAKE.notify_all();done=SHELL_PENDING[token]['done']
+        conn.sendall(json.dumps({'queued':True,'job':j}).encode()+b'\n')
+        if done.wait(SHELL_WAIT):return token
+        with LOCK,db() as c:
+            if SHELL_PENDING.pop(token,None) is None:
+                done.wait(5);return token
+            c.execute("UPDATE jobs SET state='expired',finished=? WHERE id=? AND state='queued'",(time.time(),j))
+        conn.sendall(json.dumps({'error':'Agent did not connect within '+str(SHELL_WAIT)+' seconds'}).encode()+b'\n')
+    except Exception as e:
+        if token:
+            with LOCK:SHELL_PENDING.pop(token,None)
+        try:conn.sendall(json.dumps({'error':str(e)[:200] if isinstance(e,Error) else 'Script request rejected'}).encode()+b'\n')
+        except OSError:pass
+    return token
+# The Remote broker cannot see command channels: Macs whose agent is waiting with scripts on are listed in
+# SHELL_DIR/macos-scripts.json (host -> last contact), readable by the broker's group only.
+MAC_CAPS=SHELL_DIR/'macos-scripts.json'; MAC_SEEN={}; SHELL_GID=None
+def mac_caps_publish(host,capable):
+    try:
+        now=time.time()
+        with LOCK:
+            prev=MAC_SEEN.get(host)
+            if capable:MAC_SEEN[host]=now
+            else:MAC_SEEN.pop(host,None)
+            if capable and prev and now-prev<15:return
+            for h in [h for h,t in MAC_SEEN.items() if now-t>300]:MAC_SEEN.pop(h,None)
+            raw=json.dumps({'hosts':{h:int(t) for h,t in sorted(MAC_SEEN.items())}}).encode()
+            if SHELL_GID is None or not SHELL_DIR.is_dir():return
+            tmp=MAC_CAPS.with_name('.macos-scripts.tmp');tmp.write_bytes(raw);os.chown(tmp,0,SHELL_GID);os.chmod(tmp,0o640);os.replace(tmp,MAC_CAPS)
+    except OSError as e:print('macOS script readiness not published:',type(e).__name__,flush=True)
+def attach_policy(kind,action):
+    if kind=='macos':return macos_scripts if action.startswith('script_open:') else None
+    return windows_desktop if action.startswith('desktop_open:') else windows_shell
 def shell_attach(host,kind,r,request):
-    need(kind=='windows' and isinstance(r,dict) and set(r)=={'mode','host','kind','token','agent_version'} and r['host']==host and r['kind']==kind,'Invalid shell attach')
-    token=r['token'];need(isinstance(token,str) and windows_shell.TOKEN.fullmatch(token) and windows_shell.agent_version_ok(r['agent_version']),'Invalid shell attach')
+    need(kind in ('windows','macos') and isinstance(r,dict) and set(r)=={'mode','host','kind','token','agent_version'} and r['host']==host and r['kind']==kind,'Invalid shell attach')
+    token=r['token'];need(isinstance(token,str) and windows_shell.TOKEN.fullmatch(token) and (macos_scripts if kind=='macos' else windows_shell).agent_version_ok(r['agent_version']),'Invalid shell attach')
     with LOCK,db() as c:
-        p=SHELL_PENDING.get(token)
-        need(p and p['host']==host and time.time()<p['expires'] and (windows_desktop if p['action'].startswith('desktop_open:') else windows_shell).allowed(host) and registered().get(host)==kind,'Shell ticket invalid or expired')
+        p=SHELL_PENDING.get(token);policy=attach_policy(kind,p['action']) if p else None
+        need(p and p['host']==host and p.get('kind','windows')==kind and policy and time.time()<p['expires'] and policy.allowed(host) and registered().get(host)==kind,'Shell ticket invalid or expired')
         # Only an agent that received and accepted the signed ticket can present its token.
         row=c.execute('SELECT state FROM jobs WHERE id=? AND host=? AND kind=? AND action=?',(p['job'],host,kind,p['action'])).fetchone()
         need(row and row['state'] in ('dispatched','running','completed'),'Shell ticket not delivered')
@@ -269,7 +322,8 @@ def shell_attach(host,kind,r,request):
 class ShellServer(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
     daemon_threads=True;request_queue_size=16
 def start_shell_server():
-    broker_uid=BROKER_KEY.stat().st_uid;broker_gid=pwd.getpwuid(broker_uid).pw_gid
+    global SHELL_GID
+    broker_uid=BROKER_KEY.stat().st_uid;broker_gid=pwd.getpwuid(broker_uid).pw_gid;SHELL_GID=broker_gid
     SHELL_DIR.mkdir(mode=0o750,exist_ok=True);os.chown(SHELL_DIR,0,broker_gid);os.chmod(SHELL_DIR,0o750);pathlib.Path(SHELL_SOCKET).unlink(missing_ok=True)
     class H(socketserver.BaseRequestHandler):
         def handle(self):shell_request(self.request,broker_uid)
@@ -371,11 +425,12 @@ class Agent(socketserver.StreamRequestHandler):
         self.request.settimeout(8)
         try:
             pid,uid,gid=struct.unpack('3i',self.request.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12));need(uid==pwd.getpwnam('hxsentinel').pw_uid,'Wrong peer')
-            raw=self.rfile.readline(65537);need(len(raw)<=65536 and raw.endswith(b'\n'),'Invalid request');d=json.loads(raw);host=d['host'];kind=d['kind'];r=d['request'];need(isinstance(host,str) and NAME.fullmatch(host) and kind in ('linux','windows'),'Invalid identity')
+            raw=self.rfile.readline(65537);need(len(raw)<=65536 and raw.endswith(b'\n'),'Invalid request');d=json.loads(raw);host=d['host'];kind=d['kind'];r=d['request'];need(isinstance(host,str) and NAME.fullmatch(host) and kind in ('linux','windows','macos'),'Invalid identity')
             if r.get('mode')=='shell_attach':out=shell_attach(host,kind,r,self.request)
             elif r.get('mode')=='command_poll':out={'job':None} # legacy agents only submit previous results
             elif r.get('mode')=='command_wait':
                 if kind=='windows':SHELL_CAPS[(host,kind)]=r.get('shell_capable') is True;DESKTOP_CAPS[(host,kind)]=r.get('desktop_capable') is True
+                if kind=='macos':SCRIPT_CAPS[(host,kind)]=r.get('script_capable') is True;mac_caps_publish(host,SCRIPT_CAPS[(host,kind)])  # HX MACOS MANAGEMENT 1.0
                 SOFTWARE_CAPS[(host,kind)]=r.get('software_capable') is True  # HX SOFTWARE 1.0: the agent takes sw_* tickets
                 out=wait_job(host,kind,r.get('agent_version'),r.get('watch_updates',True) is True)
                 out['tls']=tls_hint()  # the HyperX RMM URL's certificate, delivered over the authenticated SSH channel

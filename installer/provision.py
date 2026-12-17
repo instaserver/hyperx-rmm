@@ -261,8 +261,10 @@ def keygen():
         pub = ' '.join(broker.with_suffix('.pub').read_text().split()[:2])
         write(policy, json.dumps({'enabled': True, 'public_key': pub}, indent=2) + '\n', 'root', 'hxremote-native', 0o640)
     # Windows shell and remote desktop through the agent: on for every enrolled Windows agent, like the Linux
-    # terminal. hxremote-winshell and hxremote-windesk narrow them to listed hosts or turn them off.
+    # terminal. hxremote-winshell and hxremote-windesk narrow them to listed hosts or turn them off. macOS scripts
+    # through the agent (HX MACOS MANAGEMENT 1.0): on for every enrolled Mac; edit macos-scripts.json to narrow them.
     for name, policy in (('windows-shell.json', {'enabled': True, 'hosts': 'all'}),
+                         ('macos-scripts.json', {'enabled': True, 'hosts': 'all'}),
                          ('windows-desktop.json', {'enabled': True, 'hosts': 'all', 'banner': True, 'files': True,
                                                    'clipboard': True})):
         if not (ETC / 'remote' / name).exists():

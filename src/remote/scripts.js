@@ -3,7 +3,9 @@
 const $=id=>document.getElementById(id);
 const API='scripts/api/';
 let S={scripts:[],groups:[],hosts:[],starter:[],operator:''},cur=null,curGroup=null,runs=[],openRun=null,runTimer=null,dirty=false,versions=[],runDef=null;
-const SHELL={powershell:'PowerShell',bash:'Bash'},KIND={windows:'Windows',linux:'Linux'};
+const SHELL={powershell:'PowerShell',bash:'Bash'},KIND={windows:'Windows',linux:'Linux',macos:'macOS'};
+// HX MACOS MANAGEMENT 1.0: Bash scripts run on Linux and macOS devices.
+function kindsNow(){return shellNow()==='bash'?['linux','macos']:['windows'];}
 const STATE={queued:'Waiting',running:'Running',success:'Success',failed:'Failed',timeout:'Timed out',error:'Could not run',cancelled:'Cancelled',skipped:'Skipped',interrupted:'Cut off'};
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k==='text')e.textContent=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v);}e.append(...kids.filter(x=>x!=null));return e;};
 const when=t=>t?new Date(t*1000).toLocaleString(undefined,{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
@@ -62,23 +64,22 @@ $('s-delete').onclick=async()=>{if(!cur||!confirm(`Delete the script "${cur.name
 function shellNow(){return $('s-shell').value;}
 function renderTargets(){
  const sel=$('r-target'),old=sel.value;sel.replaceChildren(el('option',{value:'',text:'Chosen below'}));
- const kind=shellNow()==='bash'?'linux':'windows';
- sel.append(el('option',{value:'all:'+kind,text:'All '+KIND[kind]}));
+ for(const kind of kindsNow())sel.append(el('option',{value:'all:'+kind,text:'All '+KIND[kind]}));
  for(const g of S.groups)sel.append(el('option',{value:'g:'+g.id,text:g.name+' ('+g.hosts.length+')'}));
  if([...sel.options].some(o=>o.value===old))sel.value=old;}
 function chosen(){return [...$('r-hosts').querySelectorAll('input:checked')].map(i=>i.value);}
 function renderHosts(){
- const box=$('r-hosts'),keep=new Set(chosen()),q=$('r-filter').value.trim().toUpperCase(),kind=shellNow()==='bash'?'linux':'windows',t=$('r-target').value;
- let pre=null;if(t.startsWith('all:'))pre=new Set(S.hosts.filter(h=>h.kind===kind).map(h=>h.name));else if(t.startsWith('g:')){const g=S.groups.find(x=>'g:'+x.id===t);pre=new Set(g?g.hosts:[]);}
+ const box=$('r-hosts'),keep=new Set(chosen()),q=$('r-filter').value.trim().toUpperCase(),kinds=kindsNow(),t=$('r-target').value;
+ let pre=null;if(t.startsWith('all:'))pre=new Set(S.hosts.filter(h=>h.kind===t.slice(4)).map(h=>h.name));else if(t.startsWith('g:')){const g=S.groups.find(x=>'g:'+x.id===t);pre=new Set(g?g.hosts:[]);}
  box.replaceChildren();
- const list=S.hosts.filter(h=>h.kind===kind||(pre&&pre.has(h.name)));
+ const list=S.hosts.filter(h=>kinds.includes(h.kind)||(pre&&pre.has(h.name)));
  const missing=pre?[...pre].filter(n=>!S.hosts.some(h=>h.name===n)):[];
  for(const h of list){const ready=!!h.shell&&h.shell===shellNow()&&!h.busy;const why=h.busy?'Busy with another run':h.shell&&h.shell!==shellNow()?KIND[h.kind]+' device':h.reason;
   const on=pre?pre.has(h.name)&&ready:keep.has(h.name)&&ready;
   const row=el('label',{class:'host'+(ready?'':' off'),hidden:!!(q&&!h.name.includes(q)),title:why||''},el('input',{type:'checkbox',value:h.name,checked:on,disabled:!ready,onchange:()=>{$('r-target').value='';count();}}),el('span',{class:'dot '+(ready?'ok':h.online?'warn':'down')}),el('b',{text:h.name}),el('small',{text:ready?(KIND[h.kind]+(h.version?' · agent '+h.version:'')):why}));
   box.append(row);}
  for(const n of missing)box.append(el('label',{class:'host off'},el('input',{type:'checkbox',disabled:true}),el('span',{class:'dot down'}),el('b',{text:n}),el('small',{text:'Not in the agent list'})));
- if(!list.length&&!missing.length)box.append(el('p',{class:'muted',text:'No '+KIND[kind]+' devices enrolled.'}));
+ if(!list.length&&!missing.length)box.append(el('p',{class:'muted',text:'No '+kinds.map(k=>KIND[k]).join(' or ')+' devices enrolled.'}));
  count();}
 function count(){const n=chosen().length,ok=!!cur&&!dirty&&!S.disabled&&!!runDef;$('r-run').disabled=!ok||!n;
  $('r-count').textContent=n?`${n} device${n===1?'':'s'} selected`:'Select devices';

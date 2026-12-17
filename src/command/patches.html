@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Patch management</title><link rel="stylesheet" href="patches.css?v=1.6.0"><script defer src="patches.js?v=1.6.1"></script><script src="/auth/readonly.js?v=1.0.0" data-app="patches"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Patch management</title><link rel="stylesheet" href="patches.css?v=1.6.0"><script defer src="patches.js?v=1.6.2"></script><script src="/auth/readonly.js?v=1.0.0" data-app="patches"></script></head>
 <body><!-- HX PATCH CENTER 1.6.0 --><main>
-<header><div><div class="eyebrow">HYPERX RMM / REMOTE MANAGEMENT</div><h1>Patch Center <small>1.6.0</small></h1><p>Windows and Linux updates through the HyperX agent: approve, schedule in rings, follow results and restarts.</p></div>
+<header><div><div class="eyebrow">HYPERX RMM / REMOTE MANAGEMENT</div><h1>Patch Center <small>1.6.0</small></h1><p>Windows, Linux and macOS updates through the HyperX agent: approve, schedule in rings, follow results and restarts.</p></div>
 <div class="head-right"><span id="chip-command" class="chip">Checking…</span><span id="chip-scheduler" class="chip">Scheduler</span><span id="chip-snapshot" class="chip">Snapshots</span><button type="button" id="pause" class="secondary">Pause patching</button></div></header>
 <p id="message" role="status"></p>
 <div class="kpis" id="kpis"></div>
@@ -61,14 +61,14 @@
 <label>Restart <select id="install-reboot"><option value="ring">As the host's ring says</option><option value="if_required">Restart if the host needs it (right after installing)</option><option value="never">Never restart (report "restart required")</option></select></label>
 <p class="muted small">A device with a patching action never restarts on its own: when it needs a restart, the action's before-restart steps run first and its after-restart steps once it is back.</p>
 <p class="muted small">A file server with a dependency sequence never restarts on its own: when it needs a restart, its Portainer stacks are stopped first and started again once it is back.</p>
-<p class="muted small">Up to 40 approved, pending updates per Windows host and 100 packages per Linux host (Linux installs exactly the approved package versions). A pre-patch snapshot is taken first when the Proxmox snapshot hook is installed.</p>
+<p class="muted small">Up to 40 approved, pending updates per Windows or macOS host and 100 packages per Linux host (Linux installs exactly the approved package versions; macOS installs exactly the approved Software Update labels). A pre-patch snapshot is taken first when the Proxmox snapshot hook is installed.</p>
 <div class="row end"><button type="button" class="secondary" data-close>Cancel</button><button type="button" id="install-go">Install</button></div></form></dialog>
 <dialog id="action-test-dialog"><form method="dialog"><h2>Test run: <span id="action-test-name"></span></h2>
 <p>Runs the whole action now on one device, restart included: the before-restart steps, then the restart, then the after-restart steps. It runs right away, outside any maintenance window.</p>
 <label>Device <select id="action-test-host"></select></label>
 <p class="muted small">If a before-restart step fails, the device is not restarted. Follow the run under Run history.</p>
 <div class="row end"><button type="button" class="secondary" data-close>Cancel</button><button type="button" id="action-test-go" class="danger">Restart and run the action</button></div></form></dialog>
-<dialog id="reboot-dialog"><form method="dialog"><h2>Restart <span id="reboot-host"></span></h2><p>The host restarts about 10 seconds after the agent receives the request (Windows hosts still on agent 1.7.0 wait 5 minutes).</p>
+<dialog id="reboot-dialog"><form method="dialog"><h2>Restart <span id="reboot-host"></span></h2><p>The host restarts about 10 seconds after the agent receives the request (a Mac after one minute; Windows hosts still on agent 1.7.0 wait 5 minutes).</p>
 <p id="reboot-action" class="note" hidden></p>
 <div class="row end"><button type="button" class="secondary" data-close>Cancel</button><button type="button" id="reboot-go" class="danger">Restart now</button></div></form></dialog>
 </body></html>

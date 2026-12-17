@@ -95,9 +95,11 @@ class Agent(unittest.TestCase):
         self.assertEqual([(t, v, rs) for _, t, v, rs in rows], [('macOS Sequoia 15.2', '15.2', True), ('Safari', '18.2', False)])
         self.assertEqual(self.a['parse_softwareupdate']('Software Update Tool\n\nNo new software available.\n'), [])
 
-    def test_read_only(self):
+    def test_no_shell_and_installs_only_by_label(self):
+        # HX MACOS MANAGEMENT 1.0: softwareupdate installs only a label from the Mac's own scan (test_macos_management).
         src = (ROOT / 'src/agent-release/macos-agent.py').read_text()
-        self.assertNotIn("'--install'", src)
+        self.assertEqual(src.count("'--install'"), 1)
+        self.assertIn("['/usr/sbin/softwareupdate','--install',x['label']]+", src)
         self.assertNotIn('shell=True', src)
         self.assertIn("kind='macos'", src)
         self.assertRegex(src, r"VERSION='\d+\.\d+\.\d+'")
