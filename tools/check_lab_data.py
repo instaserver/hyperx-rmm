@@ -10,7 +10,7 @@ Rules
   2. Host names in the lab's naming scheme: HX- followed by letters and a two-digit number.
   3. A denylist of lab names (domain, stacks, shares, paths), stored only as SHA-256 prefixes so this file does not
      publish them. To add one: python3 tools/check_lab_data.py --hash "name"
-  4. E-mail addresses other than example domains and commit trailers.
+  4. E-mail addresses other than example domains, vCenter's built-in vsphere.local and commit trailers.
 
 Generated output (for example the documentation site) is checked with:  python3 tools/check_lab_data.py --dir _site
 """
@@ -30,7 +30,8 @@ IPV4 = re.compile(r'(?<![\d.])(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(/\d{1,2})?(?!
 LAB_HOST = re.compile(r'\bHX-[A-Z]{2,}[0-9]{2}\b', re.I)
 TOKEN = re.compile(r'[a-z0-9+_-]+(?:[./][a-z0-9+_-]+)*')
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)')
-EMAIL_OK = re.compile(r'(?:^|\.)(?:example\.(?:com|org|net)|anthropic\.com)$', re.I)
+# vsphere.local is the built-in vCenter Single Sign-On domain every vCenter has (user names such as hx-rmm@vsphere.local).
+EMAIL_OK = re.compile(r'(?:^|\.)(?:example\.(?:com|org|net)|anthropic\.com)$|^vsphere\.local$', re.I)
 SKIP_SUFFIX = ('.png', '.ico', '.jpg', '.jpeg', '.gif', '.woff', '.woff2')
 
 
