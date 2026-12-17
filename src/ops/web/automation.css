@@ -23,6 +23,7 @@
 .au-approval{padding:14px 16px;margin:0 0 10px;border-left:3px solid var(--warning)}
 .au-approval-what{font-weight:700;margin-bottom:4px}
 .au-rowact{white-space:nowrap}
+.au-autofix{padding:10px 14px;margin:0 0 10px}
 .au-rowact .button{margin:2px 4px 2px 0;min-height:32px}
 .au-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--border)}
 .au-critical{color:var(--critical);border-color:var(--critical)}

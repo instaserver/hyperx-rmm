@@ -1,9 +1,11 @@
 /* HX AUTOMATION 1.0: Management › Automation (#automation).
  * Workflows: a trigger (incident, metric threshold, device joins a group, schedule, new vulnerability finding),
  * conditions and up to five actions (notify, open an incident, tag, add to a group, read-only check, approval request).
- * Nothing here or in the engine changes a device by itself. An approval request runs only when an administrator clicks
- * Approve: the browser then starts it through the same Script Library, Patch management or Proxmox call as those pages,
- * with this administrator's session, and reports the outcome back.
+ * An approval request runs only when an administrator clicks Approve: the browser then starts it through the same Script
+ * Library, Patch management or Proxmox call as those pages, with this administrator's session, and reports the outcome
+ * back. HX SMART ALERTING 1.0: auto-fix playbooks (restart a service, run a script, clean up temporary files, then check
+ * that the problem is gone) run on the server: after an approval, or at once when the playbook is automatic and an
+ * administrator turned auto-fix on for the server.
  * Data: GET /api/automation (hxautomation.snapshot); changes: POST /api/automation. Read-only users see everything and
  * get no change controls (the server refuses their changes anyway). Change controls carry data-hx-change. */
 (() => {
@@ -25,19 +27,24 @@ function h(tag, attrs, ...kids) {
 const TRIGGERS = {incident: 'A Sentinel incident opens', metric: 'A metric crosses a threshold', device_joined: 'A device joins a group',
  schedule: 'On a schedule', vulnerability: 'A new vulnerability finding'};
 const ACTIONS = {notify: 'Send a notification', incident: 'Open an incident', tag: 'Tag the device', group: 'Add the device to a static group',
- check: 'Run a read-only check', approval: 'Ask an administrator to approve…'};
+ check: 'Run a read-only check', approval: 'Ask an administrator to approve…', playbook: 'Run an auto-fix playbook'};
 const CONDS = {group: 'Device group', tag: 'Device tag', platform: 'Platform', name: 'Device name', severity: 'Severity', time: 'Time of day', weekday: 'Weekday', policy: 'Policy'};
 const COND_OPS = {group: [['in', 'is in'], ['not_in', 'is not in']], tag: [['has', 'has'], ['lacks', 'does not have']], platform: [['is', 'is'], ['is_not', 'is not']],
  name: [['matches', 'matches'], ['not_matches', 'does not match']], severity: [['at_least', 'is at least']], time: [['between', 'is between']], weekday: [['in', 'is one of']], policy: [['in', 'covers the device'], ['not_in', 'does not cover the device']]};
 const APPROVALS = {script: 'Run a Script Library script', patch: 'Install approved updates (Patch management)', snapshot: 'Take a Proxmox snapshot'};
-const DONE = {notify: 'Notification', incident: 'Incident', tag: 'Tag', group: 'Group', check: 'Check', approval: 'Approval request'};
+const DONE = {notify: 'Notification', incident: 'Incident', tag: 'Tag', group: 'Group', check: 'Check', approval: 'Approval request', playbook: 'Auto-fix'};
+const STEPS = {service_restart: 'Restart a service', script: 'Run a Script Library script', disk_cleanup: 'Clean up temporary files', wait: 'Wait'};
+const FIX_STATES = {approval: ['warning', 'waiting for approval'], queued: ['warning', 'queued'], running: ['warning', 'running'], verifying: ['warning', 'checking the result'],
+ ran: ['warning', 'checking the result'], steps_failed: ['critical', 'step failed'], fixed: ['healthy', 'fixed'], done: ['healthy', 'done'], not_fixed: ['critical', 'not fixed'],
+ failed: ['critical', 'failed'], rejected: ['', 'rejected'], expired: ['', 'expired'], cancelled: ['', 'cancelled']};
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SEVERITIES = ['info', 'low', 'medium', 'warning', 'high', 'critical'];
-let S = null, failed = false, loading = null, editing = null, scripts = null, timer = 0;
+let S = null, failed = false, loading = null, editing = null, editingBook = null, scripts = null, timer = 0;
 const ro = () => !S || S.read_only === true || (typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true);
 const when = t => t ? new Date(t * 1000).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}) : '—';
 const groupName = id => ((S && S.groups.find(g => g.id === id)) || {}).name || 'group ' + id;
 const probeName = id => ((S && S.probes.find(p => p.id === id)) || {}).name || 'probe ' + id;
+const bookName = id => (((S && S.playbooks || []).find(b => b.id === id) || {}).definition || {}).name || 'playbook ' + id;
 const localZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
 
 // ------------------------------------------------------------ data
@@ -84,12 +91,19 @@ function triggerText(t, tz) {
  if (t.type === 'vulnerability') return `New ${t.min_level}${t.min_level === 'critical' ? '' : ' or higher'} finding` + (t.kev_only ? ', known exploited only' : '');
  return t.type;
 }
+function stepText(x) {
+ if (x.type === 'service_restart') return `restart ${x.service}`;
+ if (x.type === 'script') return `run “${x.script_name || x.script}”`;
+ if (x.type === 'disk_cleanup') return `clean temporary files older than ${x.days} days`;
+ return `wait ${x.minutes} min`;
+}
 function actionText(a) {
  if (a.type === 'notify') return `Notify (${a.severity})`;
  if (a.type === 'incident') return `Open a ${a.level} incident`;
  if (a.type === 'tag') return `Tag “${a.tag}”`;
  if (a.type === 'group') return `Add to ${groupName(a.group)}`;
  if (a.type === 'check') return a.check === 'probe' ? `Run probe ${probeName(a.probe)}` : 'Check device health';
+ if (a.type === 'playbook') return `Auto-fix: ${bookName(a.playbook)}`;
  return 'Approval: ' + ({script: `script ${a.script_name || a.script}`, patch: 'install updates', snapshot: 'snapshot'}[a.kind]);
 }
 function approvalText(a) {
@@ -97,6 +111,10 @@ function approvalText(a) {
  if (a.kind === 'script') return `Run the script “${p.script_name || p.script}”${p.version ? ' version ' + p.version : ''} on ${a.device} (time limit ${Math.round((p.timeout || 300) / 60)} min)` +
   (p.params && Object.keys(p.params).length ? ' with ' + Object.entries(p.params).map(([k, v]) => `${k} = ${String(v).slice(0, 60)}`).join(', ') : '');
  if (a.kind === 'patch') return `Install the approved pending updates on ${a.device} (restart: ${({never: 'never', if_required: 'if required', ring: 'as its ring says'})[p.reboot] || 'never'})`;
+ if (a.kind === 'playbook') {
+  const f = ((S && S.fixes) || []).find(x => x.id === p.fix), b = ((S && S.playbooks) || []).find(x => x.id === p.playbook);
+  return `Run the auto-fix playbook “${p.playbook_name || bookName(p.playbook)}” on ${a.device}` + (b ? ': ' + b.definition.steps.map(stepText).join(' → ') : '') + (f && f.state !== 'approval' ? ` (${(FIX_STATES[f.state] || ['', f.state])[1]})` : '');
+ }
  return `Take a Proxmox snapshot of ${a.device}`;
 }
 
@@ -131,6 +149,10 @@ async function approve(a, msg, box) {
  let approved;
  try { approved = (await post({action: 'approval_approve', id: a.id})).approval; }
  catch (e) { msg.textContent = e.message; msg.className = 'au-msg au-err'; await load(); return; }
+ if (a.kind === 'playbook') {   // the server runs it (hyperx-rmm-autofix.timer), exactly as the request shows it
+  msg.textContent = 'Approved. The server starts the playbook within a minute; follow it under Auto-fix runs.'; msg.className = 'au-msg au-ok';
+  setTimeout(load, 1500); return;
+ }
  msg.textContent = 'Approved. Starting…';
  let ok = true, text;
  try { text = await execute(approved); } catch (e) { ok = false; text = e.message; }
@@ -158,18 +180,24 @@ function render() {
  if (!root) return;
  if (!S) { root.replaceChildren(h('p', {class: 'muted', text: failed ? 'Automation is unavailable right now.' : 'Loading…'})); if (live) live.textContent = failed ? 'Unavailable' : 'Loading…'; return; }
  if (live) live.textContent = ro() ? 'Read-only' : 'Live';
- if (editing && root.querySelector('#au-editor')) { renderLists(); return; }   // keep a form someone is filling in
+ if ((editing && root.querySelector('#au-editor')) || (editingBook && root.querySelector('#au-book-editor'))) { renderLists(); return; }   // keep a form someone is filling in
  const admin = !ro();
  const on = S.workflows.filter(w => w.enabled).length, open = S.incidents.filter(i => !i.closed).length;
  root.replaceChildren(
   h('div', {class: 'kpis au-kpis'}, kpi('Workflows on', on, `${S.workflows.length} saved`), kpi('Waiting for approval', S.approvals.length, 'Scripts, patches and snapshots'),
    kpi('Open automation incidents', open, 'Also in Sentinel'), kpi('Runs, last 7 days', S.workflows.reduce((n, w) => n + w.runs_7d, 0), 'Every run is in the audit log')),
-  h('p', {class: 'muted', text: 'Workflows notify, open incidents, tag devices, run read-only checks and ask for approval. They never change a device: a script, patch install or snapshot runs only when an administrator approves it here.'}),
+  h('p', {class: 'muted', text: 'Workflows notify, open incidents, tag devices, run read-only checks, ask for approval and start auto-fix playbooks. A script, patch install or snapshot runs only when an administrator approves it here. A playbook runs by itself only when it is automatic and auto-fix is turned on below.'}),
   h('div', {class: 'sectionhead'}, h('h2', {text: 'Waiting for approval'}), h('span', {text: 'Approving starts it with your account, exactly as on its own page'})),
   h('div', {id: 'au-approvals'}),
   h('div', {class: 'sectionhead'}, h('h2', {text: 'Workflows'}), admin ? h('button', {type: 'button', class: 'button', 'data-hx-change': true, text: 'New workflow', onclick: () => edit(null)}) : h('span', {text: ''})),
   h('div', {id: 'au-editor-slot'}),
   h('div', {id: 'au-workflows', class: 'panel'}),
+  h('div', {class: 'sectionhead'}, h('h2', {text: 'Auto-fix playbooks'}), admin ? h('button', {type: 'button', class: 'button', 'data-hx-change': true, text: 'New playbook', onclick: () => editBook(null)}) : h('span', {text: ''})),
+  h('div', {id: 'au-autofix', class: 'panel au-autofix'}),
+  h('div', {id: 'au-book-slot'}),
+  h('div', {id: 'au-books', class: 'panel'}),
+  h('div', {class: 'sectionhead'}, h('h2', {text: 'Auto-fix runs'}), h('span', {text: 'Most recent 100 · steps, the check afterwards and escalation'})),
+  h('div', {id: 'au-fixes', class: 'panel'}),
   h('div', {class: 'sectionhead'}, h('h2', {text: 'Automation incidents'}), h('span', {text: 'Open until an administrator closes them'})),
   h('div', {id: 'au-incidents', class: 'panel'}),
   h('div', {class: 'sectionhead'}, h('h2', {text: 'Run history'}), h('span', {text: 'Most recent 200 · 90-day retention'})),
@@ -201,6 +229,35 @@ function renderLists() {
     h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: 'Edit', onclick: () => edit(w)}),
     confirmButton('Delete', () => act(msg, {action: 'workflow_delete', id: w.id})), msg] : null));
  }), 'No workflows yet.' + (admin ? ' Choose New workflow to add one.' : '')));
+ const af = $('au-autofix'), on = !!(S.autofix && S.autofix.enabled);
+ if (af) {
+  const msg = h('span', {class: 'au-msg', role: 'status'});
+  af.replaceChildren(h('div', {class: 'au-inline'}, h('span', {class: 'au-pill au-' + (on ? 'warning' : 'healthy'), text: on ? 'Auto-fix on' : 'Auto-fix off'}),
+   h('span', {class: 'detail', text: on ? `Automatic playbooks run without asking${S.autofix.by ? ` (turned on by ${String(S.autofix.by).split(' @ ')[0]} ${when(S.autofix.at)})` : ''}. Every run is in the audit log and the Script Library history.`
+    : 'Automatic playbooks ask for approval like any other playbook until auto-fix is turned on.'}),
+   admin ? (on ? h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: 'Turn auto-fix off', onclick: () => act(msg, {action: 'autofix_switch', enabled: false})})
+    : confirmButton('Turn auto-fix on', () => act(msg, {action: 'autofix_switch', enabled: true}))) : null, msg));
+ }
+ const books = $('au-books');
+ if (books) books.replaceChildren(table(['Playbook', 'Steps', 'Then', 'Last 7 days', ''], (S.playbooks || []).map(b => {
+  const d = b.definition, msg = h('span', {class: 'au-msg', role: 'status'});
+  return h('tr', {}, h('td', {}, h('b', {text: d.name}), h('div', {class: 'detail', text: `${d.mode === 'automatic' ? (on ? 'Automatic' : 'Automatic (asks while auto-fix is off)') : 'Asks for approval'} · ${d.platform === 'any' ? 'Windows and Linux' : d.platform === 'windows' ? 'Windows' : 'Linux'} · at most ${d.max_runs}× per device a day`}),
+    d.description ? h('div', {class: 'detail', text: d.description}) : null),
+   h('td', {text: d.steps.map(stepText).join(' → ')}),
+   h('td', {text: (d.verify_minutes ? `Check after ${d.verify_minutes} min` : 'No check') + (d.escalate !== 'off' ? `; if not fixed: ${d.escalate} notice` : '') + (d.escalate_incident ? ' and an incident' : '')}),
+   h('td', {text: `${b.runs_7d} run${b.runs_7d === 1 ? '' : 's'}, ${b.fixed_7d} fixed`}),
+   h('td', {class: 'au-rowact'}, admin ? [h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: 'Edit', onclick: () => editBook(b)}),
+    confirmButton('Delete', () => act(msg, {action: 'playbook_delete', id: b.id})), msg] : null));
+ }), 'No playbooks yet.' + (admin ? ' Choose New playbook, then add “Run an auto-fix playbook” to a workflow.' : '')));
+ const fixes = $('au-fixes');
+ if (fixes) fixes.replaceChildren(table(['Time', 'Playbook', 'Device', 'Why', 'Steps', 'Result', ''], (S.fixes || []).map(f => {
+  const [tone, label] = FIX_STATES[f.state] || ['', f.state], msg = h('span', {class: 'au-msg', role: 'status'});
+  return h('tr', {}, h('td', {text: when(f.created)}), h('td', {}, f.name, h('div', {class: 'detail', text: f.wname ? 'from ' + f.wname : ''})), h('td', {text: f.device}),
+   h('td', {class: 'detail', text: f.reason}),
+   h('td', {}, (f.steps || []).map(x => h('div', {class: 'detail', text: `${x.label}: ${x.state}${x.message ? ' · ' + x.message : ''}`}))),
+   h('td', {}, h('span', {class: 'au-pill' + (tone ? ' au-' + tone : ''), text: label}), f.result ? h('div', {class: 'detail', text: f.result}) : null),
+   h('td', {}, admin && (f.state === 'approval' || f.state === 'queued') ? [h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: 'Cancel', onclick: () => act(msg, {action: 'fix_cancel', id: f.id})}), msg] : null));
+ }), 'No auto-fix runs yet.'));
  const inc = $('au-incidents');
  if (inc) inc.replaceChildren(table(['Level', 'Subject', 'Message', 'Opened', 'Closed', ''], S.incidents.map(i => {
   const msg = h('span', {class: 'au-msg', role: 'status'});
@@ -303,6 +360,9 @@ function actionRow(a, list) {
    const t = h('input', {maxlength: 32, placeholder: 'Tag', value: c.tag || ''}); parts.replaceChildren(field('Tag', t)); row.get = () => ({type: k, tag: t.value});
   } else if (k === 'group') {
    const g = sel(groupOpts(true), c.group); parts.replaceChildren(groupOpts(true).length ? field('Group', g) : h('span', {class: 'au-msg au-err', text: 'No static group yet.'})); row.get = () => ({type: k, group: Number(g.value)});
+  } else if (k === 'playbook') {
+   const books = (S.playbooks || []).map(b => [b.id, `${b.definition.name} (${b.definition.mode === 'automatic' ? 'automatic' : 'asks first'})`]), b = sel(books, c.playbook);
+   parts.replaceChildren(books.length ? field('Playbook', b) : h('span', {class: 'au-msg au-err', text: 'No playbook yet: add one under Auto-fix playbooks.'})); row.get = () => ({type: k, playbook: Number(b.value)});
   } else if (k === 'check') {
    const ch = sel([['device_health', 'Device health (Sentinel)'], ...S.probes.map(p => ['probe:' + p.id, 'Uptime probe: ' + p.name])], c.check === 'probe' ? 'probe:' + c.probe : 'device_health');
    parts.replaceChildren(field('Check', ch)); row.get = () => ch.value === 'device_health' ? {type: k, check: 'device_health'} : {type: k, check: 'probe', probe: ch.value.slice(6)};
@@ -386,11 +446,70 @@ function edit(w) {
   h('div', {class: 'au-inline'}, field('Name', name), field('Description', desc), field('Time zone', tz), h('label', {class: 'au-check'}, enabled, 'On')),
   h('h4', {text: 'Trigger'}), trig,
   h('h4', {}, 'Conditions (optional): ', match, ' these'), conds, addCond,
-  h('h4', {text: 'Actions, in order'}), h('p', {class: 'detail', text: 'Results of a check, an incident or an approval request are added to a later notification. Scripts, patches and snapshots are only requested: an administrator approves each one.'}), acts, addAct,
+  h('h4', {text: 'Actions, in order'}), h('p', {class: 'detail', text: 'Results of a check, an incident, an approval request or a playbook start are added to a later notification. Scripts, patches and snapshots are only requested: an administrator approves each one. A playbook runs by itself only when it is automatic and auto-fix is on.'}), acts, addAct,
   h('div', {class: 'au-inline'}, field('Quiet period per device (minutes)', cool)),
   h('div', {class: 'au-inline au-buttons'}, h('button', {type: 'submit', class: 'button', text: 'Save workflow'}), h('button', {type: 'button', class: 'button secondary', text: 'Test now', onclick: test}),
    h('button', {type: 'button', class: 'button secondary', text: 'Cancel', onclick: close}), msg), out);
  $('au-editor-slot').replaceChildren(form);
+ form.scrollIntoView({block: 'start', behavior: 'smooth'});
+ name.focus();
+}
+
+// ------------------------------------------------------------ playbook editor
+function stepRow(x, list) {
+ const row = h('div', {class: 'au-row'});
+ const type = sel(Object.entries(STEPS), x.type || 'service_restart', {'aria-label': 'Step'});
+ const parts = h('span', {class: 'au-inline'});
+ const draw = async () => {
+  const k = type.value, c = k === x.type ? x : {};
+  if (k === 'service_restart') {
+   const n = h('input', {maxlength: 96, placeholder: 'For example Spooler or nginx', value: c.service || ''});
+   parts.replaceChildren(field('Service', n)); row.get = () => ({type: k, service: n.value.trim()});
+  } else if (k === 'disk_cleanup') {
+   const d = num(c.days || 7, 1, 90);
+   parts.replaceChildren(field('Files older than (days)', d), h('span', {class: 'detail', text: 'Windows: Windows and user temp folders. Linux: /tmp, /var/tmp, old journal and package caches.'}));
+   row.get = () => ({type: k, days: Number(d.value)});
+  } else if (k === 'wait') {
+   const m = num(c.minutes || 2, 1, 10); parts.replaceChildren(field('Minutes', m)); row.get = () => ({type: k, minutes: Number(m.value)});
+  } else {
+   parts.replaceChildren(h('span', {class: 'au-msg', text: 'Loading scripts…'}));
+   const list = await loadScripts();
+   const sc = sel(list.map(s => [s.id, `${s.name} (${s.shell === 'bash' ? 'Bash' : 'PowerShell'})`]), c.script), t = sel([60, 300, 600, 1800, 3600].map(v => [v, v / 60 + ' min']), c.timeout || 300);
+   parts.replaceChildren(list.length ? field('Script', sc) : h('span', {class: 'au-msg au-err', text: 'No Script Library scripts yet.'}), field('Time limit', t));
+   row.get = () => ({type: k, script: sc.value, script_name: (list.find(s => s.id === sc.value) || {}).name || '', timeout: Number(t.value)});
+  }
+ };
+ type.addEventListener('change', draw); draw();
+ row.append(field('Step', type), parts, h('button', {type: 'button', class: 'au-x', 'aria-label': 'Remove step', text: '✕', onclick: () => row.remove()}));
+ return row;
+}
+function editBook(b) {
+ if (ro()) return;
+ editingBook = b ? b.id : 'new';
+ const d = b ? b.definition : {name: '', description: '', mode: 'approval', platform: 'any', steps: [{type: 'service_restart', service: ''}], verify_minutes: 10, max_runs: 3,
+  escalate: 'critical', escalate_incident: true, notify_fixed: false};
+ const name = h('input', {maxlength: 60, value: d.name, placeholder: 'For example Restart the print spooler'}), desc = h('input', {maxlength: 300, value: d.description, placeholder: 'What it fixes (optional)'});
+ const mode = sel([['approval', 'Ask for approval every time'], ['automatic', 'Run automatically (when auto-fix is on)']], d.mode),
+  plat = sel([['any', 'Windows and Linux'], ['windows', 'Windows only'], ['linux', 'Linux only']], d.platform);
+ const steps = h('div', {class: 'au-list'});
+ d.steps.forEach(x => steps.append(stepRow(x, steps)));
+ const addStep = h('button', {type: 'button', class: 'button secondary', text: 'Add step', onclick: () => { if (steps.children.length < S.limits.steps) steps.append(stepRow({type: 'service_restart'}, steps)); }});
+ const verify = num(d.verify_minutes, 0, 120), runs = num(d.max_runs, 1, 10), esc = sel([['critical', 'a critical notice'], ['warning', 'a warning notice'], ['off', 'no notice']], d.escalate);
+ const inc = h('input', {type: 'checkbox', checked: d.escalate_incident || null}), fixedN = h('input', {type: 'checkbox', checked: d.notify_fixed || null});
+ const msg = h('span', {class: 'au-msg', role: 'status'});
+ const collect = () => ({name: name.value, description: desc.value, mode: mode.value, platform: plat.value, steps: [...steps.children].map(r => r.get()),
+  verify_minutes: Number(verify.value), max_runs: Number(runs.value), escalate: esc.value, escalate_incident: inc.checked, notify_fixed: fixedN.checked});
+ const close = () => { editingBook = null; render(); };
+ const form = h('form', {id: 'au-book-editor', class: 'panel au-editor', onsubmit: e => { e.preventDefault(); act(msg, {action: 'playbook_save', id: b ? b.id : undefined, playbook: collect()}, () => { editingBook = null; }); }},
+  h('h3', {text: b ? 'Edit playbook' : 'New auto-fix playbook'}),
+  h('div', {class: 'au-inline'}, field('Name', name), field('Description', desc), field('Runs', mode), field('For', plat)),
+  h('h4', {text: 'Steps, in order'}), h('p', {class: 'detail', text: 'Steps run on the device through the Script Library (operator “Auto-fix: <playbook>”). The first step that fails stops the rest. The agent and SSH services cannot be restarted.'}), steps, addStep,
+  h('h4', {text: 'Afterwards'}),
+  h('div', {class: 'au-inline'}, field('Check that the problem is gone after (minutes, 0 = no check)', verify), field('Runs per device in 24 hours', runs)),
+  h('div', {class: 'au-inline'}, field('If it did not help, send', esc), h('label', {class: 'au-check'}, inc, 'and open an automation incident'), h('label', {class: 'au-check'}, fixedN, 'Send an info notice when it fixed the problem')),
+  h('p', {class: 'detail', text: 'The check looks at what started the workflow: the Sentinel incident must be resolved, or the metric back under its threshold.'}),
+  h('div', {class: 'au-inline au-buttons'}, h('button', {type: 'submit', class: 'button', text: 'Save playbook'}), h('button', {type: 'button', class: 'button secondary', text: 'Cancel', onclick: close}), msg));
+ $('au-book-slot').replaceChildren(form);
  form.scrollIntoView({block: 'start', behavior: 'smooth'});
  name.focus();
 }
