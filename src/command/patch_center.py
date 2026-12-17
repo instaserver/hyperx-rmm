@@ -733,6 +733,32 @@ def summarize(last):
     return ', '.join(parts) + (f' ({last.get("error")})' if last.get('error') else '')
 
 
+# ---------------------------------------------------------------------------------------------- rings from policies
+POLICY_RINGS = {'at': 0, 'rings': {}, 'error': None}; POLICY_EVERY = 60
+
+
+def policy_rings(now=None):
+    """HX POLICIES 1.0: {host: ring} chosen by device policies (hxpolicies), read at most once a minute."""
+    now = time.time() if now is None else now
+    if now - POLICY_RINGS['at'] >= POLICY_EVERY or now < POLICY_RINGS['at']:
+        try:
+            import hxpolicies
+            POLICY_RINGS.update(rings=hxpolicies.Resolver().rings(), error=None)
+        except Exception as e:
+            POLICY_RINGS.update(rings={}, error=type(e).__name__)
+        POLICY_RINGS['at'] = now
+    return POLICY_RINGS['rings']
+
+
+def ring_members(c, now=None):
+    """{host: (ring, source)}: a ring chosen here on Patch Center ('manual') wins over the ring of the device's policies
+    ('policy'). A policy that names a ring Patch Center does not have is ignored."""
+    names = {r['name'] for r in c.execute('SELECT name FROM rings')}
+    out = {h: (r, 'policy') for h, r in policy_rings(now).items() if r in names}
+    out.update({r['host']: (r['ring'], 'manual') for r in c.execute('SELECT host, ring FROM members')})
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- schedule
 def window_of(ring, now):
     """The maintenance window containing `now` (local time on the RMM server) as (key, end), else None."""
@@ -761,13 +787,13 @@ def next_window(ring, now):
 
 def schedule(c, hs, now):
     if setting(c, 'paused', False): return
+    members = ring_members(c, now)
     for ring in rings(c):
         w = window_of(ring, now)
         if not w or w[1] - now < WINDOW_TAIL: continue
         key, end = w
         active = c.execute(f"SELECT count(*) FROM runs WHERE ring=? AND state IN ({','.join('?' * len(ACTIVE))})", (ring['name'], *ACTIVE)).fetchone()[0]
-        for m in c.execute('SELECT host FROM members WHERE ring=? ORDER BY host', (ring['name'],)).fetchall():
-            host = m['host']
+        for host in sorted(h for h, (r, _) in members.items() if r == ring['name']):
             if active >= ring['parallel']: break
             h = hs.get(host)
             if not h or not h['ready']: continue
@@ -890,7 +916,7 @@ def start(cmd, thread=True, path=None):
 
 # ---------------------------------------------------------------------------------------------- web
 def state_view(c, now, scripts=None):
-    hs, fleet_ok = hosts(); members = {r['host']: r['ring'] for r in c.execute('SELECT * FROM members')}
+    hs, fleet_ok = hosts(); sources = ring_members(c, now); members = {h: r for h, (r, _) in sources.items()}
     approvals = {r['id']: dict(r) for r in c.execute('SELECT * FROM approvals')}
     rl = rings(c); rmap = {r['name']: r for r in rl}
     for r in rl:
@@ -907,7 +933,7 @@ def state_view(c, now, scripts=None):
         cat = {r['id']: r for r in c.execute('SELECT id,classification FROM catalog WHERE id IN (%s)' % ','.join('?' * len(pend)), pend)} if pend else {}
         active = c.execute(f"SELECT id,kind,state,created FROM runs WHERE host=? AND state IN ({','.join('?' * len(ACTIVE))}) ORDER BY created DESC LIMIT 1", (name, *ACTIVE)).fetchone()
         last = c.execute(f"SELECT id,kind,state,finished,reboot_needed,error FROM runs WHERE host=? AND state IN ({','.join('?' * len(FINAL))}) ORDER BY finished DESC LIMIT 1", (name, *FINAL)).fetchone()
-        host_rows.append(dict(h, ring=members.get(name), inventory=dict({k: inv.get(k) for k in ('ok', 'scanned', 'total', 'truncated', 'error', 'reboot_pending', 'boot_epoch', 'disabled', 'apps')}, fetched=fetched, updates=pend,
+        host_rows.append(dict(h, ring=members.get(name), ring_source=sources.get(name, (None, None))[1], inventory=dict({k: inv.get(k) for k in ('ok', 'scanned', 'total', 'truncated', 'error', 'reboot_pending', 'boot_epoch', 'disabled', 'apps')}, fetched=fetched, updates=pend,
                               security=sum(1 for u in pend if cat.get(u) and cat[u]['classification'] in ('Security Updates', 'Critical Updates')),
                               approved=sum(1 for u in pend if approvals.get(u, {}).get('state') == 'approved'),
                               ready_now=len(eligible(c, name, ring, now)) if ring else 0) if inv else None,
@@ -925,7 +951,7 @@ def state_view(c, now, scripts=None):
     with C.LOCK: available = C.available()
     return dict(version=VERSION, now=now, tz=time.strftime('%Z', time.localtime(now)), utc_offset=-time.altzone if time.localtime(now).tm_isdst > 0 else -time.timezone,
                 available=available, fleet_ok=fleet_ok, paused=setting(c, 'paused', False), auto_approve=[x for x in setting(c, 'auto_approve', []) if x not in MANUAL], classes=CLASSES, manual=MANUAL,
-                snapshot_hook=hook_ok(), scheduler=dict(LAST_TICK), rings=rl, hosts=host_rows, updates=ups, runs=runs, catalog=titles, patching=actions_view(c, now, scripts),
+                snapshot_hook=hook_ok(), scheduler=dict(LAST_TICK), policy_rings_error=POLICY_RINGS['error'], rings=rl, hosts=host_rows, updates=ups, runs=runs, catalog=titles, patching=actions_view(c, now, scripts),
                 events=[dict(r) for r in c.execute('SELECT * FROM events ORDER BY id DESC LIMIT 60')])
 
 
@@ -1006,8 +1032,8 @@ def api(path, d, actor, now):
                 if hh.get('lifecycle'): skipped.append(f'{h} (Proxmox VE node)'); continue
                 if not hh.get('capable'): skipped.append(f'{h} (needs agent {hh.get("needs", "1.7.0")})'); continue
                 if c.execute(f"SELECT 1 FROM runs WHERE host=? AND state IN ({','.join('?' * len(ACTIVE))})", (h, *ACTIVE)).fetchone(): skipped.append(f'{h} (run in progress)'); continue
-                rname = c.execute('SELECT ring FROM members WHERE host=?', (h,)).fetchone()
-                ring = next((r for r in rings(c) if rname and r['name'] == rname['ring']), None)
+                rname = ring_members(c, now).get(h)
+                ring = next((r for r in rings(c) if rname and r['name'] == rname[0]), None)
                 ups = eligible(c, h, ring, now, ignore_delay=True)
                 if only is not None: ups = [u for u in ups if u in only]
                 if not ups: skipped.append(f'{h} (no approved pending updates)'); continue
