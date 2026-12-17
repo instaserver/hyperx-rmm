@@ -1461,6 +1461,14 @@ def handle(d, peer_uid):
         return NET.unifi_save(d, peer_uid)
     if a == 'net_label':
         return NET.set_label(d, actor)
+    if a == 'manage':
+        return MANAGE.status()
+    if a == 'zfs_candidates':
+        return MANAGE.candidates()
+    if a == 'cluster_plan':
+        return MANAGE.plan(d)
+    if a in MANAGE.ACTIONS:
+        return MANAGE.handle(a, d, actor)
     if a == 'pbs_setup':
         return pbs_setup(d, actor)
     if a == 'pbs_forget':
@@ -1641,6 +1649,7 @@ class _Self:
 GUEST = _load_guest()
 HEALTH = _load_guest('hxpvehealth')  # health checks, ZFS and cluster analysis (read-only)
 NET = _load_guest('hxpvenet')        # networks, VLANs, guest NICs, UniFi cross-check
+MANAGE = _load_guest('hxpvemanage')  # ZFS, VLAN (SDN) changes with the management token; cluster wizards
 
 
 if __name__ == '__main__':
