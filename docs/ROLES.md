@@ -22,7 +22,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |
 | Approve patches | server-wide | Approve or decline updates, rings, ring membership |
-| Edit scripts | server-wide | Add, change and delete Script Library scripts, device lists and patching actions (they run scripts). Only an Administrator can save a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
+| Edit scripts | server-wide | Add, change, restore and delete Script Library scripts, add starter scripts, device lists and patching actions (they run scripts). Only an Administrator can save or restore a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
 | File backup | per device | Back up now, restore files to the device, test storage from it, stop a run ([file backup](FILE-BACKUP.md)) |

@@ -1,0 +1,59 @@
+/* HX ASSET LIFECYCLE 1.0: Protection › Asset lifecycle and the device page's Lifecycle tab. */
+.lc-kpis{margin-bottom:14px}
+.lc-kpi{cursor:pointer}
+.lc-kpi:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lc-kpi .value{font-size:clamp(18px,1.8vw,26px)}
+.lc-kpi[data-level=critical]{box-shadow:inset 3px 0 var(--critical)}
+.lc-kpi[data-level=warning]{box-shadow:inset 3px 0 var(--warning)}
+.lc-kpi[data-level=healthy]{box-shadow:inset 3px 0 var(--healthy)}
+.lc-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--border);margin:6px 0 14px}
+.lc-tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:650;padding:9px 12px;cursor:pointer}
+.lc-tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.lc-controls{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px;align-items:center}
+.lc-controls input,.lc-controls select,.lc-form input,.lc-form select,.lc-form textarea{padding:8px 10px;background:#102535;color:#e1edf5;border:1px solid #36596c;border-radius:6px;min-width:0;font:inherit;font-size:13px}
+.lc-controls input{flex:1;max-width:380px}
+.lc-controls .button:last-child{margin-left:auto}
+.lc-table{width:100%;border-collapse:collapse;min-width:900px}
+.lc-table th{text-align:left;font-size:11px;letter-spacing:.06em;color:var(--muted);padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:bottom}
+.lc-table td{padding:8px;border-bottom:1px solid #1c3446;vertical-align:top;font-size:13px}
+.lc-table td small,.lc-facts small,.lc-lics small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.lc-table tr[data-level=critical] td:first-child{box-shadow:inset 3px 0 var(--critical)}
+.lc-table tr[data-level=warning] td:first-child{box-shadow:inset 3px 0 var(--warning)}
+.lc-dev a{font-weight:700;color:var(--text);text-decoration:none}
+.lc-dev a:hover{text-decoration:underline}
+.lc-dev small{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc-pill{display:inline-flex;align-items:center;font-size:11px;font-weight:650;border-radius:20px;padding:2px 8px;margin-top:3px;border:1px solid #39536a;white-space:nowrap}
+.lc-healthy{color:#7ce5ae;background:#11362c;border-color:#236548}
+.lc-warning{color:#fcd477;background:#382e1e;border-color:#71582c}
+.lc-critical{color:#ff9aac;background:#3b1a24;border-color:#7a3445}
+.lc-unknown{color:#b6c7d6;background:#15283a;border-color:#36506a}
+.lc-small{padding:3px 9px!important;min-height:0!important;font-size:12px!important}
+.lc-edit td{background:#0b1c2b;padding:12px}
+.lc-form{display:grid;gap:10px;border:1px solid #3a8aa0;border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.lc-form h3{margin:0;font-size:14px}
+.lc-form label{display:grid;gap:4px;font-size:12px;font-weight:600;align-content:start}
+.lc-form label small{font-weight:400;color:var(--muted)}
+.lc-form label.lc-check{display:flex;align-items:center;gap:8px;align-self:end;padding-bottom:8px}
+.lc-form textarea{width:100%;resize:vertical}
+.lc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.lc-settings{max-width:980px}
+.lc-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lc-danger{border-color:#9b3c48!important;color:#ffb3b3!important}
+.lc-msg{font-size:12px;color:#70e0b4;font-weight:600}
+.lc-msg.lc-bad{color:#ff9b9b}
+.lc-note{font-size:12px;margin-top:10px}
+.lc-facts{display:grid;grid-template-columns:minmax(130px,max-content) 1fr;gap:8px 16px;margin:4px 0 0}
+.lc-facts dt{color:var(--muted);font-size:12px;font-weight:600}
+.lc-facts dd{margin:0;font-size:13px}
+.lc-facts .lc-pill{margin-left:6px;margin-top:0}
+.lc-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.lc-lics{margin:0;padding-left:18px;display:grid;gap:6px}
+.lc-plan th[scope=row]{font-size:13px;color:var(--text);letter-spacing:0}
+.lc-bar-cell{min-width:180px}
+.lc-bar-cell>span:last-child{margin-left:8px;font-variant-numeric:tabular-nums}
+.lc-track{display:inline-block;width:140px;vertical-align:middle}
+.lc-bar{display:block;height:9px;border-radius:5px;background:#3a8aa0;min-width:2px}
+.lc-bar-over{background:var(--critical)}
+.lc-names{font-size:12px;color:var(--muted);max-width:420px}
+@media (max-width:1300px){.lc-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:700px){.lc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.lc-controls .button:last-child{margin-left:0}.lc-facts{grid-template-columns:1fr}}

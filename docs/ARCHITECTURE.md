@@ -96,6 +96,13 @@ Administration › Reports keeps weekly and monthly report schedules in `/var/li
 dashboard). `hyperx-rmm-reports.timer` (root, every minute) builds the PDF and CSV reports that are due from the
 dashboard's data files and e-mails them through the E-mail notification channel. See [REPORTS.md](REPORTS.md).
 
+## Asset lifecycle
+
+Protection › Asset lifecycle keeps purchase and warranty records, licenses and lifecycle settings in
+`/var/lib/hyperx-rmm/docs/lifecycle.sqlite3` (written by the dashboard, group `hxops-docs`). Hardware age falls back
+to the firmware date agents report in their inventory. The reports timer also sends at most one expiry reminder a
+day. See [LIFECYCLE.md](LIFECYCLE.md).
+
 ## High availability
 
 A warm standby (a second install that never finishes setup) pulls the newest self-backup every hour as `hxstandby`
