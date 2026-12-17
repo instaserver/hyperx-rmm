@@ -37,6 +37,7 @@ Merged into `main`. Everything here is in 1.5.0-Build006 or an earlier release.
 | | Proxmox management: ZFS pools, VLAN networks and cluster wizards with four-eyes approval | #54 |
 | | Read-only VMware vSphere (vCenter), Hyper-V hosts and Microsoft 365 tenant health | #43, #55, #57 |
 | | macOS agent (read only): heartbeat, posture, inventory and update scan | #58 |
+| | App catalog: third-party applications updated automatically, per application, through Patch Center rings | |
 | F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
 | F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
 | F4 | Device groups, tags and custom fields | #5 |

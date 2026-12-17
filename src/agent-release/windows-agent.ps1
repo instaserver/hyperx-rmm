@@ -489,7 +489,7 @@ function Get-HxPatchInventory {
     $inv=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
     $out.available=$true;$out.ok=[bool]$inv.ok;$out.scanned=[long]$inv.scanned;$out.total=[int]$inv.total;$out.truncated=[bool]$inv.truncated;$out.error=[string]$inv.error;$out.updates=@($inv.updates|Select-Object -First $script:HxPatchMaxRows)
     try{$a=Get-Content -LiteralPath (Join-Path $base 'app-inventory.json') -Raw -ErrorAction Stop|ConvertFrom-Json;$out.apps=@{scanned=[long]$a.scanned;sources=@{winget=[bool]$a.sources.winget};error=[string]$a.error;total=[int]$a.total}}catch{}
-    $out.updates+=@(Get-HxAppSaved|Select-Object -First $script:HxAppMax|ForEach-Object{@{i=[string]$_.i;k='';t=(ConvertTo-HxAscii ([string]$_.t) 110);c='Applications';s='';m=0;r=0;d=0;p=0;src='winget'}})
+    $out.updates+=@(Get-HxAppSaved|Select-Object -First $script:HxAppMax|ForEach-Object{@{i=[string]$_.i;k='';t=(ConvertTo-HxAscii ([string]$_.t) 110);c='Applications';s='';m=0;r=0;d=0;p=0;src='winget';app=[string]$_.pkg;v=(ConvertTo-HxAscii ([string]$_.version) 60)}})  # app, v: HX APP CATALOG 1.0
     return $out
 }
 function Get-HxPatchStatus {

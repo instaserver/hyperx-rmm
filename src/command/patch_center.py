@@ -1,4 +1,4 @@
-"""HyperX Patch Center 1.6.0: Windows and Linux patch management inside HyperX Command.
+"""HyperX Patch Center 1.7.0: Windows and Linux patch management inside HyperX Command.
 
 Approve updates, group hosts into rings with maintenance windows, install through the unified agent (Windows: native
 Windows Update Agent, agent 1.7.0+; Linux: APT with exact package versions, agent 1.8.0+) and follow results and restarts.
@@ -17,15 +17,16 @@ steps) and the same rule: if a before step fails, the device is not restarted.
 
 Third-party applications (classification "Applications"): Windows agents list winget updates (Microsoft.WinGet.Client
 module), Linux agents Flatpak (system installation) and Snap updates, next to the OS updates of the same scan. They use
-the same approvals, rings and install tickets, are never auto-approved, and the agent installs exactly the approved
-version, commit or revision.
+the same approvals, rings and install tickets, and the agent installs exactly the approved version, commit or revision.
+The classification auto-approval never covers them. The App catalog (app_catalog.py, 1.7.0) does, one application at a
+time: approve by hand (the default), update automatically after a wait, or keep the installed version.
 """
 import hxsettings as HXS, hxnotify
-import patching_actions as PA, integrations as INT
+import patching_actions as PA, integrations as INT, app_catalog as AC
 import json, urllib.parse, os, pathlib, re, secrets, sqlite3, stat, subprocess, sys, threading, time, traceback
 from contextlib import contextmanager
 
-VERSION = '1.6.0'; MARK = 'HX PATCH CENTER 1.6.0'
+VERSION = '1.7.0'; MARK = 'HX PATCH CENTER 1.7.0'
 MIN_AGENT = {'windows': (1, 0, 0), 'linux': (1, 0, 0)}; MAX_UPDATES = 40; MAX_LINUX = 100; KINDS = ('windows', 'linux'); MAX_RINGS = 8; MAX_HOSTS = 500
 # HyperX Ops matched its lab Proxmox nodes by name here. HyperX RMM agents refuse patch actions on Proxmox VE themselves.
 LIFECYCLE_HOSTS = re.compile(r'(?!)')
@@ -37,8 +38,8 @@ TICK = 15; STATUS_EVERY = 30; REBOOT_STATUS_EVERY = 10; STATUS_LOST = 30; SCAN_E
 RUN_TIMEOUT = 6 * 3600; REBOOT_TIMEOUT = 45 * 60; START_TIMEOUT = 10 * 60; WINDOW_TAIL = 20 * 60
 ACTOR = 'Patch Center'
 CLASSES = ('Security Updates', 'Critical Updates', 'Definition Updates', 'Update Rollups', 'Updates', 'Service Packs', 'Feature Packs', 'Tools', 'Upgrades', 'Applications')
-MANUAL = ('Upgrades', 'Applications')  # never auto-approved: feature upgrades and third-party applications
-APP_SOURCES = ('winget', 'flatpak', 'snap'); MAX_ROWS = 250
+MANUAL = ('Upgrades', 'Applications')  # never auto-approved by classification; applications follow the App catalog
+APP_SOURCES = ('winget', 'flatpak', 'snap'); MAX_ROWS = 250; APP_VERSION = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+~:-]{0,59}\Z')
 DEFAULT_RINGS = [  # Schedules start off: nothing installs until an administrator turns a ring's window on.
     dict(name='Pilot', position=1, delay_days=0, schedule=0, days=[2], start='20:00', hours=4, reboot='if_required', parallel=5),
     dict(name='Broad', position=2, delay_days=3, schedule=0, days=[5], start='22:00', hours=6, reboot='if_required', parallel=10),
@@ -97,7 +98,10 @@ CREATE TABLE IF NOT EXISTS action_runs(id TEXT PRIMARY KEY,action TEXT,name TEXT
   steps TEXT,vars TEXT,meta TEXT,error TEXT,attention INTEGER DEFAULT 0,notified TEXT);
 CREATE INDEX IF NOT EXISTS action_runs_host ON action_runs(host,created);''')
         if 'deps' not in [r['name'] for r in c.execute('PRAGMA table_info(runs)')]: c.execute('ALTER TABLE runs ADD COLUMN deps TEXT')
-        if 'source' not in [r['name'] for r in c.execute('PRAGMA table_info(catalog)')]: c.execute("ALTER TABLE catalog ADD COLUMN source TEXT DEFAULT ''")
+        cols = [r['name'] for r in c.execute('PRAGMA table_info(catalog)')]
+        if 'source' not in cols: c.execute("ALTER TABLE catalog ADD COLUMN source TEXT DEFAULT ''")
+        if 'app' not in cols: c.execute("ALTER TABLE catalog ADD COLUMN app TEXT DEFAULT ''"); c.execute("ALTER TABLE catalog ADD COLUMN version TEXT DEFAULT ''")
+        AC.setup(c)
         if not c.execute('SELECT 1 FROM rings').fetchone():
             for r in DEFAULT_RINGS: save_ring(c, r)
         if c.execute("SELECT 1 FROM settings WHERE key='auto_approve'").fetchone() is None:
@@ -195,8 +199,14 @@ def normalize_inventory(d):
         need(isinstance(u, dict), 'Invalid update row'); i = u.get('i'); need(isinstance(i, str) and HEX.fullmatch(i), 'Invalid update id')
         k = u.get('k') or ''; need(isinstance(k, str) and KB.fullmatch(k), 'Invalid KB')
         src = u.get('src') or ''; need(src == '' or src in APP_SOURCES, 'Invalid update source')
+        # Agents with HX APP CATALOG 1.0 name the package (winget ID, Flatpak application ID, Snap name) and the target version,
+        # so the App catalog can tell which application an update belongs to. Older agents leave them out.
+        # A value that does not look like a package ID or a version is left out, not refused: the update still lists.
+        app = u.get('app') if src and isinstance(u.get('app'), str) and AC.ID[src].fullmatch(u['app']) else ''
+        ver = u.get('v') if app and isinstance(u.get('v'), str) and APP_VERSION.fullmatch(u['v']) else ''
         rows.append(dict(id=i, kb=k, title=_text(u.get('t') or '(untitled update)', 120), source=src,
                          classification='Applications' if src else _text(u.get('c') or 'Other', 40), severity=_text(u.get('s') or '', 16),
+                         app=app, version=ver,
                          size=float(_num(u.get('m') or 0, 0, 1e6)), reboot=int(_num(u.get('r') or 0, 0, 2)), downloaded=bool(u.get('d')), published=int(_num(u.get('p') or 0, 0, 2**40))))
     boot = d.get('boot_epoch'); apps = d.get('apps') if isinstance(d.get('apps'), dict) else {}
     srcs = apps.get('sources') if isinstance(apps.get('sources'), dict) else {}
@@ -210,14 +220,27 @@ def store_inventory(c, host, inv, now):
     auto = set(setting(c, 'auto_approve', [])) - set(MANUAL); new = []
     for u in inv['updates']:
         known = c.execute('SELECT 1 FROM catalog WHERE id=?', (u['id'],)).fetchone()
-        c.execute('INSERT INTO catalog(id,kb,title,classification,severity,size,reboot,published,first_seen,last_seen,source) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kb=excluded.kb,title=excluded.title,classification=excluded.classification,severity=excluded.severity,size=excluded.size,reboot=excluded.reboot,published=excluded.published,last_seen=excluded.last_seen,source=excluded.source',
-                  (u['id'], u['kb'], u['title'], u['classification'], u['severity'], u['size'], u['reboot'], u['published'], now, now, u['source']))
+        c.execute('INSERT INTO catalog(id,kb,title,classification,severity,size,reboot,published,first_seen,last_seen,source,app,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kb=excluded.kb,title=excluded.title,classification=excluded.classification,severity=excluded.severity,size=excluded.size,reboot=excluded.reboot,published=excluded.published,last_seen=excluded.last_seen,source=excluded.source,'
+                  "app=CASE WHEN excluded.app<>'' THEN excluded.app ELSE catalog.app END,version=CASE WHEN excluded.version<>'' THEN excluded.version ELSE catalog.version END",
+                  (u['id'], u['kb'], u['title'], u['classification'], u['severity'], u['size'], u['reboot'], u['published'], now, now, u['source'], u.get('app', ''), u.get('version', '')))
         if u['classification'] in auto and not u['source'] and not c.execute('SELECT 1 FROM approvals WHERE id=?', (u['id'],)).fetchone():
             c.execute('INSERT INTO approvals VALUES(?,?,?,?)', (u['id'], 'approved', now, 'auto-approval rule'))
         elif not known and not c.execute('SELECT 1 FROM approvals WHERE id=?', (u['id'],)).fetchone():
             new.append(u)
     c.execute('INSERT OR REPLACE INTO inventory VALUES(?,?,?)', (host, now, json.dumps(dict(inv, updates=[u['id'] for u in inv['updates']]))))
+    apps = [u for u in inv['updates'] if u['source']]
+    if apps:
+        app_rules(c, now, [u['id'] for u in apps])
+        ruled = AC.decided_by_rule(c, apps); new = [u for u in new if u['id'] not in ruled]  # the App catalog decides these: nobody is asked
     if new: announce_new(host, new)
+
+
+def app_rules(c, now, ids=None):
+    """App catalog: approve (update automatically, after the wait) or decline (keep the installed version) the
+    application updates nobody decided yet, and say so in the log."""
+    for e, state, rows in AC.apply(c, now, ids):
+        names = [(r['app'] or r['title'][:40]) + (' ' + r['version'] if r['version'] else '') for r in rows]
+        event(c, AC.actor_for(e), None, ('Approved: ' if state == 'approved' else 'Declined (keep the installed version): ') + ', '.join(names[:8]) + (f' (+{len(names) - 8} more)' if len(names) > 8 else ''))
 
 
 def announce_new(host, new):
@@ -839,6 +862,7 @@ def tick(now=None):
             if row and row['state'] in ('queued', 'dispatched', 'running'): continue
             c.execute('DELETE FROM pcjobs WHERE job=?', (job['job'],))
             handle_job(c, job, row, now)
+        app_rules(c, now)  # an update that waited its days is approved before the schedule looks at it
         hs, fleet_ok = hosts()
         for run in c.execute(f"SELECT * FROM runs WHERE state IN ({','.join('?' * len(ACTIVE))}) ORDER BY created", ACTIVE).fetchall():
             advance(c, run, hs, now)
@@ -943,6 +967,8 @@ def state_view(c, now, scripts=None):
     if needed:
         for r in c.execute('SELECT * FROM catalog WHERE id IN (%s)' % ','.join('?' * len(needed)), list(needed)):
             a = approvals.get(r['id']); ups.append(dict(r, hosts=sorted(needed[r['id']]), approval=a['state'] if a else 'unreviewed', approved_at=a['at'] if a else None, approved_by=a['actor'] if a else None))
+    apps = AC.view(c, needed, members, rmap, approvals, now); keys = {u['id']: a['key'] for a in apps['apps'] for u in a['updates']}
+    for u in ups: u['app_key'] = keys.get(u['id'])
     ups.sort(key=lambda u: (CLASSES.index(u['classification']) if u['classification'] in CLASSES else 99, -u['published'], u['title']))
     runs = [dict(r, updates=json.loads(r['updates'] or '[]'), status=json.loads(r['status']) if r['status'] else None, deps=deps_of(r)) for r in c.execute('SELECT * FROM runs ORDER BY created DESC LIMIT 150')]
     titles = {}
@@ -951,7 +977,7 @@ def state_view(c, now, scripts=None):
     with C.LOCK: available = C.available()
     return dict(version=VERSION, now=now, tz=time.strftime('%Z', time.localtime(now)), utc_offset=-time.altzone if time.localtime(now).tm_isdst > 0 else -time.timezone,
                 available=available, fleet_ok=fleet_ok, paused=setting(c, 'paused', False), auto_approve=[x for x in setting(c, 'auto_approve', []) if x not in MANUAL], classes=CLASSES, manual=MANUAL,
-                snapshot_hook=hook_ok(), scheduler=dict(LAST_TICK), policy_rings_error=POLICY_RINGS['error'], rings=rl, hosts=host_rows, updates=ups, runs=runs, catalog=titles, patching=actions_view(c, now, scripts),
+                snapshot_hook=hook_ok(), scheduler=dict(LAST_TICK), policy_rings_error=POLICY_RINGS['error'], rings=rl, hosts=host_rows, updates=ups, runs=runs, catalog=titles, patching=actions_view(c, now, scripts), app_catalog=apps,
                 events=[dict(r) for r in c.execute('SELECT * FROM events ORDER BY id DESC LIMIT 60')])
 
 
@@ -1056,6 +1082,10 @@ def api(path, d, actor, now):
             finish(c, run, 'canceled', 'canceled by ' + actor)  # stacks stopped for this run are started again first
         elif path in ('action', 'action_delete', 'action_test', 'action_retry', 'action_resolve'):
             return action_api(c, path, d, actor, now)
+        elif path in ('app_rule', 'app_rules', 'app_custom', 'app_custom_delete'):
+            try: out = AC.api(c, path, d, actor, now, event)
+            except AC.Invalid as e: raise Error(str(e))
+            app_rules(c, now); kick(); return out
         else:
             raise Error('Unknown route')
         return dict(ok=True)
