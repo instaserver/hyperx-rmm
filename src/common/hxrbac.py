@@ -48,7 +48,7 @@ PERMISSIONS = {
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
     'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
-    'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, backups, enrollment, networks and HyperX RMM updates'),
+    'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
 APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
@@ -387,6 +387,7 @@ def classify(service, path, body=None, query=None):
             return 'settings', []
         if path.startswith('/api/reports'):   # report schedules e-mail data about every device: Settings, like notifications
             return 'settings', []
+<<<<<<< HEAD
         if path.startswith('/api/help'):   # HX HELP 1.0.0: answering a request acts on its device; the app's settings are server-wide
             if body.get('action') == 'settings':
                 return 'settings', []
@@ -396,6 +397,10 @@ def classify(service, path, body=None, query=None):
             except Exception:
                 h = None
             return 'helpdesk', [h] if h else []
+=======
+        if path.startswith('/api/policies'):   # policies and maintenance windows change alerting for many devices: Settings
+            return 'settings', []
+>>>>>>> origin/main
         return 'settings', []
     if service == 'identity':
         return 'admin', []

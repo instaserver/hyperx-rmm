@@ -519,11 +519,12 @@ def held_counts(state=None):
 
 # ---------------------------------------------------------------------------------------------- send
 
-def send(subject, body, cfg=None, opener=None, severity='warning', now=None, state=None):
-    """Send a notice on every enabled channel, following each channel's routing. Never raises."""
+def send(subject, body, cfg=None, opener=None, severity='warning', now=None, state=None, only=None):
+    """Send a notice on every enabled channel, following each channel's routing. Never raises.
+    only: limit it to these channels (the alert routing of a policy, hxpolicies); None means every channel."""
     try:
-        cfg = load() if cfg is None else cfg; names = enabled(cfg)
-        if not names: return 'No notification channels configured'
+        cfg = load() if cfg is None else cfg; names = [n for n in enabled(cfg) if only is None or n in only]
+        if not names: return 'No notification channels configured' if only is None else 'None of the policy\'s channels is on'
         m = _message(subject, body, severity, now=now); when = local(m['time'], cfg); outcomes = []; hold = []
         for name in names:
             c = channel(cfg, name); what = decide(c, m['severity'], when)

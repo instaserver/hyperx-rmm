@@ -536,8 +536,14 @@ def automation_view(read_only):
         import hxprobes
         out['probes']=[{'id':x['id'],'name':x['name']} for x in hxprobes.load().get('probes',[])]
     except Exception: out['probes']=[]
+    try: out['policies']=[{'id':p['id'],'name':p['name']} for p in __import__('hxpolicies').read()[0]] # HX POLICIES 1.0
+    except Exception: out['policies']=[]
     out['read_only']=read_only
     return out
+# HX POLICIES 1.0: policies (monitors, patch ring, alert routing per client, site or group) and maintenance windows
+# (src/common/hxpolicies.py). Sentinel, Patch Center and the automation engine read them.
+FILES['/policies.js']=('policies.js','application/javascript; charset=utf-8')
+FILES['/policies.css']=('policies.css','text/css; charset=utf-8')
 # HX POSTURE 1.0: security posture page.
 FILES['/posture.js']=('posture.js','application/javascript; charset=utf-8')
 FILES['/posture.css']=('posture.css','text/css; charset=utf-8')
@@ -660,6 +666,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try: r=hxreports.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxreports.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Report schedules unavailable; see the hyperx-rmm-ops journal'},503); return
+    def policies_post(self,actor):
+        # HX POLICIES 1.0: the Settings permission (hxrbac). Same-origin JSON only (the custom header cannot be sent cross-site).
+        import hxpolicies
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Policies')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=65536
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the policies action
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxpolicies.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxpolicies.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Policies store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def automation_post(self,actor):
         # HX AUTOMATION 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
         import hxautomation
@@ -754,6 +773,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/clients': self.clients_post(actor); return # HX CLIENTS 1.0
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
+        if self.path=='/api/policies': self.policies_post(actor); return # HX POLICIES 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
         if self.path=='/api/help': self.help_post(actor); return # HX HELP 1.0.0
         self.send_error(404)
@@ -799,6 +819,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_response(200); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(raw))); self.send_header('Content-Disposition','attachment; filename="%s"'%re.sub(r'[^A-Za-z0-9._-]','',name)); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Security-Policy',"default-src 'none'; sandbox"); self.end_headers(); self.wfile.write(raw); return
             elif u.path=='/api/automation': # HX AUTOMATION 1.0
                 raw=json.dumps(automation_view(local or not __import__('hxrbac').can(ops_identity(self.headers),'settings')),allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/policies': # HX POLICIES 1.0: everyone who sees every client reads them; changes need Settings
+                import hxpolicies
+                raw=json.dumps({**hxpolicies.snapshot(),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'settings')},allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/docs/file': # HX DEVICE DOCS 1.0.0
                 self.docs_file(u); return
             elif u.path in ('/api/docs','/api/docs/counts'): # HX DEVICE DOCS 1.0.0: Read-only users read documentation too
@@ -849,7 +872,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path in FILES:
                 f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
             else: self.send_error(404); return
-            if not view.all and mime.startswith('application/json') and u.path!='/api/clients':
+            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies'): # HX POLICIES 1.0: server-wide settings, not device data
                 raw=json.dumps(hxclients.restrict(json.loads(raw),view,CLIENT_KINDS.get(u.path)),allow_nan=False).encode()
         except (ValueError,TypeError): self.send_error(400 if u.path in ('/api/history','/api/device-history') else 503); return
         except Exception: self.send_error(503); return
