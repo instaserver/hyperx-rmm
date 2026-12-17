@@ -712,6 +712,7 @@ class Target:
         self.block = bool(st and stat.S_ISBLK(st.st_mode))
         self.fresh = st is None or (not self.block and st.st_size == 0)
         need(st is None or self.block or stat.S_ISREG(st.st_mode), '%s is neither a disk nor a file' % path)
+        need(not self.block or os.geteuid() == 0, 'Run the recovery kit as root to write a disk (sudo python3 ...)')
         flags = os.O_RDWR | os.O_CLOEXEC | (0 if self.block else os.O_CREAT)
         self.fd = os.open(path, flags, 0o600)
         if self.block:
@@ -874,7 +875,6 @@ def kit_main(kit, argv, env=os.environ, ask=input, secret_ask=getpass.getpass):
     if a.help or rest:
         print(KIT_HELP % {'prog': os.path.basename(sys.argv[0] or 'hx-recovery.py'), 'host': kit['host']}); return 0 if a.help else 2
     try:
-        need(os.geteuid() == 0 or a.list or a.verify, 'Run the recovery kit as root (sudo python3 ...)')
         need(os.path.exists('/usr/bin/openssl'), 'openssl is not installed on this live system')
         t = kit['target']
         say('HyperX RMM recovery kit for %s · storage %s at %s' % (kit['host'], t['bucket'], t.get('endpoint') or 'Amazon S3'))

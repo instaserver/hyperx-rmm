@@ -15,7 +15,6 @@ import file_backup as FB
 
 SEC = 512
 PW = 'a long passphrase'
-ROOT = os.geteuid() == 0
 PWSH = shutil.which('pwsh') or ('/opt/pwsh/pwsh' if os.path.exists('/opt/pwsh/pwsh') else None)
 
 
@@ -131,6 +130,7 @@ class Device(unittest.TestCase):
         self.assertEqual(self.kit(r, '--disk', '0=%s' % small, '--yes'), 0)
         self.assertEqual(small.stat().st_size, 64 << 20)
         with mock.patch('os.stat', return_value=mock.Mock(st_mode=0o60600)), mock.patch('os.open', return_value=99), \
+                mock.patch('os.geteuid', return_value=0), \
                 mock.patch('os.lseek', return_value=32 << 20), self.assertRaisesRegex(F.Fail, 'this image needs at least'):
             I.Target('/dev/sdz', I.needed(r['manifest']['disks'][0]), SEC)
 
@@ -467,11 +467,8 @@ class Server(unittest.TestCase):
         out = d / 'restored.raw'
         env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'HXIMG_S3_SECRET': fake.secret, 'HXIMG_PASSPHRASE': PW}
         r = subprocess.run([sys.executable, '-I', str(kit), '--disk', '0=%s' % out, '--yes'], capture_output=True, text=True, env=env, timeout=120)
-        if ROOT:
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertEqual(pathlib.Path(src).read_bytes(), out.read_bytes())
-        else:
-            self.assertIn('as root', r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)          # a disk image file needs no root
+        self.assertEqual(pathlib.Path(src).read_bytes(), out.read_bytes())
         v = subprocess.run([sys.executable, '-I', str(kit), '--verify'], capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(v.returncode, 0, v.stdout + v.stderr)
 
