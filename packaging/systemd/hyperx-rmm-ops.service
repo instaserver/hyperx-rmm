@@ -3,7 +3,7 @@ Description=HyperX RMM web dashboard
 After=network-online.target
 Wants=network-online.target
 [Service]
-SupplementaryGroups=hxops-session hxops-proxmox hxaudit hxops-groups hxops-reports hxops-automation hxops-docs
+SupplementaryGroups=hxops-session hxops-proxmox hxaudit hxops-groups hxops-reports hxops-automation hxops-docs hxops-help
 # Address, proxy and Ops host name come from /etc/hyperx-rmm/rmm.json (hxsettings).
 ExecStart=/usr/bin/python3 /opt/hyperx-rmm/ops/ops4.py serve --port 61211
 DynamicUser=yes
@@ -18,6 +18,8 @@ InaccessiblePaths=-/etc/hyperx-rmm/ops
 ReadWritePaths=/var/lib/hyperx-rmm/groups /var/lib/hyperx-rmm/reports /var/lib/hyperx-rmm/automation
 # Device documentation (notes, runbooks, links, attachments): group-shared, setgid folder.
 ReadWritePaths=/var/lib/hyperx-rmm/docs
+# Help requests from the HyperX Help app (replies, states, settings): group-shared, setgid folder.
+ReadWritePaths=/var/lib/hyperx-rmm/help
 UMask=0007
 RestrictAddressFamilies=AF_INET AF_UNIX
 Restart=on-failure

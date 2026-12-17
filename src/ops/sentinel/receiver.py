@@ -47,6 +47,9 @@ try:
                 signal.alarm(65);s.settimeout(55 if r.get('mode')=='command_wait' else 10);s.connect('/run/hyperx-command/agent.sock');s.sendall(json.dumps(dict(host=host,kind=kind,request=r),allow_nan=False).encode()+b'\n')
                 with s.makefile('rb') as f: reply=f.readline(65537)
             p.need(0<len(reply)<=65536,'Invalid broker response');obj=json.loads(reply);p.need(isinstance(obj,dict) and 'error' not in obj,'Broker rejected request');print(json.dumps(obj))
+        elif r.get('mode')=='help_status':   # HX HELP 1.0.0: end-user settings and this device's requests
+            p.need(r.get('host')==host and r.get('kind')==kind and set(r)<={'mode','host','kind'},'Agent identity mismatch')
+            print(json.dumps(p.help_status(host,kind),separators=(',',':')))
         else:print('Accepted '+p.receive(r,host,kind))
     else:raise ValueError('Invalid receiver mode')
 except (ValueError,KeyError,TypeError,OSError):

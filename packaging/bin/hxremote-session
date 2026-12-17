@@ -17,6 +17,7 @@ USAGE = '''Usage: hxremote-session status
        hxremote-session record max-total GB           keep at most GB gigabytes, oldest deleted first (default 50)
        hxremote-session consent windows-desktop on|off  ask the signed-in Windows user to allow remote desktop
        hxremote-session consent linux-terminal on|off   ask the person at the Linux desktop to allow a terminal
+       hxremote-session consent windows-terminal on|off ask the signed-in Windows user to allow PowerShell (HyperX Help app)
        hxremote-session consent timeout SECONDS       how long the prompt waits (10-90, default 30)
        hxremote-session consent unattended allow|deny when nobody is signed in: start anyway, or refuse
        hxremote-session recordings                    list kept recordings
@@ -86,7 +87,7 @@ def main(a):
     elif len(a) == 3 and a[0] == 'record' and a[1] in ('retention', 'max-session', 'max-total'):
         key = {'retention': 'retention_days', 'max-session': 'max_session_mb', 'max-total': 'max_total_gb'}[a[1]]
         rec[key] = number(a[2], key)
-    elif len(a) == 3 and a[0] == 'consent' and a[1] in ('windows-desktop', 'linux-terminal'):
+    elif len(a) == 3 and a[0] == 'consent' and a[1] in ('windows-desktop', 'linux-terminal', 'windows-terminal'):
         con[a[1].replace('-', '_')] = onoff(a[2])
     elif len(a) == 3 and a[0] == 'consent' and a[1] == 'timeout':
         con['timeout'] = number(a[2], 'timeout')
