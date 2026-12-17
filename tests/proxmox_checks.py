@@ -819,7 +819,7 @@ PVE['perms'] = saved_perms
 
 # ------------------------------------------------------------------------------------------- installed Ops server
 ops4_src = ops_file('ops4.py').read_text()
-check('Ops relays the wizard actions', "'pbs_setup','pbs_forget','net_label')" in ops4_src)
+check('Ops relays the wizard actions', "'pbs_setup','pbs_forget','net_label'," in ops4_src)
 js = (WEB / 'proxmox.js').read_text()
 check('UI makes no external requests', not re.search(r'https?://', js) and 'eval(' not in js and 'innerHTML' not in js)
 check('UI has no browser confirm() (uses its own popup)', 'confirm(' not in js and 'Delete all snapshots' in js)

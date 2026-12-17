@@ -40,6 +40,9 @@ MAX_ROLES = 50
 PERMISSIONS = {
     'remote': ('Remote access', 'device', 'Open remote desktop, PowerShell and SSH sessions, and transfer files'),
     'scripts': ('Run scripts', 'device', 'Run Script Library scripts and patching steps on devices'),
+    # HX DEVICE TOOLS 1.0.0: the device page's Tools tab (files, services, processes, event logs, registry, tasks)
+    'tools': ('Remote tools', 'device', 'Browse files, services, processes, event logs, the registry and scheduled tasks on devices, and download files'),
+    'tools.change': ('Change with remote tools', 'device', 'Upload, rename and delete files, start and stop services, end processes, edit the registry and run, switch or add scheduled tasks'),
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
@@ -54,12 +57,14 @@ PERMISSIONS = {
     'software.edit': ('Edit software library', 'server', 'Add, change and delete library packages and report-only app policies (automatic enforcement: Administrators only)'),
     'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
+    'proxmox.manage': ('Proxmox changes', 'server', 'Create and destroy ZFS pools, create and delete VLAN networks (SDN) and set up the Proxmox management token'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
-APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy')
+APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
+PROXMOX_MANAGE = ('manage_setup', 'manage_forget', 'zfs_create', 'zfs_destroy', 'vlan_create', 'vlan_delete')
 ADMIN_ONLY = 'Only an Administrator can manage users, roles and sign-in settings'
 
 
@@ -321,6 +326,9 @@ PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch
          'action': 'scripts.edit', 'action_delete': 'scripts.edit',
          'scan': 'commands', 'install': 'patch.install', 'cancel': 'patch.install', 'reboot': 'restart',
          'action_test': 'scripts', 'action_retry': 'scripts', 'action_resolve': 'scripts'}
+# HX DEVICE TOOLS 1.0.0 (src/remote/device_tools.py): the actions that only look at a device.
+TOOLS = ('files', 'services', 'processes', 'events', 'registry', 'tasks')
+TOOLS_LOOK = ('list', 'download')
 # HX SOFTWARE 1.0: the Software page. A policy with automatic enforcement removes and installs software by itself:
 # Administrators only, like other things that act on devices alone.
 SOFTWARE = {'package': 'software.edit', 'package_delete': 'software.edit', 'policy': 'software.edit', 'policy_delete': 'software.edit',
@@ -393,6 +401,10 @@ def classify(service, path, body=None, query=None):
             return 'remote', _hosts(query or {}, 'host')
         if '/recordings/' in path:   # session recordings show screens and terminal output: Administrator-only
             return 'admin', []
+        if '/tools/api/' in path:   # HX DEVICE TOOLS 1.0.0: looking needs Remote tools, everything else Change with remote tools
+            tool, _, sub = path.split('/tools/api/', 1)[1].partition('/')
+            action = sub or body.get('action')
+            return ('tools' if tool in TOOLS and action in TOOLS_LOOK else 'tools.change'), _hosts(body, 'host')
         if '/scripts/api/' in path:
             op = path.split('/scripts/api/', 1)[1]
             if op in ('vault', 'vault/delete'):   # the secrets vault is Administrator-only
@@ -409,8 +421,8 @@ def classify(service, path, body=None, query=None):
             return 'devices', []
         if path.startswith('/api/lifecycle'):   # asset lifecycle: records like device documentation; its settings are server-wide
             return ('settings' if body.get('action') == 'settings_save' else 'devices'), []
-        if path.startswith('/api/proxmox'):
-            return 'proxmox', []
+        if path.startswith('/api/proxmox'):   # ZFS, VLAN (SDN) and management-token changes: Proxmox changes (approvable)
+            return ('proxmox.manage' if body.get('action') in PROXMOX_MANAGE else 'proxmox'), []
         if path.startswith('/api/automation'):   # workflows act on devices by themselves: Settings, like other server-wide setup
             # HX SECURITY REVIEW 1.5.0: auto-fix playbooks run Script Library scripts and restart services on devices
             # with no other check, so writing one, turning auto-fix on and approving a playbook run are Administrator
