@@ -20,6 +20,8 @@ function ch(...b){for(const x of b)if(x)x.setAttribute('data-hx-change','');retu
 function note(text,cls){return el('p',{class:'px-note'+(cls?' '+cls:''),text});}
 function button(text,fn,cls,title){return el('button',{type:'button',class:'button '+(cls||'secondary')+' px-btn',text,title,onclick:fn});}
 function render(){const p=panel();if(!p)return;const d=detail;p.replaceChildren();
+ // Proxmox is optional: on installs without it, devices show no Proxmox card at all (not a "connector not running" error).
+ const off=document.body.classList.contains('hx-no-proxmox');p.hidden=d?(d.configured===false||!!d.error&&off):off;if(p.hidden)return;
  if(!d){p.append(head('Proxmox VM'),note('Loading…'));return;}
  if(d.error){p.append(head('Proxmox VM',button('Retry',()=>load(true))),note(d.error,'px-bad'));return;}
  if(!d.configured){p.append(head('Proxmox VM',el('a',{class:'button px-btn',href:'#int-proxmox',text:'Connect Proxmox…'})),note('Connect HyperX RMM to Proxmox to see this host’s VM status, take snapshots (also automatically before patching) and back it up.'));return;}
