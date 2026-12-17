@@ -224,6 +224,7 @@ for web remote desktop with an RDP session open.
 | 📋 **Policies & maintenance windows** | One policy per client, site or device group bundles alert thresholds, the patch ring and alert routing, inherited from all devices down to the group; maintenance windows (one-off, weekly or "mute now") silence alerts during planned work ([details](docs/POLICIES.md)) |
 | 💾 **Endpoint file backup** | Folders and files of Windows and Linux devices on a schedule, encrypted on the device, to S3-compatible storage or a Proxmox Backup Server; keys in the secrets vault, retention, restore from the device page into a new folder or over the original ([details](docs/FILE-BACKUP.md)) |
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
+| 📚 **IT documentation** | A shared knowledge base, documents per client, checklists that save every tick, and a password vault per client: encrypted passwords shown only on request, every reveal audited first, rotation reminders ([details](docs/IT-DOCS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
 | 🪟 **Client portal** | The people at each client sign in (password and authenticator app) to see their own devices and tickets, open tickets and reply; you share notes with them from the ticket ([details](docs/PORTAL.md)) |
 | 📱 **Mobile app** | HyperX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hyperx-rmm-mobile)) |
@@ -324,6 +325,7 @@ to take over if the first one is lost.
 | 🔀 **Client switcher** | Pick a client in the header and every page narrows to its devices |
 | 🔗 **Per-client everything** | API tokens, webhooks, scheduled reports and SIEM routing scoped to one client |
 | 🎫 **Tickets, time and SLAs** | Built-in tickets per client with time entries, response and resolution timers (round the clock or business hours, paused while waiting on the customer), and a monthly billing summary per client with contract hours and CSV export ([details](docs/PSA.md)) |
+| 📚 **IT documentation per client** | Client documents, checklist runs and passwords follow the client limit of each role; shared knowledge base articles and checklists serve every client ([details](docs/IT-DOCS.md)) |
 | 🛟 **Warm standby** | A second server restores the encrypted self-backup every hour, shows how far behind it is and alerts when it falls behind. Failover is a `promote` that a person runs, never automatic ([details](docs/HIGH-AVAILABILITY.md)) |
 | 📇 **Fallback server addresses** | Agents carry a list of addresses and move to the standby on their own, accepting only a server with the same pinned host key |
 | 🛰️ **Agent relays** | One Linux agent at a remote site carries the site's agents over a single outbound TLS link. It never sees inside the connections and reaches the server only as the agent account |
@@ -588,6 +590,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Clients and sites (multi-tenancy)](docs/CLIENTS.md)
 - [Tickets, time and SLAs](docs/PSA.md)
 - [Client portal and mobile app](docs/PORTAL.md)
+- [IT documentation: knowledge base, client documents, checklists and passwords](docs/IT-DOCS.md)
 - [High availability: warm standby, fallback servers and agent relays](docs/HIGH-AVAILABILITY.md)
 - [Scheduled PDF and CSV reports](docs/REPORTS.md)
 - [Integrations: Portainer, Docker hosts, Synology, package mirror and UPS wizards, templates](docs/INTEGRATIONS.md)

@@ -27,7 +27,7 @@ MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity',
 # System accounts: name -> (primary group, home, shell, supplementary groups)
 GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel', 'hxaudit',
           'hxops-groups', 'hxops-reports', 'hxops-automation', 'hxops-docs', 'hxapprovals', 'hxapi', 'hxstandby',
-          'hxops-help', 'hxops-psa', 'hxops-portal')
+          'hxops-help', 'hxops-psa', 'hxops-itdocs', 'hxops-portal')
 USERS = {
     # hxapprovals: four-eyes approval requests; hxops-groups: read device groups for role scopes (HX RMM ROLES 1.0.0)
     'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ('hxaudit', 'hxapprovals', 'hxops-groups')),
@@ -70,8 +70,10 @@ DIRS = {
     VAR / 'automation': ('root', 'hxops-automation', 0o2770),  # automation workflows (dashboard and the root engine)
     VAR / 'docs': ('root', 'hxops-docs', 0o2770),     # device notes, runbooks, links, attachments (written by the dashboard)
     VAR / 'psa': ('root', 'hxops-psa', 0o2770),       # tickets, time entries, SLA plans and rates (written by the dashboard)
-    VAR / 'help': ('root', 'hxops-help', 0o2770),
-    VAR / 'portal': ('root', 'hxops-portal', 0o2770), # client portal accounts and sessions (portal service and the dashboard)     # help requests from the HyperX Help app (dashboard and the root timer)
+    VAR / 'itdocs': ('root', 'hxops-itdocs', 0o2770),  # IT documentation: articles, checklists, encrypted passwords (dashboard)
+    ETC / 'itdocs': ('root', 'hxops-itdocs', 0o750),   # IT documentation password vault key (itdocs.key, 0640)
+    VAR / 'help': ('root', 'hxops-help', 0o2770),     # help requests from the HyperX Help app (dashboard and the root timer)
+    VAR / 'portal': ('root', 'hxops-portal', 0o2770),  # client portal accounts and sessions (portal service and the dashboard)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
     VAR / 'approvals': ('root', 'hxapprovals', 0o2770),  # four-eyes approval requests (Command and Remote file, identity decides)
     VAR / 'audit': ('hxaudit', 'hxaudit', 0o700),
@@ -255,6 +257,12 @@ def keygen():
     vault_key = ETC / 'vault' / 'vault.key'
     if not vault_key.exists() and not (VAR / 'remote' / 'vault' / 'vault.sqlite3').exists():
         write(vault_key, secrets.token_hex(32) + '\n', 'hxremote-native', 'hxremote-native', 0o600)
+    # IT documentation password vault key (HX IT DOCS 1.0). The dashboard reads it to show a password to someone whose
+    # role allows it. Like the secrets vault key, it is made only when neither the key nor the store exists, so a
+    # restored server keeps the key that belongs to its store.
+    itdocs_key = ETC / 'itdocs' / 'itdocs.key'
+    if not itdocs_key.exists() and not (VAR / 'itdocs' / 'itdocs.sqlite3').exists():
+        write(itdocs_key, secrets.token_hex(32) + '\n', 'root', 'hxops-itdocs', 0o640)
     # Remote terminal: enrolled Linux agents grant the broker key short SSH leases (from this server only, and only
     # where the host's sshd already allows root key logins). Turned off by setting "enabled" to false.
     policy = ETC / 'remote' / 'trust-policy.json'

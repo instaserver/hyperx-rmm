@@ -71,3 +71,6 @@
 .gx-nowrap{white-space:nowrap}
 .gx-tagedit{margin-top:8px}
 .gx-tagedit input{max-width:170px}
+/* HX CUSTOM FIELDS 1.1 */
+.gx-check{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
+.gx-sub-head{margin:14px 0 6px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}

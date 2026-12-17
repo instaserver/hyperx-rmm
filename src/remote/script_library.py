@@ -22,6 +22,7 @@ Ops user, workstation, device, script name, start, end and result, and kept with
 import asyncio, base64, hashlib, json, logging, math, os, pathlib, re, secrets, socket, sqlite3, struct, time
 from aiohttp import web
 import hxvault  # HX SECRETS VAULT 1.0.0: secrets put in front of a script at run time (src/common/hxvault.py)
+import hxfields  # HX CUSTOM FIELDS 1.1: custom field values in front of a script, HX_FIELD lines saved back
 import script_params as SP  # HX SCRIPT LIBRARY 1.1.0: typed parameters
 
 MARK = 'HX SCRIPT LIBRARY 1.1.0'
@@ -750,6 +751,13 @@ class Library:
                 self.masks[(rid, host)] = hxvault.masker(values)
                 body = hxvault.prepare(shell, body, values)
                 del values
+            # HX CUSTOM FIELDS 1.1: the device's (and its client's) custom field values the script mentions.
+            try:
+                fields = await asyncio.to_thread(hxfields.variables, host, body)
+            except Exception as e:
+                result['message'] = 'Custom fields unavailable: ' + type(e).__name__
+                return
+            body = hxfields.prepare(shell, body, fields)
             # HX SCRIPT LIBRARY 1.1.0: parameter values as variables in front (checked when the run started).
             body = SP.apply(shell, body, script.get('defs') or [], script.get('values') or {})
             if shell == 'bash':
@@ -766,6 +774,14 @@ class Library:
             out = result['output']
             mask = self.masks.get((rid, host))
             found = results_of(mask(bytes(out)) if mask else bytes(out))
+            # HX CUSTOM FIELDS 1.1: HX_FIELD key=value lines are saved when the script succeeded.
+            writes = hxfields.writes_of(mask(bytes(out)) if mask else bytes(out))
+            if writes:
+                if result['state'] == 'success':
+                    saved = await asyncio.to_thread(hxfields.save, host, writes, 'Script %s on %s (%s)' % (script['name'][:60], host, operator[:40]))
+                else:
+                    saved = {k: 'not saved: the script did not succeed' for k in writes}
+                found.update({'field.' + k: v[:MAX_RESULT_VALUE] for k, v in saved.items()})
             self.update(rid, host, state=result['state'], exit_code=result['code'], finished=time.time(), message=result['message'][:500],
                         output=keep(out) if len(out) > KEEP_HEAD + KEEP_TAIL else bytes(out), output_bytes=result.get('bytes', len(out)),
                         results=json.dumps(found, separators=(',', ':')))

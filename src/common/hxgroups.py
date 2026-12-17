@@ -6,8 +6,9 @@ One SQLite file (/var/lib/hyperx-rmm/groups/groups.sqlite3) holds:
   tags          a name and a colour; any number of tags per device
   groups        static (a list of devices) or dynamic (rules on operating system, platform, tag, name pattern or
                 custom field, matched against the current device list)
-  fields        custom field definitions (text, number, date, yes/no or a fixed list of choices)
-  field values  one value per device and field
+  fields        custom field definitions (text, number, date, yes/no or a fixed list of choices), each for devices
+                or for clients (HX CUSTOM FIELDS 1.1), and whether Script Library scripts may write it
+  field values  one value per device and device field; client field values: one value per client and client field
 
 Other features (CVE, patching, scripts) resolve a group to device names with
 
@@ -15,6 +16,7 @@ Other features (CVE, patching, scripts) resolve a group to device names with
     hxgroups.resolve('Domain controllers')      # -> ['DC01', 'DC02']
     hxgroups.resolve(4)                          # by id
     hxgroups.groups_of('FS01')                   # -> [{'id': 4, 'name': ...}, ...]
+    hxgroups.values_for('FS01')                  # -> {'device': {'site': 'Branch'}, 'client': {'contract': 'Gold'}}
 
 The device list is the agent fleet snapshot (/var/lib/hyperx-rmm/ops/agent-fleet.json): every enrolled or expected
 device with its platform (windows / linux) and operating system name. Nothing here changes a device or sends it work.
@@ -36,6 +38,7 @@ TAG = re.compile(r'[A-Za-z0-9][A-Za-z0-9 _.:-]{0,31}\Z')
 KEY = re.compile(r'[a-z][a-z0-9_]{0,31}\Z')
 COLORS = ('slate', 'blue', 'cyan', 'green', 'amber', 'orange', 'red', 'purple')
 FIELD_TYPES = ('text', 'number', 'date', 'yesno', 'choice')
+SCOPES = ('device', 'client')   # HX CUSTOM FIELDS 1.1: a field holds one value per device, or one per client
 KINDS = ('static', 'dynamic')
 MAX_TAGS, MAX_GROUPS, MAX_FIELDS, MAX_CONDITIONS, MAX_HOSTS = 200, 200, 50, 20, 5000
 
@@ -46,7 +49,9 @@ OPS = {
     'name': ('matches', 'not_matches'),                             # glob, case-insensitive: 'FS*', 'DC0?'
     'tag': ('has', 'lacks'),
     'field': ('is', 'is_not', 'contains', 'empty', 'not_empty', 'gt', 'lt'),
+    'client_field': ('is', 'is_not', 'contains', 'empty', 'not_empty', 'gt', 'lt'),   # the device's client's value
 }
+DEFAULT_CLIENT = 1   # devices nobody assigned belong to the Default client (hxclients.DEFAULT)
 
 
 class Error(ValueError):
@@ -92,6 +97,35 @@ CREATE TABLE IF NOT EXISTS field_values(host TEXT NOT NULL, key TEXT NOT NULL RE
   value TEXT NOT NULL, updated REAL, actor TEXT, PRIMARY KEY(host, key));
 CREATE TABLE IF NOT EXISTS changes(id INTEGER PRIMARY KEY, ts REAL NOT NULL, actor TEXT NOT NULL, summary TEXT NOT NULL);
 '''
+# HX CUSTOM FIELDS 1.1: client fields and script writes. Added to an existing database by the first service that may
+# write it; a service that only reads it sees every field as a device field nobody's scripts write until then.
+MIGRATIONS = (
+    "ALTER TABLE fields ADD COLUMN scope TEXT NOT NULL DEFAULT 'device'",
+    "ALTER TABLE fields ADD COLUMN scripts_write INTEGER NOT NULL DEFAULT 0",
+    'CREATE TABLE IF NOT EXISTS client_field_values(client INTEGER NOT NULL, key TEXT NOT NULL REFERENCES fields(key) ON DELETE CASCADE,'
+    ' value TEXT NOT NULL, updated REAL, actor TEXT, PRIMARY KEY(client, key))',
+)
+
+
+def _migrate(c):
+    cols = {r[1] for r in c.execute('PRAGMA table_info(fields)')}
+    for m in MIGRATIONS:
+        if m.startswith('ALTER') and m.split()[5] in cols:
+            continue
+        try:
+            c.execute(m)
+        except sqlite3.OperationalError:   # read-only: the writer adds it
+            pass
+
+
+def _has(c, table):
+    return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone())
+
+
+def _field_def(r):
+    keys = r.keys()
+    return {'key': r['key'], 'label': r['label'], 'type': r['type'], 'choices': json.loads(r['choices']) if r['choices'] else [],
+            'scope': r['scope'] if 'scope' in keys else 'device', 'scripts_write': bool(r['scripts_write']) if 'scripts_write' in keys else False}
 
 
 @contextmanager
@@ -110,6 +144,7 @@ def db(write=False):
     try:
         c.execute('PRAGMA foreign_keys=ON')
         c.executescript(SCHEMA)
+        _migrate(c)
         if write:
             c.execute('BEGIN IMMEDIATE')
             try:
@@ -148,13 +183,55 @@ def devices(path=None):
 
 
 def facts(c, names):
-    """Tags and custom field values per device name."""
+    """Tags and custom field values per device name. Client field values are in the same dict as 'client:<key>'."""
     tags, values = {n: set() for n in names}, {n: {} for n in names}
     for r in c.execute('SELECT host, tag FROM device_tags'):
         tags.setdefault(r['host'], set()).add(r['tag'].lower())
     for r in c.execute('SELECT host, key, value FROM field_values'):
         values.setdefault(r['host'], {})[r['key']] = r['value']
+    if _has(c, 'client_field_values'):
+        per = {}
+        for r in c.execute('SELECT client, key, value FROM client_field_values'):
+            per.setdefault(r['client'], {})['client:' + r['key']] = r['value']
+        if per:
+            owner = client_map(c)
+            for n in names:
+                values.setdefault(n, {}).update(per.get(owner.get(n.upper(), DEFAULT_CLIENT), {}))
     return tags, values
+
+
+def client_map(c):
+    """{HOST: client id} of every assigned device (hxclients keeps the table; unassigned devices are in Default)."""
+    if not _has(c, 'client_devices'):
+        return {}
+    return {r['host'].upper(): r['client'] for r in c.execute('SELECT host, client FROM client_devices')}
+
+
+def field_defs(c, scope=None):
+    rows = [_field_def(r) for r in c.execute('SELECT * FROM fields ORDER BY position, label COLLATE NOCASE')]
+    return [f for f in rows if scope is None or f['scope'] == scope]
+
+
+def client_values(c=None):
+    """{client id: {key: value}} of every client field value."""
+    if c is None:
+        with db() as c:
+            return client_values(c)
+    out = {}
+    if _has(c, 'client_field_values'):
+        for r in c.execute('SELECT client, key, value FROM client_field_values'):
+            out.setdefault(r['client'], {})[r['key']] = r['value']
+    return out
+
+
+def values_for(name):
+    """The custom field values a device has: {'device': {key: value}, 'client': {key: value}} (its client's values).
+    Scripts (hxfields), reports and the API read fields through this."""
+    name = host(str(name).upper())
+    with db() as c:
+        dev = {r['key']: r['value'] for r in c.execute('SELECT key, value FROM field_values WHERE host=?', (name,))}
+        cid = client_map(c).get(name, DEFAULT_CLIENT)
+        return {'device': dev, 'client': client_values(c).get(cid, {}), 'client_id': cid}
 
 
 # ---------------------------------------------------------------- rules
@@ -171,10 +248,12 @@ def clean_rules(rules, field_types):
         need(isinstance(x, dict), 'Invalid condition')
         f, op, v = x.get('field'), x.get('op'), x.get('value', '')
         need(isinstance(f, str), 'Invalid condition')
-        base = 'field' if f.startswith('field:') else f
+        base = 'field' if f.startswith('field:') else 'client_field' if f.startswith('client_field:') else f
         need(base in OPS and op in OPS[base], 'Unknown condition: %s %s' % (f, op))
         if base == 'field':
-            need(f[6:] in field_types, 'Unknown custom field in a condition')
+            need(field_types.get(f[6:], ('', 'device'))[1] == 'device' and f[6:] in field_types, 'Unknown custom field in a condition')
+        if base == 'client_field':
+            need(field_types.get(f[13:], ('', 'device'))[1] == 'client', 'Unknown client field in a condition')
         if op in ('empty', 'not_empty'):
             v = ''
         else:
@@ -204,8 +283,8 @@ def test(cond, dev, tags, values):
         return hit if op == 'matches' else not hit
     if f == 'tag':
         return (lv in tags) == (op == 'has')
-    if f.startswith('field:'):
-        have = values.get(f[6:], '')
+    if f.startswith('field:') or f.startswith('client_field:'):
+        have = values.get(f[6:], '') if f.startswith('field:') else values.get('client:' + f[13:], '')
         if op == 'empty':
             return have == ''
         if op == 'not_empty':
@@ -283,9 +362,9 @@ def snapshot(devs=None):
     devs = devices() if devs is None else devs
     with db() as c:
         groups = [_group_row(c, g, devs) for g in c.execute('SELECT * FROM groups ORDER BY name COLLATE NOCASE')]
-        fields = [{'key': r['key'], 'label': r['label'], 'type': r['type'],
-                   'choices': json.loads(r['choices']) if r['choices'] else []}
-                  for r in c.execute('SELECT * FROM fields ORDER BY position, label COLLATE NOCASE')]
+        defs = field_defs(c)
+        fields = [f for f in defs if f['scope'] == 'device']
+        client_fields = [f for f in defs if f['scope'] == 'client']
         per = {}
         for r in c.execute('SELECT host, tag FROM device_tags ORDER BY tag COLLATE NOCASE'):
             per.setdefault(r['host'], {'tags': [], 'groups': [], 'fields': {}})['tags'].append(r['tag'])
@@ -298,14 +377,14 @@ def snapshot(devs=None):
         tags = [{'name': r['name'], 'color': r['color'], 'count': counts.get(r['name'].lower(), 0)}
                 for r in c.execute('SELECT * FROM tags ORDER BY name COLLATE NOCASE')]
         changes = [dict(r) for r in c.execute('SELECT ts, actor, summary FROM changes ORDER BY id DESC LIMIT 25')]
-    return {'schema': 1, 'tags': tags, 'groups': groups, 'fields': fields, 'devices': per,
+    return {'schema': 1, 'tags': tags, 'groups': groups, 'fields': fields, 'client_fields': client_fields, 'devices': per,
             'known': [d['name'] for d in devs], 'changes': changes}
 
 
 def preview(rules, devs=None):
     devs = devices() if devs is None else devs
     with db() as c:
-        types = {r['key']: r['type'] for r in c.execute('SELECT key, type FROM fields')}
+        types = {f['key']: (f['type'], f['scope']) for f in field_defs(c)}
         return evaluate(c, clean_rules(rules, types), devs)
 
 
@@ -339,7 +418,8 @@ def _field_value(f, v):
     elif t == 'yesno':
         need(v in ('yes', 'no'), f['label'] + ' must be yes or no')
     elif t == 'choice':
-        need(v in json.loads(f['choices'] or '[]'), f['label'] + ': pick one of the listed choices')
+        choices = f['choices'] if isinstance(f['choices'], list) else json.loads(f['choices'] or '[]')
+        need(v in choices, f['label'] + ': pick one of the listed choices')
     return v
 
 
@@ -393,7 +473,7 @@ def apply(action, d, actor):
             desc = label(d.get('description', ''), 200, 'Description', empty=True)
             kind = d.get('kind')
             need(kind in KINDS, 'A group is static or dynamic')
-            types = {r['key']: r['type'] for r in c.execute('SELECT key, type FROM fields')}
+            types = {f['key']: (f['type'], f['scope']) for f in field_defs(c)}
             rules = clean_rules(d.get('rules'), types) if kind == 'dynamic' else None
             members = hosts(d.get('members', [])) if kind == 'static' else []
             clash = c.execute('SELECT id FROM groups WHERE name=?', (name,)).fetchone()
@@ -446,43 +526,40 @@ def apply(action, d, actor):
                     x = label(x, 60, 'Choice')
                     if x not in choices:
                         choices.append(x)
+            scope = d.get('scope', 'device')
+            need(scope in SCOPES, 'A field is for devices or for clients')
+            write = d.get('scripts_write', False)
+            need(isinstance(write, bool), 'Invalid script setting')
             old = c.execute('SELECT * FROM fields WHERE key=?', (key,)).fetchone()
             if old:
+                old = _field_def(old)
                 need(old['type'] == t, 'The type of a field cannot change; make a new field instead')
-                c.execute('UPDATE fields SET label=?, choices=? WHERE key=?', (lab, json.dumps(choices) if choices else None, key))
+                need(old['scope'] == scope, 'A device field cannot become a client field (or the other way); make a new field instead')
+                c.execute('UPDATE fields SET label=?, choices=?, scripts_write=? WHERE key=?', (lab, json.dumps(choices) if choices else None, int(write), key))
                 if t == 'choice':
-                    gone = [r['host'] for r in c.execute('SELECT host, value FROM field_values WHERE key=?', (key,)) if r['value'] not in choices]
-                    c.executemany('DELETE FROM field_values WHERE host=? AND key=?', [(h, key) for h in gone])
-                log(c, actor, 'Changed custom field ' + lab)
+                    table, who = ('field_values', 'host') if scope == 'device' else ('client_field_values', 'client')
+                    gone = [r[0] for r in c.execute('SELECT %s, value FROM %s WHERE key=?' % (who, table), (key,)) if r[1] not in choices]
+                    c.executemany('DELETE FROM %s WHERE %s=? AND key=?' % (table, who), [(h, key) for h in gone])
+                log(c, actor, 'Changed %s field %s' % ('custom' if scope == 'device' else 'client', lab))
             else:
                 need(c.execute('SELECT count(*) FROM fields').fetchone()[0] < MAX_FIELDS, 'Field limit reached (%d)' % MAX_FIELDS)
                 pos = c.execute('SELECT coalesce(max(position), 0) + 1 FROM fields').fetchone()[0]
-                c.execute('INSERT INTO fields VALUES(?,?,?,?,?,?,?)', (key, lab, t, json.dumps(choices) if choices else None, pos, time.time(), actor))
-                log(c, actor, 'Created custom field ' + lab)
+                c.execute('INSERT INTO fields(key, label, type, choices, position, created, actor, scope, scripts_write) VALUES(?,?,?,?,?,?,?,?,?)',
+                          (key, lab, t, json.dumps(choices) if choices else None, pos, time.time(), actor, scope, int(write)))
+                log(c, actor, 'Created %s field %s' % ('custom' if scope == 'device' else 'client', lab))
             return {'key': key}
         if action == 'field_delete':
             key = d.get('key')
             row = c.execute('SELECT * FROM fields WHERE key=?', (key,)).fetchone() if isinstance(key, str) else None
             need(row, 'Unknown field')
-            used = _rule_users(c, 'field:' + key)
+            used = _rule_users(c, 'field:' + key) + _rule_users(c, 'client_field:' + key)
             need(not used, 'Used by dynamic group rules: ' + ', '.join(used[:5]))
             c.execute('DELETE FROM fields WHERE key=?', (key,))
             log(c, actor, 'Deleted custom field ' + row['label'])
             return {'ok': True}
         if action == 'values_set':
             h = host(d.get('host'))
-            vals = d.get('values')
-            need(isinstance(vals, dict) and len(vals) <= MAX_FIELDS, 'Invalid values')
-            defs = {r['key']: r for r in c.execute('SELECT * FROM fields')}
-            now = time.time()
-            for k, v in vals.items():
-                need(k in defs, 'Unknown field: %s' % str(k)[:40])
-                v = _field_value(defs[k], v)
-                if v == '':
-                    c.execute('DELETE FROM field_values WHERE host=? AND key=?', (h, k))
-                else:
-                    c.execute('INSERT INTO field_values VALUES(?,?,?,?,?) ON CONFLICT(host, key) DO UPDATE SET value=excluded.value, updated=excluded.updated, actor=excluded.actor',
-                              (h, k, v, now, actor))
+            set_values(c, 'device', h, d.get('values'), actor)
             log(c, actor, 'Changed custom fields of ' + h)
             return {'ok': True}
         if action == 'device_forget':
@@ -493,6 +570,26 @@ def apply(action, d, actor):
             log(c, actor, 'Removed ' + h + ' from groups, tags and custom fields')
             return {'ok': True}
     raise Error('Unknown action')
+
+
+def set_values(c, scope, target, vals, actor, script=False):
+    """Save field values of one device (target: its name) or one client (target: its id) inside a write transaction.
+    An empty value clears the field. script=True: only fields that scripts may write. Returns the keys saved."""
+    need(isinstance(vals, dict) and len(vals) <= MAX_FIELDS, 'Invalid values')
+    defs = {f['key']: f for f in field_defs(c)}
+    table, who = ('field_values', 'host') if scope == 'device' else ('client_field_values', 'client')
+    now = time.time()
+    for k, v in vals.items():
+        f = defs.get(k)
+        need(f and f['scope'] == scope, 'Unknown %s field: %s' % ('custom' if scope == 'device' else 'client', str(k)[:40]))
+        need(not script or f['scripts_write'], f['label'] + ' cannot be written by scripts (Groups & tags > Custom fields)')
+        v = _field_value(f, v)
+        if v == '':
+            c.execute('DELETE FROM %s WHERE %s=? AND key=?' % (table, who), (target, k))
+        else:
+            c.execute('INSERT INTO %s VALUES(?,?,?,?,?) ON CONFLICT(%s, key) DO UPDATE SET value=excluded.value, '
+                      'updated=excluded.updated, actor=excluded.actor' % (table, who), (target, k, v, now, actor))
+    return list(vals)
 
 
 def _rule_users(c, field, value=None):
@@ -541,6 +638,10 @@ def main(argv):
         print('Groups: ', ', '.join(names[i] for i in d['groups']) or '—')
         for f in s['fields']:
             print('%-8s %s' % (f['label'] + ':', d['fields'].get(f['key'], '—')))
+        if s['client_fields']:
+            cv = values_for(argv[1].upper())['client']
+            for f in s['client_fields']:
+                print('%-8s %s' % (f['label'] + ' (client):', cv.get(f['key'], '—')))
         return 0
     print(__doc__.split('Command line')[1].strip(), file=sys.stderr)
     return 2
