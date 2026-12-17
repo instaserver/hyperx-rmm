@@ -11,7 +11,7 @@ const API = '/updates/command/api-access/api/', H = {'X-HX-Api': '1'};
 const KIND = {'patch.approve': 'Approve updates', 'patch.install': 'Install approved updates', 'patch.reboot': 'Restart a device'};
 const EVENT = {'incident.opened': 'Incident opened', 'incident.changed': 'Incident severity changed', 'incident.resolved': 'Incident resolved',
  'finding.opened': 'New vulnerability finding', 'finding.resolved': 'Vulnerability finding resolved', 'patch_run.queued': 'Patch run queued',
- 'patch_run.finished': 'Patch run finished', 'approval.requested': 'API approval requested'};
+ 'patch_run.finished': 'Patch run finished', 'approval.requested': 'API approval requested', 'help.requested': 'Help request from a device user'};
 let S = null, busy = false, shown = null, editing = null;
 const ro = () => typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true;
 function h(tag, attrs, ...kids) {

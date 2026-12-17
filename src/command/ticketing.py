@@ -239,7 +239,7 @@ def create(cfg, t, opener=None):
         need(r.get('key'), 'Jira did not return an issue key')
         return dict(id=r['key'], url=cfg['url'] + '/browse/' + urllib.parse.quote(r['key']))
     if p == 'servicenow':
-        rec = dict(short_description=title[:160], description=body, urgency=snow_urg, impact=snow_urg, category='software' if t['kind'] == 'vulnerability' else 'hardware',
+        rec = dict(short_description=title[:160], description=body, urgency=snow_urg, impact=snow_urg, category='software' if t['kind'] == 'vulnerability' else 'inquiry' if t['kind'] == 'help' else 'hardware',
                    correlation_id=('hyperx-rmm:' + t['ref'])[:100], correlation_display='HyperX RMM')
         if t.get('device'): rec['cmdb_ci'] = t['device']
         if cfg.get('assignment_group'): rec['assignment_group'] = cfg['assignment_group']
@@ -248,7 +248,7 @@ def create(cfg, t, opener=None):
         return dict(id=r['number'], url=cfg['url'] + '/nav_to.do?uri=' + urllib.parse.quote('incident.do?sys_id=' + r['sys_id'], safe=''))
     if p == 'zendesk':
         r = (call(cfg, 'POST', '/api/v2/tickets.json', dict(ticket=dict(subject=title, comment=dict(body=body, public=False), priority=zd_pr,
-                                                                          type='incident' if t['kind'] == 'incident' else 'problem',
+                                                                          type='incident' if t['kind'] in ('incident', 'help') else 'problem',
                                                                           tags=['hyperx-rmm', t['kind']], external_id=('hyperx-rmm:' + t['ref'])[:255])), opener=opener) or {}).get('ticket') or {}
         need(r.get('id'), 'Zendesk did not return a ticket number')
         return dict(id=str(r['id']), url=cfg['url'] + '/agent/tickets/' + str(int(r['id'])))

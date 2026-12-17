@@ -165,6 +165,7 @@ for web remote desktop with an RDP session open.
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
 | 🛟 **High availability** | A warm standby restores the nightly self-backup every hour and shows its lag; failover is a human-approved `promote`. Agents carry fallback server addresses, and a Linux agent can relay a remote site over one outbound TLS link ([details](docs/HIGH-AVAILABILITY.md)) |
+| 🙋 **HyperX Help for end users** | A tray app on Windows and a "Request IT help" launcher on Linux: people describe the problem, add a screenshot if they choose, and read your answers; requests land on the Help requests page with notifications, webhooks and optional tickets ([details](docs/HELP.md)) |
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
 | 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
 | 🎚️ **Warnings & thresholds** | One settings page decides what is critical, a warning or not worth a warning, from replication and backups to disks and certificates ([details](docs/WARNINGS.md)) |
@@ -464,6 +465,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Policies and maintenance windows](docs/POLICIES.md)
 - [Smart alerting](docs/SMART-ALERTING.md)
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
+- [HyperX Help: the end-user app, help requests and the self-service portal](docs/HELP.md)
 - [Secrets vault for scripts](docs/VAULT.md)
 - [Endpoint file backup](docs/FILE-BACKUP.md)
 - [Roles, permissions and four-eyes approval](docs/ROLES.md)

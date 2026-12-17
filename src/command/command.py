@@ -93,7 +93,7 @@ def mutation_allowed(host,kind,action):
     if action.startswith('desktop_open:'):return kind=='windows' and bool(windows_desktop.WIRE.fullmatch(action)) and windows_desktop.allowed(host)
     if action.startswith(('patch_install:','patch_reboot:')):return patch_center.allowed(host,kind,action)  # HX PATCH CENTER 1.0.0
     if action.startswith('pve_'):return node_maintenance.allowed(host,kind,action)  # HX NODE MAINTENANCE 1.0.0
-    if action.startswith('consent_ask:'):return kind=='linux' and bool(CONSENT_WIRE.fullmatch(action))  # HX REMOTE EXTRAS 1.0.0
+    if action.startswith('consent_ask:'):return kind in ('linux','windows') and bool(CONSENT_WIRE.fullmatch(action))  # HX REMOTE EXTRAS 1.0.0; Windows: HX HELP 1.0.0
     if action.startswith('wake_on_lan:'):return bool(hxwake.WIRE.fullmatch(action)) and hxwake.enabled()
     if action.startswith('net_scan:'):return network_discovery.allowed(host,kind,action)  # HX NETWORK DISCOVERY 1.0
     if action.startswith('relay_on:') or action=='relay_off':return high_availability.allowed(host,kind,action)  # HX HIGH AVAILABILITY 1.0
@@ -215,11 +215,11 @@ def consent_request(conn,d):
     with LOCK,db() as c:
         now=time.time();clean(c,now)
         need(available(),'Command execution disabled or maintenance/update active')
-        need(registered().get(host)=='linux','Not an enrolled Linux agent')
-        need(channel_ready(host,'linux'),'Agent command channel not connected')
+        kind=registered().get(host);need(kind in ('linux','windows'),'Not an enrolled agent')   # Windows asks through the HyperX Help app (HX HELP 1.0.0)
+        need(channel_ready(host,kind),'Agent command channel not connected')
         need(not c.execute("SELECT 1 FROM jobs WHERE host=? AND state IN ('queued','dispatched','running')",(host,)).fetchone(),'The agent on '+host+' is busy with another job; try again in a minute')
         need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
-        j=secrets.token_hex(16);c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,'linux',wire,now,now+45,actor+' via Remote terminal (consent prompt)','queued',None,None,None))
+        j=secrets.token_hex(16);c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,kind,wire,now,now+45,actor+(' via Remote terminal' if kind=='linux' else ' via Remote PowerShell')+' (consent prompt)','queued',None,None,None))
         WAKE.notify_all()
     conn.settimeout(seconds+70);deadline=time.monotonic()+seconds+60
     while time.monotonic()<deadline:

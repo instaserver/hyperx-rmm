@@ -42,6 +42,7 @@ PERMISSIONS = {
     'scripts': ('Run scripts', 'device', 'Run Script Library scripts and patching steps on devices'),
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
+    'helpdesk': ('Help requests', 'device', 'Reply to, take, close and open tickets for help requests sent from the HyperX Help app'),
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
     'backup': ('File backup', 'device', 'Back up files now, restore files to devices and test storage from them (HX FILE BACKUP 1.0)'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
@@ -401,6 +402,15 @@ def classify(service, path, body=None, query=None):
             return ('commands', [dev]) if dev else ('settings', [])
         if path.startswith('/api/reports'):   # report schedules e-mail data about every device: Settings, like notifications
             return 'settings', []
+        if path.startswith('/api/help'):   # HX HELP 1.0.0: answering a request acts on its device; the app's settings are server-wide
+            if body.get('action') == 'settings':
+                return 'settings', []
+            try:
+                import hxhelp
+                h = hxhelp.request_host(body.get('id'))
+            except Exception:
+                h = None
+            return 'helpdesk', [h] if h else []
         if path.startswith('/api/policies'):   # policies and maintenance windows change alerting for many devices: Settings
             return 'settings', []
         return 'settings', []
