@@ -663,6 +663,24 @@ for target, path in (('pve', '/nodes/pve1/qemu/104/agent/file-read?file=/etc/sha
         ok = True
     check('Relay refuses ' + target + ' ' + path, ok)
 check('Relay reads PBS', px.read({'target': 'pbs', 'path': '/status/datastore-usage'}, 0)['data'][0]['store'] == 'store1')
+
+# Health & recommendations (read-only): GET requests only, every gap reported, cached
+class NoDNS:
+    def forward(self, name):
+        raise OSError('no DNS in tests')
+
+    def reverse(self, ip):
+        raise OSError('no DNS in tests')
+px.HEALTH.Resolver = NoDNS
+before = len(PVE['requests'])
+r = call({'action': 'health', 'force': True, 'actor': 'chris'})
+sent = PVE['requests'][before:]
+check('Health: report with findings, summary and nodes', r.get('cached') is False and r['summary']['counts']['critical'] >= 0 and [n_['name'] for n_ in r['nodes']] == ['pve1', 'pve2'], r)
+check('Health: only GET requests reach Proxmox', sent and all(m == 'GET' for m, _ in sent), sent[:5])
+check('Health: two-node cluster without QDevice is flagged', any(f['check'] == 'cluster.two_node' for f in r['findings']), r['findings'][:5])
+check('Health: missing DNS records are reported', any(f['check'] == 'dns.forward' and f['severity'] == 'warning' for f in r['findings']))
+check('Health: unreadable paths are listed, not fatal', isinstance(r['unreadable'], list) and r['unreadable'])
+check('Health: second request is served from the cache', call({'action': 'health'}).get('cached') is True)
 for path in ('/cluster/tasks', '/nodes/pve1/qemu/104/migrate', '/nodes/pve1/qemu/104/migrate?target=pve2', '/nodes/pve1/lxc/104/status/current',
              '/nodes/pve1/tasks/UPID:pve1:0000AAAA:qmigrate:104:root@pam:/status'):
     check('Relay allows the node maintenance read ' + path, any(rx.fullmatch(path) for rx in px.READ['pve']))
