@@ -97,18 +97,54 @@ class Web(unittest.TestCase):
             self.assertIn(f"'{f}'", ops); self.assertTrue((WEB / f).is_file())
 
     def test_integrations_menu_below_administration(self):
+        # HX RMM LAYOUT 2.0: Administration lists one Integrations entry (the catalog); each integration's own page stays
+        # reachable (breadcrumb, quick search, links from the catalog) through a hidden Integrations group.
         html = (WEB / 'index.html').read_text()
-        groups = re.findall(r'data-group="([a-z]+)"', html)
+        groups = re.findall(r'data-group="([a-z-]+)"', html)
         self.assertEqual(groups[groups.index('admin') + 1], 'integrations')
         admin = re.search(r'id="hx-group-admin">(.*?)</div></div></div>', html)[1]
-        self.assertIn('data-tab="proxmox-setup"', admin); self.assertNotIn('data-tab="integrations"', admin)
-        self.assertIn('data-logo="proxmox"', admin)
+        self.assertIn('data-tab="integrations"', admin); self.assertNotIn('data-tab="int-proxmox"', admin)
+        self.assertIn('<div class="hx-nav-group" data-group="integrations" hidden>', html)
         integ = re.search(r'id="hx-group-integrations">(.*?)</div></div></div>', html)[1]
-        for tab in ('integrations', 'int-proxmox', 'int-portainer', 'int-docker', 'int-synology', 'int-mirror'):
+        for tab in ('proxmox-setup', 'int-proxmox', 'int-portainer', 'int-docker', 'int-synology', 'int-mirror'):
             self.assertIn(f'data-tab="{tab}"', integ); self.assertIn(f'<section id="{tab}"', html)
         for only in ('portainer', 'docker', 'synology', 'mirror'):
             self.assertIn(f'?only={only}"', html); self.assertIn(f'id="card-{only}"', (ROOT / 'src/command/integrations.html').read_text())
 
+    def test_layout_every_page_reachable_once(self):
+        html = (WEB / 'index.html').read_text()
+        nav = html[html.index('<nav class="tabs hx-sidebar"'):html.index('</nav>')]
+        tabs = re.findall(r'data-tab="([^"]+)"', nav)
+        self.assertEqual(len(tabs), len(set(tabs)), 'a page is listed twice in the sidebar')
+        sections = {re.search(r'\bid="([^"]+)"', t)[1] for t in re.findall(r'<section\b[^>]*>', html)
+                    if re.search(r'\bclass="(?:[^"]* )?page[ "]', t)}
+        for t in tabs:
+            self.assertIn(t, sections | {'agents-windows', 'agents-linux', 'notifications'})
+        for s in sections - {'device'}:
+            self.assertIn(s, tabs, f'page #{s} has no sidebar entry and could not be opened')
+        for f in ('layout.js', 'layout.css'):
+            self.assertIn(f"'/{f}'", (ROOT / 'src' / 'ops' / 'ops4.py').read_text()); self.assertIn(f'/{f}?v=', html)
+
+    def test_device_hub_tabs(self):
+        html = (WEB / 'index.html').read_text(); js = (WEB / 'devicehub.js').read_text()
+        for t in ('software', 'patches', 'security', 'activity'):
+            self.assertIn(f'data-hd-tab="{t}"', html); self.assertIn(f'<div data-hd-panel="{t}" hidden><div id="hdx-{t}">', html)
+        self.assertIn("'/devicehub.js'", (ROOT / 'src' / 'ops' / 'ops4.py').read_text()); self.assertIn('/devicehub.js?v=', html)
+        # read-only: it only reads, renders text (never HTML) and talks to this server
+        self.assertNotIn("method:'POST'", js); self.assertNotIn('innerHTML', js); self.assertNotIn('eval(', js)
+        self.assertFalse(re.search(r"fetch\('https?:", js + (WEB / 'layout.js').read_text()))
+
+    def test_alerts_and_dashboard(self):
+        html = (WEB / 'index.html').read_text(); ops = (ROOT / 'src' / 'ops' / 'ops4.py').read_text()
+        self.assertIn('<a href="#alerts" data-tab="alerts">', html); self.assertIn('<section id="alerts" class="page" hidden>', html)
+        self.assertIn('data-hd-tab="alerts"', html); self.assertIn('<div id="hdx-policy" hidden>', html)
+        for f in ('alertcenter.js', 'dashboard.js'):
+            self.assertIn(f"'/{f}'", ops); self.assertIn(f'/{f}?v=', html)
+            js = (WEB / f).read_text(); self.assertNotIn('innerHTML', js); self.assertNotIn('eval(', js)
+        ac = (WEB / 'alertcenter.js').read_text()
+        # acknowledge goes only to the incidents API, with its request guard; Read-only users get no button
+        self.assertEqual(ac.count("method:'POST'"), 1); self.assertIn("'X-HX-Incidents':'1'", ac); self.assertIn('hxReadOnly', ac)
+        self.assertIn('window.hxDashboard(fr)', (WEB / 'app.js').read_text())
 
 if __name__ == '__main__':
     unittest.main()

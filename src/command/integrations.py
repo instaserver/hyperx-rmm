@@ -320,7 +320,7 @@ def docker_public():
 # ---------------------------------------------------------------------------------------------- web
 def start_enterprise(C, log):
     """Background work of the enterprise integrations (each does nothing until it is set up)."""
-    siem_export.start(log); ticketing.start(log); intune_sync.start(C.registered, log); appliance_integrations.start(log)
+    siem_export.start(log); ticketing.start(log); intune_sync.start(C.registered, log); appliance_integrations.start(log, C.registered)
 
 
 def web(h, post, path, actor, C, broker, in_use, log):

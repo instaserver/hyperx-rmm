@@ -265,7 +265,7 @@ class Saved(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_wired_into_integrations(self):
         src = (ROOT / 'src/command/integrations.py').read_text()
-        for x in ("r.startswith('appliances/')", "'integrations-appliances.js'", 'appliances=appliance_integrations.public()', 'appliance_integrations.start(log)'):
+        for x in ("r.startswith('appliances/')", "'integrations-appliances.js'", 'appliances=appliance_integrations.public()', 'appliance_integrations.start(log, C.registered)'):
             self.assertIn(x, src)
         html = (ROOT / 'src/command/integrations.html').read_text()
         for k in ('homeassistant', 'opnsense', 'unifi', 'truenas'):
