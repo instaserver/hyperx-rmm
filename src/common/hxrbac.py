@@ -45,6 +45,9 @@ PERMISSIONS = {
     'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
     'helpdesk': ('Help requests', 'device', 'Reply to, take, close and open tickets for help requests sent from the HyperX Help app'),
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
+    # HX PSA 1.0: a device permission so that a role limited to clients can work its own clients' tickets; hxpsa checks
+    # the ticket's client and device against the role (the request names a ticket, not devices).
+    'tickets': ('Tickets and time', 'device', 'Open and work tickets, change their status and log time'),
     'backup': ('File backup', 'device', 'Back up files now, restore files to devices and test storage from them (HX FILE BACKUP 1.0)'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
@@ -418,6 +421,11 @@ def classify(service, path, body=None, query=None):
             return ('commands', [dev]) if dev else ('settings', [])
         if path.startswith('/api/reports'):   # report schedules e-mail data about every device: Settings, like notifications
             return 'settings', []
+        if path.startswith('/api/psa'):   # HX PSA 1.0: SLA plans, rates and billing settings are server-wide
+            import hxpsa
+            if body.get('action') in hxpsa.SETTINGS_ACTIONS:
+                return 'settings', []
+            return 'tickets', STOP
         if path.startswith('/api/help'):   # HX HELP 1.0.0: answering a request acts on its device; the app's settings are server-wide
             if body.get('action') == 'settings':
                 return 'settings', []

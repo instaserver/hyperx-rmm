@@ -602,11 +602,17 @@ def inventory_search(q):
 # HX CLIENTS 1.0: what a role limited to clients may read (filtered to its devices); everything else is refused.
 CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/api/checks','/api/vulnerabilities','/api/inventory',
                '/api/inventory/host','/api/inventory/search','/api/groups','/api/docs','/api/docs/counts','/api/docs/file','/api/history',
-               '/api/device-history','/api/alerts','/api/help','/api/help/screenshot','/api/lifecycle','/api/lifecycle/device')
+               '/api/device-history','/api/alerts','/api/help','/api/help/screenshot','/api/lifecycle','/api/lifecycle/device','/api/psa')
 HOST_ROUTES={'/api/help/screenshot':'host','/api/lifecycle/device':'host','/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
 CLIENT_KINDS={'/api/status':'status','/api/agent-fleet':'fleet','/api/posture':'posture','/api/checks':'checks','/api/vulnerabilities':'vulnerabilities'}
 FILES['/clients.js']=('clients.js','application/javascript; charset=utf-8'); FILES['/clients.css']=('clients.css','text/css; charset=utf-8')
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
+# HX PSA 1.0: tickets, time entries, SLA timers and the per-client billing summary (src/common/hxpsa.py).
+FILES['/psa.js']=('psa.js','application/javascript; charset=utf-8'); FILES['/psa.css']=('psa.css','text/css; charset=utf-8')
+def psa_billing_allowed(session):
+    # The billing summary shows rates and amounts for every client: not for roles limited to clients or device groups.
+    import hxrbac
+    r=hxrbac.role_of(session); return r.get('clients') is None and r.get('groups') is None
 FILES['/reports.css']=('reports.css','text/css; charset=utf-8')
 def report_download(q):
     """(file name, MIME type, bytes) for Reports > Download: one PDF, or CSV (a ZIP when more than one report)."""
@@ -722,6 +728,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxautomation.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Automation store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def psa_post(self,actor):
+        # HX PSA 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site). hxrbac let
+        # the request through on the Tickets and time (or Settings) permission; hxpsa checks the ticket's client and
+        # device against the role.
+        import hxpsa
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-PSA')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=65536
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body={k:v for k,v in data.items() if k not in ('text','description')} # HX RMM AUDIT 1.0.0: the action, ticket and minutes, not the note itself
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxpsa.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'),hxpsa.scope_of(actor))
+        except hxpsa.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Tickets store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def incidents_post(self,actor):
         # HX SMART ALERTING 1.0: acknowledge an open Sentinel incident (hxcorrelate). Same-origin JSON only.
         import hxcorrelate
@@ -834,6 +855,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/clients': self.clients_post(actor); return # HX CLIENTS 1.0
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
+        if self.path=='/api/psa': self.psa_post(actor); return # HX PSA 1.0
         if self.path=='/api/policies': self.policies_post(actor); return # HX POLICIES 1.0
         if self.path=='/api/incidents': self.incidents_post(actor); return # HX SMART ALERTING 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
@@ -861,6 +883,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if u.path=='/api/clients':
                 d=hxclients.snapshot(only=view.clients if view.limited else None)
                 raw=json.dumps({**d,'selected':hxclients.selected(self.headers),'limited':view.limited,'can_edit':not local and __import__('hxrbac').is_admin(ops_identity(self.headers))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/psa': # HX PSA 1.0: tickets of the clients this person sees (the switcher narrows them too)
+                import hxpsa, hxrbac
+                q=urllib.parse.parse_qs(u.query); t=q.get('ticket',[''])[0]; who=None if local else ops_identity(self.headers)
+                d=hxpsa.snapshot(clients=None if view.all else set(view.clients or []),ticket=int(t) if t.isdigit() else None,status='all' if q.get('status',[''])[0]=='all' else 'active')
+                d.update(user=(who or {}).get('user',''),can_work=bool(who) and hxrbac.can(who,'tickets',hxrbac.STOP),can_settings=bool(who) and hxrbac.can(who,'settings'),
+                         can_billing=local or psa_billing_allowed(who),is_admin=bool(who) and hxrbac.is_admin(who))
+                raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/psa/billing': # HX PSA 1.0: JSON, or CSV with format=csv
+                import hxpsa
+                if not local and not psa_billing_allowed(ops_identity(self.headers)): self.lifecycle_reply({'error':'The billing summary is not available to a role limited to clients or device groups'},403); return
+                q=urllib.parse.parse_qs(u.query); month=q.get('month',[time.strftime('%Y-%m')])[0][:7]
+                try: rep=hxpsa.billing(month,None if view.all else set(view.clients or []))
+                except hxpsa.Error as e: self.lifecycle_reply({'error':str(e)},400); return
+                if q.get('format',[''])[0]=='csv':
+                    raw=hxpsa.billing_csv(rep); self.send_response(200); self.send_header('Content-Type','text/csv; charset=utf-8'); self.send_header('Content-Length',str(len(raw)))
+                    self.send_header('Content-Disposition','attachment; filename="hyperx-billing-%s.csv"'%rep['month'])
+                    for k,v in (('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; sandbox")): self.send_header(k,v)
+                    self.end_headers(); self.wfile.write(raw); return
+                raw=json.dumps(rep,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path.startswith('/api/proxmox/'): # HX OPS PROXMOX 1.0.0
                 self.proxmox_get(u); return
             elif u.path=='/api/remote-map': # HX REMOTE DISCOVERY 1.5.1
@@ -945,7 +986,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path in FILES:
                 f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
             else: self.send_error(404); return
-            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies'): # HX POLICIES 1.0: server-wide settings, not device data
+            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies','/api/psa','/api/psa/billing'): # HX POLICIES 1.0: server-wide settings, not device data; HX PSA 1.0: hxpsa filters by client itself
                 raw=json.dumps(hxclients.restrict(json.loads(raw),view,CLIENT_KINDS.get(u.path)),allow_nan=False).encode()
         except (ValueError,TypeError): self.send_error(400 if u.path in ('/api/history','/api/device-history') else 503); return
         except Exception: self.send_error(503); return
