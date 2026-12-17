@@ -51,7 +51,7 @@ function hostRow(h){
  const tr=el('tr'),inv=h.inventory,cb=el('input');cb.type='checkbox';cb.checked=selHosts.has(h.name);cb.setAttribute('aria-label','Select '+h.name);
  cb.addEventListener('change',()=>{cb.checked?selHosts.add(h.name):selHosts.delete(h.name);selCounts();});cell(tr,cb,'check');
  const name=el('button','link',h.name);name.type='button';name.setAttribute('aria-expanded',String(open.has(h.name)));name.addEventListener('click',()=>{open.has(h.name)?open.delete(h.name):open.add(h.name);renderHosts();});cell(tr,name);
- cell(tr,h.ring?h.ring+(h.ring_source==='policy'?' (policy)':''):'Not managed',h.ring?'':'muted');/*HX POLICIES 1.0: a ring chosen by the device's policy*/cell(tr,(h.kind==='linux'?'Linux ':h.kind==='windows'?'Windows ':'')+(h.version||'—')+(h.online?'':' · offline'),h.capable?'':'muted');
+ cell(tr,h.ring?h.ring+(h.ring_source==='policy'?' (policy)':''):'Not managed',h.ring?'':'muted');/*HX POLICIES 1.0: a ring chosen by the device's policy*/cell(tr,(h.kind==='linux'?'Linux ':h.kind==='windows'?'Windows ':h.kind==='macos'?'macOS ':'')+(h.version||'—')+(h.online?'':' · offline'),h.capable?'':'muted');
  if(inv){const p=el('span','',inv.updates.length+(inv.truncated?'+':''));if(inv.security)p.append(' ',tag(inv.security+' security','bad'));cell(tr,p);cell(tr,inv.approved+(h.ring?' · '+inv.ready_now+' due':''));}
  else if(h.legacy){cell(tr,h.legacy.ok?String(h.legacy.pending):'scan failed');cell(tr,'—','muted');}else{cell(tr,'—','muted');cell(tr,'—','muted');}
  const rb=inv?inv.reboot_pending:h.legacy?.reboot;cell(tr,rb===true?tag('Required','warn'):rb===false?'No':'—');
@@ -237,7 +237,7 @@ function P(){return S.patching||{actions:[],runs:[],types:{},scripts:[]};}
 function dur(a,b){if(!a)return '—';const s=Math.max(0,Math.round(((b||S.now)-a)));return s<90?s+' s':s<5400?Math.round(s/60)+' min':(s/3600).toFixed(1)+' h';}
 function actRunTag(r){if(r.phase!=='done')return tag(APHASE[r.phase]||r.phase,r.phase==='blocked'?'bad':'info');const x=ARES[r.result]||[r.result||'—',''];return tag(x[0],x[1]);}
 function actionRunOf(id){return P().runs.find(r=>r.id===id);}
-function enrolled(){return S.hosts.filter(h=>h.kind==='windows'||h.kind==='linux').map(h=>h.name);}
+function enrolled(){return S.hosts.filter(h=>h.kind==='windows'||h.kind==='linux'||h.kind==='macos').map(h=>h.name);}
 function kindOf(n){return (S.hosts.find(h=>h.name===n)||{}).kind;}
 function inOther(n){const a=P().actions.find(a=>a.devices.includes(n));return a&&(!ED||a.id!==ED.id)?a.name:null;}
 

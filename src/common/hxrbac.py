@@ -51,6 +51,11 @@ PERMISSIONS = {
     # HX PSA 1.0: a device permission so that a role limited to clients can work its own clients' tickets; hxpsa checks
     # the ticket's client and device against the role (the request names a ticket, not devices).
     'tickets': ('Tickets and time', 'device', 'Open and work tickets, change their status and log time'),
+    # HX IT DOCS 1.0: device permissions so that a role limited to clients works its own clients' documentation and
+    # passwords; hxitdocs checks each item's client (and device) against the role (the request names an item).
+    'itdocs': ('IT documentation', 'device', 'Write knowledge base articles, client documents and checklists, and work through checklists'),
+    'passwords': ('Reveal passwords', 'device', 'Show and copy passwords kept in IT documentation (every reveal is audited)'),
+    'passwords.edit': ('Manage passwords', 'device', 'Add, change and delete passwords kept in IT documentation'),
     'backup': ('File backup', 'device', 'Back up files now, restore files to devices and test storage from them (HX FILE BACKUP 1.0)'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
@@ -60,7 +65,8 @@ PERMISSIONS = {
     'proxmox.manage': ('Proxmox changes', 'server', 'Create and destroy ZFS pools, create and delete VLAN networks (SDN) and set up the Proxmox management token'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
-APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change')
+APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change',
+              'passwords')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -463,6 +469,14 @@ def classify(service, path, body=None, query=None):
             if body.get('action') in hxpsa.SETTINGS_ACTIONS:
                 return 'settings', []
             return 'tickets', STOP
+        if path.startswith('/api/itdocs'):   # HX IT DOCS 1.0: hxitdocs checks the item's client and device against the role
+            import hxitdocs
+            act = body.get('action') if isinstance(body, dict) else None
+            if act in hxitdocs.REVEAL_ACTIONS:
+                return 'passwords', STOP
+            if act in hxitdocs.PASSWORD_ACTIONS:
+                return 'passwords.edit', STOP
+            return 'itdocs', STOP
         if path.startswith('/api/help'):   # HX HELP 1.0.0: answering a request acts on its device; the app's settings are server-wide
             if body.get('action') == 'settings':
                 return 'settings', []

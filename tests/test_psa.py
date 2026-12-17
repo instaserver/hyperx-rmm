@@ -263,7 +263,7 @@ class Wiring(unittest.TestCase):
     def test_console_routes(self):
         ops = (ROOT / 'src/ops/ops4.py').read_text()
         self.assertIn("if self.path=='/api/psa': self.psa_post(actor)", ops)
-        self.assertIn("'/api/psa')", ops[ops.index('CLIENT_ROUTES='):ops.index('HOST_ROUTES=')])   # limited roles: their own tickets
+        self.assertIn("'/api/psa'", ops[ops.index('CLIENT_ROUTES='):ops.index('HOST_ROUTES=')])   # limited roles: their own tickets
         self.assertNotIn('/api/psa/billing', ops[ops.index('CLIENT_ROUTES='):ops.index('HOST_ROUTES=')])   # but not the billing summary
         post = ops[ops.index('    def psa_post(self,actor):'):ops.index('    def docs_post(self,actor):')]
         for needle in ("X-HX-PSA", "hxpsa.scope_of(actor)", "HXS.OPS_URL"):

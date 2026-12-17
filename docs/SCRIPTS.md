@@ -5,6 +5,9 @@ once, with the results of every device gathered in one place. It is in **Remote 
 
 - Windows scripts run as `NT AUTHORITY\SYSTEM` through the HyperX agent (PowerShell must be on for the device).
 - Linux scripts run as root over the managed SSH trust.
+- macOS scripts (Bash) run as root through the HyperX agent's command channel ([macOS](MACOS.md)). macOS has bash
+  3.2 and BSD tools, and `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`; a script meant for both Linux and macOS can
+  branch on `uname -s`.
 - Nothing extra is installed on devices, and no new port is opened.
 - Every run is written to the remote session audit and kept, with its script, parameters and output, in the run
   history (the newest 500 runs, up to 180 days).
@@ -79,7 +82,7 @@ the exact script text that ran.
 
 ## Running on many devices
 
-Choose devices one by one, a host group, or **All Windows** / **All Linux**, fill in the parameters, pick a time
+Choose devices one by one, a host group, or **All Windows** / **All Linux** / **All macOS**, fill in the parameters, pick a time
 limit (1 to 60 minutes) and **Run**. Five devices of a run work at once (ten across all runs). Devices that are
 offline, busy with another run or of the other platform are skipped with the reason.
 
@@ -142,3 +145,4 @@ clients' devices in runs, outcome groups and results, and cannot change scripts.
 | --- | --- |
 | `/var/lib/hyperx-rmm/remote/scripts/library.sqlite3` | Scripts, versions, host groups, runs and output |
 | `/etc/hyperx-rmm/remote/script-library.disabled` | If present, no script runs (saving and history still work) |
+| `/etc/hyperx-rmm/remote/macos-scripts.json` | Which Macs take scripts: `{"enabled": true, "hosts": "all"}` or a list of host names |

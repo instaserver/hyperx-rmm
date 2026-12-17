@@ -44,7 +44,8 @@ B=/opt/hyperx-agent
 [[ ! -L $B && ! -L /opt ]] || { echo "Agent directory must not be a symlink"; exit 1; }
 install -d -m 0755 -o root -g wheel /opt
 install -d -m 0700 -o root -g wheel "$B"
-for job in heartbeat patch update; do launchctl bootout system/com.hyperx.agent.$job 2>/dev/null || true; done
+for job in heartbeat patch update command; do launchctl bootout system/com.hyperx.agent.$job 2>/dev/null || true; done
+rm -f /Library/LaunchDaemons/com.hyperx.agent.command.plist  # the first heartbeat writes it again for this Python
 put() { printf '%s' "$1" | "$PY" -c 'import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' > "$2"; }
 put '__KNOWN__' "$B/known_hosts"
 if [[ ! -f $B/id_ed25519 || -f $B/bootstrap ]]; then put '__BOOT__' "$B/bootstrap"; fi
@@ -68,6 +69,6 @@ plist com.hyperx.agent.patch 21600 1100 "$PY" -E -s "$B/run.py" patch
 plist com.hyperx.agent.update 60 300 "$PY" -E -s "$B/update.py"
 "$PY" -E -s "$B/run.py" heartbeat
 for job in heartbeat patch update; do launchctl bootstrap system /Library/LaunchDaemons/com.hyperx.agent.$job.plist; done
-echo 'HyperX RMM Agent for macOS enrolled. Heartbeat accepted. Software update scan scheduled. Automatic release check every minute.'
+echo 'HyperX RMM Agent for macOS enrolled. Heartbeat accepted. Command channel started. Software update scan scheduled. Automatic release check every minute.'
 }
 hx_install
