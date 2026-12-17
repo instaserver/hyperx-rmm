@@ -116,7 +116,7 @@ function filesBody() {
   const full = d.path ? joinPath(d.path, e.name) : e.name, isDir = ['dir', 'dirlink', 'drive'].includes(e.type);
   const name = isDir ? h('a', {href: '#', class: 'tl-dir', onclick: ev => { ev.preventDefault(); openPath(full); }, text: e.name + (e.type === 'drive' ? (e.label ? ` (${e.label})` : '') : '')}) : h('span', {text: e.name});
   const tools = h('span', {class: 'tl-actions'},
-   e.type === 'file' ? btn('Download', () => download(full, e.name)) : null,
+   e.type === 'file' ? changeBtn('Download', () => download(full, e.name)) : null,
    e.type !== 'drive' ? changeBtn('Rename', () => { const n = prompt('New name for ' + e.name, e.name); if (n && n !== e.name) act('Renaming', 'files', {action: 'rename', path: full, name: n}, () => openPath(d.path)); }) : null,
    e.type !== 'drive' ? changeBtn('Delete', () => {
     let recursive = false;

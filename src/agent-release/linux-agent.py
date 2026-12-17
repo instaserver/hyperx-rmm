@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, pathlib, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.3.0'
+BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.4.0'
 IS_PVE=pathlib.Path('/usr/bin/pveversion').is_file()
 ENV={**os.environ,'LC_ALL':'C','DEBIAN_FRONTEND':'noninteractive'}
 def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()

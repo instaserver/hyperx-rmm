@@ -41,8 +41,8 @@ PERMISSIONS = {
     'remote': ('Remote access', 'device', 'Open remote desktop, PowerShell and SSH sessions, and transfer files'),
     'scripts': ('Run scripts', 'device', 'Run Script Library scripts and patching steps on devices'),
     # HX DEVICE TOOLS 1.0.0: the device page's Tools tab (files, services, processes, event logs, registry, tasks)
-    'tools': ('Remote tools', 'device', 'Browse files, services, processes, event logs, the registry and scheduled tasks on devices, and download files'),
-    'tools.change': ('Change with remote tools', 'device', 'Upload, rename and delete files, start and stop services, end processes, edit the registry and run, switch or add scheduled tasks'),
+    'tools': ('Remote tools', 'device', 'Browse files, services, processes, event logs, the registry and scheduled tasks on devices'),
+    'tools.change': ('Change with remote tools', 'device', 'Download, upload, rename and delete files, start and stop services, end processes, edit the registry and run, switch or add scheduled tasks'),
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
@@ -328,7 +328,7 @@ PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch
          'action_test': 'scripts', 'action_retry': 'scripts', 'action_resolve': 'scripts'}
 # HX DEVICE TOOLS 1.0.0 (src/remote/device_tools.py): the actions that only look at a device.
 TOOLS = ('files', 'services', 'processes', 'events', 'registry', 'tasks')
-TOOLS_LOOK = ('list', 'download')
+TOOLS_LOOK = ('list',)   # a download reads any file as root or SYSTEM (keys, /etc/shadow): Change with remote tools
 # HX SOFTWARE 1.0: the Software page. A policy with automatic enforcement removes and installs software by itself:
 # Administrators only, like other things that act on devices alone.
 SOFTWARE = {'package': 'software.edit', 'package_delete': 'software.edit', 'policy': 'software.edit', 'policy_delete': 'software.edit',

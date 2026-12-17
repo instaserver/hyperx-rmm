@@ -9,7 +9,8 @@ paths to the device, so nothing new is installed on devices and agents need no u
 The browser never sends code. It names a tool, an action and its arguments; this module checks them against a fixed
 list and hands them to the device program as Base64 JSON data, which uses them only as literal paths, names and values.
 
-Permissions (hxrbac): looking (lists, file downloads) needs Remote tools ('tools'); every change needs Change with
+Permissions (hxrbac): looking (lists) needs Remote tools ('tools'); a file download reads
+any file as root or SYSTEM, so it needs Change with remote tools like; every change needs Change with
 remote tools ('tools.change'), which can require four-eyes approval. Both are device permissions, so device-group and
 client limits apply. Every request is a POST and goes to the audit log as remote/tools.<tool>.<action> with the device
 and the path, name or process it touched (uploaded file contents are recorded as a SHA-256, never stored).
@@ -36,7 +37,7 @@ GLOBAL = 6
 # tool -> action -> (permission, platforms, seconds). 'tools' only looks; 'tools.change' changes the device.
 L, W, LW = ('linux',), ('windows',), ('linux', 'windows')
 ACTIONS = {
-    'files': {'list': ('tools', LW, 90), 'download': ('tools', LW, 300), 'mkdir': ('tools.change', LW, 90),
+    'files': {'list': ('tools', LW, 90), 'download': ('tools.change', LW, 300), 'mkdir': ('tools.change', LW, 90),
               'rename': ('tools.change', LW, 90), 'delete': ('tools.change', LW, 300)},
     'services': {'list': ('tools', LW, 120), 'start': ('tools.change', LW, 150), 'stop': ('tools.change', LW, 150),
                  'restart': ('tools.change', LW, 150), 'enable': ('tools.change', L, 120), 'disable': ('tools.change', L, 120),

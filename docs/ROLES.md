@@ -18,8 +18,8 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | --- | --- | --- |
 | Remote access | device | Remote desktop, PowerShell and SSH sessions, file transfer |
 | Run scripts | device | Script Library runs, and patching steps tested or retried from Patch Center |
-| Remote tools | device | The device page's Tools tab: browse files, services, processes, event logs, the registry and scheduled tasks; download files ([details](DEVICE-TOOLS.md)) |
-| Change with remote tools | device | Upload, rename and delete files, start and stop services, end processes, edit the registry, run, switch and add scheduled tasks |
+| Remote tools | device | The device page's Tools tab: browse files, services, processes, event logs, the registry and scheduled tasks ([details](DEVICE-TOOLS.md)) |
+| Change with remote tools | device | Download, upload, rename and delete files, start and stop services, end processes, edit the registry, run, switch and add scheduled tasks |
 | Device commands | device | Command actions (diagnostics, inventories, service and process control, agent updates), patch scans |
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |

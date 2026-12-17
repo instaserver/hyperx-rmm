@@ -21,7 +21,7 @@ function FullPath([string]$p) {
     [IO.Path]::GetFullPath($p)
 }
 # The agent's own folders hold its SSH key and its signed code: never read, listed or changed from here.
-$Fenced = @('HyperXAgent', 'HyperXSentinel') | ForEach-Object { if ($env:ProgramData) { (Join-Path $env:ProgramData $_).TrimEnd('\').ToLowerInvariant() } }
+$Fenced = @('HyperXAgent', 'HyperXSentinel', 'HyperXHelp') | ForEach-Object { if ($env:ProgramData) { (Join-Path $env:ProgramData $_).TrimEnd('\').ToLowerInvariant() } }
 function Unfenced([string]$p, [bool]$whole = $false) {
     $full = [IO.Path]::GetFullPath($p).TrimEnd('\').ToLowerInvariant()
     try { $i = Get-Item -LiteralPath $p -Force -ErrorAction Stop; if ($i.Target) { $t = @($i.Target)[0]; if ($t) { $full = [IO.Path]::GetFullPath([string]$t).TrimEnd('\').ToLowerInvariant() } } } catch { }
@@ -227,6 +227,9 @@ function Reg-Split([string]$p) {
     $hive, $rest = $p.Split('\', 2)
     Need ($Hives.ContainsKey($hive.ToUpperInvariant())) 'Use HKLM, HKU, HKCR or HKCC (the device runs this as SYSTEM, so HKCU is HKU\.DEFAULT)'
     $short = @{ 'LocalMachine' = 'HKLM'; 'Users' = 'HKU'; 'ClassesRoot' = 'HKCR'; 'CurrentConfig' = 'HKCC' }[$Hives[$hive.ToUpperInvariant()]]
+    # HX SECURITY REVIEW 1.5.0: SYSTEM can read the SAM and LSA secrets (password hashes, service passwords, cached logons).
+    $top = ($short + '\' + ([string]$rest).Split('\')[0]).ToUpperInvariant()
+    Need ($top -ne 'HKLM\SAM' -and $top -ne 'HKLM\SECURITY') 'The SAM and SECURITY hives hold passwords: they cannot be read or changed from here'
     , @($Hives[$hive.ToUpperInvariant()], [string]$rest, $short)
 }
 function Reg-Open([string]$p, [bool]$write) {
