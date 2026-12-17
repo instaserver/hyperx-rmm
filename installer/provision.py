@@ -54,6 +54,7 @@ DIRS = {
     ETC / 'tls': ('root', 'root', 0o755),
     ETC / 'compliance': ('root', 'root', 0o755),
     ETC / 'integrations': ('root', 'root', 0o700),
+    ETC / 'file-backup': ('root', 'root', 0o700),      # endpoint file backup storage targets (vault names, no secrets)
     ETC / 'agent-release': ('root', 'hxagent-release', 0o750),
     ETC / 'remote': ('root', 'hxremote-native', 0o750),
     ETC / 'remote' / 'managed': ('root', 'hxremote-native', 0o750),

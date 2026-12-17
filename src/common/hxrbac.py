@@ -43,13 +43,14 @@ PERMISSIONS = {
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
+    'backup': ('File backup', 'device', 'Back up files now, restore files to devices and test storage from them (HX FILE BACKUP 1.0)'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
     'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
-APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart')
+APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -356,6 +357,13 @@ def classify(service, path, body=None, query=None):
             return 'settings', []
         if sub.startswith('api-access/'):   # HX API ACCESS 1.0.0
             return api_access_permission(sub[len('api-access/'):], body)
+        if sub.startswith('file-backup/api/'):   # HX FILE BACKUP 1.0: storage targets and plans are server-wide settings
+            op = sub[len('file-backup/api/'):]
+            if op == 'cancel':
+                return 'backup', STOP
+            if op in ('run', 'restore', 'test'):
+                return 'backup', _hosts(body, 'host')
+            return 'settings', []
         if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body
             return 'commands', _hosts(body, 'host', 'hosts')
         if sub == 'api/ack':
