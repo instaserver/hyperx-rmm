@@ -86,9 +86,7 @@ class ClientFields(Base):
     def test_old_database_is_upgraded(self):
         old = self.dir / 'old.sqlite3'
         c = sqlite3.connect(old)
-        c.executescript("CREATE TABLE fields(key TEXT PRIMARY KEY, label TEXT NOT NULL, type TEXT NOT NULL, choices TEXT, "
-                        "position INTEGER NOT NULL DEFAULT 0, created REAL, actor TEXT);"
-                        "INSERT INTO fields VALUES('site', 'Site', 'text', NULL, 1, 0, 'x');")
+        c.executescript(hxgroups.SCHEMA + "INSERT INTO fields VALUES('site', 'Site', 'text', NULL, 1, 0, 'x');")   # the 1.0 tables
         c.close()
         old.chmod(0o444)
         with mock.patch.object(hxgroups, 'DB', old):
