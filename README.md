@@ -144,7 +144,7 @@ for web remote desktop with an RDP session open.
 | 📊 **Performance** | CPU and memory history and per-disk throughput, IOPS and latency charts on every device page, from 24 hours to five years |
 | 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
-| ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks and approval requests. Nothing changes a device until an administrator approves it ([details](docs/AUTOMATION.md)) |
+| ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks, approval requests and auto-fix playbooks. Nothing changes a device until an administrator approves it, or turned on auto-fix for an automatic playbook ([details](docs/AUTOMATION.md)) |
 | 🛠️ **Patch Center** | Windows Update and APT patching, plus winget, Flatpak and Snap applications, with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop (multi-monitor), PowerShell, SSH terminal and file transfer; Script Library (versioned scripts with typed parameters, results across devices, starter scripts); session audit; optional session recording and user consent; Wake-on-LAN |
 | 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack, a signed webhook and browser push to phones; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
@@ -168,6 +168,7 @@ for web remote desktop with an RDP session open.
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
 | 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
 | 🎚️ **Warnings & thresholds** | One settings page decides what is critical, a warning or not worth a warning, from replication and backups to disks and certificates ([details](docs/WARNINGS.md)) |
+| 🧠 **Smart alerting** | Each device's learned normal per hour of the day, disk-full forecasts, one notice per problem (flapping, outage storms, related incidents, acknowledge) and auto-fix playbooks that check their own result ([details](docs/SMART-ALERTING.md)) |
 | ⬆️ **Update Center** | One cumulative release: check, read the changes, install, roll back; pre-release builds for testing |
 | 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT), and read-only Home Assistant, OPNsense, pfSense, UniFi Network and TrueNAS ([details](docs/APPLIANCES.md)) |
 
@@ -461,6 +462,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [REST API and webhooks](docs/API.md)
 - [Automation workflows](docs/AUTOMATION.md)
 - [Policies and maintenance windows](docs/POLICIES.md)
+- [Smart alerting](docs/SMART-ALERTING.md)
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
 - [Secrets vault for scripts](docs/VAULT.md)
 - [Roles, permissions and four-eyes approval](docs/ROLES.md)

@@ -506,6 +506,8 @@ FILES['/start.css']=('start.css','text/css; charset=utf-8')
 FILES['/pxsetup.js']=('pxsetup.js','application/javascript; charset=utf-8')
 FILES['/pxhealth.js']=('pxhealth.js','application/javascript; charset=utf-8') # HX PROXMOX HEALTH 1.0
 FILES['/pxhealth.css']=('pxhealth.css','text/css; charset=utf-8')
+FILES['/pxnet.js']=('pxnet.js','application/javascript; charset=utf-8') # HX PROXMOX NETWORKS 1.0
+FILES['/pxnet.css']=('pxnet.css','text/css; charset=utf-8')
 FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
 for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
@@ -607,7 +609,7 @@ def report_download(q):
     items=hxreports.files(report,[fmt])
     if len(items)==1: return items[0]
     return hxreports.bundle(items,'hyperx-reports-csv-'+time.strftime('%Y-%m-%d')+'.zip')
-PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget')
+PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget','net_label')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
     def lifecycle_reply(self, obj, status=200):
@@ -621,8 +623,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif name=='job': d={'action':'job','id':q.get('id',[''])[0][:64]}
             elif name=='features': d={'action':'features'}
             elif name=='health': d={'action':'health','force':q.get('force',[''])[0]=='1'}
+            elif name=='networks': d={'action':'networks','force':q.get('force',[''])[0]=='1'}
             else: self.send_error(404); return
-            r=proxmox_request(d,120 if name=='health' else 20)
+            r=proxmox_request(d,120 if name in ('health','networks') else 20)
         except (FileNotFoundError,ConnectionRefusedError):
             # The optional Proxmox integration is not set up: say so instead of failing.
             if name in ('status','vms'): self.lifecycle_reply({'configured':False,'state':'not_configured'}); return
@@ -707,6 +710,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxautomation.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Automation store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def incidents_post(self,actor):
+        # HX SMART ALERTING 1.0: acknowledge an open Sentinel incident (hxcorrelate). Same-origin JSON only.
+        import hxcorrelate
+        host=HXS.OPS_HOST.lower()
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Incidents')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=4096
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the incident
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try:
+            s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
+            r=hxcorrelate.acknowledge(data.get('action'),data.get('key'),s.get('incidents') or [],actor['user']+' @ '+self.headers.get('X-HX-Client','?'),data.get('note',''))
+        except ValueError as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Incident store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def docs_post(self,actor):
         # HX DEVICE DOCS 1.0.0. Same-origin only (the custom header cannot be sent cross-site). JSON changes, or one raw
         # file (application/octet-stream, up to 10 MB) for /api/docs/upload?host=...&name=...
@@ -780,6 +799,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/policies': self.policies_post(actor); return # HX POLICIES 1.0
+        if self.path=='/api/incidents': self.incidents_post(actor); return # HX SMART ALERTING 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
         if self.path=='/api/lifecycle': self.lifecycle_post(actor); return # HX ASSET LIFECYCLE 1.0
         self.send_error(404)
@@ -865,6 +885,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/sentinel':
                 raw=(ROOT/'sentinel.json').read_bytes(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/incidents': # HX SMART ALERTING 1.0: open incidents in groups, with acknowledgements
+                import hxcorrelate
+                s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
+                raw=json.dumps(hxcorrelate.view(s),allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/alerts': # Settings -> Warnings & thresholds (read; Update Center saves)
                 import hxalerts
                 raw=json.dumps(hxalerts.public()).encode(); mime='application/json; charset=utf-8'
