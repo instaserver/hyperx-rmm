@@ -163,6 +163,7 @@ for web remote desktop with an RDP session open.
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
 | 🛟 **High availability** | A warm standby restores the nightly self-backup every hour and shows its lag; failover is a human-approved `promote`. Agents carry fallback server addresses, and a Linux agent can relay a remote site over one outbound TLS link ([details](docs/HIGH-AVAILABILITY.md)) |
+| 🧰 **Remote tools** | Files, services, processes, event logs, registry and scheduled tasks on any device, from its page, without opening a session; changes can need four-eyes approval ([details](docs/DEVICE-TOOLS.md)) |
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
 | 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
 | 🎚️ **Warnings & thresholds** | One settings page decides what is critical, a warning or not worth a warning, from replication and backups to disks and certificates ([details](docs/WARNINGS.md)) |
@@ -459,6 +460,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [REST API and webhooks](docs/API.md)
 - [Automation workflows](docs/AUTOMATION.md)
 - [Policies and maintenance windows](docs/POLICIES.md)
+- [Remote tools: files, services, processes, event logs, registry and scheduled tasks](docs/DEVICE-TOOLS.md)
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
 - [Secrets vault for scripts](docs/VAULT.md)
 - [Roles, permissions and four-eyes approval](docs/ROLES.md)

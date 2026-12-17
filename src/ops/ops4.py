@@ -514,6 +514,9 @@ FILES['/groups.css']=('groups.css','text/css; charset=utf-8')
 # HX DEVICE DOCS 1.0.0: notes, runbooks, links and attachments per device (src/common/hxdocs.py).
 FILES['/docs.js']=('docs.js','application/javascript; charset=utf-8')
 FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
+# HX DEVICE TOOLS 1.0.0: the device page's Tools tab (data from the Remote broker, /updates/remote/tools/api/).
+FILES['/tools.js']=('tools.js','application/javascript; charset=utf-8')
+FILES['/tools.css']=('tools.css','text/css; charset=utf-8')
 def groups_meta():
     import hxgroups
     return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}

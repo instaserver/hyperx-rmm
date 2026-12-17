@@ -15,6 +15,7 @@ import hxrbac # HX RMM ROLES 1.0.0
 import hxclients # HX CLIENTS 1.0
 # HX SCRIPT LIBRARY 1.0.0
 import script_library
+import device_tools # HX DEVICE TOOLS 1.0.0: files, services, processes, event logs, registry and tasks without a session
 # HX REMOTE EXTRAS 1.0.0: opt-in recording, end-user consent
 import session_policy, session_record
 # HX REMOTE WINDOWS 2.3.0
@@ -31,6 +32,7 @@ def client_denied(view,path,query):
  sub=path[len(PREFIX):] if path.startswith(PREFIX) else None
  if sub is None:return True
  if sub.startswith('scripts/api/'):ok=sub[len('scripts/api/'):] in CLIENT_SCRIPT_OPS
+ elif sub.startswith('tools/api/'):ok=True # HX DEVICE TOOLS 1.0.0: hxrbac.gate checks the device of every request against the role's clients
  else:ok=sub in ('','status','ws','desktop/ws') or ('/' not in sub and sub.rsplit('.',1)[-1] in ('html','js','css'))
  host=query.get('host')
  return not ok or bool(host) and not view.sees(host)
@@ -312,6 +314,7 @@ class Broker:
    if r.method not in ('GET','HEAD') and r.content_type=='application/json':
     try:body=await r.json()
     except Exception:body=None
+   if r.path==PREFIX+'tools/api/files/upload':body=dict(r.query) # HX DEVICE TOOLS 1.0.0: an upload names device, folder, name and SHA-256 in the URL (the body is the file)
    refusal=hxrbac.gate(ops_identity(r.headers),'remote',r.path,body,query=dict(r.query),client=r.headers.get('X-HX-Client',''))
    if refusal:return web.json_response(refusal.json(),status=refusal.status,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
   if r.method not in ('GET','HEAD') or r.path.endswith('/ws'):
@@ -604,6 +607,6 @@ class Broker:
     await asyncio.sleep(3600)
   self.retention_task=asyncio.create_task(loop())
  def app(self):
-  a=web.Application(middlewares=[self.guard],client_max_size=4096);a.router.add_get(PREFIX,self.asset);a.router.add_get(PREFIX+'status',self.status);a.router.add_get(PREFIX+'ws',self.ws);a.router.add_get(PREFIX+'desktop/ws',self.desktop_ws);a.router.add_get(PREFIX+'audit/sessions',self.audit_sessions);a.router.add_get(PREFIX+'sessions/policy',self.session_settings);a.router.add_get(PREFIX+'recordings',self.recordings);a.router.add_get(PREFIX+'recordings/{sid}/meta',self.recording_meta);a.router.add_get(PREFIX+'recordings/{sid}',self.recording);a.router.add_post(PREFIX+'recordings/{sid}/delete',self.recording_delete);a.on_startup.append(self.retention);script_library.routes(a,PREFIX,self,globals());a.router.add_get(PREFIX+'{name}',self.asset);return a
+  a=web.Application(middlewares=[self.guard],client_max_size=4096);a.router.add_get(PREFIX,self.asset);a.router.add_get(PREFIX+'status',self.status);a.router.add_get(PREFIX+'ws',self.ws);a.router.add_get(PREFIX+'desktop/ws',self.desktop_ws);a.router.add_get(PREFIX+'audit/sessions',self.audit_sessions);a.router.add_get(PREFIX+'sessions/policy',self.session_settings);a.router.add_get(PREFIX+'recordings',self.recordings);a.router.add_get(PREFIX+'recordings/{sid}/meta',self.recording_meta);a.router.add_get(PREFIX+'recordings/{sid}',self.recording);a.router.add_post(PREFIX+'recordings/{sid}/delete',self.recording_delete);a.on_startup.append(self.retention);lib=script_library.routes(a,PREFIX,self,globals());device_tools.routes(a,PREFIX,self,globals(),lib);a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':
  logging.basicConfig(level=logging.INFO,format='%(message)s');web.run_app(Broker().app(),host=BIND,port=PORT,access_log=None)
