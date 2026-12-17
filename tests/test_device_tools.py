@@ -275,6 +275,29 @@ class LinuxEndToEnd(unittest.TestCase):
         self.assertIn('Invalid unit name', res[4][1]['error'])
 
 
+@unittest.skipIf(aiohttp is None, 'aiohttp not installed')
+class AgentFolderFence(unittest.TestCase):
+    """The agent's own folders (its SSH key, its signed code) are never read, listed or changed through Remote tools."""
+    def run_prog(self, fence, args):
+        prog = DT.linux_program(args)
+        self.assertIn("FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent')", prog)
+        prog = prog.replace("FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent')", 'FENCED = (%r,)' % fence)
+        return DT.parse(subprocess.run(['bash', '-c', prog], capture_output=True, timeout=60).stdout)
+
+    def test_linux(self):
+        root = pathlib.Path(tempfile.mkdtemp()); agent = root / 'agent'; agent.mkdir(); (agent / 'id_ed25519').write_text('secret')
+        (root / 'link').symlink_to(agent)
+        try:
+            for args in ({'action': 'download', 'path': str(agent / 'id_ed25519')}, {'action': 'download', 'path': str(root / 'link' / 'id_ed25519')},
+                         {'action': 'list', 'path': str(agent)}, {'action': 'delete', 'path': str(root), 'recursive': True},
+                         {'action': 'rename', 'path': str(agent), 'name': 'x'}, {'action': 'mkdir', 'path': str(agent), 'name': 'x'}):
+                self.assertIn('agent', self.run_prog(str(agent), dict(args, tool='files')).get('error', ''), args)
+            self.assertTrue((agent / 'id_ed25519').exists())
+            listing = self.run_prog(str(agent), {'tool': 'files', 'action': 'list', 'path': str(root)})
+            self.assertEqual(sorted(e['name'] for e in listing['entries']), ['agent', 'link'])   # the name shows, the contents do not
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
 @unittest.skipIf(PWSH is None, 'PowerShell (pwsh) not installed')
 class WindowsProgram(unittest.TestCase):
     def run_ps(self, args):
@@ -288,6 +311,12 @@ class WindowsProgram(unittest.TestCase):
         line = [x for x in out.splitlines() if x.startswith('@@HXTOOL@@')]
         self.assertTrue(line, out[-2000:])
         return json.loads(line[-1][len('@@HXTOOL@@'):])
+
+    def test_agent_folder_is_fenced(self):
+        src = (ROOT / 'src/remote/device_tools_windows.ps1').read_text()
+        for fn in ('Files-List', 'Files-Download', 'Files-Upload', 'Files-Mkdir', 'Files-Rename', 'Files-Delete'):
+            body = src[src.index('function ' + fn):].split('\n}\n', 1)[0]
+            self.assertIn('Unfenced', body, fn)
 
     def test_parses_and_answers(self):
         for f in ('device_tools_windows.ps1', 'device_tools_runner.ps1'):

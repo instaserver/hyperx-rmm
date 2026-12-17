@@ -28,7 +28,9 @@ installed on devices and no agent update is needed:
 The browser never sends code. It names a tool, an action and its arguments; the Remote service checks them against a
 fixed list and hands them to a fixed program as data, which uses them only as literal paths, names and values.
 
-Some things are refused on purpose: deleting system folders (`/`, `/etc`, `/usr`, `C:\Windows`, `C:\Program Files`
+The agent's own folders (`/opt/hyperx-agent` and `/etc/hxsentinel-agent` on Linux, `%ProgramData%\HyperXAgent` on
+Windows) hold its SSH key and its signed code, so the Files tool never lists, downloads or changes anything in them,
+following links too. Other things are refused on purpose as well: deleting system folders (`/`, `/etc`, `/usr`, `C:\Windows`, `C:\Program Files`
 and the like), ending Windows processes the system cannot live without (`lsass`, `csrss`, `wininit`, ...), deleting
 top-level and core registry keys, and deleting Windows' own tasks under `\Microsoft\` (they can be disabled). Ending
 a process checks that the PID still belongs to the process you saw, so a reused PID is never ended by mistake.

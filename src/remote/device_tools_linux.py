@@ -54,6 +54,19 @@ def absolute(p):
     return os.path.normpath(p) if p != '/' else '/'
 
 
+# The agent's own folders hold its SSH key and its signed code: never read, listed or changed from here.
+FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent')
+
+
+def unfenced(path, whole=False):
+    """path, unless it is inside the agent's folders (or, with whole, contains them: delete and rename)."""
+    real = os.path.realpath(path)
+    inside = any(real == f or real.startswith(f + '/') for f in FENCED)
+    above = whole and any(f.startswith(real.rstrip('/') + '/') for f in FENCED)
+    need(not inside and not above, "The HyperX agent's own folder cannot be read or changed from here")
+    return path
+
+
 def leaf(name):
     need(isinstance(name, str) and 0 < len(name) <= 255 and '/' not in name and '\x00' not in name and name not in ('.', '..'), 'Invalid name')
     return name
@@ -61,7 +74,7 @@ def leaf(name):
 
 # ------------------------------------------------------------------------------------------------------------ files
 def files_list(a):
-    path = absolute(a.get('path') or '/')
+    path = unfenced(absolute(a.get('path') or '/'))
     need(os.path.isdir(path), 'Not a folder, or it does not exist')
     rows = []
     names = sorted(os.listdir(path), key=lambda n: n.lower())
@@ -93,7 +106,7 @@ def files_list(a):
 
 
 def files_download(a):
-    path = absolute(a.get('path'))
+    path = unfenced(absolute(a.get('path')))
     need(os.path.isfile(path), 'Not a file, or it does not exist')
     size = os.path.getsize(path)
     need(size <= MAX_DOWNLOAD, 'The file is larger than %d MB; use a remote session to copy it' % (MAX_DOWNLOAD // 1048576))
@@ -103,9 +116,9 @@ def files_download(a):
 
 
 def files_upload(a):
-    folder = absolute(a.get('path'))
+    folder = unfenced(absolute(a.get('path')))
     need(os.path.isdir(folder), 'The target folder does not exist')
-    full = os.path.join(folder, leaf(a.get('name')))
+    full = unfenced(os.path.join(folder, leaf(a.get('name'))))
     data = base64.b64decode(a.get('data') or '', validate=True)
     need(a.get('overwrite') is True or not os.path.lexists(full), 'A file with that name exists; tick Replace to overwrite it')
     need(not os.path.isdir(full) and not os.path.islink(full), 'A folder or link with that name exists')
@@ -125,16 +138,16 @@ def files_upload(a):
 
 
 def files_mkdir(a):
-    full = os.path.join(absolute(a.get('path')), leaf(a.get('name')))
+    full = unfenced(os.path.join(unfenced(absolute(a.get('path'))), leaf(a.get('name'))))
     need(not os.path.lexists(full), 'Something with that name exists')
     os.mkdir(full, 0o755)
     return {'ok': True, 'path': full}
 
 
 def files_rename(a):
-    path = absolute(a.get('path'))
+    path = unfenced(absolute(a.get('path')), whole=True)
     need(path != '/' and os.path.lexists(path), 'Not found')
-    new = os.path.join(os.path.dirname(path), leaf(a.get('name')))
+    new = unfenced(os.path.join(os.path.dirname(path), leaf(a.get('name'))), whole=True)
     need(not os.path.lexists(new), 'Something with the new name exists')
     os.rename(path, new)
     return {'ok': True, 'path': new}
@@ -145,7 +158,7 @@ PROTECTED = {'/', '/bin', '/boot', '/dev', '/etc', '/home', '/lib', '/lib32', '/
 
 
 def files_delete(a):
-    path = absolute(a.get('path'))
+    path = unfenced(absolute(a.get('path')), whole=True)
     need(path not in PROTECTED, 'This system folder cannot be deleted from here')
     need(os.path.lexists(path), 'Not found')
     if os.path.isdir(path) and not os.path.islink(path):

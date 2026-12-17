@@ -20,6 +20,16 @@ function FullPath([string]$p) {
     Need ($p -notmatch '[*?<>|"]') 'Wildcards are not allowed in a path'
     [IO.Path]::GetFullPath($p)
 }
+# The agent's own folders hold its SSH key and its signed code: never read, listed or changed from here.
+$Fenced = @('HyperXAgent', 'HyperXSentinel') | ForEach-Object { if ($env:ProgramData) { (Join-Path $env:ProgramData $_).TrimEnd('\').ToLowerInvariant() } }
+function Unfenced([string]$p, [bool]$whole = $false) {
+    $full = [IO.Path]::GetFullPath($p).TrimEnd('\').ToLowerInvariant()
+    try { $i = Get-Item -LiteralPath $p -Force -ErrorAction Stop; if ($i.Target) { $t = @($i.Target)[0]; if ($t) { $full = [IO.Path]::GetFullPath([string]$t).TrimEnd('\').ToLowerInvariant() } } } catch { }
+    foreach ($f in $Fenced) {
+        Need (-not ($full -eq $f -or $full.StartsWith($f + '\') -or ($whole -and $f.StartsWith($full + '\')))) "The HyperX agent's own folder cannot be read or changed from here"
+    }
+    $p
+}
 function Leaf([string]$n) {
     Need ($n -and $n.Length -le 255 -and $n -notmatch '[\\/:*?"<>|]' -and $n -ne '.' -and $n -ne '..' -and $n.IndexOf([char]0) -lt 0) 'Invalid name'
     $n
@@ -36,7 +46,7 @@ function Files-List {
         })
         return @{ path = ''; parent = $null; entries = $rows; truncated = $false; separator = '\' }
     }
-    $path = FullPath $p
+    $path = Unfenced (FullPath $p)
     $dir = [IO.DirectoryInfo]::new($path)
     Need $dir.Exists 'Not a folder, or it does not exist'
     $all = @($dir.EnumerateFileSystemInfos() | Sort-Object { $_.Name })
@@ -52,7 +62,7 @@ function Files-List {
     @{ path = $dir.FullName; parent = $parent; entries = $rows; truncated = ($all.Count -gt $MaxEntries); space = $space; separator = '\' }
 }
 function Files-Download {
-    $path = FullPath (Arg 'path')
+    $path = Unfenced (FullPath (Arg 'path'))
     $f = [IO.FileInfo]::new($path)
     Need $f.Exists 'Not a file, or it does not exist'
     Need ($f.Length -le $MaxDownload) ('The file is larger than ' + ($MaxDownload / 1MB) + ' MB; use the remote desktop file transfer to copy it')
@@ -61,7 +71,7 @@ function Files-Download {
     @{ name = $f.Name; size = $got; data = [Convert]::ToBase64String($b, 0, $got) }
 }
 function Files-Upload {
-    $folder = FullPath (Arg 'path')
+    $folder = Unfenced (FullPath (Arg 'path'))
     Need ([IO.Directory]::Exists($folder)) 'The target folder does not exist'
     $full = Join-Path $folder (Leaf (Arg 'name'))
     Need (-not [IO.Directory]::Exists($full)) 'A folder with that name exists'
@@ -74,13 +84,13 @@ function Files-Upload {
     @{ ok = $true; path = $full; size = $b.Length }
 }
 function Files-Mkdir {
-    $full = Join-Path (FullPath (Arg 'path')) (Leaf (Arg 'name'))
+    $full = Unfenced (Join-Path (Unfenced (FullPath (Arg 'path'))) (Leaf (Arg 'name')))
     Need (-not (Test-Path -LiteralPath $full)) 'Something with that name exists'
     $null = [IO.Directory]::CreateDirectory($full)
     @{ ok = $true; path = $full }
 }
 function Files-Rename {
-    $path = FullPath (Arg 'path')
+    $path = Unfenced (FullPath (Arg 'path')) $true
     Need ($path.TrimEnd('\').Length -gt 2) 'A drive cannot be renamed'
     Need (Test-Path -LiteralPath $path) 'Not found'
     $new = Join-Path (Split-Path -LiteralPath $path -Parent) (Leaf (Arg 'name'))
@@ -91,7 +101,7 @@ function Files-Rename {
 $Protected = @($env:SystemRoot, $(if ($env:SystemRoot) { $env:SystemRoot.TrimEnd('\') + '\System32' }), $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, 'C:\Users') |
     Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\').ToLowerInvariant() }
 function Files-Delete {
-    $path = (FullPath (Arg 'path')).TrimEnd('\')
+    $path = (Unfenced (FullPath (Arg 'path')) $true).TrimEnd('\')
     Need ($path.Length -gt 2 -and $Protected -notcontains $path.ToLowerInvariant()) 'This system folder cannot be deleted from here'
     Need (Test-Path -LiteralPath $path) 'Not found'
     $item = Get-Item -LiteralPath $path -Force
