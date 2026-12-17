@@ -3,8 +3,7 @@
 Changes land as pull requests, reviewed and merged by the owner, and ship in cumulative releases (see
 [RELEASES.md](RELEASES.md)). The IDs (F1, V2, ...) match the feature roadmap the project is planned from.
 
-Decisions that shape this list: the license stays PolyForm Noncommercial; no AI features for now (the
-macOS agent is read only); every feed's terms and attribution are followed; and **nothing is fixed automatically
+Decisions that shape this list: the license stays PolyForm Noncommercial; no AI features for now; every feed's terms and attribution are followed; and **nothing is fixed automatically
 unless an Administrator turns it on**. Detection and checks run on their own, but every patch, script or change on a
 device needs a person's approval, except auto-fix playbooks and automatic app policies that an Administrator saved.
 
@@ -37,6 +36,7 @@ Merged into `main`. Everything here is in 1.5.0-Build006 or an earlier release.
 | | Proxmox management: ZFS pools, VLAN networks and cluster wizards with four-eyes approval | #54 |
 | | Read-only VMware vSphere (vCenter), Hyper-V hosts and Microsoft 365 tenant health | #43, #55, #57 |
 | | macOS agent (read only): heartbeat, posture, inventory and update scan | #58 |
+| | macOS management: Patch Center installs and restarts, Script Library, launchd services and processes | #65 |
 | F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
 | F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
 | F4 | Device groups, tags and custom fields | #5 |

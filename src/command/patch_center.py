@@ -1,7 +1,8 @@
-"""HyperX Patch Center 1.6.0: Windows and Linux patch management inside HyperX Command.
+"""HyperX Patch Center 1.6.0: Windows, Linux and macOS patch management inside HyperX Command.
 
 Approve updates, group hosts into rings with maintenance windows, install through the unified agent (Windows: native
-Windows Update Agent, agent 1.7.0+; Linux: APT with exact package versions, agent 1.8.0+) and follow results and restarts.
+Windows Update Agent, agent 1.7.0+; Linux: APT with exact package versions, agent 1.8.0+; macOS: softwareupdate by
+label, HX MACOS MANAGEMENT 1.0, once the Mac's agent has its command channel) and follow results and restarts.
 Proxmox VE nodes are not patched here (the agent refuses): their clusters and HA need a rolling, evacuating sequence.
 
 Every endpoint action is an ordinary signed Command job (patch_scan, patch_inventory, patch_status,
@@ -26,7 +27,7 @@ import json, urllib.parse, os, pathlib, re, secrets, sqlite3, stat, subprocess, 
 from contextlib import contextmanager
 
 VERSION = '1.6.0'; MARK = 'HX PATCH CENTER 1.6.0'
-MIN_AGENT = {'windows': (1, 0, 0), 'linux': (1, 0, 0)}; MAX_UPDATES = 40; MAX_LINUX = 100; KINDS = ('windows', 'linux'); MAX_RINGS = 8; MAX_HOSTS = 500
+MIN_AGENT = {'windows': (1, 0, 0), 'linux': (1, 0, 0), 'macos': (1, 4, 0)}; MAX_UPDATES = 40; MAX_LINUX = 100; KINDS = ('windows', 'linux', 'macos'); MAX_RINGS = 8; MAX_HOSTS = 500
 # HyperX Ops matched its lab Proxmox nodes by name here. HyperX RMM agents refuse patch actions on Proxmox VE themselves.
 LIFECYCLE_HOSTS = re.compile(r'(?!)')
 HOOK = pathlib.Path('/usr/local/libexec/hyperx-rmm/pre-patch-snapshot'); HOOK_TIMEOUT = 900
