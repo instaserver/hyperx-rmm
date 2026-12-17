@@ -46,6 +46,7 @@ OPS = pathlib.Path(os.environ.get('HX_AUTOMATION_OPS', '/var/lib/hyperx-rmm/ops'
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 TAG = re.compile(r'[A-Za-z0-9][A-Za-z0-9 _.:-]{0,31}\Z')
 SCRIPT_ID = re.compile(r'[0-9a-f]{16}\Z')
+PARAM_NAME = re.compile(r'[A-Za-z][A-Za-z0-9]{0,31}\Z')
 PROBE_ID = re.compile(r'[0-9a-f]{8}\Z')
 APPROVAL_ID = re.compile(r'[0-9a-f]{16}\Z')
 HHMM = re.compile(r'([01][0-9]|2[0-3]):[0-5][0-9]\Z')
@@ -258,6 +259,19 @@ def clean_action(a, groups):
         out.update(script=a['script'], script_name=label(a.get('script_name', ''), 80, 'Script name', empty=True),
                    timeout=a.get('timeout', 300))
         need(out['timeout'] in SCRIPT_TIMEOUTS, 'Invalid time limit')
+        # HX SCRIPT LIBRARY 1.1.0: parameter values for the run, and optionally one saved version of the script. The
+        # Script Library checks the values against the script's own definitions again when the approved run starts.
+        params = a.get('params') or {}
+        need(isinstance(params, dict) and len(params) <= 20, 'At most 20 script parameters')
+        for k, v in params.items():
+            need(isinstance(k, str) and PARAM_NAME.fullmatch(k), 'Invalid script parameter name')
+            need(type(v) in (str, int, bool) and (not isinstance(v, str) or (len(v) <= 8192 and 'HX_SECRET_' not in v.upper())),
+                 'Invalid value for the script parameter ' + k)
+        if params:
+            out['params'] = params
+        if a.get('version') is not None:
+            need(type(a['version']) is int and a['version'] >= 1, 'Invalid script version')
+            out['version'] = a['version']
     elif a['kind'] == 'patch':
         need(a.get('reboot', 'never') in REBOOTS, 'Invalid restart policy')
         out['reboot'] = a.get('reboot', 'never')
@@ -601,7 +615,7 @@ def a_approval(c, a, wf, wid, ev, ctx):
     dev = ev.get('device')
     if not dev:
         return 'skipped', 'No device'
-    params = {k: a[k] for k in ('script', 'script_name', 'timeout', 'reboot') if k in a}
+    params = {k: a[k] for k in ('script', 'script_name', 'timeout', 'reboot', 'params', 'version') if k in a}
     sig = json.dumps(params, sort_keys=True)
     for r in c.execute("SELECT params FROM approvals WHERE state='pending' AND kind=? AND device=?", (a['kind'], dev)):
         if json.dumps(json.loads(r['params']), sort_keys=True) == sig:

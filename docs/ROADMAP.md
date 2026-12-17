@@ -20,6 +20,7 @@ Merged into `main`. Everything here is in 1.4.0-Build005 or an earlier release.
 | S2 | Configuration checks (57, Windows and Linux) with drift alerts | #26 |
 | V4 | Compliance view: CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001:2022, Cyber Essentials | #26 |
 | E3 | Multi-tenancy: clients and sites, client-limited roles with server-side isolation, client switcher, per-client tokens, webhooks, reports and SIEM routing | #37 |
+| A1 | Asset lifecycle: warranty and license expiry with reminders, hardware age from the purchase or firmware date, refresh planning and two scheduled reports | |
 | E4 | High availability: warm standby restored hourly from the self-backup with lag alerts and a human-approved promote, fallback server addresses for agents, agent relays for remote sites | #38 |
 | F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
 | F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
