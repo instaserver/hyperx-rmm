@@ -23,7 +23,8 @@ restart, never for older times.
 ## Conditions
 
 Device is or is not in a group, has or lacks a tag, platform, name pattern (`FS*`, `DC0?`), severity at least, time
-of day (`22:00-06:00` spans midnight) and weekday, in the workflow's time zone. All or any must hold. A condition about
+of day (`22:00-06:00` spans midnight) and weekday, in the workflow's time zone, and whether a
+[policy](POLICIES.md) covers the device. All or any must hold. A condition about
 the device is false when the event has no device (a cluster or certificate incident, a schedule without a group);
 "is not in", "does not have" and "does not match" are true then.
 

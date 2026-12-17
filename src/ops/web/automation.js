@@ -26,9 +26,9 @@ const TRIGGERS = {incident: 'A Sentinel incident opens', metric: 'A metric cross
  schedule: 'On a schedule', vulnerability: 'A new vulnerability finding'};
 const ACTIONS = {notify: 'Send a notification', incident: 'Open an incident', tag: 'Tag the device', group: 'Add the device to a static group',
  check: 'Run a read-only check', approval: 'Ask an administrator to approve…'};
-const CONDS = {group: 'Device group', tag: 'Device tag', platform: 'Platform', name: 'Device name', severity: 'Severity', time: 'Time of day', weekday: 'Weekday'};
+const CONDS = {group: 'Device group', tag: 'Device tag', platform: 'Platform', name: 'Device name', severity: 'Severity', time: 'Time of day', weekday: 'Weekday', policy: 'Policy'};
 const COND_OPS = {group: [['in', 'is in'], ['not_in', 'is not in']], tag: [['has', 'has'], ['lacks', 'does not have']], platform: [['is', 'is'], ['is_not', 'is not']],
- name: [['matches', 'matches'], ['not_matches', 'does not match']], severity: [['at_least', 'is at least']], time: [['between', 'is between']], weekday: [['in', 'is one of']]};
+ name: [['matches', 'matches'], ['not_matches', 'does not match']], severity: [['at_least', 'is at least']], time: [['between', 'is between']], weekday: [['in', 'is one of']], policy: [['in', 'covers the device'], ['not_in', 'does not cover the device']]};
 const APPROVALS = {script: 'Run a Script Library script', patch: 'Install approved updates (Patch management)', snapshot: 'Take a Proxmox snapshot'};
 const DONE = {notify: 'Notification', incident: 'Incident', tag: 'Tag', group: 'Group', check: 'Check', approval: 'Approval request'};
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -273,6 +273,7 @@ function condRow(c, list) {
   const k = f.value, same = k === c.field, op = sel(COND_OPS[k], same ? c.op : COND_OPS[k][0][0]);
   let input, read;
   if (k === 'group') { input = sel(groupOpts(false), same ? c.value : ''); read = () => Number(input.value); }
+  else if (k === 'policy') { input = sel((S.policies || []).map(p => [String(p.id), p.name]), same ? String(c.value) : ''); read = () => Number(input.value); }   // HX POLICIES 1.0
   else if (k === 'platform') { input = sel([['windows', 'Windows'], ['linux', 'Linux']], same ? c.value : 'windows'); read = () => input.value; }
   else if (k === 'severity') { input = sel(SEVERITIES.map(s => [s, s]), same ? c.value : 'warning'); read = () => input.value; }
   else if (k === 'weekday') { input = daysPicker(same ? c.value : [0, 1, 2, 3, 4]); read = () => readDays(input); }

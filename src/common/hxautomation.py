@@ -11,7 +11,7 @@ A workflow is a trigger, optional conditions and up to five actions:
               vulnerability   a new vulnerability finding on a device (at or above a risk level, optionally only
                               known exploited)
   conditions  device in / not in a group, has / lacks a tag, platform, name pattern, severity at least, time of day,
-              weekday (all or any must hold)
+              weekday, device covered / not covered by a policy (hxpolicies) (all or any must hold)
   actions     notify          through the notification channels (hxnotify) with a severity
               incident        open an automation incident; Sentinel shows it in the Incident center until an
                               administrator closes it on the Automation page
@@ -60,6 +60,7 @@ CONDITIONS = {
     'severity': ('at_least',),
     'time': ('between',),
     'weekday': ('in',),
+    'policy': ('in', 'not_in'),     # HX POLICIES 1.0: the device is (not) covered by a policy
 }
 ACTIONS = ('notify', 'incident', 'tag', 'group', 'check', 'approval')
 APPROVAL_KINDS = ('script', 'patch', 'snapshot')
@@ -225,6 +226,8 @@ def clean_condition(x, groups):
     elif f == 'weekday':
         need(isinstance(v, list) and v and all(type(d) is int and 0 <= d <= 6 for d in v), 'Choose at least one weekday')
         v = sorted(set(v))
+    elif f == 'policy':
+        need(type(v) is int and v > 0, 'Choose a policy')
     return {'field': f, 'op': op, 'value': v}
 
 
@@ -342,6 +345,17 @@ class Context:
             except Exception:
                 self._groups = {'groups': [], 'devices': {}, 'known': [], 'tags': []}
         return self._groups
+
+    @property
+    def policies(self):
+        """hxpolicies.Resolver for the policy condition (None when policies cannot be read)."""
+        if not hasattr(self, '_policies'):
+            try:
+                import hxpolicies
+                self._policies = hxpolicies.Resolver()
+            except Exception:
+                self._policies = None
+        return self._policies
 
     def members(self, gid):
         g = next((g for g in self.groups.get('groups', []) if g['id'] == gid), None)
@@ -528,6 +542,9 @@ def condition(x, ev, ctx):
     if f == 'platform':
         same = ctx.platform(dev) == v
         return same if op == 'is' else not same
+    if f == 'policy':
+        inside = bool(ctx.policies) and ctx.policies.covers(dev, v)
+        return inside if op == 'in' else not inside
     hit = fnmatch.fnmatchcase(dev.upper(), v.upper())
     return hit if op == 'matches' else not hit
 
