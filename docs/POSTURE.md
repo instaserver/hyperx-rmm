@@ -19,6 +19,9 @@ finding by itself. Fix findings on the device, or install updates through Patch 
 | Administrators | Members of the local Administrators group (`S-1-5-32-544`) | Members of `sudo`, `wheel` and `admin`, users with sudoers rules (`/etc/sudoers`, `/etc/sudoers.d`), and accounts other than root with user ID 0 |
 | Automatic updates | Not applicable (Windows updates go through Patch management) | unattended-upgrades (APT) or dnf-automatic (DNF) |
 
+Macs use the same columns with their own checks (Gatekeeper, application firewall, FileVault, System Integrity
+Protection, the `admin` group and Software Update); see [macOS agent](MACOS.md#security-posture).
+
 Agents send posture from their heartbeat at most once an hour, and again right after an agent update. A report
 older than 3 hours is shown as stale. A device whose agent predates posture checks shows "No posture report yet"
 until it updates.

@@ -102,6 +102,10 @@ def firewall(r, cfg, kind):
     f = r.get('firewall')
     if f is None:
         return cell('unknown', 'No data')
+    if kind == 'macos':   # HX MACOS 1.0: the application firewall
+        lines = [f"Application firewall {'on' if f['enabled'] else 'off'}", f"Stealth mode {'on' if f['stealth'] else 'off'}",
+                 f"Block all incoming connections {'on' if f['block_all'] else 'off'}"]
+        return cell('healthy', 'On' + (', stealth' if f['stealth'] else ''), lines) if f['enabled'] else failed('firewall', cfg, 'Application firewall off', lines)
     if kind == 'linux':
         lines = [f"ufw {f['ufw']}", f"firewalld {f['firewalld']}",
                  {'drop': 'Inbound traffic that matches no rule is dropped', 'accept': 'Inbound traffic that matches no rule is accepted',
@@ -136,6 +140,15 @@ CONVERSION = ('not encrypted', 'encrypted', 'encrypting', 'decrypting', 'encrypt
 
 
 def encryption(r, cfg, kind):
+    if kind == 'macos':
+        v = r.get('filevault')
+        if v in (None, 'unknown'):
+            return cell('unknown', 'No data' if v is None else 'Unknown')
+        if v == 'on':
+            return cell('healthy', 'FileVault on')
+        if v == 'encrypting':
+            return cell('warning', 'FileVault encrypting', ['FileVault is turned on and still encrypting the disk.'])
+        return failed('encryption', cfg, 'FileVault ' + ('decrypting' if v == 'decrypting' else 'off'), ['Turn on FileVault in System Settings > Privacy & Security.'])
     if kind == 'linux':
         if r.get('container'):
             return cell('na', 'Container')
@@ -177,7 +190,14 @@ def encryption(r, cfg, kind):
     return cell('healthy', 'BitLocker on (' + ', '.join(v['mount'] for v in vols) + ')', lines)
 
 
-def secure_boot(r, cfg):
+def secure_boot(r, cfg, kind=None):
+    if kind == 'macos':   # System Integrity Protection plays the part of Secure Boot on a Mac
+        v = r.get('sip')
+        if v in (None, 'unknown'):
+            return cell('unknown', 'No data' if v is None else 'Unknown')
+        if v == 'on':
+            return cell('healthy', 'System Integrity Protection on')
+        return failed('secure_boot', cfg, 'System Integrity Protection off', ['csrutil reports SIP disabled. Turn it on again from macOS Recovery (csrutil enable).'])
     v = r.get('secure_boot')
     if v is None or v == 'unknown':
         return cell('unknown', 'No data' if v is None else 'Unknown')
@@ -252,7 +272,7 @@ def updates(r, cfg, kind):
     lines = [u['detail']] if u['detail'] else []
     if u['enabled'] is None:
         return cell('unknown', 'Not supported', lines)
-    tool = {'apt': 'unattended-upgrades', 'dnf': 'dnf-automatic'}.get(u['manager'], 'Automatic updates')
+    tool = {'apt': 'unattended-upgrades', 'dnf': 'dnf-automatic', 'softwareupdate': 'Automatic macOS updates'}.get(u['manager'], 'Automatic updates')
     lines.insert(0, tool + (' is on' if u['enabled'] else ' is installed but off' if u['installed'] else ' is not installed'))
     state = 'On' if u['enabled'] else 'Off' if u['installed'] else 'Not installed'
     want = cfg['unattended_upgrades']
@@ -265,9 +285,18 @@ def updates(r, cfg, kind):
     return failed('updates', cfg, state, lines)
 
 
+def gatekeeper(r, cfg):
+    v = r.get('gatekeeper')
+    lines = ['XProtect is built into macOS and cannot be turned off; Gatekeeper decides which apps may open.']
+    if v in (None, 'unknown'):
+        return cell('unknown', 'No data' if v is None else 'Unknown', lines)
+    return cell('healthy', 'XProtect, Gatekeeper on', lines) if v == 'on' else failed('antivirus', cfg, 'Gatekeeper off', lines + ['spctl reports assessments disabled (spctl --master-enable turns them on).'])
+
+
 def evaluate(r, kind, cfg):
-    return dict(antivirus=antivirus(r, cfg) if kind == 'windows' else cell('na', 'Not checked on Linux'),
-                firewall=firewall(r, cfg, kind), encryption=encryption(r, cfg, kind), secure_boot=secure_boot(r, cfg),
+    av = antivirus(r, cfg) if kind == 'windows' else gatekeeper(r, cfg) if kind == 'macos' else cell('na', 'Not checked on Linux')
+    return dict(antivirus=av,
+                firewall=firewall(r, cfg, kind), encryption=encryption(r, cfg, kind), secure_boot=secure_boot(r, cfg, kind),
                 admins=admins(r, cfg, kind), updates=updates(r, cfg, kind))
 
 
