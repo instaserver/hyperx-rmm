@@ -7,13 +7,37 @@ umask 077
 [[ $(uname -s) == Darwin ]] || { echo 'This installer is for macOS'; exit 1; }
 NAME=$(/usr/sbin/scutil --get LocalHostName 2>/dev/null || hostname -s)
 [[ $(printf '%s' "$NAME" | tr '[:lower:]' '[:upper:]') =~ ^[A-Z0-9][A-Z0-9-]{0,62}$ ]] || { echo "This Mac's local host name must use only letters, digits and dashes (System Settings > General > Sharing > Local hostname)"; exit 1; }
-# Python 3: python.org's framework build, Apple's (only with the Command Line Tools, so it never asks to install them), or Homebrew's.
+# Python 3: python.org's framework build or Apple's (only with the Command Line Tools, so it never asks to install
+# them). The agent runs as root every minute, so the interpreter and every folder above it must belong to root and be
+# changeable only by root (or the admin group, as python.org installs it): Homebrew's Python is owned by a person's
+# account, and anything that account runs could replace it and become root (HX SECURITY REVIEW 1.5.0).
+hx_root_only() { # PATH: PATH, the folders above it and any link on the way belong to root and only root (or admin) can change them
+  local f=$1 n=0 d o g m t
+  while (( n++ < 16 )); do
+    d=$f
+    while :; do
+      if [[ $(uname -s) == Darwin ]]; then read -r o g m <<<"$(/usr/bin/stat -f '%u %g %Lp' "$d")"; else read -r o g m <<<"$(stat -c '%u %g %a' "$d")"; fi
+      [[ $o == 0 ]] || return 1
+      if [[ ! -L $d ]]; then
+        (( (8#$m & 8#002) == 0 )) || return 1
+        (( (8#$m & 8#020) == 0 )) || [[ $g == 0 || $g == 80 ]] || return 1
+      fi
+      [[ $d == / ]] && break
+      d=$(dirname "$d")
+    done
+    [[ -L $f ]] || { printf '%s' "$f"; return 0; }
+    t=$(readlink "$f"); [[ $t == /* ]] || t=$(dirname "$f")/$t; f=$t
+  done
+  return 1
+}
 PY=''
-for p in /Library/Frameworks/Python.framework/Versions/Current/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3; do
-  if [[ -x $p ]] && "$p" -c 'import sys;sys.exit(sys.version_info<(3,9))' 2>/dev/null; then PY=$p; break; fi
+for p in /Library/Frameworks/Python.framework/Versions/Current/bin/python3 /usr/bin/python3; do
+  [[ -x $p ]] || continue
+  [[ $p != /usr/bin/python3 ]] || /usr/bin/xcode-select -p >/dev/null 2>&1 || continue
+  real=$(hx_root_only "$p") || { echo "Skipping $p: it can be changed by an account other than root"; continue; }
+  if "$real" -E -s -c 'import sys;sys.exit(sys.version_info<(3,9))' 2>/dev/null; then PY=$real; break; fi
 done
-if [[ -z $PY ]] && /usr/bin/xcode-select -p >/dev/null 2>&1 && /usr/bin/python3 -c 'import sys;sys.exit(sys.version_info<(3,9))' 2>/dev/null; then PY=/usr/bin/python3; fi
-[[ -n $PY ]] || { echo 'Python 3.9 or later is needed: install the Command Line Tools (xcode-select --install) or Python from python.org, then run this again.'; exit 1; }
+[[ -n $PY ]] || { echo 'Python 3.9 or later owned by root is needed: install Python from python.org or the Command Line Tools (xcode-select --install), then run this again. Homebrew Python is not used: your own account owns it.'; exit 1; }
 for cmd in /usr/bin/ssh /usr/bin/ssh-keygen /usr/bin/openssl /bin/launchctl; do [[ -x $cmd ]] || { echo "Missing $cmd"; exit 1; }; done
 B=/opt/hyperx-agent
 [[ ! -e $B/id_ed25519 || -e $B/bootstrap ]] || { echo "Agent identity already exists; use its update mechanism, not this installer."; exit 1; }
@@ -39,10 +63,10 @@ plist() { # label, interval seconds, timeout seconds, arguments...
   } > "/Library/LaunchDaemons/$label.plist"
   chown root:wheel "/Library/LaunchDaemons/$label.plist"; chmod 644 "/Library/LaunchDaemons/$label.plist"
 }
-plist com.hyperx.agent.heartbeat 60 180 "$PY" "$B/run.py" heartbeat
-plist com.hyperx.agent.patch 21600 1100 "$PY" "$B/run.py" patch
-plist com.hyperx.agent.update 60 300 "$PY" "$B/update.py"
-"$PY" "$B/run.py" heartbeat
+plist com.hyperx.agent.heartbeat 60 180 "$PY" -E -s "$B/run.py" heartbeat
+plist com.hyperx.agent.patch 21600 1100 "$PY" -E -s "$B/run.py" patch
+plist com.hyperx.agent.update 60 300 "$PY" -E -s "$B/update.py"
+"$PY" -E -s "$B/run.py" heartbeat
 for job in heartbeat patch update; do launchctl bootstrap system /Library/LaunchDaemons/com.hyperx.agent.$job.plist; done
 echo 'HyperX RMM Agent for macOS enrolled. Heartbeat accepted. Software update scan scheduled. Automatic release check every minute.'
 }
