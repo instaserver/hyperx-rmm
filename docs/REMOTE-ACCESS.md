@@ -11,6 +11,9 @@ turned on.
 | Wake-on-LAN | Through another agent on the same network | Through another agent on the same network |
 | File transfer and clipboard | In the remote desktop window | Not available (use the terminal) |
 | Script Library | PowerShell scripts | Bash scripts |
+| Remote tools (device page → Tools) | Files, services, processes, event logs, registry, scheduled tasks | Files, services, processes, journal, timers and cron |
+
+Remote tools work without opening a session; see [DEVICE-TOOLS.md](DEVICE-TOOLS.md).
 
 Scripts can use passwords and keys from the [secrets vault](VAULT.md) (`$HX_SECRET_NAME` in Bash,
 `$env:HX_SECRET_NAME` in PowerShell) without the values ever appearing in the script or its history.

@@ -884,6 +884,7 @@ class WinError(Exception):
 class WinSession:
     """Drives one agent PowerShell (ConPTY) session: type the script in, read the result back by batches."""
     LINE = 1000; BATCH = 40
+    RUNNER = 'script_runner.ps1'   # HX DEVICE TOOLS 1.0.0 uses this driver with its own runner
 
     def __init__(self, reader, writer, frame):
         self.r = reader; self.w = writer; self.frame = frame; self.buf = bytearray(); self.event = asyncio.Event(); self.eof = False
@@ -937,7 +938,7 @@ class WinSession:
         except WinError:
             if self.eof:
                 raise
-        runner = (APP / 'script_runner.ps1').read_text().replace('__NONCE__', self.n).replace('__TIMEOUT__', str(int(timeout)))
+        runner = (APP / self.RUNNER).read_text().replace('__NONCE__', self.n).replace('__TIMEOUT__', str(int(timeout)))
         lines = ['Remove-Module PSReadLine -ErrorAction SilentlyContinue'] + self.lines('hxS', body.encode()) + self.lines('hxR', runner.encode())
         lines.append("& ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($hxR))))")
         for line in lines[:-1]:
