@@ -1,0 +1,26 @@
+/* HX ENDPOINT SECURITY 1.0.0: Antivirus & encryption card (device Security tab) and Protection > Recovery keys. */
+.es-card .hd-panel-head{align-items:flex-start}
+.es-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.es-msg{font-size:12px;color:#70e0b4;font-weight:600;max-width:420px;text-align:right;overflow-wrap:anywhere}.es-msg.es-bad,.es-bad{color:#ff9aa8}
+.es-h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
+.es-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
+.es-btn{min-height:30px!important;padding:3px 10px!important;font-size:12px!important}
+.es-danger{border-color:#9b3c48!important;color:#ffb3b3!important}
+.es-actions{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+.es-note{font-size:12px;color:var(--muted);margin:4px 0 8px}
+.es-sub{font-size:11px;color:var(--muted)}
+.es-mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;white-space:pre-line;overflow-wrap:anywhere}
+.es-pill{display:inline-block;white-space:nowrap;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#22384b;color:var(--muted)}
+.es-ok{background:#123d2e;color:#8ff0c4}.es-warn{background:#4d3a10;color:#ffe29a}.es-bad.es-pill{background:#5b1f2c;color:#ffc2cc}
+.es-reveal{margin:10px 0;padding:12px;border:1px solid #3a8aa0;border-radius:8px;background:#0a1d2b;display:grid;gap:8px}
+.es-key{font-family:ui-monospace,Consolas,monospace;font-size:16px;letter-spacing:.04em;color:#e1fbff;overflow-wrap:anywhere;user-select:all}
+.es-add{margin-top:12px}.es-add summary{cursor:pointer;font-size:13px;font-weight:650}
+.es-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;padding:10px;margin-top:6px;border:1px solid #2b4358;border-radius:8px;background:#ffffff05}
+.es-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.es-form input,.es-form select{min-height:32px;padding:4px 8px;font-size:12px}
+.es-wide{grid-column:1/-1}
+.rk-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.rk-controls input{flex:0 1 280px}
+@media(max-width:760px){.es-msg{max-width:100%;text-align:left}}
+.es-card .hdx-stat .es-pill{justify-self:start;align-self:flex-start;width:fit-content}
+.es-card .hd-table td:first-child{white-space:nowrap}

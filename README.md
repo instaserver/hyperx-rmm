@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.5.0-Build006.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.6.0-Build007.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,7 +25,7 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.5.0-Build006/hyperx-rmm-1.5.0-Build006.tar.gz && tar xzf hyperx-rmm-1.5.0-Build006.tar.gz && ./hyperx-rmm-1.5.0-Build006/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.6.0-Build007/hyperx-rmm-1.6.0-Build007.tar.gz && tar xzf hyperx-rmm-1.6.0-Build007.tar.gz && ./hyperx-rmm-1.6.0-Build007/installer/install.sh
 ```
 <!-- /install-command -->
 
@@ -230,6 +230,7 @@ for web remote desktop with an RDP session open.
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
 | 🛟 **High availability** | A warm standby restores the nightly self-backup every hour and shows its lag; failover is a human-approved `promote`. Agents carry fallback server addresses, and a Linux agent can relay a remote site over one outbound TLS link ([details](docs/HIGH-AVAILABILITY.md)) |
 | 🧰 **Remote tools** | Files, services, processes, event logs, registry and scheduled tasks on any device, from its page, without opening a session; changes can need four-eyes approval ([details](docs/DEVICE-TOOLS.md)) |
+| 🦠 **Antivirus and encryption** | Microsoft Defender, ClamAV and Defender for Endpoint scans, signature updates and real-time protection from the device page; BitLocker recovery keys stored automatically and encrypted, FileVault and LUKS keys typed in, every key shown audited ([details](docs/ENDPOINT-SECURITY.md)) |
 | 🙋 **HyperX Help for end users** | A tray app on Windows and a "Request IT help" launcher on Linux: people describe the problem, add a screenshot if they choose, and read your answers; requests land on the Help requests page with notifications, webhooks and optional tickets ([details](docs/HELP.md)) |
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
 | 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
@@ -266,6 +267,7 @@ are proposed, and an administrator approves them in Patch Center.
 | ✈️ **Air-gapped sites** | Signed offline feed bundles (Ed25519) carry the feeds on a USB drive; the server checks every file before it uses one |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux, drift alerts when a passing check starts failing, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🔒 **Security posture** | Antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
+| 🔑 **Recovery keys** | BitLocker recovery passwords read from every encrypted Windows device and kept encrypted on the server, FileVault and LUKS keys typed in, a new recovery password on request; each key shown is in the audit log first ([details](docs/ENDPOINT-SECURITY.md)) |
 
 Findings feed everything else: alerts on every notification channel, automation workflows, webhooks, SIEM export,
 tickets and the scheduled vulnerability report (open, overdue, accepted, mean time to fix). See
@@ -578,6 +580,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Uptime probes and metric history](docs/UPTIME-PROBES.md)
 - [Network devices: SNMP monitoring and network scans](docs/NETWORK-DEVICES.md)
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
+- [Antivirus and disk encryption: scans, signatures and recovery keys](docs/ENDPOINT-SECURITY.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
 - [Software deployment, package library and app policies](docs/SOFTWARE.md)

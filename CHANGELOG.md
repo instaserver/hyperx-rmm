@@ -3,6 +3,17 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.6.0-Build007 — 2026-12-17
+
+- Antivirus and disk encryption on the device page's Security tab: Microsoft Defender details and detections, quick
+  and full scans, signature updates, real-time protection and threat removal on Windows; ClamAV and Microsoft
+  Defender for Endpoint scans and updates on Linux. No agent update needed.
+- Recovery keys: BitLocker recovery passwords read from every encrypted Windows device and stored encrypted with the
+  vault key, checked again weekly; a new recovery password on request (stored before the old one is removed);
+  FileVault, LUKS and other keys typed in. Security > Recovery keys lists them across devices. Each key shown is
+  written to the audit log first. New permissions: Antivirus and encryption, Antivirus and encryption actions and Show
+  recovery keys (the last two can need four-eyes approval); only Administrators delete keys.
+
 ## 1.5.0-Build006 — 2026-12-17
 
 - RMM layout: device-centric navigation, a device hub with tabs, one Alerts page and a dashboard by client.

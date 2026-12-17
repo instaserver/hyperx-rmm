@@ -180,13 +180,28 @@ class Tools:
                 'change_needs_approval': perms['tools.change'] and hxrbac.needs_approval(session, 'tools.change'),
                 'upload_limit': UPLOAD.get(kind)}
 
+    # Hooks for other fixed device programs on the same two paths (endpoint_security.py, HX ENDPOINT SECURITY 1.0.0).
+    OFF = 'Remote tools are turned off on this server'
+
+    def disabled(self):
+        return DISABLED.exists()
+
+    def spec(self, args):
+        return UPLOAD_ACTION if args['action'] == 'upload' else ACTIONS[args['tool']][args['action']]
+
+    def label(self, args):
+        return LABELS[args['tool']]
+
+    def program(self, kind, args):
+        return linux_program(args) if kind == 'linux' else windows_program(args)
+
     async def run(self, host, args, timeout, operator=''):
-        need(not DISABLED.exists(), 'Remote tools are turned off on this server')
+        need(not self.disabled(), self.OFF)
         need(isinstance(host, str) and NAME.fullmatch(host), 'Invalid device')
         kind, why = self.kind(host)
         need(kind and not why, why or 'Device not available')
-        spec = UPLOAD_ACTION if args['action'] == 'upload' else ACTIONS[args['tool']][args['action']]
-        need(kind in spec[1], LABELS[args['tool']] + ': this action is not available on ' + kind.capitalize())
+        spec = self.spec(args)
+        need(kind in spec[1], self.label(args) + ': this action is not available on ' + kind.capitalize())
         shell = self.lib.route(host)   # the authoritative check, right before running, as the terminal does it
         need(shell == ('bash' if kind == 'linux' else 'powershell'), 'Device is no longer reachable (offline, trust expired or policy changed)')
         if self.slots is None:
@@ -195,9 +210,9 @@ class Tools:
         started = time.monotonic()
         async with self.slots, lock:
             if kind == 'linux':
-                out = await self.run_linux(host, linux_program(args), timeout)
+                out = await self.run_linux(host, self.program(kind, args), timeout)
             else:
-                out = await self.run_windows(host, windows_program(args), timeout, operator)
+                out = await self.run_windows(host, self.program(kind, args), timeout, operator)
         LOG.info('Device tool host=%s tool=%s action=%s seconds=%.1f', host, args['tool'], args['action'], time.monotonic() - started)
         answer = parse(out)
         if 'error' in answer:

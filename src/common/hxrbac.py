@@ -43,6 +43,10 @@ PERMISSIONS = {
     # HX DEVICE TOOLS 1.0.0: the device page's Tools tab (files, services, processes, event logs, registry, tasks)
     'tools': ('Remote tools', 'device', 'Browse files, services, processes, event logs, the registry and scheduled tasks on devices'),
     'tools.change': ('Change with remote tools', 'device', 'Download, upload, rename and delete files, start and stop services, end processes, edit the registry and run, switch or add scheduled tasks'),
+    # HX ENDPOINT SECURITY 1.0.0: antivirus actions and disk encryption recovery keys (src/remote/endpoint_security.py)
+    'security': ('Antivirus and encryption', 'device', 'See live antivirus and disk encryption details of devices and which recovery keys are stored'),
+    'security.manage': ('Antivirus and encryption actions', 'device', 'Start antivirus scans, update signatures, turn real-time protection on, remove threats, store and rotate recovery keys'),
+    'security.keys': ('Show recovery keys', 'device', 'Reveal stored BitLocker, FileVault and LUKS recovery keys (each one is written to the audit log first)'),
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
@@ -60,7 +64,8 @@ PERMISSIONS = {
     'proxmox.manage': ('Proxmox changes', 'server', 'Create and destroy ZFS pools, create and delete VLAN networks (SDN) and set up the Proxmox management token'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
-APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change')
+APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change',
+              'security.manage', 'security.keys')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -329,6 +334,10 @@ PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch
 # HX DEVICE TOOLS 1.0.0 (src/remote/device_tools.py): the actions that only look at a device.
 TOOLS = ('files', 'services', 'processes', 'events', 'registry', 'tasks')
 TOOLS_LOOK = ('list',)   # a download reads any file as root or SYSTEM (keys, /etc/shadow): Change with remote tools
+# HX ENDPOINT SECURITY 1.0.0 (src/remote/endpoint_security.py). keys/list names no device: the route itself leaves out
+# the devices the role may not see.
+SECURITY = {'status': 'security', 'action': 'security.manage', 'keys/list': 'security', 'keys/add': 'security.manage',
+            'keys/reveal': 'security.keys'}
 # HX SOFTWARE 1.0: the Software page. A policy with automatic enforcement removes and installs software by itself:
 # Administrators only, like other things that act on devices alone.
 SOFTWARE = {'package': 'software.edit', 'package_delete': 'software.edit', 'policy': 'software.edit', 'policy_delete': 'software.edit',
@@ -405,6 +414,12 @@ def classify(service, path, body=None, query=None):
             tool, _, sub = path.split('/tools/api/', 1)[1].partition('/')
             action = sub or body.get('action')
             return ('tools' if tool in TOOLS and action in TOOLS_LOOK else 'tools.change'), _hosts(body, 'host')
+        if '/security/api/' in path:   # HX ENDPOINT SECURITY 1.0.0: deleting a stored recovery key is Administrator-only
+            op = path.split('/security/api/', 1)[1]
+            perm = SECURITY.get(op, 'admin')
+            if perm == 'admin':
+                return 'admin', []
+            return perm, (STOP if op == 'keys/list' else _hosts(body, 'host'))
         if '/scripts/api/' in path:
             op = path.split('/scripts/api/', 1)[1]
             if op in ('vault', 'vault/delete'):   # the secrets vault is Administrator-only

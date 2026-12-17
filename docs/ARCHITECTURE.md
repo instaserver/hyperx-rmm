@@ -118,3 +118,10 @@ Administration › High availability and Sentinel show its lag. `hyperx-rmm-stan
 way it starts. Agent relays are Linux agents at remote sites that carry their site's SSH connections over one upgraded
 TLS link to `hxrelay` (127.0.0.1:8451), which connects them to the local SSH server. See
 [HIGH-AVAILABILITY.md](HIGH-AVAILABILITY.md).
+
+## Antivirus and disk encryption
+
+The Remote broker runs fixed programs for antivirus and BitLocker actions on the Remote tools paths
+(`remote/endpoint_security.py`) and keeps disk encryption recovery keys in `hxrecovery`, encrypted with the secrets
+vault's key. Every 10 minutes it reads the BitLocker recovery passwords of devices Security posture reports as
+encrypted. See [ENDPOINT-SECURITY.md](ENDPOINT-SECURITY.md).
