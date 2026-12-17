@@ -1,0 +1,18 @@
+/* HX FILE BACKUP 1.0: the device page's Backup tab (shares the dx-* form styles of docs.css). */
+.fb-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
+.fb-pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+.fb-note{color:var(--muted,#93abbf);font-size:12px;margin:6px 0}
+.fb-warn{color:#ffcf8a}
+.fb-row{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+.fb-row label{min-width:120px}
+.fb-days{display:flex;flex-wrap:wrap;gap:8px}
+.fb-days label{font-weight:500}
+.fb-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px}
+.fb-targets summary{cursor:pointer;padding:2px 0 8px}
+.fb-targets .dx-card{margin:8px 0}
+.fb-msg{max-width:420px;overflow-wrap:anywhere}
+.fb-state{font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px;background:#22384b;color:#cfe2f0;white-space:nowrap}
+.fb-state[data-state="success"]{background:#1f4d33;color:#c9f5d8}
+.fb-state[data-state="warning"],.fb-state[data-state="missed"]{background:#5a4416;color:#ffe3a8}
+.fb-state[data-state="failed"],.fb-state[data-state="interrupted"]{background:#5a1f27;color:#ffc6cc}
+.fb-state[data-state="running"],.fb-state[data-state="queued"]{background:#1d4f8f;color:#d9ebff}
