@@ -1,0 +1,8 @@
+[Unit]
+Description=HyperX RMM help requests, every 30 seconds
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+AccuracySec=2s
+[Install]
+WantedBy=timers.target
