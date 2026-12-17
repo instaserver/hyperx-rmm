@@ -517,6 +517,20 @@ FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
 # HX DEVICE TOOLS 1.0.0: the device page's Tools tab (data from the Remote broker, /updates/remote/tools/api/).
 FILES['/tools.js']=('tools.js','application/javascript; charset=utf-8')
 FILES['/tools.css']=('tools.css','text/css; charset=utf-8')
+# HX ASSET LIFECYCLE 1.0: warranties, licenses, hardware age and refresh planning (src/common/hxlifecycle.py).
+FILES['/lifecycle.js']=('lifecycle.js','application/javascript; charset=utf-8')
+FILES['/lifecycle.css']=('lifecycle.css','text/css; charset=utf-8')
+def lifecycle_view(view,ident,local):
+    import hxlifecycle,hxrbac
+    out=hxlifecycle.overview()
+    if not view.all: # the client switcher or a client-limited role: only these devices, and licenses assigned to them
+        out['devices']=[r for r in out['devices'] if view.sees(r['name'])]
+        out['licenses']=[l for l in out['licenses'] if any(view.sees(h) for h in l['devices'])]
+        out['plan']=hxlifecycle.plan(out['devices'],out['settings'],hxlifecycle.today())
+        out['summary']=hxlifecycle.summary(out['devices'],out['licenses'])
+    out['read_only']=local or not hxrbac.can(ident,'devices')
+    out['settings_read_only']=local or not hxrbac.can(ident,'settings')
+    return out
 def groups_meta():
     import hxgroups
     return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}
@@ -578,8 +592,8 @@ def inventory_search(q):
 # HX CLIENTS 1.0: what a role limited to clients may read (filtered to its devices); everything else is refused.
 CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/api/checks','/api/vulnerabilities','/api/inventory',
                '/api/inventory/host','/api/inventory/search','/api/groups','/api/docs','/api/docs/counts','/api/docs/file','/api/history',
-               '/api/device-history','/api/alerts')
-HOST_ROUTES={'/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
+               '/api/device-history','/api/alerts','/api/lifecycle','/api/lifecycle/device')
+HOST_ROUTES={'/api/lifecycle/device':'host','/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
 CLIENT_KINDS={'/api/status':'status','/api/agent-fleet':'fleet','/api/posture':'posture','/api/checks':'checks','/api/vulnerabilities':'vulnerabilities'}
 FILES['/clients.js']=('clients.js','application/javascript; charset=utf-8'); FILES['/clients.css']=('clients.css','text/css; charset=utf-8')
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
@@ -719,6 +733,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Device documentation store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def lifecycle_post(self,actor):
+        # HX ASSET LIFECYCLE 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
+        import hxlifecycle,hxclients
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Lifecycle')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=262144
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the lifecycle action
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        view=hxclients.view(actor,self.headers)
+        if view.limited: # a client-limited role changes only its own devices' records, never licenses or settings
+            if data['action'] not in ('asset_save','asset_forget') or not view.sees(str(data.get('host','')).upper()): self.lifecycle_reply({'error':'Not available to a role limited to clients'},403); return
+        try: r=hxlifecycle.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxlifecycle.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Asset lifecycle store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def docs_file(self,u):
         # HX DEVICE DOCS 1.0.0: attachments are always downloaded as opaque bytes, never shown inside the console.
         import hxdocs
@@ -751,6 +781,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/policies': self.policies_post(actor); return # HX POLICIES 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
+        if self.path=='/api/lifecycle': self.lifecycle_post(actor); return # HX ASSET LIFECYCLE 1.0
         self.send_error(404)
     def do_GET(self):
         if self.client_address[0] not in self.server.allowed or self.headers.get('Host','').split(':')[0].lower() not in self.server.hosts: self.send_error(403); return
@@ -803,6 +834,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import hxdocs
                 try: out=hxdocs.counts() if u.path.endswith('/counts') else {**hxdocs.device(urllib.parse.parse_qs(u.query).get('host',[''])[0]),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'devices')}
                 except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+                raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path in ('/api/lifecycle','/api/lifecycle/device'): # HX ASSET LIFECYCLE 1.0: Read-only users read it too
+                import hxlifecycle
+                ident=None if local else ops_identity(self.headers)
+                try: out=lifecycle_view(view,ident,local) if u.path=='/api/lifecycle' else {**hxlifecycle.device(urllib.parse.parse_qs(u.query).get('host',[''])[0]),'read_only':local or not __import__('hxrbac').can(ident,'devices')}
+                except hxlifecycle.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/agent-fleet':
                 raw=(ROOT/'agent-fleet.json').read_bytes(); mime='application/json; charset=utf-8'

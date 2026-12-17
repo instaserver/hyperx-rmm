@@ -8,6 +8,8 @@ Reports
   backups          VM and container backups (Proxmox Backup Server), failed backup tasks, and the server's own backup
   posture          Security posture per device: antivirus, firewall, encryption, Secure Boot, administrators, updates
   uptime           Device availability (share of minutes with an agent heartbeat) and uptime probe availability
+  lifecycle        Warranties and software licenses: expired, ending soon, seats in use (src/common/hxlifecycle.py)
+  refresh          Hardware age, devices past their lifespan, and a refresh plan per year with estimated costs
 
 Each schedule picks reports, PDF and/or CSV, weekly (a weekday) or monthly (a day 1-28) at a time, optionally one
 device group (use a group per site), and up to 20 recipients (none: the E-mail channel's own recipients). A weekly
@@ -41,6 +43,8 @@ KINDS = {
     'backups': 'Backups',
     'posture': 'Security posture',
     'uptime': 'Uptime',
+    'lifecycle': 'Warranties & licenses',
+    'refresh': 'Hardware age & refresh plan',
 }
 FORMATS = ('pdf', 'csv')
 FREQUENCIES = ('weekly', 'monthly')
@@ -663,8 +667,19 @@ def uptime_report(scope, start, end, tz, now):
     return s
 
 
+def lifecycle_report(scope, start, end, tz, now):
+    import hxlifecycle   # HX ASSET LIFECYCLE 1.0
+    return hxlifecycle.warranties_report(scope, start, end, tz, now)
+
+
+def refresh_report(scope, start, end, tz, now):
+    import hxlifecycle   # HX ASSET LIFECYCLE 1.0
+    return hxlifecycle.refresh_report(scope, start, end, tz, now)
+
+
 BUILDERS = {'patch': patch_report, 'vulnerabilities': vulnerabilities_report, 'inventory': inventory_report,
-            'backups': backups_report, 'posture': posture_report, 'uptime': uptime_report}
+            'backups': backups_report, 'posture': posture_report, 'uptime': uptime_report,
+            'lifecycle': lifecycle_report, 'refresh': refresh_report}
 
 
 def build(kinds, group=None, frequency='weekly', now=None, tz=None, scheduled=False, client=None):
@@ -815,6 +830,13 @@ def main(argv):
     if argv == ['run']:
         for line in run():
             print(line, flush=True)
+        try:   # HX ASSET LIFECYCLE 1.0: at most one warranty and license expiry reminder a day
+            import hxlifecycle
+            out = hxlifecycle.remind()
+            if out:
+                print('Lifecycle reminder: ' + out, flush=True)
+        except Exception as e:
+            print('Lifecycle reminder failed: ' + type(e).__name__, flush=True)
     elif argv == ['list']:
         tz = zone()
         for s in schedules():

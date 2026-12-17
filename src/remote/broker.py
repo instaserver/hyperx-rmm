@@ -26,7 +26,7 @@ P=pathlib.Path('/etc/hyperx-rmm/remote'); HOME=pathlib.Path('/var/lib/hyperx-rmm
 FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json')
 HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PREFIX='/updates/remote/'; PROXY=HXS.PROXY; PORT=8448; BIND=HXS.BIND
 # HX CLIENTS 1.0: Script Library pages and sessions a role limited to clients may use (sessions only to its own devices).
-CLIENT_SCRIPT_OPS=('state','runs','run','script','output','run/cancel')
+CLIENT_SCRIPT_OPS=('state','runs','run','script','output','run/cancel','versions','version','starter/script')
 def client_denied(view,path,query):
  if not view.limited:return False
  sub=path[len(PREFIX):] if path.startswith(PREFIX) else None

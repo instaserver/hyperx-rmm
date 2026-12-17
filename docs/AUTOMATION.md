@@ -55,7 +55,8 @@ workflow asked and why, and when it expires (1 to 168 hours, default 24). An ide
 not repeated while one is waiting.
 
 **Approve and start** records the decision and then starts the step from your browser with your account, through the
-same call and checks as its own page: Script Library (`/updates/remote/scripts/api/start`), Patch management
+same call and checks as its own page: Script Library (`/updates/remote/scripts/api/run`, with the parameter values and
+version saved in the action, see [Script Library](SCRIPTS.md#automation)), Patch management
 (`/updates/command/patches/api/install`, which installs only updates already approved there) or the Proxmox snapshot
 on the device page. Its outcome is recorded on the request. **Reject** closes it. A request nobody decides expires.
 
