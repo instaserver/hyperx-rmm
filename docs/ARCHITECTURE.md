@@ -73,7 +73,9 @@ hxcommand keeps file backup storage targets (`/etc/hyperx-rmm/file-backup`, vaul
 and every 30 seconds starts the backups that are due through the Remote broker's action socket, like Patch Center's
 patching actions. The broker runs a generated script on the device (the device program in `hxfilebackup_device.py` or
 `.ps1`) with the storage secret and encryption key from the vault. S3 archives are encrypted and uploaded by the
-device; Linux devices can use Proxmox Backup Server instead. See [FILE-BACKUP.md](FILE-BACKUP.md).
+device; Linux devices can use Proxmox Backup Server instead. See [FILE-BACKUP.md](FILE-BACKUP.md). Full-machine images
+use the same storage targets and run queue, and are put back on bare metal by a recovery kit; see
+[IMAGE-BACKUP.md](IMAGE-BACKUP.md).
 
 ## Software inventory and vulnerabilities
 

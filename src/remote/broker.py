@@ -8,6 +8,8 @@ from windows_password import route as password_route
 import windows_shell
 # HX WINDOWS AGENT DESKTOP 2.5.0
 import windows_desktop
+# HX MACOS MANAGEMENT 1.0: Script Library runs on Macs through the agent (script_open tickets)
+import macos_scripts
 # HX OPS SECURITY 3.1.0
 import session_audit
 import hxaudit # HX RMM AUDIT 1.0.0
@@ -112,6 +114,19 @@ def request_agent_shell(host,actor,op='open'):
   if isinstance(e,AgentShellError):raise
   raise AgentShellError('Command shell relay unavailable')
  finally:s.close()
+MAC_CAPS=pathlib.Path('/run/hyperx-command/shell/macos-scripts.json')
+def mac_script_ready(host,data,now=None):
+ """macOS agent scripts (HX MACOS MANAGEMENT 1.0): explicit root policy, and Command saw this Mac's agent waiting on its
+ command channel with scripts on within the last two minutes. Command checks both again when it issues the ticket."""
+ if not macos_scripts.allowed(host):return False
+ rows=[x for x in data.get('agents',[]) if isinstance(x,dict) and x.get('name')==host and x.get('kind')=='macos']
+ if len(rows)!=1 or not macos_scripts.agent_version_ok(rows[0].get('reported_version')):return False
+ try:t=read(MAC_CAPS,65536)['hosts'].get(host)
+ except (OSError,ValueError,KeyError,TypeError,AttributeError):return False
+ return type(t) is int and 0<=(time.time() if now is None else now)-t<=120
+def request_mac_script(host,actor):
+ """A signed script_open ticket for a Mac; returns the agent's authenticated stream (see script_library.MacSession)."""
+ return request_agent_shell(host,actor,'script')
 def request_consent(host,actor,consent,recorded):
  """HX REMOTE EXTRAS 1.0.0: ask the Linux agent to show Allow / Deny to the person signed in at the graphical desktop.
  Returns the agent's answer: allowed, declined, timeout, nobody or unavailable (no dialog tool on the device)."""

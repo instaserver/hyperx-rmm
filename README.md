@@ -74,6 +74,10 @@ four-eyes approval. Plus health checks, recommendations, ZFS monitoring and Netw
 Back up folders on Windows and Linux devices to S3-compatible storage or Proxmox Backup Server, encrypted, and
 restore from the device page.
 
+**💽 [Full-machine image backup](docs/IMAGE-BACKUP.md)**<br>
+Image every partition of Windows and Linux devices to S3 storage, encrypted, and put it back on bare metal or into
+a virtual machine with a recovery kit that runs from any Linux live USB.
+
 **🍎 [macOS agent](docs/MACOS.md)**<br>
 Heartbeat, security posture, inventory and update scan for Macs, with a signed installer.
 
@@ -158,7 +162,8 @@ ISO/IEC 27001 and Cyber Essentials.
 Antivirus, firewall, disk encryption, Secure Boot, administrators and automatic updates on every device.
 
 **📦 [Third-party app patching](docs/APP-UPDATES.md)**<br>
-winget, Flatpak and Snap updates in Patch Center, each one approved by a person.
+winget, Flatpak and Snap updates in Patch Center, with an app catalog that keeps Chrome, Zoom, Adobe Reader and 40
+more up to date automatically, in your rings' windows.
 
 **⚙️ [Automation workflows](#automation-that-asks-before-it-acts)**<br>
 Triggers, conditions and actions that notify, tag, check and ask. They never change a device on their own.
@@ -204,10 +209,10 @@ for web remote desktop with an RDP session open.
 | --- | --- |
 | 🖥️ **Dashboard** | Every enrolled device at a glance: online state, operating system, health, Sentinel alerts and notifications |
 | 📊 **Performance** | CPU and memory history and per-disk throughput, IOPS and latency charts on every device page, from 24 hours to five years |
-| 🧩 **Agents** | Signed Windows and Linux agents, one-line enrollment, automatic signed updates; a read-only macOS agent for monitoring, posture and inventory ([details](docs/MACOS.md)) |
+| 🧩 **Agents** | Signed Windows, Linux and macOS agents, one-line enrollment, automatic signed updates; Macs get the same Patch Center, Script Library and Command Center actions ([details](docs/MACOS.md)) |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks, approval requests and auto-fix playbooks. Nothing changes a device until an administrator approves it, or turned on auto-fix for an automatic playbook ([details](docs/AUTOMATION.md)) |
-| 🛠️ **Patch Center** | Windows Update and APT patching, plus winget, Flatpak and Snap applications, with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
+| 🛠️ **Patch Center** | Windows Update and APT patching, plus winget, Flatpak and Snap applications (an app catalog updates common apps automatically), with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
 | 🔌 **Remote access** | Browser remote desktop (multi-monitor), PowerShell, SSH terminal and file transfer; Script Library (versioned scripts with typed parameters, results across devices, starter scripts); session audit; optional session recording and user consent; Wake-on-LAN |
 | 🔔 **Notifications** | E-mail, Teams, ntfy, Gotify, Discord, Slack, a signed webhook and browser push to phones; per-channel severity, quiet hours, a daily digest and a test button ([details](docs/NOTIFICATIONS.md)) |
 | ✅ **Approvals on your phone** | Push notifications from the installed web app; approve or decline waiting requests after a fresh two-factor code, every decision in the audit log ([details](docs/NOTIFICATIONS.md#browser-push-and-approvals)) |
@@ -223,6 +228,7 @@ for web remote desktop with an RDP session open.
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 📋 **Policies & maintenance windows** | One policy per client, site or device group bundles alert thresholds, the patch ring and alert routing, inherited from all devices down to the group; maintenance windows (one-off, weekly or "mute now") silence alerts during planned work ([details](docs/POLICIES.md)) |
 | 💾 **Endpoint file backup** | Folders and files of Windows and Linux devices on a schedule, encrypted on the device, to S3-compatible storage or a Proxmox Backup Server; keys in the secrets vault, retention, restore from the device page into a new folder or over the original ([details](docs/FILE-BACKUP.md)) |
+| 💽 **Full-machine image backup** | Every partition of Windows (NTFS from a shadow copy, used clusters only) and Linux devices (LVM snapshots when there is room), encrypted on the device, to S3-compatible storage on a schedule; bare-metal restore onto the same or a new disk, or into a virtual machine disk file, with a recovery kit that also works without the server ([details](docs/IMAGE-BACKUP.md)) |
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
 | 📚 **IT documentation** | A shared knowledge base, documents per client, checklists that save every tick, and a password vault per client: encrypted passwords shown only on request, every reveal audited first, rotation reminders ([details](docs/IT-DOCS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
@@ -297,9 +303,10 @@ machine, deploy software, back it up and open a ticket.
 | 🧠 **Smart alerting** | Learned baselines, related alerts grouped into one incident, and auto-fix playbooks that only Administrators can turn on ([details](docs/SMART-ALERTING.md)) |
 | 🎫 **Tickets, time and SLAs** | Tickets per client, time entries, response and resolution timers, and a monthly billing summary with CSV export ([details](docs/PSA.md)) |
 | 💾 **File backup** | Encrypted folder backups to S3-compatible storage or Proxmox Backup Server, restored from the device page ([details](docs/FILE-BACKUP.md)) |
+| 💽 **Image backup** | Full-machine images to S3 storage and bare-metal restore from a Linux live USB ([details](docs/IMAGE-BACKUP.md)) |
 | 🙋 **HyperX Help** | An end-user help app for Windows and Linux: people ask IT for help, add a picture of their screen if they choose and read the answers; remote sessions ask for their consent ([details](docs/HELP.md)) |
 | 🏷️ **Asset lifecycle** | Warranties, licences, hardware age and a refresh plan ([details](docs/LIFECYCLE.md)) |
-| 🍎 **macOS agent** | Heartbeat, posture, inventory and update scan, read-only ([details](docs/MACOS.md)) |
+| 🍎 **macOS agent** | Heartbeat, posture, inventory, Patch Center updates and restarts, Bash scripts as root, launchd services and processes ([details](docs/MACOS.md)) |
 
 <p align="center">
   <img src="docs/assets/screenshot-software-deploy.png" alt="Software: deploying 7-Zip from the package library to three workstations with winget" width="100%">
@@ -576,6 +583,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [HyperX Help: the end-user app, help requests and the self-service portal](docs/HELP.md)
 - [Secrets vault for scripts](docs/VAULT.md)
 - [Endpoint file backup](docs/FILE-BACKUP.md)
+- [Full-machine image backup and bare-metal restore](docs/IMAGE-BACKUP.md)
 - [Roles, permissions and four-eyes approval](docs/ROLES.md)
 - [Remote access: terminal, desktop, files, scripts, recording, consent and Wake-on-LAN](docs/REMOTE-ACCESS.md)
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)

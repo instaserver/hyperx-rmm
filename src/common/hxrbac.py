@@ -60,7 +60,7 @@ PERMISSIONS = {
     'itdocs': ('IT documentation', 'device', 'Write knowledge base articles, client documents and checklists, and work through checklists'),
     'passwords': ('Reveal passwords', 'device', 'Show and copy passwords kept in IT documentation (every reveal is audited)'),
     'passwords.edit': ('Manage passwords', 'device', 'Add, change and delete passwords kept in IT documentation'),
-    'backup': ('File backup', 'device', 'Back up files now, restore files to devices and test storage from them (HX FILE BACKUP 1.0)'),
+    'backup': ('File backup', 'device', 'Back up files and images now, restore files to devices, download recovery kits and test storage from them (HX FILE BACKUP 1.0)'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
     'software.edit': ('Edit software library', 'server', 'Add, change and delete library packages and report-only app policies (automatic enforcement: Administrators only)'),
@@ -335,7 +335,18 @@ PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch
          # editing what runs, so it needs Edit scripts (HX SECURITY REVIEW 1.2.0), not only Approve patches.
          'action': 'scripts.edit', 'action_delete': 'scripts.edit',
          'scan': 'commands', 'install': 'patch.install', 'cancel': 'patch.install', 'reboot': 'restart',
-         'action_test': 'scripts', 'action_retry': 'scripts', 'action_resolve': 'scripts'}
+         'action_test': 'scripts', 'action_retry': 'scripts', 'action_resolve': 'scripts',
+         # HX APP CATALOG 1.0: application rules. A rule that approves updates by itself ("Update automatically") is
+         # Administrator only, like the Software page's automatic policies (see patch_auto_rule).
+         'app_rule': 'patch.approve', 'app_rules': 'patch.approve', 'app_custom': 'patch.approve', 'app_custom_delete': 'patch.approve'}
+
+
+def patch_auto_rule(op, body):
+    """Does this App catalog request turn on, or keep, a rule that approves application updates on its own?"""
+    if op not in ('app_rule', 'app_rules'):
+        return False
+    rules = body.get('rules') if op == 'app_rules' else [body.get('rule')]
+    return isinstance(rules, list) and any(isinstance(r, dict) and r.get('mode') == 'auto' for r in rules)
 # HX DEVICE TOOLS 1.0.0 (src/remote/device_tools.py): the actions that only look at a device.
 TOOLS = ('files', 'services', 'processes', 'events', 'registry', 'tasks')
 TOOLS_LOOK = ('list',)   # a download reads any file as root or SYSTEM (keys, /etc/shadow): Change with remote tools
@@ -379,6 +390,8 @@ def classify(service, path, body=None, query=None):
         if sub.startswith('patches/api/'):
             op = sub[len('patches/api/'):]
             perm = PATCH.get(op, 'settings')
+            if patch_auto_rule(op, body):
+                return 'admin', []
             if op == 'cancel':
                 return perm, STOP
             return perm, (_hosts(body, 'host', 'hosts') if PERMISSIONS[perm][1] == 'device' else [])
@@ -402,7 +415,7 @@ def classify(service, path, body=None, query=None):
             op = sub[len('file-backup/api/'):]
             if op == 'cancel':
                 return 'backup', STOP
-            if op in ('run', 'restore', 'test'):
+            if op in ('run', 'restore', 'test', 'image_run', 'image_test', 'image_kit'):   # HX IMAGE BACKUP 1.0
                 return 'backup', _hosts(body, 'host')
             return 'settings', []
         if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body

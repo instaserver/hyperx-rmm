@@ -106,7 +106,14 @@ class S3Fake:
         if method == 'GET':
             if key not in self.objects:
                 self.error(h, 404, 'NoSuchKey'); return
-            self.reply(h, 200, self.objects[key]); return
+            data = self.objects[key]
+            m = re.fullmatch(r'bytes=(\d+)-(\d+)', h.headers.get('Range', ''))
+            if m:
+                a, b = int(m[1]), int(m[2])
+                if a >= len(data):
+                    self.error(h, 416, 'InvalidRange'); return
+                self.reply(h, 206, data[a:b + 1]); return
+            self.reply(h, 200, data); return
         if method == 'DELETE':
             self.objects.pop(key, None); self.reply(h, 204); return
         self.error(h, 400, 'NotImplemented')
