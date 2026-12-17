@@ -45,3 +45,9 @@ body.hx-client-limited .hx-nav-group[data-group=integrations],body.hx-client-lim
 body.hx-client-limited a[data-tab=sentinel],body.hx-client-limited a[data-tab=telemetry],body.hx-client-limited a[data-tab=events],
 body.hx-client-limited a[data-tab=network],body.hx-client-limited a[data-tab=compliance],body.hx-client-limited a[data-tab=storage],
 body.hx-client-limited a[data-tab=repositories],body.hx-client-limited a[data-tab=automation],body.hx-client-limited a[data-tab=enroll]{display:none!important}
+/* HX CUSTOM FIELDS 1.1 */
+.cx-fields{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0;font-size:12px}
+.cx-fields dt{color:var(--muted,#8fa6b6)}
+.cx-fields dd{margin:0;overflow-wrap:anywhere}
+.cx-fieldform{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:13px}
+.cx-fieldform>div{grid-column:1/-1}
