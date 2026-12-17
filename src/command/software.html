@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Software</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="software.css?v=1.0"><script defer src="software.js?v=1.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="software"></script></head>
+<body><!-- HX SOFTWARE 1.0 --><main>
+<header><div><div class="eyebrow">HYPERX RMM / REMOTE MANAGEMENT</div><h1>Software <small>1.0</small></h1><p>Every application your agents report, a library of packages to install with winget, Chocolatey or APT, and policies for applications you do not allow and the ones every device needs. Updates of installed applications stay in Patch management.</p></div>
+<div class="head-right"><span id="chip-inventory" class="chip">Loading…</span><span id="chip-command" class="chip">Command</span></div></header>
+<p id="message" role="status"></p>
+<div class="kpis" id="kpis"></div>
+<nav class="tabs" role="tablist" aria-label="Software views">
+<button type="button" role="tab" data-tab="apps" aria-selected="true">Applications</button>
+<button type="button" role="tab" data-tab="library" aria-selected="false">Package library <span class="count" id="count-library"></span></button>
+<button type="button" role="tab" data-tab="deployments" aria-selected="false">Deployments <span class="count" id="count-deploy"></span></button>
+<button type="button" role="tab" data-tab="policies" aria-selected="false">App policies <span class="count" id="count-violations"></span></button>
+<button type="button" role="tab" data-tab="changes" aria-selected="false">Changes</button>
+</nav>
+
+<section class="panel" data-view="apps">
+<div class="toolbar"><input id="app-search" type="search" placeholder="Application name, for example chrome or openssl" aria-label="Search applications">
+<select id="app-platform" aria-label="Platform"><option value="any">Windows and Linux</option><option value="windows">Windows</option><option value="linux">Linux</option></select>
+<span class="spacer"></span><span class="muted" id="app-shown"></span></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Application</th><th>Platform</th><th>Devices</th><th>Versions</th></tr></thead><tbody id="apps"></tbody></table></div>
+<p class="muted small">From the software inventory each agent sends after its patch scan (every 6 hours, or right after a deployment from this page): Windows programs from the Uninstall registry, Linux dpkg or rpm packages. Choose a row to see its devices. Protection › Software inventory shows a single device's full list.</p>
+</section>
+
+<section class="panel" data-view="library" hidden>
+<div class="toolbar"><input id="lib-search" type="search" placeholder="Filter packages" aria-label="Filter packages"><span class="spacer"></span><button type="button" id="lib-add" data-hx-change>Add a package</button></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Package</th><th>Category</th><th>Windows</th><th>Linux</th><th>Installed on</th><th></th></tr></thead><tbody id="library"></tbody></table></div>
+<p class="muted small">Windows packages install through winget (the Microsoft.WinGet.Client PowerShell module, the same one Patch management uses for application updates) or through Chocolatey where it is already installed. Linux packages install through APT from the device's own repositories. HyperX RMM never installs winget or Chocolatey itself. Agents take deployments once they run the agent of this HyperX RMM release; they update themselves within a few minutes of the server update.</p>
+</section>
+
+<section class="panel" data-view="deployments" hidden>
+<div class="toolbar"><select id="dep-filter" aria-label="Show"><option value="all">All deployments</option><option value="open">In progress</option><option value="problems">With problems</option></select><span class="spacer"></span></div>
+<div id="deployments"></div>
+<p class="muted small">Each device gets one signed ticket that names the operation, the source and the package. A device that is offline gets it when it is back, for up to 7 days. Cancel stops devices that did not get their ticket yet; an installation that already started finishes.</p>
+</section>
+
+<section class="panel" data-view="policies" hidden>
+<div class="toolbar"><span class="muted" id="pol-evaluated"></span><span class="spacer"></span><button type="button" id="pol-add" data-hx-change>Add a policy</button></div>
+<div id="policies"></div>
+<h2>Violations</h2>
+<div class="toolbar"><select id="vio-policy" aria-label="Policy"></select><input id="vio-search" type="search" placeholder="Filter by device or application" aria-label="Filter violations"><span class="spacer"></span><span class="muted" id="vio-shown"></span></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Device</th><th>Policy</th><th>Problem</th><th>Application</th><th>Fix</th><th></th></tr></thead><tbody id="violations"></tbody></table></div>
+<p class="muted small">Policies are checked against the newest inventory every 5 minutes. <b>Report only</b> lists violations; Fix queues the removal or install, with the same permission and four-eyes approval as a deployment. <b>Automatic</b> (saved by an Administrator) queues those fixes itself, at most once a day per device and application, and records each one in the audit log. The agent, remote access, package managers and the operating system's core packages are never removed.</p>
+</section>
+
+<section class="panel" data-view="changes" hidden>
+<div class="toolbar"><input id="chg-search" type="search" placeholder="Filter by device or application" aria-label="Filter changes"><select id="chg-kind" aria-label="Change"><option value="">Any change</option><option value="installed">Installed</option><option value="removed">Removed</option><option value="updated">Updated</option></select><span class="spacer"></span></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Device</th><th>Change</th><th>Application</th><th>Version</th></tr></thead><tbody id="changes"></tbody></table></div>
+<p class="muted small">What changed between two inventories of a device, kept for 90 days. A device's first inventory is its starting point and shows no changes.</p>
+</section>
+
+<dialog id="pkg-dlg"><form method="dialog" class="sw-form" id="pkg-form">
+<h2 id="pkg-title">Add a package</h2>
+<label id="pkg-preset-row">Start from a common application<select id="pkg-preset"></select></label>
+<div class="sw-grid">
+<label>Name<input id="pkg-name" maxlength="80" required></label>
+<label>Category<input id="pkg-category" maxlength="40" placeholder="Browsers, Tools…"></label>
+</div>
+<label>Description<input id="pkg-description" maxlength="200"></label>
+<fieldset><legend>Windows</legend><div class="sw-grid">
+<label>Source<select id="pkg-w-source"><option value="winget">winget</option><option value="choco">Chocolatey</option></select></label>
+<label>Package ID<input id="pkg-w-package" maxlength="128" spellcheck="false" placeholder="Mozilla.Firefox"></label>
+<label>Pinned version (optional)<input id="pkg-w-version" maxlength="64" spellcheck="false" placeholder="newest"></label>
+<label>Installed when a program matches<input id="pkg-w-detect" maxlength="120" spellcheck="false" placeholder="Mozilla Firefox*"></label>
+</div></fieldset>
+<fieldset><legend>Linux</legend><div class="sw-grid">
+<label>Source<select id="pkg-l-source"><option value="apt">APT</option></select></label>
+<label>Package name<input id="pkg-l-package" maxlength="63" spellcheck="false" placeholder="firefox-esr"></label>
+<label>Pinned version (optional)<input id="pkg-l-version" maxlength="64" spellcheck="false" placeholder="newest"></label>
+<label>Installed when a package matches<input id="pkg-l-detect" maxlength="120" spellcheck="false" placeholder="the package name"></label>
+</div></fieldset>
+<p class="muted small">Leave a platform's package empty when the application is not offered there. "Installed when" is a pattern (* and ?, any case) matched against the inventory names, used by required-package policies and the Installed on count; by default the package name on Linux and the name above followed by * on Windows.</p>
+<div class="row end"><button type="button" class="secondary" id="pkg-cancel">Cancel</button><button type="button" id="pkg-save">Save</button></div>
+</form></dialog>
+
+<dialog id="dep-dlg"><form method="dialog" class="sw-form" id="dep-form">
+<h2 id="dep-title">Deploy</h2>
+<div class="sw-grid">
+<label>Operation<select id="dep-op"><option value="install">Install</option><option value="remove">Remove</option></select></label>
+<label>Show devices in<select id="dep-scope"></select></label>
+<label>Find<input id="dep-search" type="search" placeholder="Device name"></label>
+</div>
+<div class="row"><button type="button" class="link" id="dep-all">Select all shown</button><button type="button" class="link" id="dep-none">Clear</button><span class="muted small" id="dep-count"></span></div>
+<div class="sw-devices" id="dep-devices"></div>
+<p class="muted small" id="dep-note"></p>
+<div class="row end"><button type="button" class="secondary" id="dep-cancel">Cancel</button><button type="button" id="dep-go">Deploy</button></div>
+</form></dialog>
+
+<dialog id="pol-dlg"><form method="dialog" class="sw-form" id="pol-form">
+<h2 id="pol-title">Add a policy</h2>
+<div class="sw-grid">
+<label>Name<input id="pol-name" maxlength="60" required></label>
+<label>Applies to<select id="pol-scope-kind"><option value="all">Every device</option><option value="clients">Some clients</option><option value="groups">Some device groups</option></select></label>
+<label>Enforcement<select id="pol-enforce"><option value="report">Report only</option><option value="auto">Automatic (Administrators only)</option></select></label>
+</div>
+<label>Description<input id="pol-description" maxlength="200"></label>
+<div class="sw-checks" id="pol-scope"></div>
+<h3>Applications that are not allowed</h3>
+<div id="pol-blocked"></div>
+<div class="row"><button type="button" class="link" id="pol-block-add">Add an application</button></div>
+<h3>Required packages</h3>
+<div class="sw-checks" id="pol-required"></div>
+<label class="inline"><input type="checkbox" id="pol-enabled" checked> Policy on</label>
+<div class="row end"><button type="button" class="secondary" id="pol-cancel">Cancel</button><button type="button" id="pol-save">Save</button></div>
+</form></dialog>
+</main></body></html>
