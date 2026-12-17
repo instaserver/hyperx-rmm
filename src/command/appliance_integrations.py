@@ -378,7 +378,7 @@ def read_unifi(c, cfg):
             out += [x for x in items if isinstance(x, dict)]; offset += len(items)
             if not items or offset >= int(d.get('totalCount') or 0) or len(out) >= cap: return out[:cap]
         return out[:cap]
-    sites = []
+    sites, net = [], []
     for s in paged('sites', 50):
         sid = str(s.get('id') or '')
         if not SITE_ID.fullmatch(sid): continue
@@ -388,8 +388,40 @@ def read_unifi(c, cfg):
         except Problem as e:
             if e.detail.get('status') not in (403, 404): raise
             clients = None
-        sites.append(dict(name=text(s.get('name'), 60) or text(s.get('internalReference'), 60), devices=devices, clients=clients if isinstance(clients, int) else None))
-    return parse_unifi(info, sites)
+        name = text(s.get('name'), 60) or text(s.get('internalReference'), 60)
+        sites.append(dict(name=name, devices=devices, clients=clients if isinstance(clients, int) else None))
+        # HX PROXMOX NETWORKS 1.0: networks (VLANs) and connected clients, for the Proxmox VLAN cross-check. Facts only
+        # (names, VLAN IDs, MAC and IP addresses), handed to the Proxmox connector; older Network versions skip it.
+        nets = _optional(lambda: paged(f'sites/{sid}/networks', 500), [], 'networks') or []
+        cls = _optional(lambda: paged(f'sites/{sid}/clients', UNIFI_CLIENTS), [], 'clients') if clients else []
+        devs = {str(d.get('id')): text(d.get('name'), 60) or text(d.get('macAddress'), 20) for d in devices if isinstance(d, dict)}
+        net.append(unifi_network_facts(name, nets, cls or [], devs))
+    out = parse_unifi(info, sites)
+    out['network_facts'] = net
+    return out
+
+
+UNIFI_CLIENTS = 5000
+MAC = re.compile(r'[0-9a-f]{2}(:[0-9a-f]{2}){5}\Z')
+
+
+def unifi_network_facts(site, networks, clients, devices):
+    """Pure. The parts of a UniFi site that the Proxmox network cross-check uses."""
+    nets = []
+    for n in networks:
+        if not isinstance(n, dict): continue
+        v = n.get('vlanId')
+        if not (isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 4094):
+            v = 1 if v is None and n.get('default') is True else None   # the default network is untagged (VLAN 1)
+        nets.append(dict(name=text(n.get('name'), 60), vlan=v, enabled=n.get('enabled') is not False))
+    cl = []
+    for x in clients:
+        if not isinstance(x, dict): continue
+        mac = str(x.get('macAddress') or '').lower()
+        if not MAC.fullmatch(mac): continue
+        cl.append(dict(mac=mac, ip=text(x.get('ipAddress'), 45) or None, name=text(x.get('name') or x.get('hostname'), 60) or None,
+                       type=text(x.get('type'), 20) or None, uplink=devices.get(str(x.get('uplinkDeviceId'))) or None))
+    return dict(site=site, networks=nets[:500], clients=cl[:UNIFI_CLIENTS])
 
 
 # ---------------------------------------------------------------------------------------------- TrueNAS (JSON-RPC 2.0 over WebSocket)
@@ -733,6 +765,8 @@ def check_one(name, v, read_fn=read):
     with LOCK: old = MEM.get(name)
     try:
         info = read_fn(v)
+        facts = info.pop('network_facts', None)
+        if facts is not None: share_network_facts(name, facts)
         new = dict(level=info['level'], info=info, error=None, failures=0, checked=info['checked'], problems=_notable(info))
     except Exception as e:
         msg = str(e) if isinstance(e, Problem) else type(e).__name__
@@ -742,6 +776,23 @@ def check_one(name, v, read_fn=read):
         _event(text_, notify, v.get('alerts', True) is not False)
     _remember(name, new)
     return new
+
+
+PROXMOX_SOCK = os.environ.get('HXPX_SOCK', '/run/hyperx-proxmox/control.sock')
+
+
+def share_network_facts(name, facts):
+    """HX PROXMOX NETWORKS 1.0: hand UniFi networks and clients (no credentials) to the Proxmox connector, which compares
+    them with the VLANs and NICs of the Proxmox guests. Best effort: without the Proxmox integration nothing happens."""
+    import socket
+    if not os.path.exists(PROXMOX_SOCK): return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(10); s.connect(PROXMOX_SOCK)
+            s.sendall(json.dumps({'action': 'unifi_facts', 'system': name, 'sites': facts}).encode() + b'\n')
+            s.makefile('rb').readline(65536)
+        return True
+    except (OSError, ValueError, TypeError): return False
 
 
 def poll_once(read_fn=read):
