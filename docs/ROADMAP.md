@@ -3,13 +3,14 @@
 Changes land as pull requests, reviewed and merged by the owner, and ship in cumulative releases (see
 [RELEASES.md](RELEASES.md)). The IDs (F1, V2, ...) match the feature roadmap the project is planned from.
 
-Decisions that shape this list: the license stays PolyForm Noncommercial; no macOS agent and no AI features for now;
-every feed's terms and attribution are followed; and **nothing is fixed automatically**. Detection and checks run on
-their own, but every patch, script or change on a device needs a person's approval.
+Decisions that shape this list: the license stays PolyForm Noncommercial; no AI features for now (the
+macOS agent is read only); every feed's terms and attribution are followed; and **nothing is fixed automatically
+unless an Administrator turns it on**. Detection and checks run on their own, but every patch, script or change on a
+device needs a person's approval, except auto-fix playbooks and automatic app policies that an Administrator saved.
 
 ## Done
 
-Merged into `main`. Everything here is in 1.4.0-Build005 or an earlier release, except #46 (next release).
+Merged into `main`. Everything here is in 1.5.0-Build006 or an earlier release.
 
 | ID | Feature | Pull request |
 | --- | --- | --- |
@@ -21,8 +22,21 @@ Merged into `main`. Everything here is in 1.4.0-Build005 or an earlier release, 
 | V4 | Compliance view: CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001:2022, Cyber Essentials | #26 |
 | E3 | Multi-tenancy: clients and sites, client-limited roles with server-side isolation, client switcher, per-client tokens, webhooks, reports and SIEM routing | #37 |
 | | Light PSA: built-in tickets per client with time entries, SLA timers (business hours, paused while waiting) and a per-client billing summary | #46 |
-| A1 | Asset lifecycle: warranty and license expiry with reminders, hardware age from the purchase or firmware date, refresh planning and two scheduled reports | |
+| A1 | Asset lifecycle: warranty and license expiry with reminders, hardware age from the purchase or firmware date, refresh planning and two scheduled reports | #45 |
 | E4 | High availability: warm standby restored hourly from the self-backup with lag alerts and a human-approved promote, fallback server addresses for agents, agent relays for remote sites | #38 |
+| | RMM layout: device-centric navigation, device hub, alerts, dashboard by client | #41 |
+| | Remote tools on the device page: files, services, processes, event logs, registry, scheduled tasks | #48 |
+| | Script Library 1.1: versions, typed parameters, results across devices, starter scripts | #47 |
+| | Software: package library, app deployment (winget, Chocolatey, APT) and app policies | #49 |
+| | Policies and maintenance windows | #44 |
+| | Smart alerting: learned baselines, alert grouping and auto-fix playbooks | #51 |
+| | HyperX Help: end-user help app, portal and session consent | #50 |
+| | Endpoint file backup to S3 or Proxmox Backup Server | #52 |
+| | Proxmox: health checks, cluster recommendations and ZFS monitoring | #42 |
+| | Proxmox: Networks & VLANs with labels, guest NIC identification and a UniFi cross-check | #53 |
+| | Proxmox management: ZFS pools, VLAN networks and cluster wizards with four-eyes approval | #54 |
+| | Read-only VMware vSphere (vCenter), Hyper-V hosts and Microsoft 365 tenant health | #43, #55, #57 |
+| | macOS agent (read only): heartbeat, posture, inventory and update scan | #58 |
 | F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
 | F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
 | F4 | Device groups, tags and custom fields | #5 |
@@ -45,6 +59,7 @@ Merged into `main`. Everything here is in 1.4.0-Build005 or an earlier release, 
 | V3 | Proxmox, Synology and Docker image advisories, offline feed bundle | #27 |
 | | Security review of the 1.3.0 wave: vault, role and stored-credential fixes | #29 |
 | | Security review of the 1.4.0 wave: agent relays reach SSH only as the agent account | #39 |
+| | Security review of the 1.5.0 wave: safe file restore, admin-only auto-fix, root-owned Python on macOS, Remote tools downloads and password hives | #56, #59, #60 |
 | | Performance tab: CPU, memory and disk performance charts on the device page | #34 |
 | | Proxmox: Verify Backup Now | #36 |
 | | A documentation site built from `docs/` | #32 |

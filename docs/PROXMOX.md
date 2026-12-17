@@ -145,6 +145,9 @@ and nothing on Proxmox changes. The result is kept for five minutes; **Check aga
 Rights that a token lacks, or endpoints an older Proxmox VE does not have, never stop the check: the page lists
 what it could not read. Roles limited to clients do not see these pages (they cover whole servers).
 
+
+![Health & recommendations: health score, nodes and checks by area](assets/screenshot-proxmox-health.png)
+
 ## Networks & VLANs
 
 **Virtualization › Networks & VLANs** shows the network side of the cluster:
@@ -192,3 +195,6 @@ Every change needs the **Proxmox changes** permission (Users › Roles), which c
 the first click files an approval request, and once someone else with the same permission approves it on
 Approvals, the same change runs when you repeat it. Each change runs as a job, and its request and result are in
 the audit log. Scrubs and disk replacement have no Proxmox VE API; ZFS pools shows the commands' results.
+
+
+![Proxmox management: create a ZFS pool from unused disks, destroy a pool](assets/screenshot-proxmox-management.png)

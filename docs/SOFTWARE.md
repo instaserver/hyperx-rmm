@@ -14,6 +14,8 @@ agent already sends. It has five tabs:
 Updates of installed applications stay in Patch management (classification *Applications*, see
 [APP-UPDATES.md](APP-UPDATES.md)), with their approvals and rings. Nothing here updates an application by itself.
 
+![Deploying 7-Zip to three workstations](assets/screenshot-software-deploy.png)
+
 ## Package library
 
 A library package has a name and, per platform:

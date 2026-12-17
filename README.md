@@ -31,6 +31,68 @@ curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.5.0-B
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
 
+## New in 1.5.0-Build006
+
+The biggest release yet: a device-centric layout, hands-on tools for every device, tickets and SLAs, software
+deployment, file backup, a macOS agent and Proxmox management. Everything since 1.4.0-Build005 in one cumulative
+update:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**🧭 [A device-centric layout](#everything-on-every-device-from-one-page)**<br>
+New navigation built around devices: a device hub with tabs, one Alerts page and a dashboard per client.
+
+**🧰 [Remote tools](#everything-on-every-device-from-one-page)**<br>
+Files, services, processes, event logs, the registry and scheduled tasks on the device page, without opening a
+session. Looking and changing are separate permissions, and changes can need a second person.
+
+**📦 [Software deployment](#everything-on-every-device-from-one-page)**<br>
+A package library, installs and removals with winget, Chocolatey or APT, and app policies for the applications a
+device must have or must not have.
+
+**📜 [Script Library 1.1](docs/SCRIPTS.md)**<br>
+Versioned scripts you can roll back, typed parameters, results across devices and starter scripts.
+
+**🎫 [Tickets, time and SLAs](#everything-on-every-device-from-one-page)**<br>
+Built-in tickets per client with time entries, SLA timers that pause while waiting on the customer, and a monthly
+billing summary.
+
+**🛡️ [Policies and smart alerting](#everything-on-every-device-from-one-page)**<br>
+Policies per client, site or group with maintenance windows; learned baselines, alert grouping and auto-fix
+playbooks ([details](docs/SMART-ALERTING.md)).
+
+</td>
+<td width="50%" valign="top">
+
+**🏗️ [Proxmox management](#an-rmm-with-deep-integrations-to-proxmox)**<br>
+Create and destroy ZFS pools, add VLAN networks and prepare cluster changes, with a separate management token and
+four-eyes approval. Plus health checks, recommendations, ZFS monitoring and Networks & VLANs.
+
+**💾 [Endpoint file backup](docs/FILE-BACKUP.md)**<br>
+Back up folders on Windows and Linux devices to S3-compatible storage or Proxmox Backup Server, encrypted, and
+restore from the device page.
+
+**🍎 [macOS agent](docs/MACOS.md)**<br>
+Heartbeat, security posture, inventory and update scan for Macs, with a signed installer.
+
+**🖥️ [Hyper-V, vSphere and Microsoft 365](docs/HYPERV.md)**<br>
+VMs of every Hyper-V host through the Windows agent, VMware vCenter ([details](docs/VMWARE.md)) and Microsoft 365
+tenant health: licences, MFA and risky sign-ins ([details](docs/M365.md)). All read-only.
+
+**🙋 [HyperX Help](docs/HELP.md) and [asset lifecycle](docs/LIFECYCLE.md)**<br>
+An end-user help app with a portal and session consent; warranties, licences, hardware age and refresh planning.
+
+**🔐 Security review fixes**<br>
+Every feature was security reviewed before release. File restores never follow planted links. The macOS agent only
+trusts a root-owned Python. Remote tools keeps password hives, the agent's key and file downloads behind the change
+permission.
+
+</td>
+</tr>
+</table>
+
 ## New in 1.4.0-Build005
 
 Built for MSPs and for sites that cannot go down. Everything since 1.3.0-Build004 in one cumulative update:
@@ -214,6 +276,36 @@ tickets and the scheduled vulnerability report (open, overdue, accepted, mean ti
   <img src="docs/assets/hyperx-rmm-clients-ha.png" alt="Many clients. One RMM that stays up: clients and sites, warm standby and agent relays" width="100%">
 </p>
 
+## Everything on every device, from one page
+
+The device page is the centre of HyperX RMM now, and every list of devices leads to it. From there you can work on the
+machine, deploy software, back it up and open a ticket.
+
+<p align="center">
+  <img src="docs/assets/screenshot-remote-tools.png" alt="Remote tools on a Windows device: the Files tab listing a folder with download, rename and delete buttons" width="100%">
+</p>
+
+| | |
+| --- | --- |
+| 🧰 **Remote tools** | Browse and change files, services, processes, event logs, the registry and scheduled tasks without opening a session. *Remote tools* looks; *Change with remote tools* downloads and changes, and can require four-eyes approval ([details](docs/DEVICE-TOOLS.md)) |
+| 📦 **Software** | Every application your agents report, a package library, installs and removals with winget, Chocolatey and APT, and app policies that flag or fix devices ([details](docs/SOFTWARE.md)) |
+| 📜 **Script Library 1.1** | Versions with restore, typed parameters, results across devices and starter scripts ([details](docs/SCRIPTS.md)) |
+| 🛡️ **Policies and maintenance windows** | Alert thresholds, the patch ring and notifications per client, site or device group, and windows that mute alerts during planned work ([details](docs/POLICIES.md)) |
+| 🧠 **Smart alerting** | Learned baselines, related alerts grouped into one incident, and auto-fix playbooks that only Administrators can turn on ([details](docs/SMART-ALERTING.md)) |
+| 🎫 **Tickets, time and SLAs** | Tickets per client, time entries, response and resolution timers, and a monthly billing summary with CSV export ([details](docs/PSA.md)) |
+| 💾 **File backup** | Encrypted folder backups to S3-compatible storage or Proxmox Backup Server, restored from the device page ([details](docs/FILE-BACKUP.md)) |
+| 🙋 **HyperX Help** | An end-user help app for Windows and Linux: people ask IT for help, add a picture of their screen if they choose and read the answers; remote sessions ask for their consent ([details](docs/HELP.md)) |
+| 🏷️ **Asset lifecycle** | Warranties, licences, hardware age and a refresh plan ([details](docs/LIFECYCLE.md)) |
+| 🍎 **macOS agent** | Heartbeat, posture, inventory and update scan, read-only ([details](docs/MACOS.md)) |
+
+<p align="center">
+  <img src="docs/assets/screenshot-software-deploy.png" alt="Software: deploying 7-Zip from the package library to three workstations with winget" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshot-tickets.png" alt="Tickets & time: five tickets for two example clients with priorities, assignees and SLA timers" width="100%">
+</p>
+
 ## Many clients. One RMM that stays up.
 
 One HyperX RMM server can look after many customers, each seeing only its own devices, and a second server stands by
@@ -340,7 +432,14 @@ token has exactly the privileges the features need.
 | 📸 **Snapshots** | Take, delete or delete all; an automatic snapshot before patching, cleaned up afterwards; open-snapshot badges in All Devices |
 | 💾 **Backups** | *Backup now* to Proxmox Backup Server, recent backups per VM, *Verify Backup Now* for a backup PBS never verified, backup compliance for every VM and container |
 | 🚀 **Install Agent** | Lists Proxmox VMs without the HyperX agent and installs it through the QEMU guest agent, no SSH needed |
+| 🩺 **Health & recommendations** | Checks every node's addresses, DNS, /etc/hosts, quorum and corosync links, time, certificates, repositories, failover capacity, HA, ZFS and backup coverage, and says how to fix each finding |
+| 🌐 **Networks & VLANs** | Every bridge and VLAN with labels, which guest NIC is on which network, and a UniFi cross-check |
+| 🏗️ **Proxmox management** | Create and destroy ZFS pools, create and delete VLAN networks (SDN), and cluster wizards with pre-flight checks. A separate management token, typed confirmations and optional four-eyes approval |
 | 🔄 **Rolling node maintenance** | Updates and restarts the nodes one at a time while live migration keeps the guests running, with HA maintenance mode, your own steps before and after each restart, a weekly schedule and notices |
+
+<p align="center">
+  <img src="docs/assets/screenshot-proxmox-health.png" alt="Proxmox Health & recommendations: a health score, three nodes and checks grouped by area" width="100%">
+</p>
 
 See [docs/PROXMOX.md](docs/PROXMOX.md) for the setup, the token privileges and how node maintenance works. Proxmox
 is optional: the core never needs it.
