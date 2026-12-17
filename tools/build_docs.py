@@ -30,7 +30,7 @@ SECTIONS = [
     ('Devices', ['GROUPS', 'CLIENTS', 'PSA', 'DEVICE-DOCS', 'REMOTE-ACCESS', 'NETWORK-DEVICES', 'UPTIME-PROBES', 'WARNINGS']),
     ('Patching & software', ['PATCHING-ACTIONS', 'APP-UPDATES', 'APP-DIRECTORY', 'VULNERABILITIES', 'CONFIG-CHECKS']),
     ('Security & access', ['ROLES', 'DIRECTORY', 'VAULT', 'AUDIT', 'POSTURE', 'COMPLIANCE']),
-    ('Automation & alerts', ['AUTOMATION', 'NOTIFICATIONS', 'REPORTS', 'API']),
+    ('Automation & alerts', ['AUTOMATION', 'POLICIES', 'NOTIFICATIONS', 'REPORTS', 'API']),
     ('Integrations', ['INTEGRATIONS', 'APPLIANCES', 'PROXMOX', 'ENTERPRISE-INTEGRATIONS', 'BACKUP']),
     ('Project', ['ROADMAP', 'CHANGELOG']),
 ]

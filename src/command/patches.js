@@ -51,7 +51,7 @@ function hostRow(h){
  const tr=el('tr'),inv=h.inventory,cb=el('input');cb.type='checkbox';cb.checked=selHosts.has(h.name);cb.setAttribute('aria-label','Select '+h.name);
  cb.addEventListener('change',()=>{cb.checked?selHosts.add(h.name):selHosts.delete(h.name);selCounts();});cell(tr,cb,'check');
  const name=el('button','link',h.name);name.type='button';name.setAttribute('aria-expanded',String(open.has(h.name)));name.addEventListener('click',()=>{open.has(h.name)?open.delete(h.name):open.add(h.name);renderHosts();});cell(tr,name);
- cell(tr,h.ring||'Not managed',h.ring?'':'muted');cell(tr,(h.kind==='linux'?'Linux ':h.kind==='windows'?'Windows ':'')+(h.version||'—')+(h.online?'':' · offline'),h.capable?'':'muted');
+ cell(tr,h.ring?h.ring+(h.ring_source==='policy'?' (policy)':''):'Not managed',h.ring?'':'muted');/*HX POLICIES 1.0: a ring chosen by the device's policy*/cell(tr,(h.kind==='linux'?'Linux ':h.kind==='windows'?'Windows ':'')+(h.version||'—')+(h.online?'':' · offline'),h.capable?'':'muted');
  if(inv){const p=el('span','',inv.updates.length+(inv.truncated?'+':''));if(inv.security)p.append(' ',tag(inv.security+' security','bad'));cell(tr,p);cell(tr,inv.approved+(h.ring?' · '+inv.ready_now+' due':''));}
  else if(h.legacy){cell(tr,h.legacy.ok?String(h.legacy.pending):'scan failed');cell(tr,'—','muted');}else{cell(tr,'—','muted');cell(tr,'—','muted');}
  const rb=inv?inv.reboot_pending:h.legacy?.reboot;cell(tr,rb===true?tag('Required','warn'):rb===false?'No':'—');
