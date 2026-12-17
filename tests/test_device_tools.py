@@ -39,11 +39,12 @@ class Permissions(unittest.TestCase):
         (self.dir / 'roles.json').write_text(json.dumps({'roles': roles, 'admin_approval': []}))
 
     def test_looking_and_changing_are_separate_permissions(self):
-        for tool, action in (('files', 'list'), ('files', 'download'), ('services', 'list'), ('processes', 'list'), ('events', 'list'),
+        for tool, action in (('files', 'list'), ('services', 'list'), ('processes', 'list'), ('events', 'list'),
                              ('registry', 'list'), ('tasks', 'list')):
             self.assertEqual(hxrbac.classify('remote', TOOLS + tool, {'host': 'FS01', 'action': action}), ('tools', ['FS01']))
         for tool, action in (('files', 'delete'), ('files', 'rename'), ('services', 'stop'), ('processes', 'kill'), ('registry', 'set'),
-                             ('tasks', 'create'), ('tasks', 'run'), ('files', 'whatever'), ('nope', 'list')):
+                             ('tasks', 'create'), ('tasks', 'run'), ('files', 'whatever'), ('nope', 'list'),
+                             ('files', 'download')):   # a download reads any file as root or SYSTEM (HX SECURITY REVIEW 1.5.0)
             self.assertEqual(hxrbac.classify('remote', TOOLS + tool, {'host': 'FS01', 'action': action})[0], 'tools.change', (tool, action))
         # An upload names its device in the URL; the broker hands the query to the gate as the body.
         self.assertEqual(hxrbac.classify('remote', TOOLS + 'files/upload', {'host': 'FS02', 'path': '/srv', 'sha256': 'ab'}), ('tools.change', ['FS02']))
@@ -280,8 +281,8 @@ class AgentFolderFence(unittest.TestCase):
     """The agent's own folders (its SSH key, its signed code) are never read, listed or changed through Remote tools."""
     def run_prog(self, fence, args):
         prog = DT.linux_program(args)
-        self.assertIn("FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent')", prog)
-        prog = prog.replace("FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent')", 'FENCED = (%r,)' % fence)
+        self.assertIn("FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent', '/var/lib/hyperx-help')", prog)
+        prog = prog.replace("FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent', '/var/lib/hyperx-help')", 'FENCED = (%r,)' % fence)
         return DT.parse(subprocess.run(['bash', '-c', prog], capture_output=True, timeout=60).stdout)
 
     def test_linux(self):
@@ -328,6 +329,8 @@ class WindowsProgram(unittest.TestCase):
         self.assertIn('not available on Windows', self.run_ps({'tool': 'nope', 'action': 'x'})['error'])
         self.assertIn('full path', self.run_ps({'tool': 'files', 'action': 'list', 'path': 'relative'})['error'])
         self.assertIn('HKU', self.run_ps({'tool': 'registry', 'action': 'list', 'path': 'HKCU\\Software'})['error'])
+        for key in ('HKLM\\SAM', 'hklm\\security\\Policy\\Secrets', 'HKEY_LOCAL_MACHINE\\Security'):   # HX SECURITY REVIEW 1.5.0
+            self.assertIn('hold passwords', self.run_ps({'tool': 'registry', 'action': 'list', 'path': key})['error'], key)
         self.assertIn('cannot be ended', self.run_ps({'tool': 'processes', 'action': 'kill', 'pid': 4, 'name': 'System'})['error'])
         drives = self.run_ps({'tool': 'files', 'action': 'list'})
         self.assertEqual(drives['separator'], '\\')

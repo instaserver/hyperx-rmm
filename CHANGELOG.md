@@ -3,6 +3,31 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.5.0-Build006 — 2026-12-17
+
+- RMM layout: device-centric navigation, a device hub with tabs, one Alerts page and a dashboard by client.
+- Remote tools on the device page: files, services, processes, event logs, the registry and scheduled tasks, without
+  opening a session, with separate look and change permissions and optional four-eyes approval.
+- Script Library 1.1: versioned scripts with restore, typed parameters, results across devices and starter scripts.
+- Software: a package library, app deployment with winget, Chocolatey and APT, and app policies.
+- Policies and maintenance windows; smart alerting with learned baselines, alert grouping and auto-fix playbooks.
+- Tickets, time and SLAs: built-in tickets per client, SLA timers and a billing summary.
+- Asset lifecycle: warranties, licences, hardware age and refresh planning.
+- HyperX Help: an end-user help app on Windows and Linux, a help portal and session consent.
+- Endpoint file backup to S3-compatible storage or Proxmox Backup Server, with restore from the device page.
+- Proxmox: health checks, cluster recommendations and ZFS monitoring; Networks & VLANs with labels, guest NIC
+  identification and a UniFi cross-check; management of ZFS pools, VLAN networks (SDN) and cluster wizards with a
+  separate management token and four-eyes approval.
+- Read-only integrations: VMware vSphere (vCenter), Hyper-V hosts through the Windows agent, and Microsoft 365
+  tenant health (licences, MFA, risky sign-ins).
+- macOS agent (read only): heartbeat, posture, inventory and update scan, with a signed installer and LaunchDaemons.
+- Security review fixes: file restore never writes through a link planted in the destination (Linux and Windows);
+  only Administrators save auto-fix playbooks or turn auto-fix on; the macOS agent runs only a root-owned Python
+  (python.org or Apple's), never Homebrew's; Remote tools file downloads need Change with remote tools, the SAM and
+  SECURITY registry hives are refused, and the help app's folder is fenced off like the agent's.
+- Agents: update number 1.4.0 (Hyper-V, macOS, asset lifecycle and the help app). Agents on 1.0.0 to 1.3.0 keep
+  working until they update themselves, within a few minutes of the install.
+
 ## 1.4.0-Build005 — 2026-12-16
 
 - Clients and sites (multi-tenancy): roles limited to clients with isolation enforced by the server, a client

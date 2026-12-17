@@ -28,11 +28,13 @@ installed on devices and no agent update is needed:
 The browser never sends code. It names a tool, an action and its arguments; the Remote service checks them against a
 fixed list and hands them to a fixed program as data, which uses them only as literal paths, names and values.
 
-The agent's own folders (`/opt/hyperx-agent` and `/etc/hxsentinel-agent` on Linux, `%ProgramData%\HyperXAgent` on
-Windows) hold its SSH key and its signed code, so the Files tool never lists, downloads or changes anything in them,
+The agent's own folders (`/opt/hyperx-agent`, `/etc/hxsentinel-agent` and `/var/lib/hyperx-help` on Linux,
+`%ProgramData%\HyperXAgent`, `HyperXSentinel` and `HyperXHelp` on Windows) hold its SSH key, its signed code and help
+requests, so the Files tool never lists, downloads or changes anything in them,
 following links too. Other things are refused on purpose as well: deleting system folders (`/`, `/etc`, `/usr`, `C:\Windows`, `C:\Program Files`
 and the like), ending Windows processes the system cannot live without (`lsass`, `csrss`, `wininit`, ...), deleting
-top-level and core registry keys, and deleting Windows' own tasks under `\Microsoft\` (they can be disabled). Ending
+top-level and core registry keys, reading or changing the `HKLM\SAM` and `HKLM\SECURITY` hives (password hashes and
+LSA secrets), and deleting Windows' own tasks under `\Microsoft\` (they can be disabled). Ending
 a process checks that the PID still belongs to the process you saw, so a reused PID is never ended by mistake.
 
 ## Who can do what
@@ -41,8 +43,11 @@ Two [permissions](ROLES.md), both device permissions (so device-group and client
 
 | Permission | Allows |
 | --- | --- |
-| Remote tools | Open the Tools tab and look: lists, logs, registry, and file downloads |
-| Change with remote tools | Every change above. Can require four-eyes approval |
+| Remote tools | Open the Tools tab and look: lists, logs and the registry |
+| Change with remote tools | File downloads and every change above. Can require four-eyes approval |
+
+A download reads any file as root or SYSTEM (`/etc/shadow`, SSH and TLS private keys, application secrets), so it
+is not part of looking.
 
 Administrators hold both. Read-only users do not see device contents through the Tools tab. A custom role with only
 **Remote tools** sees everything but gets no change buttons, and the server refuses its changes.

@@ -55,7 +55,7 @@ def absolute(p):
 
 
 # The agent's own folders hold its SSH key and its signed code: never read, listed or changed from here.
-FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent')
+FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent', '/var/lib/hyperx-help')
 
 
 def unfenced(path, whole=False):
