@@ -1,4 +1,4 @@
-param([ValidateSet('heartbeat','patch','command','shell','desktop','desktopcapture','patchinstall')][string]$Mode='heartbeat',[string]$ShellToken='',[string]$Pipe='')
+param([ValidateSet('heartbeat','patch','command','shell','desktop','desktopcapture','patchinstall','software')][string]$Mode='heartbeat',[string]$ShellToken='',[string]$Pipe='',[string]$Run='')
 $ErrorActionPreference='Stop'
 $base=Join-Path $env:ProgramData 'HyperXAgent'
 $hostName=$env:COMPUTERNAME.ToUpperInvariant()
@@ -320,8 +320,10 @@ function Test-HxAction($action){
     if($action -cmatch '^patch_install:[0-9a-f]{32}:r[01]:[0-9a-f]{32}(?:,[0-9a-f]{32}){0,39}$'){return $true}
     if($action -cmatch '^patch_reboot:[0-9a-f]{32}$'){return $true}
     if($action -cin @('diagnostics','services','patch_scan','service_inventory','process_inventory','time_health','agent_status','agent_logs','force_update','heartbeat_now')){return $true}
+    if($action -cmatch '^sw_status:[0-9a-f]{32}$'){return $true}  # HX SOFTWARE 1.0
     # Hosts marked as infrastructure in HyperX RMM Settings (protected_hosts), rendered into the payload when published.
     if($hostName -match '__HX_PROTECTED_RE__'){return $false}
+    if($action -cmatch '^sw_(install|remove):'){return ($null -ne (Get-HxSoftwareWire $action))}  # HX SOFTWARE 1.0
     if($action -cnotmatch '^service_(start|stop|restart):([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})$'){return $false}
     return ($Matches[2] -notmatch '(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)')
 }
@@ -560,6 +562,111 @@ function Invoke-HxPatchInstall {
         try{Start-ScheduledTask -TaskName 'HyperX Agent Patch' -TaskPath '\' -ErrorAction Stop}catch{}
     }finally{$lock.Dispose()}
 }
+# HX SOFTWARE 1.0: install or remove one package from a signed sw_install / sw_remove ticket (Software page): winget
+# through the Microsoft.WinGet.Client module (as for application updates), or Chocolatey when it is already installed.
+# The agent never installs either tool. The ticket names the operation, the source, the package ID and, for an install,
+# optionally the exact version; nothing else reaches the package manager. The work runs in a helper process and writes
+# software-<deployment>.json; the server reads it with sw_status tickets. Protected packages are never removed.
+$script:HxSwWire='^sw_(install|remove):([0-9a-f]{32}):(winget|choco):([A-Za-z0-9][A-Za-z0-9._+-]{0,127})(?:=([A-Za-z0-9][A-Za-z0-9._+~:-]{0,63}))?$'
+$script:HxSwChoco='^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
+$script:HxSwProtected='(?i)(?:hyperx|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|^linux-(?:image|headers|modules|base)|^grub|^shim|^init|^bash$|coreutils|util-linux|proxmox|^pve|ceph|corosync|zfs|^docker|containerd|netplan|ifupdown|network-manager|^openssl$|ca-certificates|^chocolatey$|^Microsoft\.(?:Windows|VCLibs|UI\.Xaml|DesktopAppInstaller|WinGet|PowerShell|DotNet|AppInstaller)|defender)'
+function Get-HxSoftwareWire([string]$action){
+    if($action -cnotmatch $script:HxSwWire){return $null}
+    $w=@{op=$Matches[1];dep=$Matches[2];src=$Matches[3];pkg=$Matches[4];ver=[string]$Matches[5]}
+    if($w.src -ceq 'winget' -and $w.pkg -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$'){return $null}
+    if($w.src -ceq 'choco' -and $w.pkg -cnotmatch $script:HxSwChoco){return $null}
+    if($w.op -ceq 'remove' -and ($w.ver -or $w.pkg -match $script:HxSwProtected)){return $null}
+    return $w
+}
+function Test-HxSoftwareRunning {
+    $f=$null
+    try{$f=[IO.File]::Open((Join-Path $base 'software.lock'),'OpenOrCreate','ReadWrite','None');return $false}catch [IO.IOException]{return $true}finally{if($f){$f.Dispose()}}
+}
+function Start-HxSoftware([string]$action){
+    $w=Get-HxSoftwareWire $action
+    if(-not $w){throw 'Invalid software action'}
+    $refuse={param($m) @{started=$false;state='refused';message=$m}}
+    if(Test-Path (Join-Path $base 'software.disabled')){return (& $refuse 'Software deployment is turned off on this device (software.disabled in the agent folder)')}
+    $path=Join-Path $base ('software-'+$w.dep+'.json')
+    if(Test-Path -LiteralPath $path){return @{started=$true;deployment=$w.dep;note='already started'}}
+    if((Test-HxPatchRunning) -or (Test-HxSoftwareRunning)){return (& $refuse 'Another installation is running on this device; deploy again later')}
+    Get-ChildItem -LiteralPath $base -Filter 'software-*.json' -File -ErrorAction SilentlyContinue|Where-Object{$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-14)}|Remove-Item -Force -ErrorAction SilentlyContinue
+    Write-HxCommandJson $path @{deployment=$w.dep;operation=$w.op;source=$w.src;package=$w.pkg;version=$w.ver;action=$action;state='running';message='Starting';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();agent_version='1.3.0'}
+    $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode software -Run '+$w.dep
+    $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
+    Write-HxPatchLog ('software '+$w.op+' '+$w.src+' '+$w.pkg+' deployment='+$w.dep+' helper='+$p.Id)
+    return @{started=$true;deployment=$w.dep;operation=$w.op;package=$w.pkg;helper_pid=$p.Id}
+}
+function Get-HxSoftwareStatus([string]$dep){
+    if($dep -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid deployment'}
+    $path=Join-Path $base ('software-'+$dep+'.json')
+    if(-not(Test-Path -LiteralPath $path)){return @{state='missing';deployment=$dep}}
+    $st=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
+    $out=@{};foreach($k in @('deployment','operation','source','package','state','message','version','reboot_required','exit','started','ended')){if($null -ne $st.$k){$out[$k]=$st.$k}}
+    if([string]$out.state -ceq 'running' -and -not(Test-HxSoftwareRunning) -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$out.started) -gt 120){$out.state='failed';$out.message='The installer stopped unexpectedly'}
+    return $out
+}
+function Invoke-HxSoftwareWinget($w){
+    if(-not(Import-HxWinGet)){return @{state='failed';message='the Microsoft.WinGet.Client PowerShell module is not installed (see docs/SOFTWARE.md)'}}
+    $cur=@(Get-WinGetPackage -Id $w.pkg -MatchOption Equals -Source winget -ErrorAction Stop)|Select-Object -First 1
+    if($w.op -ceq 'install'){
+        if($cur -and (-not $w.ver -or [string]$cur.InstalledVersion -ceq $w.ver)){return @{state='not_applicable';message=(ConvertTo-HxAscii ('Already installed ('+[string]$cur.InstalledVersion+')') 200);version=(ConvertTo-HxAscii ([string]$cur.InstalledVersion) 60)}}
+        $a=@{Id=$w.pkg;MatchOption='Equals';Source='winget';Mode='Silent';ErrorAction='Stop'};if($w.ver){$a.Version=$w.ver}
+        if($cur){$res=Update-WinGetPackage @a}else{$a.Scope='SystemOrUnknown';$res=Install-WinGetPackage @a}
+    }else{
+        if(-not $cur){return @{state='not_applicable';message='Not installed'}}
+        $res=Uninstall-WinGetPackage -Id $w.pkg -MatchOption Equals -Source winget -Mode Silent -ErrorAction Stop
+    }
+    if($res -and $res.Succeeded()){
+        $now=@(Get-WinGetPackage -Id $w.pkg -MatchOption Equals -Source winget -ErrorAction SilentlyContinue)|Select-Object -First 1
+        return @{state='succeeded';message=$(if($w.op -ceq 'install'){'Installed '+(ConvertTo-HxAscii ([string]$now.InstalledVersion) 60)}else{'Removed'});version=(ConvertTo-HxAscii ([string]$now.InstalledVersion) 60);reboot_required=[bool]$res.RebootRequired}
+    }
+    $why=if($res){[string]$res.Status+': '+[string]$res.ErrorMessage()}else{'no result'}
+    return @{state='failed';message=(ConvertTo-HxAscii ('winget '+$why) 200)}
+}
+function Get-HxChocoVersion([string]$choco,[string]$pkg,[bool]$v2){
+    $listArgs=if($v2){@('list','--exact',$pkg,'--limit-output')}else{@('list','--local-only','--exact',$pkg,'--limit-output')}
+    foreach($line in @(& $choco @listArgs 2>$null)){$f=([string]$line).Split('|');if($f.Count -ge 2 -and $f[0] -ieq $pkg){return $f[1]}}
+    return $null
+}
+function Invoke-HxSoftwareChoco($w){
+    $choco=Join-Path $env:ProgramData 'chocolatey\bin\choco.exe'
+    if(-not(Test-Path -LiteralPath $choco)){return @{state='failed';message='Chocolatey is not installed on this device'}}
+    $v2=$false;try{$v2=[version]((& $choco --version 2>$null|Select-Object -First 1).Trim()) -ge [version]'2.0.0'}catch{}
+    $cur=Get-HxChocoVersion $choco $w.pkg $v2
+    if($w.op -ceq 'install'){
+        if($cur -and (-not $w.ver -or $cur -ceq $w.ver)){return @{state='not_applicable';message=(ConvertTo-HxAscii ('Already installed ('+$cur+')') 200);version=(ConvertTo-HxAscii $cur 60)}}
+        $a=@($(if($cur){'upgrade'}else{'install'}),$w.pkg,'-y','--no-progress','--limit-output');if($w.ver){$a+='--version='+$w.ver}
+    }else{
+        if(-not $cur){return @{state='not_applicable';message='Not installed'}}
+        $a=@('uninstall',$w.pkg,'-y','--no-progress','--limit-output')
+    }
+    $text=(& $choco @a 2>&1|Out-String);$code=$LASTEXITCODE
+    $now=Get-HxChocoVersion $choco $w.pkg $v2
+    $ok=if($w.op -ceq 'install'){$now -and (-not $w.ver -or $now -ceq $w.ver)}else{-not $now}
+    $last=ConvertTo-HxAscii ((@($text.Trim() -split "`r?`n")|Select-Object -Last 1)) 160
+    if($ok -and $code -in @(0,1641,3010)){return @{state='succeeded';message=$(if($w.op -ceq 'install'){'Installed '+(ConvertTo-HxAscii $now 60)}else{'Removed'});version=(ConvertTo-HxAscii ([string]$now) 60);exit=$code;reboot_required=($code -in @(1641,3010))}}
+    return @{state='failed';message=(ConvertTo-HxAscii ('choco exit '+$code+': '+$last) 200);exit=$code}
+}
+function Invoke-HxSoftwareRun([string]$dep){
+    if($dep -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid deployment'}
+    $lock=[IO.File]::Open((Join-Path $base 'software.lock'),'OpenOrCreate','ReadWrite','None')
+    try{
+        $path=Join-Path $base ('software-'+$dep+'.json')
+        $saved=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
+        $w=Get-HxSoftwareWire ([string]$saved.action)
+        if(-not $w -or $w.dep -cne $dep -or [string]$saved.state -cne 'running'){throw 'Plan does not match this deployment'}
+        $st=@{};foreach($p in $saved.PSObject.Properties){$st[$p.Name]=$p.Value}
+        $st.message=$(if($w.op -ceq 'install'){'Installing '}else{'Removing '})+$w.pkg;Write-HxCommandJson $path $st
+        try{$o=if($w.src -ceq 'winget'){Invoke-HxSoftwareWinget $w}else{Invoke-HxSoftwareChoco $w}}
+        catch{$o=@{state='failed';message=(ConvertTo-HxAscii ($_.Exception.GetType().Name+': '+$_.Exception.Message) 200)}}
+        foreach($k in $o.Keys){$st[$k]=$o[$k]}
+        $st.ended=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();if(-not $st.ContainsKey('reboot_required')){$st.reboot_required=[bool](Test-HxRebootPending)}
+        Write-HxCommandJson $path $st
+        Write-HxPatchLog ('software '+$w.op+' '+$w.src+' '+$w.pkg+' '+$st.state+' '+$st.message)
+    }finally{$lock.Dispose()}
+}
 # HX INVENTORY 1.0: installed programs, Windows build and update level, installed KBs and hardware, sent after each
 # patch scan (every 6 hours). Read-only. Matched on the server against vulnerability feeds.
 function ConvertTo-HxInvText($v,[int]$max){$t=([string]$v) -replace '[\x00-\x1f\x7f]',' ';$t=$t.Trim();if($t.Length -gt $max){$t=$t.Substring(0,$max)};return $t}
@@ -705,7 +812,7 @@ function Invoke-HxCommandCycle([string]$expected) {
         $pending=Join-Path $base 'command-result.json';$seen=Join-Path $base 'command-seen';[IO.Directory]::CreateDirectory($seen)|Out-Null
         if(Test-Path $pending){$prior=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json;$body=@{};foreach($p in $prior.PSObject.Properties){$body[$p.Name]=$p.Value};$reply=Invoke-HxCommandTransport $body;if($reply.ok -ne $true){throw 'Prior result not acknowledged'};Remove-Item -LiteralPath $pending -Force}
         Get-ChildItem -LiteralPath $seen -File | Where-Object {$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-1)} | Remove-Item -Force
-        $request=@{mode='command_wait';agent_version='1.3.0';shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
+        $request=@{mode='command_wait';agent_version='1.3.0';software_capable=$true;shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
         $delivery=Invoke-HxCommandTransport $request;Invoke-HxTlsHint $delivery;try{Invoke-HxServersHint $delivery}catch{Write-Warning ('Server list not updated: '+$_.Exception.GetType().Name)};if($null -eq $delivery.job){Invoke-HxReleaseHint $delivery $expected;return}
         $jid=[string]$delivery.id;if($jid -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid delivery ID'}
         $stage='verify';$accepted=$false;$updateLock=$null;$out=@{mode='command_result';id=$jid;state='completed';data=@{}}
@@ -759,6 +866,8 @@ function Invoke-HxCommandCycle([string]$expected) {
                 'force_update' {$out.data=@{request='deferred until command lock released'}}
                 default {
                     if(-not(Test-HxAction $j.action)){throw 'Unsupported action'}
+                    if($j.action -cmatch '^sw_status:([0-9a-f]{32})$'){$stage='software_status';$out.data=Get-HxSoftwareStatus $Matches[1];break}  # HX SOFTWARE 1.0
+                    if($j.action -cmatch '^sw_(install|remove):'){$stage='software_start';$out.data=Start-HxSoftware $j.action;break}
                     if($j.action -cmatch '^patch_install:'){$stage='patch_start';$out.data=Start-HxPatchInstall $j.action $j.id;break}
                     if($j.action -cmatch '^patch_reboot:([0-9a-f]{32})$'){$stage='patch_reboot';$out.data=Request-HxPatchReboot $Matches[1];break}
                     if($j.action -cmatch '^shell_open:([0-9a-f]{32})$'){$stage='shell_start';$out.data=Start-HxAgentShell $Matches[1] $j.id;break}
@@ -2441,6 +2550,12 @@ if($Mode -eq 'desktop'){
 if($Mode -eq 'desktopcapture'){
     if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
     try{$code=Invoke-HxDesktopCapture $Pipe;exit ([int]$code)}catch{Write-HxDesktopLog ('capture failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 4}
+}
+
+# HX SOFTWARE 1.0: the helper started by a signed sw_install / sw_remove ticket.
+if($Mode -eq 'software'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxSoftwareRun $Run;exit 0}catch{Write-HxPatchLog ('software failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
 }
 
 # HX PATCH CENTER 1.8.0: the install helper started by a signed patch_install ticket.

@@ -153,6 +153,7 @@ for web remote desktop with an RDP session open.
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🌐 **Network devices** | Switches, printers and UPS without an agent, read over SNMP v2c/v3 or ping: port, toner, battery and reachability alerts; read-only network scans from a Linux agent ([details](docs/NETWORK-DEVICES.md)) |
 | 🧾 **Software inventory** | Installed packages and programs, OS update level and hardware of every device, with a fleet-wide "where is it installed?" search |
+| 📦 **Software deployment & app policies** | A package library to install and remove applications with winget, Chocolatey or APT on chosen devices, policies for applications you do not allow and packages every device needs (report only, or fixed automatically), and a history of what changed between inventories ([details](docs/SOFTWARE.md)) |
 | 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each. Also covers Proxmox VE/Backup Server and Synology DSM advisories, the images on Docker hosts, and air-gapped sites through signed offline bundles |
 | 📊 **Reports** | Weekly or monthly PDF and CSV reports e-mailed to you: patch compliance, vulnerabilities (open, overdue, accepted, mean time to fix), inventory, backups, security posture and uptime, for every device or one device group ([details](docs/REPORTS.md)) |
 | 🧩 **Enterprise integrations** | Optional: audit and security events to a SIEM (CEF or JSON over syslog), tickets in Jira, ServiceNow, Zendesk or a webhook from incidents and vulnerabilities, read-only Intune and Entra ID sync that flags unmanaged devices |
@@ -469,6 +470,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
+- [Software deployment, package library and app policies](docs/SOFTWARE.md)
 - [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
 - [Clients and sites (multi-tenancy)](docs/CLIENTS.md)
 - [High availability: warm standby, fallback servers and agent relays](docs/HIGH-AVAILABILITY.md)

@@ -76,6 +76,13 @@ for Proxmox and Synology are read by `hxadvisories.py`; container images on Dock
 broker's action socket (`hxcontainers.py`, the Script Library path); `hxbundle.py` signs and checks offline feed bundles.
 See [VULNERABILITIES.md](VULNERABILITIES.md).
 
+## Software deployment and app policies
+
+Remote Management › Software (`command/software.py`, served by hxcommand) reads the inventory in `inventory.db`, keeps
+a package library, deployments and app policies in `/var/lib/hyperx-rmm/command/software.sqlite3`, and sends each
+device one signed `sw_install` or `sw_remove` ticket through the Command job table. The agent runs it in the background
+(winget, Chocolatey or APT) and answers `sw_status` tickets. See [SOFTWARE.md](SOFTWARE.md).
+
 ## Network devices
 
 Sentinel polls agentless devices (switches, printers, UPS) over SNMP v2c/v3 or ping with the standard-library client

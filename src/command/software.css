@@ -1,0 +1,30 @@
+/* HX SOFTWARE 1.0 */
+.small{font-size:12px}
+tr.sw-click{cursor:pointer}
+.sw-hosts{font-size:12px;line-height:1.6;word-break:break-word;padding:4px 2px}
+.sw-acts{display:inline-flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+td:last-child .sw-acts{width:100%}
+.sw-dep{border:1px solid #1f3a4b;border-radius:8px;padding:6px 10px;margin:0 0 8px}
+.sw-dep summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sw-tags{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.sw-pol{border:1px solid #1f3a4b;border-radius:8px;padding:8px 10px;margin:0 0 8px;display:grid;gap:4px}
+.sw-pol.off{opacity:.65}
+.sw-pol-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.sw-pol-head .sw-acts{margin-left:auto}
+.tag.warn{color:#fbbf24;border-color:#a16207}.tag.bad{color:#f87171;border-color:#b91c1c}
+.kpi.warn strong{color:#fbbf24}.kpi.bad strong{color:#f87171}
+.chip.bad::before{background:#f87171}
+dialog{max-width:820px;width:calc(100% - 24px)}
+.sw-form h2{margin-top:0}.sw-form h3{font-size:14px;margin:14px 0 6px}
+.sw-form label{display:block;margin:6px 0}
+.sw-form label input:not([type=checkbox]),.sw-form select{display:block;width:100%;margin-top:4px}
+.sw-form fieldset{border:1px solid #1f3a4b;border-radius:8px;margin:10px 0;padding:4px 10px 8px}
+.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 14px}
+.sw-devices{max-height:320px;overflow:auto;border:1px solid #1f3a4b;border-radius:8px;padding:4px 8px}
+.sw-dev{display:grid !important;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;margin:2px 0 !important}
+.sw-checks{display:flex;flex-wrap:wrap;gap:4px 16px}
+label.inline{display:flex !important;flex-direction:row !important;align-items:center;justify-content:flex-start;gap:6px;width:auto}
+.sw-block{display:grid;grid-template-columns:2fr 1fr 1.5fr auto;gap:6px;align-items:center;margin:4px 0}
+.sw-block input,.sw-block select{margin:0 !important}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.row.end{justify-content:flex-end}
+[hidden]{display:none !important}
+@media(max-width:760px){.sw-block{grid-template-columns:1fr 1fr}}
