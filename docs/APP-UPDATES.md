@@ -31,6 +31,8 @@ newer version is a new update that needs its own approval.
 
 ## App catalog: update common apps automatically
 
+![The App catalog tab](assets/screenshot-app-catalog.png)
+
 **Patch Center › App catalog** lists 46 well-known applications with their package IDs: browsers (Chrome,
 Firefox, Brave, Opera), meetings and chat (Zoom, Slack, Webex, Teams, Discord), documents (Adobe Acrobat Reader, Foxit,
 LibreOffice), tools (7-Zip, Notepad++, WinRAR, PowerToys), media (VLC, GIMP, Paint.NET), password managers, developer
