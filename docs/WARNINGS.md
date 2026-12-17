@@ -20,10 +20,15 @@ incident and no notification. Notifications use the same critical and warning le
 | Synology | drive warning (warning) · drive failing or crashed (critical) |
 | Cluster | HA in maintenance or a transitional state (warning) |
 | Network devices | device does not answer (critical) · watched switch port down (warning) · printer fault (warning) · printer supply at 10 % (warning) · UPS on battery (warning) · UPS battery at 30 % or reported low (critical) · UPS load 90 % (warning) |
+| Learned baselines | CPU 25 points above the device's normal for the hour (warning) · memory 20 points above normal (warning) · a disk will be full within 7 days at its recent growth (warning). See [Smart alerting](SMART-ALERTING.md) |
 
 The defaults are the values HyperX RMM used before this setting existed. Changes apply at the next collection
 (about a minute; certificates and backups within 5 minutes). Restore defaults resets every condition and keeps the VM
 replication intervals.
+
+**Smart alerting** (below the rules) sets the sensitivity of the learned baselines, the days of history they need,
+when an incident counts as flapping and how many agents going offline together become one notice. See
+[Smart alerting](SMART-ALERTING.md).
 
 Until the settings are first saved, Sentinel keeps the thresholds and heartbeat in `/etc/hyperx-rmm/ops/sentinel.json`.
 After that, this page is the one place for them.

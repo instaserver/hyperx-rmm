@@ -1,8 +1,10 @@
 # Automation workflows
 
 **Management › Automation** reacts to what HyperX RMM sees. A workflow is a trigger, optional conditions and up to five
-actions. Workflows tell people, record what happened and prepare the next step; **they never change a device by
-themselves**. A script, a patch install or a snapshot runs only when an administrator approves the request.
+actions. Workflows tell people, record what happened and prepare the next step. A script, a patch install or a
+snapshot runs only when an administrator approves the request. The one exception is an
+[auto-fix playbook](SMART-ALERTING.md#auto-fix-playbooks) that an administrator made automatic while auto-fix is
+turned on for the server.
 
 ![The Automation page with a workflow waiting for approval and the run history](assets/screenshot-automation.png)
 
@@ -38,6 +40,7 @@ the device is false when the event has no device (a cluster or certificate incid
 | Add to a static group | Adds the device to a static group |
 | Run a read-only check | Device health from Sentinel (status, CPU, memory, fullest disk, open incidents), or an [uptime probe](UPTIME-PROBES.md) run now |
 | Ask for approval | An approval request to run a Script Library script, install the approved pending updates (Patch management) or take a Proxmox snapshot of the device |
+| Run an auto-fix playbook | Restart a service, run a script or clean up temporary files on the device, then check that the problem is gone and escalate if not. Asks for approval unless the playbook is automatic and auto-fix is on. See [Smart alerting](SMART-ALERTING.md#auto-fix-playbooks) |
 
 Actions run in order. The result of a check, an incident or an approval request is added to a later notification in
 the same workflow, so "check device health, then notify" sends the health with the notice.
@@ -76,4 +79,6 @@ deleting workflows, approving, rejecting and closing incidents are recorded with
   root only).
 - Store: `/var/lib/hyperx-rmm/automation/automation.sqlite3`, shared with the dashboard through the
   `hxops-automation` group. Runs, decided requests and closed incidents are kept for 90 days.
-- `hxautomation list` lists workflows and their last run; `hxautomation approvals` lists waiting requests.
+- `hxautomation list` lists workflows and their last run; `hxautomation approvals` lists waiting requests;
+  `hxautomation playbooks` lists auto-fix playbooks and their runs.
+- Auto-fix steps: `hyperx-rmm-autofix.timer` runs `hxautomation.py fixes` every minute as root.

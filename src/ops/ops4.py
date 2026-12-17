@@ -704,6 +704,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxautomation.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Automation store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def incidents_post(self,actor):
+        # HX SMART ALERTING 1.0: acknowledge an open Sentinel incident (hxcorrelate). Same-origin JSON only.
+        import hxcorrelate
+        host=HXS.OPS_HOST.lower()
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Incidents')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=4096
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the incident
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try:
+            s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
+            r=hxcorrelate.acknowledge(data.get('action'),data.get('key'),s.get('incidents') or [],actor['user']+' @ '+self.headers.get('X-HX-Client','?'),data.get('note',''))
+        except ValueError as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Incident store unavailable; see the hyperx-rmm-ops journal'},503); return
+        self.lifecycle_reply(r)
     def docs_post(self,actor):
         # HX DEVICE DOCS 1.0.0. Same-origin only (the custom header cannot be sent cross-site). JSON changes, or one raw
         # file (application/octet-stream, up to 10 MB) for /api/docs/upload?host=...&name=...
@@ -777,6 +793,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/reports': self.reports_post(actor); return # HX REPORTS 1.0
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/policies': self.policies_post(actor); return # HX POLICIES 1.0
+        if self.path=='/api/incidents': self.incidents_post(actor); return # HX SMART ALERTING 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
         if self.path=='/api/lifecycle': self.lifecycle_post(actor); return # HX ASSET LIFECYCLE 1.0
         self.send_error(404)
@@ -862,6 +879,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/sentinel':
                 raw=(ROOT/'sentinel.json').read_bytes(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/incidents': # HX SMART ALERTING 1.0: open incidents in groups, with acknowledgements
+                import hxcorrelate
+                s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
+                raw=json.dumps(hxcorrelate.view(s),allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/alerts': # Settings -> Warnings & thresholds (read; Update Center saves)
                 import hxalerts
                 raw=json.dumps(hxalerts.public()).encode(); mime='application/json; charset=utf-8'
