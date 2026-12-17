@@ -121,19 +121,27 @@ async function render(){
  const status=el('span',{id:'hxa-status',role:'status'});
  const saveB=el('button',{type:'button',class:'button','data-hx-change':'',text:'Save warning settings',disabled:view||null});
  const resetB=el('button',{type:'button',class:'button secondary','data-hx-change':'',text:'Restore defaults',disabled:view||null});
- saveB.addEventListener('click',async()=>{const ch={};for(const i of p.querySelectorAll('[data-key]')){const k=i.dataset.key;ch[k]=ch[k]||{};ch[k][i.dataset.f]=i.dataset.f==='value'?Number(i.value):i.value;}
+ saveB.addEventListener('click',async()=>{const ch={},sm={};for(const i of p.querySelectorAll('[data-key]')){const k=i.dataset.key;ch[k]=ch[k]||{};ch[k][i.dataset.f]=i.dataset.f==='value'?Number(i.value):i.value;}
+  for(const i of p.querySelectorAll('[data-smart]'))sm[i.dataset.smart]=i.tagName==='SELECT'?i.value:Number(i.value);
   saveB.disabled=true;status.dataset.state='';status.textContent='Saving…';
-  try{await save({rules:ch});dirty=false;await render();const s=$('hxa-status');if(s){s.dataset.state='good';s.textContent='Saved. HyperX RMM uses these settings from the next collection.';}}
+  try{await save({rules:ch,smart:sm});dirty=false;await render();const s=$('hxa-status');if(s){s.dataset.state='good';s.textContent='Saved. HyperX RMM uses these settings from the next collection.';}}
   catch(e){status.dataset.state='warn';status.textContent=e.message;saveB.disabled=false;}});
- resetB.addEventListener('click',async()=>{resetB.disabled=true;try{await save({reset:true});dirty=false;await render();const s=$('hxa-status');if(s){s.dataset.state='good';s.textContent='Every warning is back to its default. VM replication intervals are kept.';}}catch(e){status.dataset.state='warn';status.textContent=e.message;resetB.disabled=false;}});
- table.addEventListener('input',()=>{dirty=true;status.dataset.state='';status.textContent='Unsaved changes';});
+ resetB.addEventListener('click',async()=>{resetB.disabled=true;try{await save({reset:true});dirty=false;await render();const s=$('hxa-status');if(s){s.dataset.state='good';s.textContent='Every warning and the smart alerting settings are back to their defaults. VM replication intervals are kept.';}}catch(e){status.dataset.state='warn';status.textContent=e.message;resetB.disabled=false;}});
+ // HX SMART ALERTING 1.0: how learned baselines judge "unusual" and how incidents are grouped (hxbaselines, hxcorrelate).
+ const CHOICE={low:'Low (fewer alerts)',normal:'Normal',high:'High (more alerts)',on:'On',off:'Off'};
+ const smart=el('table',{},el('tbody',{},...(d.smart_catalog||[]).map(c=>{const v=(d.smart||{})[c.key]??c.default;
+  const input=c.choices?el('select',{'data-smart':c.key,'aria-label':c.label,disabled:view||null},...c.choices.map(x=>el('option',{value:x,text:CHOICE[x]||x,selected:v===x||null}))):
+   el('input',{type:'number','data-smart':c.key,min:String(c.min),max:String(c.max),step:'1',value:String(v),'aria-label':c.label,readonly:view||null});
+  return el('tr',{'data-changed':v!==c.default||null},el('td',{},c.label,el('small',{text:`Default: ${CHOICE[c.default]||c.default}`})),el('td',{colspan:'2'},input));})));
+ const smartBox=[el('div',{class:'hxa-group',text:'Smart alerting'}),el('p',{text:'Learned baselines compare each device with its own normal for the hour of the day (rules under Learned baselines above). Flapping incidents, agents that go offline together and incidents of an offline device are grouped into one notice. Acknowledged incidents send no further notices until they resolve.'}),smart];
+ for(const t of [table,smart])t.addEventListener('input',()=>{dirty=true;status.dataset.state='';status.textContent='Unsaved changes';});
  // Each VM's own expected replication interval (set on Cluster & replication).
  const vms=Object.entries(d.replication_vms||{}).sort((a,b)=>Number(a[0])-Number(b[0]));
  const vmBox=[el('div',{class:'hxa-group',text:'VM replication intervals'}),
   el('p',{text:vms.length?'VMs with their own expected replication interval. Change or add one with the Change button next to the VM on Cluster & replication.':'No VM has its own interval yet. Set one with the Change button next to a VM on Cluster & replication, for example for a template or a VM that is replicated monthly.'})];
  if(vms.length)vmBox.push(el('table',{},el('tbody',{},...vms.map(([id,v])=>el('tr',{},el('td',{text:`VM ${id}`}),el('td',{text:v.hours?`Every ${span(v.hours*3600)}`:'Never (age not monitored)'}),el('td',{text:v.note||''}),
   el('td',{},el('button',{type:'button',class:'button secondary','data-hx-change':'',text:'Use default',disabled:view||null,onclick:async ev=>{ev.target.disabled=true;try{await save({vm:{vmid:id,hours:null}});await render();}catch(e){status.dataset.state='warn';status.textContent=e.message;ev.target.disabled=false;}}})))))));
- p.replaceChildren(...head,table,el('div',{class:'hxa-bar'},saveB,resetB,status),...vmBox);}
+ p.replaceChildren(...head,table,...smartBox,el('div',{class:'hxa-bar'},saveB,resetB,status),...vmBox);}
 async function route(){
  if(location.hash==='#settings')render();
  if(location.hash==='#compute'||location.hash.startsWith('#compute')){loadVmHosts();try{await load();}catch{}}
