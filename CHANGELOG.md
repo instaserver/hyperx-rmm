@@ -3,6 +3,22 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.4.0-Build005 — 2026-12-16
+
+- Clients and sites (multi-tenancy): roles limited to clients with isolation enforced by the server, a client
+  switcher, and client-scoped API tokens, webhooks, reports and SIEM routing.
+- High availability: a warm standby restored hourly from the self-backup with lag alerts and a promote command run
+  by a person, fallback server addresses for agents, and agent relays for remote sites.
+- Read-only integrations with alerts: Home Assistant, OPNsense, pfSense, UniFi Network and TrueNAS.
+- Proxmox: Verify Backup Now for a VM's newest backup that Proxmox Backup Server never verified.
+- Device page Performance tab: CPU and memory history and disk throughput, IOPS and latency charts.
+- Documentation site on GitHub Pages, built from docs/.
+- Security review fixes: an agent relay now reaches the server's SSH only as the agent account, with a key (the
+  installer adds an sshd drop-in for 127.0.0.2, and the relay hub refuses links without it); hxrelay.service runs
+  with one capability and no access to host keys, the broker key or backups.
+- Agents: update number 1.3.0 (fallback server list, site relay). Agents on 1.0.0 to 1.2.0 keep working until they
+  update themselves, within a few minutes of the install.
+
 ## 1.3.0-Build004 — 2026-12-16
 
 - Carries everything from the 1.2.0-Build003 pre-release: web remote desktop fix with an RDP session open, software

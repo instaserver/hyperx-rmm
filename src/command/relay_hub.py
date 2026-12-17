@@ -10,6 +10,11 @@ The relay never sees inside the streams: agents still log in with their own keys
 key end to end. A relay proves who it is by signing a fresh nonce with its own agent key (ssh-keygen -Y, namespace
 hyperx-relay), checked against the key it enrolled with. Only relays that are turned on may link.
 
+The hub reaches SSH on its own loopback address, SSH_HOST (127.0.0.2), never 127.0.0.1. The installer adds an sshd
+drop-in (SSHD_DROPIN) that lets connections to that address log in only as hxsentinel, with a key: a relay carries
+agents, not people, so nobody at a relay's site can try a password or another account on this server through it. The hub
+refuses links while that drop-in is missing (HX SECURITY REVIEW, 1.4.0).
+
 Frames, both ways: type (1 byte), stream id (4 bytes), payload length (2 bytes), payload (at most 32768 bytes).
 """
 import asyncio, ipaddress, json, os, pathlib, re, secrets, struct, subprocess, sys, tempfile, time
@@ -25,6 +30,8 @@ HELLO, AUTH, READY, OPEN, DATA, CLOSE, PING, PONG = range(1, 9)
 HEAD = struct.Struct('>BIH')
 MAX_PAYLOAD = 32768
 MAX_STREAMS = 256
+SSH_HOST = '127.0.0.2'
+SSHD_DROPIN = pathlib.Path('/etc/ssh/sshd_config.d/hyperx-rmm-relay.conf')
 IDLE = 75
 LINKS = {}                     # host -> Link
 
@@ -75,6 +82,18 @@ def verify(host, key, nonce, signature, keygen='ssh-keygen'):
         return r.returncode == 0
 
 
+def sshd_fenced(path=None):
+    """True when sshd limits connections to SSH_HOST to hxsentinel key logins (the installer's drop-in)."""
+    try:
+        text = pathlib.Path(path or SSHD_DROPIN).read_text()
+    except OSError:
+        return False
+    lines = [l.split('#', 1)[0].split() for l in text.splitlines()]
+    lines = [l for l in lines if l]
+    return (['Match', 'LocalAddress', SSH_HOST] in lines and ['AllowUsers', 'hxsentinel'] in lines
+            and ['AuthenticationMethods', 'publickey'] in lines)
+
+
 def allowed_relay(host):
     """The relay record when HOST may link now (turned on, or being turned on)."""
     r = hxha.relay(host)
@@ -82,8 +101,9 @@ def allowed_relay(host):
 
 
 class Link:
-    def __init__(self, host, reader, writer, ssh_port, connect=asyncio.open_connection):
+    def __init__(self, host, reader, writer, ssh_port, connect=asyncio.open_connection, ssh_host=SSH_HOST):
         self.host, self.reader, self.writer, self.ssh_port, self.connect = host, reader, writer, ssh_port, connect
+        self.ssh_host = ssh_host
         self.streams = {}
         self.closed = False
 
@@ -118,7 +138,7 @@ class Link:
         if sid == 0 or sid in self.streams or len(self.streams) >= MAX_STREAMS:
             await self.send(CLOSE, sid); return
         try:
-            r, w = await asyncio.wait_for(self.connect('127.0.0.1', self.ssh_port), 10)
+            r, w = await asyncio.wait_for(self.connect(self.ssh_host, self.ssh_port), 10)
         except (OSError, asyncio.TimeoutError):
             await self.send(CLOSE, sid); return
         self.streams[sid] = w
@@ -177,7 +197,8 @@ async def read_head(reader):
     return method, path, headers
 
 
-async def handle(reader, writer, key_of=agent_key, verifier=verify, relay_of=allowed_relay, ssh_port=None):
+async def handle(reader, writer, key_of=agent_key, verifier=verify, relay_of=allowed_relay, ssh_port=None, ssh_host=SSH_HOST,
+                 fenced=sshd_fenced):
     peer = (writer.get_extra_info('peername') or ('?',))[0]
     host = None; link = None
     try:
@@ -188,6 +209,9 @@ async def handle(reader, writer, key_of=agent_key, verifier=verify, relay_of=all
         if method != 'GET' or path != PATH or h.get('upgrade', '').lower() != PROTOCOL or not hxha.HOST.fullmatch(host):
             writer.write(b'HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); await writer.drain(); return
         rec = relay_of(host); key = key_of(host) if rec else None
+        if rec and key and not fenced():
+            print('Relay %s refused: the sshd drop-in %s is missing; run the HyperX RMM installer again' % (host, SSHD_DROPIN), flush=True)
+            rec = None
         if not rec or not key:
             writer.write(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); await writer.drain(); return
         writer.write(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: %s\r\nConnection: Upgrade\r\n\r\n' % PROTOCOL).encode())
@@ -202,7 +226,7 @@ async def handle(reader, writer, key_of=agent_key, verifier=verify, relay_of=all
         if old:
             old.close()
         port = ssh_port or hxha.load()['primary_port']
-        link = LINKS[host] = Link(host, reader, writer, port)
+        link = LINKS[host] = Link(host, reader, writer, port, ssh_host=ssh_host)
         await link.send(READY, 0, {'max_streams': MAX_STREAMS, 'ping': 20})
         hxha.link_event(host, up=time.time(), seen=time.time(), peer=h.get('x-hx-client', '')[:64], streams=0)
         print('Relay %s linked' % host, flush=True)

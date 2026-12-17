@@ -364,6 +364,48 @@ def ensure_packages():
               'sudo apt install ' + ' '.join(missing), flush=True)
 
 
+# HX SECURITY REVIEW 1.4.0: the agent relay hub (relay_hub.py) reaches sshd on 127.0.0.2. Connections to that address may
+# only log in as hxsentinel with a key and get no shell, forwarding or terminal, so a relay carries agents and nothing
+# else: nobody at a relay's site can try a password or another account on this server through it.
+RELAY_SSHD_FILE = pathlib.Path('/etc/ssh/sshd_config.d/hyperx-rmm-relay.conf')
+RELAY_SSHD = """# Written by the HyperX RMM installer. Connections from the agent relay hub (hxrelay.service) arrive on 127.0.0.2:
+# only enrolled agents (hxsentinel, key login) may use them. Remove hxrelay.service before removing this file.
+Match LocalAddress 127.0.0.2
+    AllowUsers hxsentinel
+    AuthenticationMethods publickey
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    PermitRootLogin no
+    AllowTcpForwarding no
+    AllowAgentForwarding no
+    AllowStreamLocalForwarding no
+    X11Forwarding no
+    PermitTTY no
+"""
+
+
+def ensure_relay_sshd(path=None, sshd='/usr/sbin/sshd', runner=subprocess.run):
+    """Install the relay's sshd drop-in, keep it only if sshd accepts the configuration, then reload sshd.
+    Returns True when the drop-in is in place (the relay hub refuses links otherwise)."""
+    path = pathlib.Path(path or RELAY_SSHD_FILE)
+    if not path.parent.is_dir() or not pathlib.Path(sshd).exists():
+        print('sshd not found: agent relays stay unavailable until OpenSSH server is installed', flush=True)
+        return False
+    old = path.read_text() if path.exists() else None
+    if old != RELAY_SSHD:
+        write(path, RELAY_SSHD, mode=0o644)
+    if runner([sshd, '-t'], capture_output=True).returncode != 0:
+        if old is None:
+            path.unlink(missing_ok=True)
+        else:
+            write(path, old, mode=0o644)
+        print('sshd refused the agent relay settings; agent relays stay unavailable (check: sshd -t)', flush=True)
+        return False
+    if old != RELAY_SSHD:
+        runner(['systemctl', 'try-reload-or-restart', 'ssh.service'], capture_output=True)
+    return True
+
+
 def standby():
     """True on a warm standby that has not been promoted (see src/common/hxstandby.py)."""
     try:
@@ -381,6 +423,7 @@ def install(src):
     install_units_and_commands(src)
     write(SBIN / 'hyperx-rmm-setup-url', f'#!/bin/sh\nexec /usr/bin/python3 {OPT}/installer/provision.py setup-url\n', mode=0o755)
     keygen()
+    ensure_relay_sshd()
     run('/usr/bin/python3', '-I', str(OPT / 'common' / 'hxbackup.py'), 'init')   # the self-backup key, once
     # The browser push (VAPID) key, once. Update Center also makes it on first use, so a missing package is no error here.
     subprocess.run(['/usr/bin/python3', '-I', '-c', 'import sys; sys.path.insert(0, %r); import hxwebpush; hxwebpush.available() or hxwebpush.public_key()'
