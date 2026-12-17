@@ -504,6 +504,8 @@ FILES['/proxmox.css']=('proxmox.css','text/css; charset=utf-8')
 FILES['/start.js']=('start.js','application/javascript; charset=utf-8')
 FILES['/start.css']=('start.css','text/css; charset=utf-8')
 FILES['/pxsetup.js']=('pxsetup.js','application/javascript; charset=utf-8')
+FILES['/pxhealth.js']=('pxhealth.js','application/javascript; charset=utf-8') # HX PROXMOX HEALTH 1.0
+FILES['/pxhealth.css']=('pxhealth.css','text/css; charset=utf-8')
 FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
 for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
@@ -621,8 +623,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif name=='vm': d={'action':'vm','host':q.get('host',[''])[0][:64]}
             elif name=='job': d={'action':'job','id':q.get('id',[''])[0][:64]}
             elif name=='features': d={'action':'features'}
+            elif name=='health': d={'action':'health','force':q.get('force',[''])[0]=='1'}
             else: self.send_error(404); return
-            r=proxmox_request(d,20)
+            r=proxmox_request(d,120 if name=='health' else 20)
         except (FileNotFoundError,ConnectionRefusedError):
             # The optional Proxmox integration is not set up: say so instead of failing.
             if name in ('status','vms'): self.lifecycle_reply({'configured':False,'state':'not_configured'}); return
