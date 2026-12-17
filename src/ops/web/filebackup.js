@@ -1,5 +1,6 @@
 /* HX FILE BACKUP 1.0: the device page's Backup tab. Files and folders of this device, encrypted on the device and kept
  * in S3-compatible storage or on a Proxmox Backup Server, on a schedule; Back up now, Restore and the run history.
+ * HX IMAGE BACKUP 1.0: full-machine images of the same device in S3 storage, and the recovery kit for bare-metal restore.
  * Data: GET /updates/command/file-backup/api/state?host=NAME, changes: POST /updates/command/file-backup/api/<action>.
  * The tab adds itself next to Documentation, so the device page markup stays as it is. Everything is shown as text.
  * Change controls (data-hx-change) are left out when the role may not use them; the server refuses them anyway. */
@@ -26,8 +27,8 @@ const when = t => t ? new Date(t * 1000).toLocaleString(undefined, {year: 'numer
 const size = n => typeof n !== 'number' ? '—' : n < 1024 ? n + ' bytes' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const STATE = {queued: 'Queued', running: 'Running', success: 'Succeeded', warning: 'Succeeded with warnings', failed: 'Failed', interrupted: 'Interrupted', missed: 'Missed', cancelled: 'Stopped'};
-const OP = {backup: 'Backup', restore: 'Restore', test: 'Storage test'};
-let D = null, host = null, busy = false, restoring = null, editing = null, msg = null, timer = null;
+const OP = {backup: 'Backup', restore: 'Restore', test: 'Storage test', image: 'Image', image_test: 'Image check'};
+let D = null, host = null, busy = false, restoring = null, editing = null, msg = null, timer = null, kitFor = null;
 const ro = () => !D || D.read_only === true || (typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true);
 const canSet = () => !ro() && D.can_settings === true;
 const canRun = () => !ro() && D.can_run === true;
@@ -52,7 +53,7 @@ const visible = () => { const p = document.querySelector('#device [data-hd-panel
 async function load(force) {
  const name = deviceName();
  if (!name || !$('hd-fb') || (!force && !visible())) return;
- if (name !== host) { host = name; D = null; restoring = editing = msg = null; render(); }
+ if (name !== host) { host = name; D = null; restoring = editing = msg = kitFor = null; render(); }
  try {
   const r = await fetch(API + 'state?host=' + encodeURIComponent(name), {cache: 'no-store', credentials: 'same-origin', headers: {'X-HX-FileBackup': '1'}});
   const j = await r.json().catch(() => ({}));
@@ -85,7 +86,7 @@ function targetName(id) { const t = (D.targets || []).find(x => x.id === id); re
 // ---------------------------------------------------------------------------------------------- the plan
 function planView() {
  const p = D.plan, box = h('article', {class: 'panel hd-panel'});
- const head = h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Backup plan'}),
+ const head = h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'File backup plan'}),
   h('p', {text: p ? (p.enabled ? `${p.days.map(d => DAYS[d]).join(', ')} at ${p.at} (server time) to ${targetName(p.target)} · keeps ${p.keep} · next ${when(D.next)}` : 'Paused: nothing runs on schedule') : 'No backup plan for this device yet.'})));
  const tools = h('div', {class: 'fb-tools'});
  if (p && canRun()) tools.append(h('button', {type: 'button', class: 'button', 'data-hx-change': '', disabled: busy || !D.online || running(), text: 'Back up now',
@@ -138,9 +139,106 @@ function planForm(p) {
  return f;
 }
 
+// ---------------------------------------------------------------------------------------------- full-machine image
+const DISKS = {system: 'System disk (the disks Windows or Linux starts from)', all: 'Every internal disk'};
+function imageView() {
+ const p = D.image_plan, box = h('article', {class: 'panel hd-panel'});
+ const head = h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Full-machine image'}),
+  h('p', {text: p ? (p.enabled ? `${p.days.map(d => DAYS[d]).join(', ')} at ${p.at} (server time) to ${targetName(p.target)} · keeps ${p.keep} · next ${when(D.image_next)}` : 'Paused: no image is made on schedule')
+   : 'Every partition of the disks, for a bare-metal restore onto the same or a new disk. No image plan yet.'})));
+ const tools = h('div', {class: 'fb-tools'});
+ if (p && canRun()) tools.append(h('button', {type: 'button', class: 'button', 'data-hx-change': '', disabled: busy || !D.online || running(), text: 'Make image now',
+  onclick: () => act('image_run', {host}, 'Image backup started')}));
+ if (p && canRun()) tools.append(h('button', {type: 'button', class: 'button secondary', 'data-hx-change': '', disabled: busy || !D.online || running(), text: 'Check disks and storage',
+  onclick: () => act('image_test', {host, target: p.target}, 'Check started: see Runs')}));
+ if (canSet()) tools.append(h('button', {type: 'button', class: 'button secondary', 'data-hx-change': '', disabled: busy, text: p ? 'Edit image plan' : 'Set up image backup', onclick: () => { editing = 'image'; render(); }}));
+ head.append(tools); box.append(head);
+ if (p) box.append(h('dl', {class: 'hd-info'},
+  h('dt', {text: 'Disks'}), h('dd', {text: DISKS[p.disks] || p.disks}),
+  h('dt', {text: 'Time limit'}), h('dd', {text: p.hours + ' h per image'}),
+  h('dt', {text: 'How'}), h('dd', {text: D.platform === 'windows' ? 'NTFS volumes from a shadow copy (VSS), only the space in use; other partitions whole' :
+   'Whole partitions; LVM logical volumes from a snapshot when the volume group has free space, only their extents'}),
+  h('dt', {text: 'Changed'}), h('dd', {text: `${when(p.updated)} by ${p.updated_by}`})));
+ if (editing === 'image') box.append(imageForm(p));
+ const pts = D.image_points || [];
+ if (pts.length) {
+  const rows = pts.map(pt => h('tr', {},
+   h('td', {text: when(pt.created)}), h('td', {text: targetName(pt.target)}),
+   h('td', {text: pt.disks.map(d => `${d.model || 'Disk ' + d.n} ${size(d.size)} (${d.parts.length} partitions)`).join('; ')}),
+   h('td', {text: size(pt.bytes)}), h('td', {text: size(pt.size)}),
+   h('td', {}, pt.live ? h('span', {class: 'fb-state', 'data-state': 'warning', title: 'A partition was read while in use: the recovery kit checks its file system after the restore', text: 'Read in use'})
+    : h('span', {class: 'fb-state', 'data-state': 'success', text: 'Consistent'})),
+   h('td', {}, canRun() ? h('button', {type: 'button', class: 'button secondary', 'data-hx-change': '', disabled: busy, text: 'Restore…',
+    onclick: () => { kitFor = kitFor === pt.id ? null : pt.id; render(); }}) : null)));
+  box.append(h('div', {class: 'hd-table-wrap'}, h('table', {class: 'hd-table'}, h('thead', {}, h('tr', {}, ['Made', 'Storage', 'Disks', 'Read', 'Stored', 'State', ''].map(x => h('th', {scope: 'col', text: x})))), h('tbody', {}, rows))));
+ } else if (p) box.append(h('p', {class: 'hd-empty', text: 'No image of this device yet.'}));
+ const pt = pts.find(x => x.id === kitFor);
+ if (pt) box.append(kitView(pt));
+ return box;
+}
+
+function imageForm(p) {
+ const targets = (D.targets || []).filter(t => t.kind === 's3');
+ if (!targets.length) return h('p', {class: 'fb-note', text: 'Add an S3 storage target first (Storage targets, below): images are kept in S3 storage.'});
+ const f = h('form', {class: 'dx-form'});
+ const sel = h('select', {name: 'target'}, targets.map(t => h('option', {value: t.id, text: `${t.name} · ${t.where}`}))); if (p) sel.value = p.target;
+ const disks = h('select', {name: 'disks'}, Object.entries(DISKS).map(([k, v]) => h('option', {value: k, text: v}))); disks.value = p ? p.disks : 'system';
+ const days = h('div', {class: 'fb-days'}, DAYS.map((d, i) => h('label', {class: 'dx-check'}, h('input', {type: 'checkbox', name: 'day' + i, checked: p ? p.days.includes(i) : i === 5}), d)));
+ const hours = h('select', {name: 'hours'}, (D.image_hours || [8]).map(x => h('option', {value: String(x), text: x + ' h'}))); hours.value = String(p ? p.hours : 8);
+ add(f, h('h3', {text: p ? 'Change the image plan' : 'Set up image backup'}),
+  h('p', {class: 'fb-note', text: 'An image holds every partition of the disks, so it can be put back on a new disk when the computer will not start. ' +
+   'It is encrypted on the device with the storage target\'s passphrase.'}),
+  h('div', {class: 'fb-row'}, h('label', {}, 'Storage', sel), h('label', {}, 'Disks', disks)),
+  h('div', {class: 'fb-row'}, h('label', {}, 'Days', days), h('label', {}, 'Time (server time)', h('input', {type: 'time', name: 'at', required: true, value: p ? p.at : '02:00'})),
+   h('label', {}, 'Images to keep', h('input', {type: 'number', name: 'keep', min: 1, max: 60, required: true, value: p ? p.keep : 4})),
+   h('label', {}, 'Time limit', hours)),
+  h('label', {class: 'dx-check'}, h('input', {type: 'checkbox', name: 'enabled', checked: p ? p.enabled : true}), 'Run on schedule'),
+  h('div', {class: 'dx-actions'}, h('button', {type: 'submit', class: 'button', disabled: busy, text: 'Save image plan'}),
+   h('button', {type: 'button', class: 'button secondary', text: 'Cancel', onclick: () => { editing = null; render(); }}),
+   p ? h('button', {type: 'button', class: 'button secondary dx-danger', text: 'Delete plan', onclick: () => {
+    if (confirm(`Delete the image plan of ${host}? Images already stored stay where they are.`)) act('image_plan_delete', {host}, 'Image plan deleted', () => { editing = null; });
+   }}) : null));
+ f.addEventListener('submit', ev => {
+  ev.preventDefault(); const e = f.elements;
+  const plan = {target: e.target.value, disks: e.disks.value, days: DAYS.map((_, i) => i).filter(i => e['day' + i].checked), at: e.at.value,
+   keep: Number(e.keep.value), hours: Number(e.hours.value), enabled: e.enabled.checked};
+  act('image_plan', {host, plan}, 'Image plan saved', () => { editing = null; });
+ });
+ return f;
+}
+
+function kitView(pt) {
+ const t = (D.targets || []).find(x => x.id === pt.target);
+ const box = h('div', {class: 'dx-form fb-kit'}, h('h3', {text: `Bare-metal restore of the image of ${when(pt.created)}`}),
+  h('ol', {},
+   h('li', {text: 'Download the recovery kit below and copy it to a USB stick (or anywhere the computer can fetch it). It holds no secret.'}),
+   h('li', {text: 'Start the computer to restore (or its replacement, with a disk at least as large) from a Linux live USB that has python3 and openssl, ' +
+    'for example Ubuntu Desktop ("Try Ubuntu"). Connect it to the network.'}),
+   h('li', {}, 'Open a terminal and run ', h('code', {class: 'fb-pre', text: 'sudo python3 hx-recovery-' + host + '-….py'}),
+    '. It lists the disks, asks which one to write and for the S3 secret key and the encryption passphrase', t ? ` (vault secrets ${t.secret_name} and ${t.key_name})` : '', '.'),
+   h('li', {text: 'Type the confirmation it asks for. When it has finished, remove the USB stick and start the computer from its disk.'})),
+  h('p', {class: 'fb-note', text: '--verify checks the whole image without writing anything; --disk 0=vm.raw restores into a disk image file for a virtual machine; ' +
+   '--list shows every image of this device in the bucket, so the kit works even when this server is gone. Keep one kit per device somewhere safe.'}),
+  pt.live ? h('p', {class: 'fb-note fb-warn', text: 'A partition of this image was read while in use; the kit checks its file system after the restore.'}) : null,
+  h('div', {class: 'dx-actions'}, h('button', {type: 'button', class: 'button', 'data-hx-change': '', disabled: busy, text: 'Download recovery kit', onclick: () => downloadKit(pt)}),
+   h('button', {type: 'button', class: 'button secondary', text: 'Close', onclick: () => { kitFor = null; render(); }})));
+ return box;
+}
+
+async function downloadKit(pt) {
+ try {
+  const j = await post('image_kit', {host, point: pt.id});
+  const url = URL.createObjectURL(new Blob([j.text], {type: 'text/x-python'}));
+  const a = h('a', {href: url, download: j.name}); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  msg = {text: `Recovery kit ${j.name} downloaded`};
+ } catch (e) { msg = {text: e.message, bad: true}; }
+ render();
+}
+
 // ---------------------------------------------------------------------------------------------- recovery points
 function pointsView() {
- const box = h('article', {class: 'panel hd-panel'}, h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Backups you can restore'}),
+ const box = h('article', {class: 'panel hd-panel'}, h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'File backups you can restore'}),
   h('p', {text: 'Newest first. A restore checks the archive\'s seal before anything is written.'}))));
  if (!D.points.length) { box.append(h('p', {class: 'hd-empty', text: 'No backups of this device yet.'})); return box; }
  const rows = D.points.map(pt => h('tr', {},
@@ -254,10 +352,10 @@ function targetForm(t) {
 function render() {
  const box = $('hd-fb'); if (!box) return;
  if (!D) { box.replaceChildren(h('p', {class: 'hd-empty', text: 'Loading file backup…'})); return; }
- if (!D.platform) { box.replaceChildren(h('p', {class: 'hd-empty', text: 'File backup works with enrolled Windows and Linux agents.'})); return; }
+ if (!D.platform) { box.replaceChildren(h('p', {class: 'hd-empty', text: 'File and image backup work with enrolled Windows and Linux agents.'})); return; }
  const kids = [];
  if (msg) kids.push(h('p', {class: 'dx-msg' + (msg.bad ? ' dx-bad' : ''), role: 'status', text: msg.text}));
- kids.push(planView(), pointsView(), runsView(), targetsView());
+ kids.push(imageView(), planView(), pointsView(), runsView(), targetsView());
  box.replaceChildren(...kids);
 }
 

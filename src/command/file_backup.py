@@ -1,4 +1,5 @@
-"""HX FILE BACKUP 1.0: endpoint file backup, served by hxcommand under /updates/command/file-backup/.
+"""HX FILE BACKUP 1.0 and HX IMAGE BACKUP 1.0: endpoint file backup and full-machine images, served by hxcommand
+under /updates/command/file-backup/.
 
 The device page's Backup tab (src/ops/web/filebackup.js) reads and changes everything here:
   GET  api/state?host=NAME     the device's plan, recovery points, runs, storage targets, what the person may do
@@ -6,6 +7,8 @@ The device page's Backup tab (src/ops/web/filebackup.js) reads and changes every
   POST api/target, api/target_delete, api/plan, api/plan_delete       server-wide settings (permission Settings)
   POST api/run, api/test, api/restore                                 on one device (permission File backup)
   POST api/cancel                                                     stop a run (permission File backup)
+  POST api/image_plan, api/image_plan_delete                          image plans (permission Settings)
+  POST api/image_run, api/image_test, api/image_kit                   on one device (permission File backup)
 
 Runs go to the Remote broker's action socket (root only), exactly like Patch Center's patching actions; the scheduler
 here starts the plans that are due every 30 seconds. See src/common/hxfilebackup.py for the whole picture.
@@ -13,6 +16,7 @@ here starts the plans that are due every 30 seconds. See src/common/hxfilebackup
 import json, socket, threading, time, traceback, urllib.parse
 
 import hxfilebackup as HX
+import hximagebackup as IM
 
 C = None                     # the hxcommand module
 ACTOR = 'File backup'
@@ -87,15 +91,21 @@ def audit(action, actor, host, result, detail):
 
 def launch(rid, host, platform, t, job, hours, actor, slot=None, broker=None, clock=None):
     """Start a recorded run in its own thread. Returns at once."""
-    shell, name, body = HX.script(platform, job, t)
+    image = job['op'].startswith('image')
+    shell, name, body = (IM if image else HX).script(platform, job, t)
     req = {'op': 'run', 'host': host, 'name': name, 'shell': shell, 'body': body, 'timeout': hours * 3600, 'actor': actor, 'target': host}
     th = threading.Thread(target=execute, args=(rid, host, req, hours, job['op'], slot, broker, clock), daemon=True, name='file-backup-' + rid)
     th.start()
     return th
 
 
+def what(op):
+    return 'image backup' if op.startswith('image') else 'file %s' % ('restore' if op == 'restore' else 'backup')
+
+
 def execute(rid, host, req, hours, op, slot=None, broker=None, clock=None):
     broker = broker or broker_run; clock = clock or time.time
+    table = 'image_plans' if op == 'image' else 'plans'
     HX.mark(rid, state='running', started=time.time())
     try:
         answer = broker(req, hours * 3600 + 900, rid)
@@ -105,21 +115,18 @@ def execute(rid, host, req, hours, op, slot=None, broker=None, clock=None):
             CANCELLED.discard(rid)
             HX.mark(rid, state='cancelled', finished=now, message='Stopped by an administrator')
             if slot:
-                with HX.db() as c:
-                    c.execute('UPDATE plans SET last_slot=?, retry_at=0 WHERE host=?', (slot, host))
+                HX.slot_done(host, slot, table)
             return
         msg = 'Did not start: ' + str(e)
         if slot and now - slot < HX.GRACE:
             # Offline, busy or not reachable yet: the same slot is tried again later.
             HX.mark(rid, state='failed', finished=now, message=msg + ' (tried again in %d minutes)' % (HX.RETRY // 60))
-            with HX.db() as c:
-                c.execute('UPDATE plans SET retry_at=? WHERE host=?', (now + HX.RETRY, host))
+            HX.retry_later(host, now + HX.RETRY, table)
         else:
             HX.mark(rid, state='failed', finished=now, message=msg)
             if slot:
-                with HX.db() as c:
-                    c.execute('UPDATE plans SET last_slot=?, retry_at=0 WHERE host=?', (slot, host))
-                notify('HyperX RMM: file backup missed on ' + host, msg)
+                HX.slot_done(host, slot, table)
+                notify('HyperX RMM: %s missed on %s' % (what(op), host), msg)
         audit('filebackup.' + op, req['actor'], host, 'error', {'run': rid, 'error': str(e)[:200]})
         return
     except Exception as e:     # never leave a run "running"
@@ -128,13 +135,12 @@ def execute(rid, host, req, hours, op, slot=None, broker=None, clock=None):
     CANCELLED.discard(rid)
     state = HX.finish(rid, answer)
     if slot:
-        with HX.db() as c:
-            c.execute('UPDATE plans SET last_slot=?, retry_at=0 WHERE host=?', (slot, host))
+        HX.slot_done(host, slot, table)
     run = next((r for r in HX.runs(host, 5) if r['id'] == rid), {})
     audit('filebackup.' + op, req['actor'], host, 'ok' if state in ('success', 'warning') else 'error',
           {'run': rid, 'state': state, 'message': run.get('message', '')[:200], 'script_run': answer.get('run')})
     if state == 'failed':
-        notify('HyperX RMM: file %s failed on %s' % ('restore' if op == 'restore' else 'backup', host), run.get('message') or 'See the device page, Backup tab.')
+        notify('HyperX RMM: %s failed on %s' % (what(op), host), run.get('message') or 'See the device page, Backup tab.')
 
 
 # ---------------------------------------------------------------------------------------------- scheduler
@@ -143,21 +149,26 @@ def tick(now=None, broker=None):
     with HX.db() as c:
         running = c.execute("SELECT count(*) FROM runs WHERE state IN ('queued','running')").fetchone()[0]
     started = []
-    for p, s in HX.due(now):
-        if now - s >= HX.GRACE:
-            HX.give_up(p['host'], s, 'Not started within %d hours of %s' % (HX.GRACE // 3600, time.strftime('%Y-%m-%d %H:%M', time.localtime(s))), now)
-            notify('HyperX RMM: file backup missed on ' + p['host'], 'The scheduled backup could not start (device offline or busy).')
-            continue
-        if running >= HX.MAX_RUNNING:
-            break
-        try:
-            t = HX.target(p['target'])
-            job = HX.job_for('backup', p['host'], p, t, now)
-            rid = HX.new_run(p['host'], 'backup', 'schedule', ACTOR + ' (schedule)', t['id'], job, now=now)
-            launch(rid, p['host'], p['platform'], t, job, p['hours'], ACTOR + ' (schedule)', slot=s, broker=broker, clock=lambda: now)
-            running += 1; started.append(p['host'])
-        except HX.Error as e:
-            HX.give_up(p['host'], s, str(e), now)
+    # File backups first, then images (HX IMAGE BACKUP 1.0); one run per device, so an image whose device is
+    # already backing up its files this tick waits for a later tick (its slot stays open).
+    for mod, op in ((HX, 'backup'), (IM, 'image')):
+        for p, s in mod.due(now):
+            if p['host'] in started:
+                continue
+            if now - s >= HX.GRACE:
+                mod.give_up(p['host'], s, 'Not started within %d hours of %s' % (HX.GRACE // 3600, time.strftime('%Y-%m-%d %H:%M', time.localtime(s))), now)
+                notify('HyperX RMM: %s missed on %s' % (what(op), p['host']), 'The scheduled backup could not start (device offline or busy).')
+                continue
+            if running >= HX.MAX_RUNNING:
+                break
+            try:
+                t = HX.target(p['target'])
+                job = mod.job_for(op, p['host'], p, t, now)
+                rid = HX.new_run(p['host'], op, 'schedule', ACTOR + ' (schedule)', t['id'], job, now=now)
+                launch(rid, p['host'], p['platform'], t, job, p['hours'], ACTOR + ' (schedule)', slot=s, broker=broker, clock=lambda: now)
+                running += 1; started.append(p['host'])
+            except HX.Error as e:
+                mod.give_up(p['host'], s, str(e), now)
     LAST['tick'] = now
     return started
 
@@ -176,7 +187,7 @@ def start(cmd, thread=True):
     HX.setup()
     if thread:
         threading.Thread(target=loop, daemon=True, name='file-backup').start()
-    log('1.0 started')
+    log('1.0 started (with image backup 1.0)')
 
 
 # ---------------------------------------------------------------------------------------------- web
@@ -202,15 +213,19 @@ def state(actor, host=None, view=None):
     targets = [HX.public_target(t, vault) for t in HX.load_targets()]
     out = {'targets': targets, 'vault_readable': vault is not None, 'can_settings': can(actor, 'settings'), 'hours': list(HX.HOURS),
            'read_only': C.ops_read_only(actor) if C else True, 'scheduler': LAST}
+    out['image_hours'] = list(IM.HOURS)
     if not host:
-        out['plans'] = HX.overview()
+        out['plans'] = HX.overview(); out['image_plans'] = IM.overview()
         return out
     platform, online = device_info(host)
     p = HX.plan(host)
     now = time.time()
-    out.update(host=host, platform=platform or (p or {}).get('platform'), online=online, plan=p,
+    ip = IM.plan(host)
+    out['image_next'] = HX.next_slot(ip, now) if ip and ip['enabled'] else None
+    out.update(host=host, platform=platform or (p or ip or {}).get('platform'), online=online, plan=p,
                next=HX.next_slot(p, now) if p and p['enabled'] else None,
                points=HX.points(host), runs=HX.runs(host, 30), can_run=can(actor, 'backup', host),
+               image_plan=ip, image_points=IM.points(host),
                default_folder=HX.default_restore_folder(platform or 'linux', now) if (platform or p) else None,
                server_time=time.strftime('%H:%M %Z'))
     return out
@@ -226,12 +241,24 @@ def request(op, d, actor, who, h):
     HX.need(h.hx_view is None or h.hx_view.sees(host), 'Not available to your role')
     if op == 'plan_delete':
         HX.delete_plan(host); return {'ok': True}
+    if op == 'image_plan_delete':
+        IM.delete_plan(host); return {'ok': True}
     platform, online = device_info(host)
     if op == 'plan':
         p = HX.plan(host)
         platform = platform or (p or {}).get('platform')
         HX.need(platform, host + ' is not an enrolled agent')
         return {'plan': HX.save_plan(host, platform, d.get('plan'), who, now)}
+    if op == 'image_plan':
+        p = IM.plan(host)
+        platform = platform or (p or {}).get('platform')
+        HX.need(platform, host + ' is not an enrolled agent')
+        return {'plan': IM.save_plan(host, platform, d.get('plan'), who, now)}
+    if op == 'image_kit':     # a download: the device does not have to be online (it may be the computer that died)
+        pt = IM.point(d.get('point'), host)
+        name, text = IM.kit(host, pt, HX.target(pt['target']))
+        audit('imagebackup.kit', who, host, 'ok', {'point': pt['id'], 'location': pt['location'][:200]})
+        return {'name': name, 'text': text}
     if op == 'cancel':
         rid = d.get('run'); HX.need(isinstance(rid, str) and HX.RUN_ID.fullmatch(rid), 'Invalid run')
         with LOCK:
@@ -259,6 +286,22 @@ def request(op, d, actor, who, h):
         t = HX.target(p['target'])
         job = HX.job_for('backup', host, p, t, now)
         rid = HX.new_run(host, 'backup', 'manual', actor_label, t['id'], job, now=now)
+        launch(rid, host, platform, t, job, p['hours'], actor_label)
+        return {'run': rid}
+    if op == 'image_test':
+        t = HX.target(d.get('target') if isinstance(d.get('target'), str) else '')
+        HX.need(t['kind'] == 's3', 'Images are kept in S3 storage')
+        p = IM.plan(host)
+        job = IM.job_for('image_test', host, p, t, now, platform)
+        rid = HX.new_run(host, 'image_test', 'manual', actor_label, t['id'], job, now=now)
+        launch(rid, host, platform, t, job, 1, actor_label)
+        return {'run': rid}
+    if op == 'image_run':
+        p = IM.plan(host); HX.need(p, 'Save an image plan for this device first')
+        HX.need(p['platform'] == platform, 'The plan was made for a %s device; save it again' % p['platform'].capitalize())
+        t = HX.target(p['target'])
+        job = IM.job_for('image', host, p, t, now)
+        rid = HX.new_run(host, 'image', 'manual', actor_label, t['id'], job, now=now)
         launch(rid, host, platform, t, job, p['hours'], actor_label)
         return {'run': rid}
     if op == 'restore':

@@ -51,7 +51,7 @@ PERMISSIONS = {
     # HX PSA 1.0: a device permission so that a role limited to clients can work its own clients' tickets; hxpsa checks
     # the ticket's client and device against the role (the request names a ticket, not devices).
     'tickets': ('Tickets and time', 'device', 'Open and work tickets, change their status and log time'),
-    'backup': ('File backup', 'device', 'Back up files now, restore files to devices and test storage from them (HX FILE BACKUP 1.0)'),
+    'backup': ('File backup', 'device', 'Back up files and images now, restore files to devices, download recovery kits and test storage from them (HX FILE BACKUP 1.0)'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
     'software.edit': ('Edit software library', 'server', 'Add, change and delete library packages and report-only app policies (automatic enforcement: Administrators only)'),
@@ -388,7 +388,7 @@ def classify(service, path, body=None, query=None):
             op = sub[len('file-backup/api/'):]
             if op == 'cancel':
                 return 'backup', STOP
-            if op in ('run', 'restore', 'test'):
+            if op in ('run', 'restore', 'test', 'image_run', 'image_test', 'image_kit'):   # HX IMAGE BACKUP 1.0
                 return 'backup', _hosts(body, 'host')
             return 'settings', []
         if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body

@@ -32,7 +32,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
 | Proxmox changes | server-wide | Create and destroy ZFS pools, create and delete VLAN networks (SDN), set up the Proxmox management token. Can need four-eyes approval |
-| File backup | per device | Back up now, restore files to the device, test storage from it, stop a run ([file backup](FILE-BACKUP.md)) |
+| File backup | per device | Back up now, restore files to the device, test storage from it, stop a run ([file backup](FILE-BACKUP.md)); make an image now and download a recovery kit ([image backup](IMAGE-BACKUP.md)) |
 | Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, file backup storage and plans, HyperX RMM updates |
 
 Seeing pages needs no permission: every role sees every page.
