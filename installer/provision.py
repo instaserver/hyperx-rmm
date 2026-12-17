@@ -27,7 +27,7 @@ MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity',
 # System accounts: name -> (primary group, home, shell, supplementary groups)
 GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel', 'hxaudit',
           'hxops-groups', 'hxops-reports', 'hxops-automation', 'hxops-docs', 'hxapprovals', 'hxapi', 'hxstandby',
-          'hxops-help', 'hxops-psa')
+          'hxops-help', 'hxops-psa', 'hxops-portal')
 USERS = {
     # hxapprovals: four-eyes approval requests; hxops-groups: read device groups for role scopes (HX RMM ROLES 1.0.0)
     'hxops-identity': ('hxops-session', '/nonexistent', '/usr/sbin/nologin', ('hxaudit', 'hxapprovals', 'hxops-groups')),
@@ -70,7 +70,8 @@ DIRS = {
     VAR / 'automation': ('root', 'hxops-automation', 0o2770),  # automation workflows (dashboard and the root engine)
     VAR / 'docs': ('root', 'hxops-docs', 0o2770),     # device notes, runbooks, links, attachments (written by the dashboard)
     VAR / 'psa': ('root', 'hxops-psa', 0o2770),       # tickets, time entries, SLA plans and rates (written by the dashboard)
-    VAR / 'help': ('root', 'hxops-help', 0o2770),     # help requests from the HyperX Help app (dashboard and the root timer)
+    VAR / 'help': ('root', 'hxops-help', 0o2770),
+    VAR / 'portal': ('root', 'hxops-portal', 0o2770), # client portal accounts and sessions (portal service and the dashboard)     # help requests from the HyperX Help app (dashboard and the root timer)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
     VAR / 'approvals': ('root', 'hxapprovals', 0o2770),  # four-eyes approval requests (Command and Remote file, identity decides)
     VAR / 'audit': ('hxaudit', 'hxaudit', 0o700),
@@ -114,7 +115,7 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.tim
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
             'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hyperx-rmm-autofix.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
-            'hxrelay.service', 'hyperx-rmm-help.timer')
+            'hxrelay.service', 'hyperx-rmm-help.timer', 'hxportal.service')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 

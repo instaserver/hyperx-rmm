@@ -16,6 +16,8 @@ Keys
   server_ip        IPv4 address this server connects to agents from (Linux terminal sessions). Set by the installer.
   protected_hosts  host names (fnmatch patterns) whose services, processes and patches Ops never changes:
                    hypervisors, domain controllers, backup servers. Replaces HyperX Ops' fixed list of lab infrastructure names.
+  portal_networks  networks the client portal (/portal/) may be reached from (CIDR list, IPv4 or IPv6; 0.0.0.0/0 and
+                   ::/0 mean anywhere). Empty: the administrator networks. Changed with hyperx-rmm-networks portal.
 """
 import fnmatch, ipaddress, json, os, pathlib, urllib.parse
 
@@ -30,6 +32,7 @@ DEFAULTS = {
     'protected_hosts': [],
     'server_address': '',
     'server_ip': '',
+    'portal_networks': [],
 }
 
 
@@ -62,6 +65,9 @@ def normalize(raw):
     if not isinstance(d['protected_hosts'], list) or len(d['protected_hosts']) > 200 or not all(isinstance(x, str) and 0 < len(x) <= 64 for x in d['protected_hosts']):
         raise ValueError('protected_hosts must be a list of up to 200 host names or patterns')
     d['protected_hosts'] = [x.upper() for x in d['protected_hosts']]
+    if not isinstance(d['portal_networks'], list) or len(d['portal_networks']) > 32:
+        raise ValueError('portal_networks needs at most 32 networks')
+    d['portal_networks'] = [str(ipaddress.ip_network(n, strict=True)) for n in d['portal_networks']]
     return d
 
 
@@ -71,6 +77,7 @@ OPS_HOST = urllib.parse.urlsplit(OPS_URL).netloc   # ops.example.com (with :port
 BIND = S['bind']
 PROXY = S['proxy']
 ADMIN_NETWORKS = tuple(ipaddress.ip_network(n) for n in S['admin_networks'])
+PORTAL_NETWORKS = tuple(ipaddress.ip_network(n) for n in S['portal_networks']) or ADMIN_NETWORKS   # HX PORTAL 1.0
 SERVER_NAME = S['server_name']
 SERVER_ADDRESS = (S['server_address'] or urllib.parse.urlsplit(OPS_URL).hostname).lower()
 SERVER_IP = S['server_ip']
@@ -91,6 +98,15 @@ def admin_network(address):
     except ValueError:
         return False
     return any(a in n for n in ADMIN_NETWORKS)
+
+
+def portal_network(address):
+    """True when address may reach the client portal (HX PORTAL 1.0)."""
+    try:
+        a = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return any(a.version == n.version and a in n for n in PORTAL_NETWORKS)
 
 
 def host_address(host):

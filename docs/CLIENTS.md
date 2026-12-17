@@ -61,6 +61,11 @@ switch between their own clients.
 Workspace › Tickets keeps tickets, time and SLA timers per client, with a monthly billing summary per client. A role
 limited to clients sees and works only its own clients' tickets. See [PSA.md](PSA.md).
 
+## The client portal
+
+The people at a client can sign in to the client portal (`/portal/`) with their own portal account and see that
+client's devices and tickets, open tickets and reply. See [PORTAL.md](PORTAL.md).
+
 ## Where it is stored
 
 Clients, sites and assignments live in the device groups database,

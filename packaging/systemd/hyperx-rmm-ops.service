@@ -3,7 +3,7 @@ Description=HyperX RMM web dashboard
 After=network-online.target
 Wants=network-online.target
 [Service]
-SupplementaryGroups=hxops-session hxops-proxmox hxaudit hxops-groups hxops-reports hxops-automation hxops-docs hxops-help hxops-psa
+SupplementaryGroups=hxops-session hxops-proxmox hxaudit hxops-groups hxops-reports hxops-automation hxops-docs hxops-help hxops-psa hxops-portal
 # Address, proxy and Ops host name come from /etc/hyperx-rmm/rmm.json (hxsettings).
 ExecStart=/usr/bin/python3 /opt/hyperx-rmm/ops/ops4.py serve --port 61211
 DynamicUser=yes
@@ -22,6 +22,8 @@ ReadWritePaths=/var/lib/hyperx-rmm/docs
 ReadWritePaths=/var/lib/hyperx-rmm/psa
 # Help requests from the HyperX Help app (replies, states, settings): group-shared, setgid folder.
 ReadWritePaths=/var/lib/hyperx-rmm/help
+# Client portal accounts (HX PORTAL 1.0): Administrators create, invite and turn off accounts here.
+ReadWritePaths=/var/lib/hyperx-rmm/portal
 UMask=0007
 RestrictAddressFamilies=AF_INET AF_UNIX
 Restart=on-failure

@@ -23,6 +23,12 @@ Billing
   time is rounded up per entry to the rounding step (default 15 minutes). With contract hours, only the hours past the
   contract are charged (overage). Amounts are kept in cents.
 
+Client portal (HX PORTAL 1.0)
+  A note can be shared with the client: people at the client read it in the client portal (/portal/), with the
+  ticket's subject, status and priority. Notes stay internal unless shared. Portal accounts open tickets and reply;
+  their replies are notes "from the client" (no time, never billable). The portal shows a client only the tickets it
+  opened there and tickets with at least one shared note, never time, rates, assignees or the history.
+
 Storage: /var/lib/hyperx-rmm/psa/psa.sqlite3 (group hxops-psa, written by the dashboard), in the nightly self-backup.
 
 Who may do what (hxrbac)
@@ -61,6 +67,11 @@ DATE = re.compile(r'\d{4}-\d{2}-\d{2}\Z')
 MONTH = re.compile(r'\d{4}-(0[1-9]|1[0-2])\Z')
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z')
 EXTERNAL = re.compile(r'[A-Za-z0-9][A-Za-z0-9 #._:/-]{0,79}\Z')
+# HX PORTAL 1.0: columns added after 1.0 (tickets.portal: the portal account that opened it; entries.shared: the client
+# reads it in the portal; entries.from_client: written by the client in the portal).
+MIGRATIONS = (('tickets', 'portal', 'INTEGER'), ('entries', 'shared', 'INTEGER NOT NULL DEFAULT 0'),
+              ('entries', 'from_client', 'INTEGER NOT NULL DEFAULT 0'))
+PORTAL_LIST = 500
 # Actions that change server-wide terms (plans, rates): the Settings permission. Everything else: Tickets and time.
 SETTINGS_ACTIONS = ('plan_save', 'plan_delete', 'terms_save', 'settings_save')
 
@@ -74,13 +85,14 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, client INTEGER NOT NULL, site INTEGER, device TEXT NOT NULL DEFAULT '',
   subject TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL, status TEXT NOT NULL, assignee TEXT NOT NULL DEFAULT '',
   plan INTEGER NOT NULL, response_min INTEGER NOT NULL, resolve_min INTEGER NOT NULL, external TEXT NOT NULL DEFAULT '',
-  created REAL NOT NULL, created_by TEXT NOT NULL, updated REAL NOT NULL, first_response REAL, resolved REAL);
+  created REAL NOT NULL, created_by TEXT NOT NULL, updated REAL NOT NULL, first_response REAL, resolved REAL, portal INTEGER);
 CREATE INDEX IF NOT EXISTS tickets_client ON tickets(client, status);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, ticket INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE, at REAL NOT NULL,
   actor TEXT NOT NULL, what TEXT NOT NULL, status TEXT);
 CREATE INDEX IF NOT EXISTS events_ticket ON events(ticket);
 CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY, ticket INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE, at REAL NOT NULL,
-  author TEXT NOT NULL, work_date TEXT NOT NULL, minutes INTEGER NOT NULL DEFAULT 0, billable INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '');
+  author TEXT NOT NULL, work_date TEXT NOT NULL, minutes INTEGER NOT NULL DEFAULT 0, billable INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '',
+  shared INTEGER NOT NULL DEFAULT 0, from_client INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS entries_date ON entries(work_date);
 '''
 
@@ -124,6 +136,7 @@ def db(write=False):
     try:
         c.execute('PRAGMA foreign_keys=ON')
         c.executescript(SCHEMA)
+        _migrate(c)
         if not c.execute('SELECT 1 FROM plans WHERE id=?', (STANDARD,)).fetchone():
             c.execute("INSERT INTO plans(id, name, business, targets, updated, actor) VALUES(?, 'Standard', 0, ?, ?, 'HyperX RMM')",
                       (STANDARD, json.dumps(DEFAULT_TARGETS), time.time()))
@@ -139,6 +152,15 @@ def db(write=False):
             yield c
     finally:
         c.close()
+
+
+def _migrate(c):
+    for table, col, decl in MIGRATIONS:
+        if col not in {r[1] for r in c.execute('PRAGMA table_info(%s)' % table)}:
+            try:
+                c.execute('ALTER TABLE %s ADD COLUMN %s %s' % (table, col, decl))
+            except sqlite3.OperationalError:   # read-only, or another process added it first
+                pass
 
 
 # ---------------------------------------------------------------- settings, plans, terms
@@ -534,13 +556,16 @@ def apply(action, d, actor, scope=None, now=None):
             except ValueError:
                 raise Error('Date must be YYYY-MM-DD')
             billable = 1 if minutes and d.get('billable', True) else 0
-            eid = c.execute('INSERT INTO entries(ticket, at, author, work_date, minutes, billable, text) VALUES(?,?,?,?,?,?,?)',
-                            (t['id'], now, actor, day, minutes, billable, note)).lastrowid
+            shared = 1 if d.get('shared') is True else 0   # HX PORTAL 1.0: the client reads it in the portal
+            need(note or not shared, 'Write the note you want to share with the client')
+            eid = c.execute('INSERT INTO entries(ticket, at, author, work_date, minutes, billable, text, shared) VALUES(?,?,?,?,?,?,?,?)',
+                            (t['id'], now, actor, day, minutes, billable, note, shared)).lastrowid
             _respond(c, t, now)
             sets = 'updated=?' + (", status='open'" if t['status'] == 'new' else '')
             c.execute('UPDATE tickets SET %s WHERE id=?' % sets, (now, t['id']))
             what = ('%d min%s' % (minutes, ' billable' if billable else '')) if minutes else 'Note'
-            _log(c, t['id'], actor, what + ' added', 'open' if t['status'] == 'new' else None, now)
+            what += ' shared with the client' if shared else ''
+            _log(c, t['id'], actor, what + (' added' if not shared else ''), 'open' if t['status'] == 'new' else None, now)
             return {'id': eid}
         if action == 'entry_delete':
             e = c.execute('SELECT * FROM entries WHERE id=?', (d.get('id'),)).fetchone()
@@ -548,6 +573,7 @@ def apply(action, d, actor, scope=None, now=None):
             t = _ticket(c, e['ticket'])
             scope.client(t['client'])
             need(e['author'].split(' @ ')[0] == actor.split(' @ ')[0] or scope.admin, 'Only the person who wrote an entry (or an Administrator) can delete it')
+            need(not e['from_client'] or scope.admin, 'Only an Administrator can delete a reply from the client')
             c.execute('DELETE FROM entries WHERE id=?', (e['id'],))
             _log(c, t['id'], actor, 'Entry of %s deleted (%d min)' % (e['author'].split(' @ ')[0], e['minutes']), None, now)
             return {'ok': True}
@@ -594,6 +620,81 @@ def apply(action, d, actor, scope=None, now=None):
                 c.execute('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', (k, json.dumps(v)))
             return {'ok': True}
     raise Error('Unknown action')
+
+
+# ---------------------------------------------------------------- client portal (HX PORTAL 1.0)
+
+def _portal_visible(c, client, tid=None):
+    """Tickets of a client that its portal shows: opened in the portal, or with at least one shared note."""
+    q = ('SELECT * FROM tickets t WHERE client=? AND (portal IS NOT NULL OR EXISTS (SELECT 1 FROM entries e WHERE e.ticket=t.id AND e.shared=1))')
+    args = [client]
+    if tid is not None:
+        q += ' AND id=?'
+        args.append(tid)
+    return q + ' ORDER BY (status IN (\'resolved\', \'closed\')), updated DESC LIMIT %d' % PORTAL_LIST, args
+
+
+def _portal_row(t):
+    return {'id': t['id'], 'subject': t['subject'], 'status': t['status'], 'priority': t['priority'], 'device': t['device'],
+            'created': t['created'], 'updated': t['updated'], 'resolved': t['resolved'], 'from_portal': t['portal'] is not None}
+
+
+def portal_tickets(client):
+    """The tickets a client sees in the portal (no time, rates, assignees or history)."""
+    need(type(client) is int, 'Unknown client')
+    with db() as c:
+        return [_portal_row(r) for r in c.execute(*_portal_visible(c, client))]
+
+
+def portal_ticket(client, tid):
+    """One ticket for the portal with its shared notes and the client's replies, oldest first."""
+    need(type(client) is int and type(tid) is int, 'Unknown ticket')
+    with db() as c:
+        t = c.execute(*_portal_visible(c, client, tid)).fetchone()
+        need(t, 'Unknown ticket')
+        out = _portal_row(t)
+        out['description'] = t['description'] if t['portal'] is not None else ''   # a technician's description stays internal
+        out['opened_by'] = t['created_by'].split(' @ ')[0] if t['portal'] is not None else ''
+        out['messages'] = [{'at': e['at'], 'author': e['author'].split(' @ ')[0], 'from_client': bool(e['from_client']), 'text': e['text']}
+                           for e in c.execute('SELECT * FROM entries WHERE ticket=? AND shared=1 AND text != \'\' ORDER BY at, id', (tid,))]
+    return out
+
+
+def portal_open(client, account, actor, d, devices, now=None):
+    """A ticket opened in the portal by account (its id) for client. devices: the client's device names (upper case)."""
+    need(isinstance(d, dict), 'Invalid request')
+    device = d.get('device') or ''
+    need(isinstance(device, str) and (not device or device.upper() in devices), 'Pick one of your devices, or none')
+    prio = d.get('priority') or 'normal'
+    need(prio in PRIORITIES, 'Unknown priority')
+    now = now or time.time()
+    r = apply('ticket_open', {'client': client, 'device': device.upper(), 'subject': d.get('subject'), 'priority': prio,
+                              'description': d.get('description') or ''}, actor, Scope({client}), now)
+    with db(write=True) as c:
+        c.execute('UPDATE tickets SET portal=? WHERE id=?', (int(account), r['id']))
+        _log(c, r['id'], actor, 'Opened in the client portal', None, now)
+    return r
+
+
+def portal_reply(client, tid, actor, text_, now=None):
+    """The client's reply to one of its tickets. A ticket waiting on the client, or resolved, opens again."""
+    need(type(client) is int and type(tid) is int, 'Unknown ticket')
+    note = text(text_, 8000, 'Reply', lines=True)
+    actor = text(actor, 120, 'Name')
+    now = now or time.time()
+    with db(write=True) as c:
+        t = c.execute(*_portal_visible(c, client, tid)).fetchone()
+        need(t, 'Unknown ticket')
+        need(t['status'] != 'closed', 'This ticket is closed. Open a new ticket instead.')
+        c.execute('INSERT INTO entries(ticket, at, author, work_date, minutes, billable, text, shared, from_client) VALUES(?,?,?,?,0,0,?,1,1)',
+                  (tid, now, actor, datetime.date.fromtimestamp(now).isoformat(), note))
+        if t['status'] in ('waiting', 'resolved'):
+            c.execute("UPDATE tickets SET status='open', resolved=NULL, updated=? WHERE id=?", (now, tid))
+            _log(c, tid, actor, 'Reply from the client portal; status %s → open' % t['status'], 'open', now)
+        else:
+            c.execute('UPDATE tickets SET updated=? WHERE id=?', (now, tid))
+            _log(c, tid, actor, 'Reply from the client portal', None, now)
+    return {'ok': True}
 
 
 # ---------------------------------------------------------------- billing
