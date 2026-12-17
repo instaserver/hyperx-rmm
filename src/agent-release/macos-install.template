@@ -1,0 +1,49 @@
+#!/bin/bash
+# HyperX RMM Agent for macOS: execute only after the complete function is received. Works with macOS's own bash 3.2.
+hx_install() {
+set -Eeuo pipefail
+umask 077
+[[ $EUID == 0 ]] || { echo 'Run with sudo'; exit 1; }
+[[ $(uname -s) == Darwin ]] || { echo 'This installer is for macOS'; exit 1; }
+NAME=$(/usr/sbin/scutil --get LocalHostName 2>/dev/null || hostname -s)
+[[ $(printf '%s' "$NAME" | tr '[:lower:]' '[:upper:]') =~ ^[A-Z0-9][A-Z0-9-]{0,62}$ ]] || { echo "This Mac's local host name must use only letters, digits and dashes (System Settings > General > Sharing > Local hostname)"; exit 1; }
+# Python 3: python.org's framework build, Apple's (only with the Command Line Tools, so it never asks to install them), or Homebrew's.
+PY=''
+for p in /Library/Frameworks/Python.framework/Versions/Current/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+  if [[ -x $p ]] && "$p" -c 'import sys;sys.exit(sys.version_info<(3,9))' 2>/dev/null; then PY=$p; break; fi
+done
+if [[ -z $PY ]] && /usr/bin/xcode-select -p >/dev/null 2>&1 && /usr/bin/python3 -c 'import sys;sys.exit(sys.version_info<(3,9))' 2>/dev/null; then PY=/usr/bin/python3; fi
+[[ -n $PY ]] || { echo 'Python 3.9 or later is needed: install the Command Line Tools (xcode-select --install) or Python from python.org, then run this again.'; exit 1; }
+for cmd in /usr/bin/ssh /usr/bin/ssh-keygen /usr/bin/openssl /bin/launchctl; do [[ -x $cmd ]] || { echo "Missing $cmd"; exit 1; }; done
+B=/opt/hyperx-agent
+[[ ! -e $B/id_ed25519 || -e $B/bootstrap ]] || { echo "Agent identity already exists; use its update mechanism, not this installer."; exit 1; }
+[[ ! -L $B && ! -L /opt ]] || { echo "Agent directory must not be a symlink"; exit 1; }
+install -d -m 0755 -o root -g wheel /opt
+install -d -m 0700 -o root -g wheel "$B"
+for job in heartbeat patch update; do launchctl bootout system/com.hyperx.agent.$job 2>/dev/null || true; done
+put() { printf '%s' "$1" | "$PY" -c 'import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' > "$2"; }
+put '__KNOWN__' "$B/known_hosts"
+if [[ ! -f $B/id_ed25519 || -f $B/bootstrap ]]; then put '__BOOT__' "$B/bootstrap"; fi
+put '__AGENT__' "$B/agent.py.new"; mv "$B/agent.py.new" "$B/agent.py"
+put '__RUNNER__' "$B/run.py"
+put '__UPDATER__' "$B/update.py"
+put '__SIGNING__' "$B/release-signing.pem"
+chmod 600 "$B"/*
+plist() { # label, interval seconds, timeout seconds, arguments...
+  local label=$1 every=$2 timeout=$3; shift 3
+  { printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n'
+    printf '<key>Label</key><string>%s</string>\n<key>ProgramArguments</key><array>' "$label"
+    for a in "$@"; do printf '<string>%s</string>' "$a"; done
+    printf '</array>\n<key>StartInterval</key><integer>%s</integer>\n<key>RunAtLoad</key><true/>\n<key>Umask</key><integer>63</integer>\n' "$every"
+    printf '<key>ExitTimeOut</key><integer>%s</integer>\n<key>ProcessType</key><string>Background</string>\n<key>StandardErrorPath</key><string>/var/log/hyperx-agent.log</string>\n</dict></plist>\n' "$timeout"
+  } > "/Library/LaunchDaemons/$label.plist"
+  chown root:wheel "/Library/LaunchDaemons/$label.plist"; chmod 644 "/Library/LaunchDaemons/$label.plist"
+}
+plist com.hyperx.agent.heartbeat 60 180 "$PY" "$B/run.py" heartbeat
+plist com.hyperx.agent.patch 21600 1100 "$PY" "$B/run.py" patch
+plist com.hyperx.agent.update 60 300 "$PY" "$B/update.py"
+"$PY" "$B/run.py" heartbeat
+for job in heartbeat patch update; do launchctl bootstrap system /Library/LaunchDaemons/com.hyperx.agent.$job.plist; done
+echo 'HyperX RMM Agent for macOS enrolled. Heartbeat accepted. Software update scan scheduled. Automatic release check every minute.'
+}
+hx_install

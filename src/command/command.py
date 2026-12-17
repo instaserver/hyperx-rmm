@@ -286,7 +286,7 @@ def release_hint(kind,current):
     try:
         if not release_version(current) or MARK.exists():return None
         m=read(RELEASE); versions=m['versions']; target=versions[kind]
-        if m.get('schema')!=1 or set(versions)!={'linux','windows'} or versions['linux']!=versions['windows'] or not release_version(target):return None
+        if m.get('schema')!=1 or set(versions)-{'macos'}!={'linux','windows'} or len(set(versions.values()))!=1 or not release_version(target):return None
         if release_version(target)>release_version(current):return target
     except (OSError,ValueError,KeyError,TypeError):pass
     return None

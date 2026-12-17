@@ -251,7 +251,7 @@ def clean_condition(x, groups):
         v = label(v, 32, 'Tag')
         need(TAG.fullmatch(v), 'A tag uses letters, digits, spaces and . _ : - (up to 32)')
     elif f == 'platform':
-        need(v in ('windows', 'linux'), 'A platform is Windows or Linux')
+        need(v in ('windows', 'linux', 'macos'), 'A platform is Windows, Linux or macOS')
     elif f == 'name':
         v = label(v, 64, 'Name pattern')
     elif f == 'severity':
@@ -442,7 +442,7 @@ class Context:
 
     def platform(self, device):
         for h in self.sentinel.get('hosts', []):
-            if h.get('name') == device and h.get('kind') in ('windows', 'linux'):
+            if h.get('name') == device and h.get('kind') in ('windows', 'linux', 'macos'):
                 return h['kind']
         import hxgroups
         return next((d['platform'] for d in hxgroups.devices() if d['name'] == device), '')
