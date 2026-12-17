@@ -14,6 +14,9 @@ pages too; see [ENTERPRISE-INTEGRATIONS.md](ENTERPRISE-INTEGRATIONS.md).
 **Home Assistant**, **OPNsense and pfSense**, **UniFi Network** and **TrueNAS** are read-only monitoring integrations
 with a card and a page each; see [APPLIANCES.md](APPLIANCES.md).
 
+**VMware vSphere** reads ESXi hosts, datastores and VMs through vCenter with a Read-only account and links each VM to
+the HyperX agent inside it; see [VMWARE.md](VMWARE.md).
+
 Patching actions use them for four extra steps:
 
 | Step | Needs | What it does |
