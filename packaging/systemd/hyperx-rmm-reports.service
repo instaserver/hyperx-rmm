@@ -12,4 +12,4 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
-ReadWritePaths=/var/lib/hyperx-rmm/reports /var/lib/hyperx-rmm/groups
+ReadWritePaths=/var/lib/hyperx-rmm/reports /var/lib/hyperx-rmm/groups /var/lib/hyperx-rmm/docs
