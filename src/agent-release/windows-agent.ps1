@@ -271,6 +271,44 @@ function Send-HxFacts([string]$version) {
     Send-Report $key $p
     [IO.File]::WriteAllText($stamp,$version+' '+[string]$p.sampled)
 }
+# HX HYPER-V 1.0: on a Hyper-V host, a read-only list of its VMs (state, vCPU, memory, heartbeat, replication health,
+# checkpoints, the guest's host name and IP addresses from the KVP exchange). Nothing is started, stopped or changed.
+# Sent from the heartbeat at most every 15 minutes, only where the Hyper-V PowerShell module exists.
+function Get-HxHyperVGuest($id){
+    $out=@{host='';ips=@()}
+    try{
+        $k=Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_KvpExchangeComponent -Filter ("SystemName='"+([guid]$id).ToString()+"'") -ErrorAction Stop|Select-Object -First 1
+        foreach($item in @($k.GuestIntrinsicExchangeItems)){
+            $x=[xml]$item;$n=($x.INSTANCE.PROPERTY|Where-Object{$_.NAME -eq 'Name'}).VALUE;$v=($x.INSTANCE.PROPERTY|Where-Object{$_.NAME -eq 'Data'}).VALUE
+            if($n -eq 'FullyQualifiedDomainName'){$out.host=ConvertTo-HxPostureText $v 253}
+        }
+    }catch{}
+    return $out
+}
+function Get-HxHyperV([string]$version){
+    if(-not (Get-Command Get-VM -ErrorAction SilentlyContinue)){return $null}
+    $rows=New-Object System.Collections.ArrayList
+    foreach($v in @(Get-VM -ErrorAction Stop|Select-Object -First 300)){
+        $g=Get-HxHyperVGuest $v.Id
+        $ips=@();try{$ips=@((Get-VMNetworkAdapter -VM $v -ErrorAction Stop).IPAddresses|Where-Object{$_ -match '^[0-9a-fA-F.:]{3,45}$'}|Select-Object -First 8)}catch{}
+        $cp=@();try{$cp=@(Get-VMSnapshot -VM $v -ErrorAction Stop)}catch{}
+        $oldest=$null;if($cp.Count -gt 0){$oldest=[DateTimeOffset]::new((($cp|Sort-Object CreationTime|Select-Object -First 1).CreationTime).ToUniversalTime()).ToUnixTimeSeconds()}
+        $mem=[long]$v.MemoryAssigned;if($mem -le 0){$mem=[long]$v.MemoryStartup}
+        [void]$rows.Add(@{id=([string]$v.Id);name=(ConvertTo-HxPostureText $v.Name 128);state=(ConvertTo-HxPostureText $v.State 30);cpus=[int]$v.ProcessorCount;memory_mb=[long]($mem/1MB);
+            uptime=[long]$v.Uptime.TotalSeconds;heartbeat=(ConvertTo-HxPostureText $v.Heartbeat 40);replication=(ConvertTo-HxPostureText $v.ReplicationHealth 30);
+            checkpoints=$cp.Count;oldest_checkpoint=$oldest;guest_host=$g.host;ips=@($ips|ForEach-Object{[string]$_});generation=[int]$v.Generation;config_version=(ConvertTo-HxPostureText $v.Version 10)})
+    }
+    return @{mode='hyperv';version=$version;vms=@($rows)}
+}
+function Send-HxHyperV([string]$version) {
+    $stamp=Join-Path $base 'hyperv.sent';$now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    try{$s=([IO.File]::ReadAllText($stamp)).Split(' ');$age=$now-[double]$s[1];if($s[0] -ceq $version -and $age -ge 0 -and $age -lt 900){return}}catch{}
+    $p=Get-HxHyperV $version
+    if($null -eq $p){return}
+    $p.host=$hostName;$p.kind='windows';$p.sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    Send-Report $key $p
+    [IO.File]::WriteAllText($stamp,$version+' '+[string]$p.sampled)
+}
 # HX REMOTE EXTRAS 1.0.0: network adapters (MAC and IPv4 networks) for Wake-on-LAN, and the magic packet itself.
 function Get-HxNics {
     $rows=@()
@@ -2795,6 +2833,7 @@ if($Mode -eq 'heartbeat'){
     try{Send-HxPosture ([string]$r.version)}catch{Write-Warning ('Posture not sent: '+$_.Exception.GetType().Name)}
     try{Send-HxFacts ([string]$r.version)}catch{Write-Warning ('Configuration facts not sent: '+$_.Exception.GetType().Name)}
     try{Invoke-HxHelpCycle ([string]$r.version)}catch{Write-Warning ('HyperX Help: '+$_.Exception.GetType().Name+': '+$_.Exception.Message)}   # HX HELP 1.0.0
+    try{Send-HxHyperV ([string]$r.version)}catch{Write-Warning ('Hyper-V inventory not sent: '+$_.Exception.GetType().Name)}
 }
 
 # HyperX Ops ran a native-OpenSSH password pilot on one named Windows Server host. HyperX RMM uses the agent shell on
