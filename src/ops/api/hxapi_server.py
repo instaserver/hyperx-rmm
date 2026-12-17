@@ -68,7 +68,17 @@ def groups_view(devs):
     except Exception:
         return {}, {}
     names = {g['id']: g['name'] for g in s.get('groups', [])}
-    return s.get('devices', {}), names
+    per = s.get('devices', {})
+    try:   # HX CUSTOM FIELDS 1.1: each device's client and that client's custom field values
+        with hxgroups.db() as c:
+            owner, values = hxgroups.client_map(c), hxgroups.client_values(c)
+            cnames = {r['id']: r['name'] for r in c.execute('SELECT id, name FROM clients')} if hxgroups._has(c, 'clients') else {}
+        for d in devs:
+            cid = owner.get(d['name'].upper(), hxgroups.DEFAULT_CLIENT)
+            per.setdefault(d['name'], {})['client'] = {'id': cid, 'name': cnames.get(cid, 'Default'), 'fields': values.get(cid, {})}
+    except Exception:
+        pass
+    return per, names
 
 
 def device_row(a, per, names):
@@ -77,7 +87,7 @@ def device_row(a, per, names):
             'enrolled': a.get('enrolled') is True, 'online': a.get('online') is True, 'status': a.get('status'),
             'agent_version': a.get('reported_version'), 'last_seen': a.get('last_seen'), 'patch_status': a.get('patch_status'),
             'groups': [{'id': g, 'name': names.get(g)} for g in p.get('groups', [])], 'tags': p.get('tags', []),
-            'fields': p.get('fields', {})}
+            'fields': p.get('fields', {}), 'client': p.get('client')}
 
 
 def inventory_host(name):

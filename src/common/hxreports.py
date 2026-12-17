@@ -10,6 +10,8 @@ Reports
   uptime           Device availability (share of minutes with an agent heartbeat) and uptime probe availability
   lifecycle        Warranties and software licenses: expired, ending soon, seats in use (src/common/hxlifecycle.py)
   refresh          Hardware age, devices past their lifespan, and a refresh plan per year with estimated costs
+  fields           Custom fields: every device with its client, site and custom field values, and every client's
+                   client field values (HX CUSTOM FIELDS 1.1)
 
 Each schedule picks reports, PDF and/or CSV, weekly (a weekday) or monthly (a day 1-28) at a time, optionally one
 device group (use a group per site), and up to 20 recipients (none: the E-mail channel's own recipients). A weekly
@@ -45,6 +47,7 @@ KINDS = {
     'uptime': 'Uptime',
     'lifecycle': 'Warranties & licenses',
     'refresh': 'Hardware age & refresh plan',
+    'fields': 'Custom fields',
 }
 FORMATS = ('pdf', 'csv')
 FREQUENCIES = ('weekly', 'monthly')
@@ -677,9 +680,47 @@ def refresh_report(scope, start, end, tz, now):
     return hxlifecycle.refresh_report(scope, start, end, tz, now)
 
 
+def fields_report(scope, start, end, tz, now):
+    """HX CUSTOM FIELDS 1.1: the values as they are now, one row per device and one per client."""
+    import hxgroups, hxclients
+    s = _section('fields')
+    devs = [d for d in hxgroups.devices() if scope.has(d['name'])]
+    snap = hxgroups.snapshot(devs)
+    cl = hxclients.snapshot(devs)
+    clients = {c['id']: c for c in cl['clients']}
+    site = lambda c, sid: next((x['name'] for x in c['sites'] if x['id'] == sid), '') if c else ''
+    dfields, cfields = snap['fields'], snap['client_fields']
+    if not dfields and not cfields:
+        s['notes'].append('No custom fields yet. Add them under Devices > Groups & tags.')
+    rows, csv_rows, used = [], [], set()
+    for d in sorted(devs, key=lambda d: d['name']):
+        where = cl['devices'].get(d['name']) or {'client': hxclients.DEFAULT, 'site': None}
+        c = clients.get(where['client'])
+        used.add(where['client'])
+        own = snap['devices'].get(d['name'], {}).get('fields', {})
+        cv = c['fields'] if c else {}
+        rows.append([d['name'], c['name'] if c else '', site(c, where['site'])] + [own.get(f['key'], '') for f in dfields])
+        csv_rows.append([d['name'], d['platform'], c['name'] if c else '', site(c, where['site'])] + [own.get(f['key'], '') for f in dfields]
+                        + [cv.get(f['key'], '') for f in cfields])
+    filled = sum(1 for r in rows if any(r[3:]))
+    s['tiles'] = [('Devices', str(len(rows))), ('Device fields', str(len(dfields))), ('Client fields', str(len(cfields))),
+                  ('Devices with values', str(filled)), ('Clients', str(len(used)))]
+    n = max(len(dfields), 1)
+    s['tables'].append(_table('Devices', ['Device', 'Client', 'Site'] + [f['label'] for f in dfields], rows,
+                              [1.2, 1.4, 1.2] + [max(4.0 / n, 0.7)] * len(dfields), empty='No devices.'))
+    if cfields:
+        crow = [[clients[i]['name']] + [clients[i]['fields'].get(f['key'], '') for f in cfields]
+                for i in sorted(used, key=lambda i: clients[i]['name'].lower()) if i in clients]
+        s['tables'].append(_table('Clients', ['Client'] + [f['label'] for f in cfields], crow,
+                                  [1.6] + [max(5.0 / len(cfields), 0.7)] * len(cfields), empty='No clients.'))
+    s['csv'] = (['device', 'platform', 'client', 'site'] + ['field.' + f['key'] for f in dfields] + ['client_field.' + f['key'] for f in cfields],
+                csv_rows)
+    return s
+
+
 BUILDERS = {'patch': patch_report, 'vulnerabilities': vulnerabilities_report, 'inventory': inventory_report,
             'backups': backups_report, 'posture': posture_report, 'uptime': uptime_report,
-            'lifecycle': lifecycle_report, 'refresh': refresh_report}
+            'lifecycle': lifecycle_report, 'refresh': refresh_report, 'fields': fields_report}
 
 
 def build(kinds, group=None, frequency='weekly', now=None, tz=None, scheduled=False, client=None):

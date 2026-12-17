@@ -2,7 +2,8 @@
  * Devices › Clients & sites (#clients) lists clients, their sites and devices; Administrators add, rename and delete
  * them and move devices (one by one or a whole device group). The header gets a client switcher: picking a client
  * narrows every page to its devices (a cookie the services read; a view filter, not a permission). People whose role is
- * limited to clients only ever see those clients. Data: GET /api/clients (hxclients.snapshot), changes: POST /api/clients. */
+ * limited to clients only ever see those clients. Data: GET /api/clients (hxclients.snapshot), changes: POST /api/clients.
+ * HX CUSTOM FIELDS 1.1: each client card shows its client field values; Administrators fill them in under Change. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -37,6 +38,7 @@ async function load() {
   finally { loading = null; }
   renderSwitch();
   if (location.hash === '#clients') renderPage();
+  window.dispatchEvent(new Event('hx-clients'));
  })();
  return loading;
 }
@@ -97,6 +99,35 @@ function siteForm(c, msg) {
  f.addEventListener('submit', e => { e.preventDefault(); act(msg, {action: 'site_save', client: c.id, name: name.value}); });
  return f;
 }
+// HX CUSTOM FIELDS 1.1 ------------------------------------------------------
+const fieldText = (f, v) => v === undefined || v === '' ? '—' : f.type === 'yesno' ? (v === 'yes' ? 'Yes' : 'No') : v;
+function fieldsView(c) {
+ const defs = S.fields || [];
+ if (!defs.length) return null;
+ return h('dl', {class: 'cx-fields'}, ...defs.flatMap(f => [h('dt', {text: f.label}), h('dd', {text: fieldText(f, (c.fields || {})[f.key])})]));
+}
+function fieldsForm(c, msg) {
+ const defs = S.fields || [];
+ if (!defs.length) return h('p', {class: 'cx-none'}, 'No client fields yet. Add them under ', h('a', {href: '#groups', text: 'Groups & tags'}), ' (Per client).');
+ const f = h('form', {class: 'cx-fieldform', 'data-hx-change': true});
+ for (const d of defs) {
+  const v = (c.fields || {})[d.key] || '', id = `cx-f-${c.id}-${d.key}`;
+  let input;
+  if (d.type === 'choice' || d.type === 'yesno') {
+   const opts = d.type === 'yesno' ? [['yes', 'Yes'], ['no', 'No']] : d.choices.map(x => [x, x]);
+   input = h('select', {id, 'data-key': d.key}, h('option', {value: '', text: '—'}), ...opts.map(([o, l]) => { const e = h('option', {value: o, text: l}); if (o === v) e.selected = true; return e; }));
+  } else input = h('input', {id, 'data-key': d.key, type: d.type === 'number' ? 'number' : d.type === 'date' ? 'date' : 'text', step: d.type === 'number' ? 'any' : null, maxlength: 500, value: v});
+  f.append(h('label', {for: id, text: d.label}), input);
+ }
+ f.append(h('div', {}, h('button', {type: 'submit', class: 'button secondary', text: 'Save fields'})));
+ f.addEventListener('submit', e => {
+  e.preventDefault();
+  const values = {};
+  for (const x of f.querySelectorAll('[data-key]')) values[x.dataset.key] = x.value.trim();
+  act(msg, {action: 'fields_set', id: c.id, values});
+ });
+ return f;
+}
 function clientsPanel() {
  const msg = h('span', {class: 'cx-msg', role: 'status'});
  const cards = S.clients.map(c => {
@@ -111,11 +142,12 @@ function clientsPanel() {
      c.notes ? h('p', {class: 'cx-notes', text: c.notes}) : null),
     h('div', {class: 'cx-count'}, h('b', {text: c.devices}), h('small', {text: c.devices === 1 ? 'device' : 'devices'}))),
    sites,
+   edit ? null : fieldsView(c),
    h('div', {class: 'cx-actions'},
     h('button', {type: 'button', class: 'button secondary', text: S.selected === c.id ? 'Showing this client' : 'Show only this client', disabled: S.selected === c.id, onclick: () => setClient(String(c.id))}),
     admin() ? h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: edit ? 'Close' : 'Change', onclick: () => { openClient = edit ? null : c.id; renderPage(); }}) : null,
     admin() && edit && c.id !== S.default ? h('button', {type: 'button', class: 'button secondary danger', 'data-hx-change': true, text: 'Delete', onclick: () => confirmDelete(c, msg)}) : null),
-   admin() && edit ? h('div', {class: 'cx-edit'}, clientForm(c, msg), siteForm(c, msg)) : null);
+   admin() && edit ? h('div', {class: 'cx-edit'}, clientForm(c, msg), siteForm(c, msg), fieldsForm(c, msg)) : null);
  });
  return h('article', {class: 'panel cx-panel'},
   h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Clients'}),

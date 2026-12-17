@@ -17,6 +17,9 @@ the **Settings** permission (Administrators have it). Roles limited to clients d
 | **Alert routing** | Which notification channels hear about these devices' incidents, and from which severity on. Each channel keeps its own quiet hours and digest. Tick no channel to show the incidents without notifying anyone (a lab, a customer who is not under contract) | Every channel, by its own routing (Administration › Notifications) |
 | **Workflows** | An automation workflow can be limited to the devices a policy covers: on the Automation page, add the condition **Policy covers the device** | Workflows use their own conditions |
 
+To apply a policy by a custom field (for example every client whose *Contract tier* is *Gold*), make a rule-based
+device group on that field and assign the policy to the group ([GROUPS.md](GROUPS.md)).
+
 A section a policy leaves alone is inherited from the level above. Nothing in a policy runs anything on a device:
 patch installs still follow the ring's window and approvals, and workflows still ask an administrator before a
 script, patch or snapshot runs.

@@ -42,7 +42,7 @@ Everything is limited to the token's devices.
 | Endpoint | Answer |
 | --- | --- |
 | `GET /api/v1/` | The token itself (name, access, devices, expiry) and the list of endpoints |
-| `GET /api/v1/devices` | Devices: platform, operating system, online, agent version, last seen, patch status, groups, tags, custom fields |
+| `GET /api/v1/devices` | Devices: platform, operating system, online, agent version, last seen, patch status, groups, tags, custom fields, and `client` (id, name and the client's custom fields) |
 | `GET /api/v1/devices/{name}` | One device |
 | `GET /api/v1/devices/{name}/inventory` | Its software inventory: operating system, hardware, hotfixes, packages |
 | `GET /api/v1/vulnerabilities` | Open CVE findings with the affected devices and the proposed fix. Filters: `host`, `level` (`low`, `medium`, `high`, `critical`: that level and above) |
