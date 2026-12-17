@@ -450,6 +450,8 @@ def classify(service, path, body=None, query=None):
     if service == 'ops':
         if path.startswith('/api/clients'):   # clients and sites decide who sees which devices: Administrators only
             return 'admin', []
+        if path.startswith('/api/portal'):   # HX PORTAL 1.0: client portal accounts reach outside the console: Administrators only
+            return 'admin', []
         if path.startswith('/api/groups') or path.startswith('/api/docs'):   # device groups; device documentation
             return 'devices', []
         if path.startswith('/api/lifecycle'):   # asset lifecycle: records like device documentation; its settings are server-wide

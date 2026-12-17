@@ -28,6 +28,13 @@ and time, and read the history of every change. Each entry has a date (the day t
 *Billable* tick and a note. The **+15m**, **+30m** and **+1h** buttons add to the minutes. You can delete your own
 entries; an Administrator can delete anyone's.
 
+### The client portal
+
+Tick **Share with the client (portal)** on a note and the people at the client read it in the
+[client portal](PORTAL.md); the minutes stay internal. Tickets they open in the portal, and their replies, appear here
+marked *From the client*; a reply moves a ticket that waits on them (or is resolved) back to *open*. Only an
+Administrator can delete a reply from the client.
+
 ### Next to Jira, ServiceNow and Zendesk
 
 The [ticketing integrations](ENTERPRISE-INTEGRATIONS.md) keep opening tickets in Jira, ServiceNow, Zendesk or a webhook

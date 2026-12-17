@@ -22,7 +22,7 @@ class Render(unittest.TestCase):
     def test_locations(self):
         locs = re.findall(r'^location (\^~ )?(\S+) \{', self.conf, re.M)
         self.assertEqual(sorted(p for _, p in locs), sorted(['/', '/auth/', '/updates/', '/updates/command/',
-                         '/updates/remote/', '/deploy/', '/agents/stable/', '/api/v1']))
+                         '/updates/remote/', '/deploy/', '/agents/stable/', '/api/v1', '/portal/']))
         # Nginx Proxy Manager drops its own default location only when the advanced config has "location / {".
         self.assertRegex(self.conf, r'(?m)^location / \{')
 

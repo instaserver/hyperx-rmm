@@ -72,6 +72,11 @@ limited to clients sees and works only its own clients' tickets. See [PSA.md](PS
 Workspace › IT documentation keeps documents, checklist runs and passwords per client. A role limited to clients
 sees only its own clients' items and the shared knowledge base, never shared passwords. See [IT-DOCS.md](IT-DOCS.md).
 
+## The client portal
+
+The people at a client can sign in to the client portal (`/portal/`) with their own portal account and see that
+client's devices and tickets, open tickets and reply. See [PORTAL.md](PORTAL.md).
+
 ## Where it is stored
 
 Clients, sites and assignments live in the device groups database,

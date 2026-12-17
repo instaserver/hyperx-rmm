@@ -7,7 +7,7 @@ import json, pathlib, secrets, urllib.error, urllib.request
 
 BASE = 'http://127.0.0.1:81/api'
 # Order matters only for readability; nginx picks the longest matching prefix.
-TEMPLATES = ('ops', 'identity', 'update-center', 'command', 'remote', 'agent-release', 'api', 'relay')
+TEMPLATES = ('ops', 'identity', 'update-center', 'command', 'remote', 'agent-release', 'api', 'relay', 'portal')
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -20,11 +20,13 @@ def allow_lines(networks):
     return '\n    '.join('allow ' + str(n) + ';' for n in networks)
 
 
-def render(template_dir, ops_host, bind, admin_networks, agent_networks):
-    """The proxy host's Advanced configuration: every template with its placeholders filled."""
+def render(template_dir, ops_host, bind, admin_networks, agent_networks, portal_networks=None):
+    """The proxy host's Advanced configuration: every template with its placeholders filled. portal_networks: who may
+    reach the client portal (/portal/); empty or None means the administrator networks (HX PORTAL 1.0)."""
     values = {'{{OPS_HOST}}': ops_host, '{{BIND}}': bind,
               '{{ALLOW_ADMIN_NETWORKS}}': allow_lines(admin_networks),
-              '{{ALLOW_AGENT_NETWORKS}}': allow_lines(agent_networks)}
+              '{{ALLOW_AGENT_NETWORKS}}': allow_lines(agent_networks),
+              '{{ALLOW_PORTAL_NETWORKS}}': allow_lines(portal_networks or admin_networks)}
     parts = []
     for name in TEMPLATES:
         text = (pathlib.Path(template_dir) / (name + '.conf.tmpl')).read_text()
