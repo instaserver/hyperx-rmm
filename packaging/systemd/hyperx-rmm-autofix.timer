@@ -1,0 +1,8 @@
+[Unit]
+Description=HyperX RMM auto-fix playbooks, every minute
+[Timer]
+OnBootSec=120s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target
