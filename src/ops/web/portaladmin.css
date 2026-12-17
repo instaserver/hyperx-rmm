@@ -1,0 +1,26 @@
+/* HX PORTAL 1.0: Client portal & mobile app (#portal) */
+.pa-panel h3{margin:18px 0 6px;font-size:1rem}
+.pa-form{display:grid;gap:12px;margin-top:10px}
+.pa-form label,.pa-row label{display:grid;gap:4px}
+.pa-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end;margin:10px 0}
+.pa-check{display:flex!important;align-items:center;gap:8px}
+.pa-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.pa-msg{font-size:.9rem;opacity:.85}
+.pa-bad{color:#f97066}
+.pa-muted{opacity:.7;font-size:.9rem}
+.pa-state[data-on="1"]{color:#3ccb7f;font-weight:600}
+.pa-state[data-on="0"]{color:#fdb022;font-weight:600}
+.pa-cmd{white-space:pre-wrap;overflow-x:auto;padding:10px 12px;border-radius:8px;background:rgba(0,0,0,.25);font-size:.85rem}
+.pa-link{margin:10px 0 14px;padding:12px 14px;border-radius:10px;border:1px solid #2e90fa;background:rgba(46,144,250,.08)}
+.pa-link input{width:100%;font-family:ui-monospace,Consolas,monospace;margin:6px 0}
+.pa-table td{vertical-align:top}
+.pa-acts{display:flex;flex-wrap:wrap;gap:6px}
+.pa-acts .button{padding:4px 10px;font-size:.85rem}
+.pa-danger{color:#f97066}
+.pa-chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.8rem;font-weight:600;background:rgba(255,255,255,.08)}
+.pa-chip[data-state=active]{color:#3ccb7f}
+.pa-chip[data-state=invited]{color:#53b1fd}
+.pa-chip[data-state="invite expired"],.pa-chip[data-state=disabled]{color:#fdb022}
+.pa-mobile{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;justify-content:space-between}
+.pa-mobile>div{flex:1 1 320px}
+.pa-qr{border-radius:8px;background:#fff}

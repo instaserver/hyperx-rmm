@@ -610,6 +610,10 @@ CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/
 HOST_ROUTES={'/api/help/screenshot':'host','/api/lifecycle/device':'host','/api/inventory/host':'name','/api/docs':'host','/api/docs/file':'host','/api/history':'name','/api/device-history':'name'}   # one device, named in the query
 CLIENT_KINDS={'/api/status':'status','/api/agent-fleet':'fleet','/api/posture':'posture','/api/checks':'checks','/api/vulnerabilities':'vulnerabilities'}
 FILES['/clients.js']=('clients.js','application/javascript; charset=utf-8'); FILES['/clients.css']=('clients.css','text/css; charset=utf-8')
+# HX PORTAL 1.0: the client portal's accounts and settings (Administrators), and the technicians' phone app at /m/.
+FILES['/portaladmin.js']=('portaladmin.js','application/javascript; charset=utf-8'); FILES['/portaladmin.css']=('portaladmin.css','text/css; charset=utf-8')
+for _p in ('/m','/m/'): FILES[_p]=('mobile.html','text/html; charset=utf-8')
+FILES['/mobile.js']=('mobile.js','application/javascript; charset=utf-8'); FILES['/mobile.css']=('mobile.css','text/css; charset=utf-8'); FILES['/mobile.webmanifest']=('mobile.webmanifest','application/manifest+json')
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
 # HX PSA 1.0: tickets, time entries, SLA timers and the per-client billing summary (src/common/hxpsa.py).
 FILES['/psa.js']=('psa.js','application/javascript; charset=utf-8'); FILES['/psa.css']=('psa.css','text/css; charset=utf-8')
@@ -854,6 +858,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxhelp.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.lifecycle_reply({'error':'Help request store unavailable; see the hyperx-rmm-ops journal'},503); return
         self.lifecycle_reply(r)
+    def portal_post(self,actor):
+        # HX PORTAL 1.0: client portal accounts and settings. Administrators only (hxrbac classifies /api/portal as admin).
+        import hxportal
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('X-HX-Portal')!='1' or self.headers.get('Content-Type','').split(';')[0]!='application/json': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<=16384: raise ValueError()
+            data=json.loads(self.rfile.read(length))
+            if not isinstance(data,dict) or not isinstance(data.get('action'),str): raise ValueError()
+            self.hx_body={k:v for k,v in data.items() if k!='settings'} # HX RMM AUDIT 1.0.0: the action and account
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxportal.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxportal.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.lifecycle_reply({'error':'Client portal store unavailable; see the hyperx-rmm-ops journal'},503); return
+        if r.get('invite'): r['link']=HXS.OPS_URL+'/portal/#invite='+r['invite'] # shown once to the Administrator; only its hash is kept
+        self.lifecycle_reply(r)
     def help_screenshot(self,u):
         # HX HELP 1.0.0: a JPEG or PNG the agent checked by its first bytes; never sniffed, never framed.
         import hxhelp
@@ -889,6 +909,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
         if self.path=='/api/help': self.help_post(actor); return # HX HELP 1.0.0
         if self.path=='/api/lifecycle': self.lifecycle_post(actor); return # HX ASSET LIFECYCLE 1.0
+        if self.path=='/api/portal': self.portal_post(actor); return # HX PORTAL 1.0
         self.send_error(404)
     def do_GET(self):
         if self.client_address[0] not in self.server.allowed or self.headers.get('Host','').split(':')[0].lower() not in self.server.hosts: self.send_error(403); return
@@ -897,8 +918,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         local=self.client_address[0] in ('127.0.0.1',HXS.BIND) and self.client_address[0]!=self.server.lifecycle_proxy
         if not local and not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403,'HyperX RMM is limited to the administrator workstations'); return
         if not local and not ops_identity(self.headers):
-            if u.path in ('/','/index.html'):
-                self.send_response(303);self.send_header('Location','/auth/');self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers()
+            if u.path in ('/','/index.html','/m','/m/'):
+                self.send_response(303);self.send_header('Location','/auth/?next=m' if u.path.startswith('/m') else '/auth/');self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers()
             else:self.send_error(401)
             return
         # HX CLIENTS 1.0: a role limited to clients sees only its clients' devices, and no whole-server page; the client
@@ -974,6 +995,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try: out=hxdocs.counts() if u.path.endswith('/counts') else {**hxdocs.device(urllib.parse.parse_qs(u.query).get('host',[''])[0]),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'devices')}
                 except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
                 raw=json.dumps(out,allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/portal': # HX PORTAL 1.0: everyone who sees the console reads it; only Administrators change it
+                import hxportal, hxrbac
+                raw=json.dumps({**hxportal.admin_view(),'can_edit':not local and hxrbac.is_admin(ops_identity(self.headers))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/help/screenshot': # HX HELP 1.0.0
                 self.help_screenshot(u); return
             elif u.path=='/api/help': # HX HELP 1.0.0: everyone who sees the dashboard reads requests; changes need Help requests

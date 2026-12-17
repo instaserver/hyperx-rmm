@@ -10,6 +10,8 @@ starts it in its own systemd unit, because the change restarts Update Center too
   hyperx-rmm-networks publish     render the proxy host's locations again with the current networks (run by upgrades,
                                   so locations that are new in a release, such as /api/v1, reach Nginx Proxy Manager)
   hyperx-rmm-networks set --admin "172.16.10.0/24 172.16.20.0/24" [--agents "172.16.10.0/24"]
+  hyperx-rmm-networks portal "0.0.0.0/0 ::/0"   who may reach the client portal (/portal/); --admin-only goes back to
+                                                the administrator networks. Only /portal/ changes; the console does not.
 
 Only the console command can fix a lockout: the web page refuses a change that would shut out the browser using it.
 """
@@ -23,7 +25,7 @@ PRIVATE = tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12',
 ADMIN_LIMIT, AGENT_LIMIT = 8, 32
 # Long-running services that read the networks when they start. Timers and stopped services are left alone.
 SERVICES = ('hxops-identity.service', 'hyperx-rmm-ops.service', 'hxcommand.service', 'hxremote-native.service',
-            'hxagent-release.service', 'hxproxmox.service', 'hxupdate-center.service')
+            'hxagent-release.service', 'hxproxmox.service', 'hxupdate-center.service', 'hxportal.service')
 
 
 class Invalid(ValueError):
@@ -124,7 +126,7 @@ def publish_proxy(admin, agents, etc=ETC, opt=OPT, client=None):
     import npm_api
     s = read(etc / 'rmm.json')
     host = s['ops_url'].split('://', 1)[-1].strip('/')
-    advanced = npm_api.render(opt / 'npm-templates', host, s.get('bind', '127.0.0.1'), admin, agents)
+    advanced = npm_api.render(opt / 'npm-templates', host, s.get('bind', '127.0.0.1'), admin, agents, s.get('portal_networks') or None)
     c = client or npm_client(etc, opt)
     old = c.find_host(host)
     if not old:
@@ -134,6 +136,44 @@ def publish_proxy(admin, agents, etc=ETC, opt=OPT, client=None):
     if meta.get('nginx_online') is False:
         c.call('PUT', f'/nginx/proxy-hosts/{old["id"]}', {'advanced_config': old.get('advanced_config', '')}, timeout=60)
         raise RuntimeError('Nginx rejected the configuration, so nothing was changed: ' + str(meta.get('nginx_err', ''))[:300])
+
+
+PORTAL_LIMIT = 32
+
+
+def portal_networks(value):
+    """HX PORTAL 1.0: networks for the client portal (IPv4 or IPv6, public too; 0.0.0.0/0 and ::/0 mean anywhere)."""
+    items = value if isinstance(value, list) else re.split(r'[\s,]+', str(value or ''))
+    items = [str(x).strip() for x in items if str(x).strip()]
+    if not 1 <= len(items) <= PORTAL_LIMIT:
+        raise Invalid(f'Portal networks: enter 1 to {PORTAL_LIMIT} networks, such as 0.0.0.0/0 or 198.51.100.0/24')
+    out = []
+    for x in items:
+        try:
+            n = ipaddress.ip_network(x, strict=True)
+        except ValueError:
+            raise Invalid(f'Portal networks: {x} is not a network such as 198.51.100.0/24') from None
+        if str(n) not in out:
+            out.append(str(n))
+    return out
+
+
+def apply_portal(nets, etc=ETC, opt=OPT, client=None, step=print, runner=subprocess.run):
+    """Change who may reach the client portal: the proxy rule for /portal/ first, then rmm.json, then the portal
+    service. nets: a list from portal_networks(), or [] for the administrator networks."""
+    s = read(etc / 'rmm.json')
+    old = s.get('portal_networks') or []
+    step('Update the proxy rules in Nginx Proxy Manager')
+    rewrite(etc / 'rmm.json', lambda o: o.__setitem__('portal_networks', nets))
+    try:
+        c = current(etc)
+        publish_proxy(c['admin'], c['agents'], etc, opt, client)
+    except Exception:
+        rewrite(etc / 'rmm.json', lambda o: o.__setitem__('portal_networks', old))
+        raise
+    step('Restart the client portal')
+    runner(['systemctl', 'try-restart', 'hxportal.service'], check=True, capture_output=True, timeout=60)
+    return nets
 
 
 def restart(services=SERVICES):
@@ -239,6 +279,9 @@ def main(argv=None):
     s = sub.add_parser('set', help='change the networks (also fixes a lockout)')
     s.add_argument('--admin', help='administrator networks, e.g. "172.16.10.0/24 172.16.20.0/24"')
     s.add_argument('--agents', help='agent networks (unchanged when left out)')
+    po = sub.add_parser('portal', help='who may reach the client portal (/portal/)')
+    po.add_argument('networks', nargs='?', help='networks, e.g. "0.0.0.0/0 ::/0" for anywhere')
+    po.add_argument('--admin-only', action='store_true', help='only the administrator networks (the default)')
     r = sub.add_parser('run', help=argparse.SUPPRESS)
     r.add_argument('job')
     a = p.parse_args(argv)
@@ -248,6 +291,17 @@ def main(argv=None):
         c = current()
         print('Administrator networks: ' + ' '.join(c['admin']))
         print('Agent networks:         ' + ' '.join(c['agents']))
+        print('Client portal:          ' + (' '.join(read(ETC / 'rmm.json').get('portal_networks') or []) or 'administrator networks'))
+        return 0
+    if a.cmd == 'portal':
+        if bool(a.networks) == bool(a.admin_only):
+            p.error('give the networks, or --admin-only')
+        try:
+            nets = [] if a.admin_only else portal_networks(a.networks)
+            apply_portal(nets, step=lambda t: print('• ' + t))
+        except (Invalid, RuntimeError) as e:
+            sys.exit(str(e))
+        print('Client portal: ' + (' '.join(nets) or 'administrator networks only'))
         return 0
     if a.cmd == 'run':
         return 0 if run_job(a.job)['state'] == 'done' else 1

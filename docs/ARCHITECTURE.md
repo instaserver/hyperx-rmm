@@ -14,6 +14,7 @@ This is the short version.
    | 127.0.0.1                                                   |
    |  Ops API 61211   Identity 8449   Command 8447   API 8450      |
    |  Relay hub 8451 (agent relays, /agents/relay/link)           |
+   |  Client portal 8452 (/portal/, its own accounts)            |
    |  Remote 8448     Update Center 8446   Agent release 8445    |
    |  Proxmox (optional)                                         |
    +-------------------------------------------------------------+
@@ -54,6 +55,14 @@ Policies (alert thresholds, Patch Center ring and alert routing per client, site
 windows live in the device groups database (`hxpolicies`). The dashboard writes them; Sentinel reads them for
 per-device thresholds, muting and routing, Patch Center for rings, and the automation engine for its "policy"
 condition. See [POLICIES.md](POLICIES.md).
+
+## Client portal and mobile app
+
+`hxportal.service` (127.0.0.1:8452) serves `/portal/` to the portal networks (`portal_networks` in `rmm.json`; the
+administrator networks unless changed with `hyperx-rmm-networks portal`). Its accounts, sessions and settings are in
+`/var/lib/hyperx-rmm/portal` (group `hxops-portal`, written by the portal and the dashboard); it reads the device
+files the dashboard reads and writes tickets and replies through `hxpsa`. Its cookie is accepted nowhere else. The
+technicians' phone app (`/m/`) is a page of the dashboard over the existing routes. See [PORTAL.md](PORTAL.md).
 
 ## Optional Proxmox
 

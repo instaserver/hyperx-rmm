@@ -66,3 +66,5 @@
 .hx-psa-badge{margin-left:auto;min-width:18px;padding:0 6px;border-radius:999px;background:#f43f5e;color:#fff;font-size:11px;font-weight:750;line-height:18px;text-align:center}
 @media (max-width:720px){.px-row>label{min-width:120px}.px-filters input[type=search]{min-width:0}}
 .px-form textarea{font:inherit}
+/* HX PORTAL 1.0: notes shared with the client, and replies from the client portal */
+.px-portal{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:.75rem;font-weight:600;background:rgba(46,144,250,.15);color:#53b1fd}

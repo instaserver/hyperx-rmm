@@ -172,15 +172,17 @@ function detailPanel() {
  const day = h('input', {type: 'date', value: today(), 'aria-label': 'Date worked'});
  const billable = h('input', {type: 'checkbox', checked: true, 'aria-label': 'Billable'});
  const note = h('textarea', {rows: 3, maxlength: 8000, placeholder: 'What you did or told the customer', 'aria-label': 'Note'});
+ const shared = h('input', {type: 'checkbox', 'aria-label': 'Share with the client in the client portal'}); // HX PORTAL 1.0
  const quick = [15, 30, 60].map(m => h('button', {type: 'button', class: 'button secondary px-quick', text: '+' + dur(m), onclick: () => { mins.value = String((Number(mins.value) || 0) + m); }}));
  const add = work ? h('form', {class: 'px-form px-entry', 'data-hx-change': true},
-  h('div', {class: 'px-row'}, h('label', {}, 'Time worked', h('span', {class: 'px-inline'}, mins, ...quick)), h('label', {}, 'Date', day), h('label', {class: 'px-check'}, billable, ' Billable')),
+  h('div', {class: 'px-row'}, h('label', {}, 'Time worked', h('span', {class: 'px-inline'}, mins, ...quick)), h('label', {}, 'Date', day), h('label', {class: 'px-check'}, billable, ' Billable'), h('label', {class: 'px-check', title: 'People at the client read this note in the client portal. Time is never shown to them.'}, shared, ' Share with the client (portal)')),
   h('label', {class: 'px-wide'}, 'Note', note),
   h('div', {class: 'px-actions'}, h('button', {type: 'submit', class: 'button', text: 'Add'}))) : null;
- if (add) add.addEventListener('submit', e => { e.preventDefault(); act(msg, {action: 'entry_add', ticket: t.id, minutes: Number(mins.value) || 0, date: day.value, billable: billable.checked, text: note.value}); });
+ if (add) add.addEventListener('submit', e => { e.preventDefault(); act(msg, {action: 'entry_add', ticket: t.id, minutes: Number(mins.value) || 0, date: day.value, billable: billable.checked, text: note.value, shared: shared.checked}); });
  const me = (S.user || '').toLowerCase();
  const entries = t.entries.length ? h('ul', {class: 'px-entries'}, ...t.entries.map(e => h('li', {},
   h('div', {class: 'px-entry-head'}, h('b', {text: e.author.split(' @ ')[0]}), h('span', {class: 'px-muted', text: ' ' + e.work_date + (e.minutes ? ' · ' + dur(e.minutes) + (e.billable ? ' billable' : ' not billable') : '')}),
+   e.from_client ? h('span', {class: 'px-chip px-portal', text: 'From the client'}) : e.shared ? h('span', {class: 'px-chip px-portal', text: 'Shared with the client'}) : null,
    work && (S.is_admin || e.author.split(' @ ')[0].toLowerCase() === me) ? h('button', {type: 'button', class: 'px-x', title: 'Delete entry', 'aria-label': 'Delete entry', 'data-hx-change': true,
     onclick: () => { if (confirm('Delete this entry?')) act(msg, {action: 'entry_delete', id: e.id}); }}, '×') : null),
   e.text ? h('p', {class: 'px-note', text: e.text}) : null))) : h('p', {class: 'px-none', text: 'No notes or time yet.'});
