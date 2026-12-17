@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.0"><script defer src="/hx-brand.js?v=1.1.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.0.0"></script><script defer src="integrations-appliances.js?v=1.1.0"></script><script defer src="integrations-hyperv.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.0"><script defer src="/hx-brand.js?v=1.2.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.0.0"></script><script defer src="integrations-appliances.js?v=1.1.0"></script><script defer src="integrations-hyperv.js?v=1.0.0"></script><script defer src="integrations-m365.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
 <header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
@@ -59,6 +59,9 @@
 <article class="card" id="card-hyperv"><div class="card-head"><span class="card-logo" data-logo="hyperv"></span><div><h2>Microsoft Hyper-V</h2><p class="muted small">Every VM of every Hyper-V host that runs the HyperX agent: state, vCPU, memory, guest heartbeat, replication health and checkpoints, with the HyperX agent inside each VM. Nothing to set up and no credentials. Read only.</p></div><span class="tag" id="hyperv-tag">No hosts</span></div>
 <div id="hyperv-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="hyperv-alerts" hidden>Alerts off</button><button type="button" id="hyperv-check" hidden>Check now</button></div></article>
+<article class="card" id="card-m365"><div class="card-head"><span class="card-logo" data-logo="m365"></span><div><h2>Microsoft 365 tenant health</h2><p class="muted small">Licences (bought, assigned, expiring, suspended), users and administrators without MFA, users at risk and risky sign-ins, for one tenant or every client's tenant. Read only, through Microsoft Graph.</p></div><span class="tag" id="m365-tag">None</span></div>
+<div id="m365-summary"></div>
+<div class="row end"><button type="button" id="m365-open">Add a tenant</button></div></article>
 </section>
 
 <!-- Portainer wizard -->
@@ -690,6 +693,73 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 <div class="row"><button type="button" id="iw-test">Test the connection</button></div>
 <div id="iw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="iw-save" disabled>Save and sync</button></div>
+</div>
+</section>
+<!-- Microsoft 365 tenant health wizard -->
+<section class="wizard panel" id="mw" hidden aria-labelledby="mw-title">
+<div class="wiz-head"><h2 id="mw-title">Add a Microsoft 365 tenant</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<ol class="steps"><li data-n="1">Before you start</li><li data-n="2">App registration</li><li data-n="3">Name, IDs and secret</li><li data-n="4">Test and save</li></ol>
+
+<div class="wiz-step" data-step="1">
+<p>HyperX RMM reads a Microsoft 365 tenant every hour through Microsoft Graph and shows:</p>
+<ul class="check-list">
+<li><b>Licences</b>: how many of each subscription are bought and assigned, unassigned ones, and subscriptions that expired (grace period) or are suspended.</li>
+<li><b>MFA</b>: administrators and users who have not registered a multi-factor method.</li>
+<li><b>Risk</b>: users Entra ID Protection marks at risk or compromised, and risky sign-ins of the last 7 days (needs Entra ID P1 or P2; P2 for users at risk).</li>
+</ul>
+<p>A new warning or critical problem, or a tenant that cannot be read, raises an alert. Add one tenant per client; each can be linked to a HyperX client.</p>
+<h3>Read only</h3>
+<ul class="check-list"><li>The app registration gets only the <b>read</b> application permissions <code>Organization.Read.All</code>, <code>AuditLog.Read.All</code>, <code>IdentityRiskyUser.Read.All</code> and <code>IdentityRiskEvent.Read.All</code>. HyperX RMM never assigns licences, dismisses risks or changes a user.</li>
+<li>Leave out a permission you do not want to grant: that part of the card then says it is not shown.</li></ul>
+<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/m365.json</code> (root only, mode 0600). The client secret never goes back to the browser, and is used again only for the same tenant and application. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
+<div class="row end"><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="2" hidden>
+<div class="tabs mini" role="tablist" aria-label="How to create the app registration"><button type="button" role="tab" aria-selected="true" data-pane="mw-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="mw-cli">Azure CLI</button></div>
+<div class="pane" id="mw-gui">
+<ol class="howto">
+<li>Sign in to the tenant's <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Entra admin center → App registrations</a> and click <b>New registration</b>. Name <code>HyperX RMM tenant health</code>, <b>Accounts in this organizational directory only</b>, no redirect URI. <b>Register</b>.</li>
+<li>On <b>Overview</b>, copy the <b>Application (client) ID</b> and the <b>Directory (tenant) ID</b>.</li>
+<li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b>: tick <code>Organization.Read.All</code>, <code>AuditLog.Read.All</code>, <code>IdentityRiskyUser.Read.All</code> and <code>IdentityRiskEvent.Read.All</code>. <b>Add permissions</b>.</li>
+<li>Click <b>Grant admin consent for …</b> and confirm (needs a Privileged Role Administrator or Global Administrator).</li>
+<li><b>Certificates &amp; secrets → New client secret</b>, description <code>HyperX RMM</code>, expiry 12 or 24 months. Copy the secret's <b>Value</b> right away (it is shown once).</li>
+</ol>
+</div>
+<div class="pane" id="mw-cli" hidden>
+<p>With the <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">Azure CLI</a>, signed in to the tenant as an administrator (<code>az login --tenant example.onmicrosoft.com --allow-no-subscriptions</code>):</p>
+<div class="code"><pre id="mw-cli-cmd">GRAPH=00000003-0000-0000-c000-000000000000
+APP=$(az ad app create --display-name 'HyperX RMM tenant health' --sign-in-audience AzureADMyOrg --query appId -o tsv)
+az ad sp create --id "$APP" >/dev/null
+for P in Organization.Read.All AuditLog.Read.All IdentityRiskyUser.Read.All IdentityRiskEvent.Read.All; do
+  ID=$(az ad sp show --id $GRAPH --query "appRoles[?value=='$P'].id" -o tsv)
+  az ad app permission add --id "$APP" --api $GRAPH --api-permissions "$ID=Role" 2>/dev/null
+done
+az ad app permission admin-consent --id "$APP"
+echo "Tenant ID: $(az account show --query tenantId -o tsv)"
+echo "Client ID: $APP"
+echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="mw-cli-cmd">Copy</button></div>
+<p class="muted small">The last lines print the three values for step 3. Admin consent can take a minute to apply; if the test in step 4 says HTTP 403, wait and test again.</p>
+</div>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="3" hidden>
+<label class="field">Name in HyperX RMM<input id="mw-name" type="text" placeholder="CONTOSO" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">HyperX client (optional)<select id="mw-client"><option value="">None</option></select></label>
+<label class="field">Directory (tenant) ID<input id="mw-tenant" type="text" placeholder="00000000-0000-0000-0000-000000000000 or example.onmicrosoft.com" autocomplete="off" spellcheck="false" maxlength="253"></label>
+<label class="field">Application (client) ID<input id="mw-app" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false" maxlength="36"></label>
+<label class="field">Client secret (Value)<span class="token-row"><input id="mw-secret" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="mw-show">Show</button></span></label>
+<p class="muted small" id="mw-secret-note" hidden>Leave it empty to keep the one already stored. That works only while the tenant and application IDs stay the same.</p>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="mw-ids-next">Next</button></div>
+</div>
+
+<div class="wiz-step" data-step="4" hidden>
+<p>HyperX RMM signs in to Microsoft with the app registration and reads the tenant. Nothing is changed.</p>
+<div class="row"><button type="button" id="mw-test">Test the connection</button></div>
+<div id="mw-result"></div>
+<label class="check-label"><input type="checkbox" id="mw-alerts" checked> Alerts for this tenant: a notification when a new warning or critical problem appears, when it cannot be read and when it is back to normal.</label>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="mw-save" disabled>Save</button></div>
 </div>
 </section>
 <!-- Appliance wizard: Home Assistant, OPNsense, pfSense, UniFi Network, TrueNAS -->

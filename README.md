@@ -490,6 +490,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS](docs/APPLIANCES.md)
 - [VMware vSphere (vCenter)](docs/VMWARE.md)
 - [Microsoft Hyper-V](docs/HYPERV.md)
+- [Microsoft 365 tenant health](docs/M365.md)
 - [Proxmox VE and Proxmox Backup Server](docs/PROXMOX.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)
