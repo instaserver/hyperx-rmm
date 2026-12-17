@@ -588,7 +588,7 @@ function Get-HxInventory {
     try{foreach($h in @(Get-CimInstance Win32_QuickFixEngineering -OperationTimeoutSec 30)){$id=[string]$h.HotFixID;if($id -match '^KB[0-9]{1,9}$' -and $hotfixes.Count -lt 1000){[void]$hotfixes.Add($id)}}}catch{}
     try{
         $cs=Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 10;$bios=Get-CimInstance Win32_BIOS -OperationTimeoutSec 10;$cpu=@(Get-CimInstance Win32_Processor -OperationTimeoutSec 10)[0]
-        $inv.hardware=@{vendor=(ConvertTo-HxInvText $cs.Manufacturer 120);model=(ConvertTo-HxInvText $cs.Model 120);serial=(ConvertTo-HxInvText $bios.SerialNumber 120);bios=(ConvertTo-HxInvText $bios.SMBIOSBIOSVersion 120);cpu=(ConvertTo-HxInvText $cpu.Name 120);cores=[int]$cs.NumberOfLogicalProcessors;memory_mb=[int]([double]$cs.TotalPhysicalMemory/1MB)}
+        $inv.hardware=@{vendor=(ConvertTo-HxInvText $cs.Manufacturer 120);model=(ConvertTo-HxInvText $cs.Model 120);serial=(ConvertTo-HxInvText $bios.SerialNumber 120);bios=(ConvertTo-HxInvText $bios.SMBIOSBIOSVersion 120);bios_date=$(if($bios.ReleaseDate -is [datetime]){$bios.ReleaseDate.ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)}else{''});cpu=(ConvertTo-HxInvText $cpu.Name 120);cores=[int]$cs.NumberOfLogicalProcessors;memory_mb=[int]([double]$cs.TotalPhysicalMemory/1MB)}
     }catch{}
     $inv.programs=@($programs);$inv.hotfixes=@($hotfixes)
     return $inv

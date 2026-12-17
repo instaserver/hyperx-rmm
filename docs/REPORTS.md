@@ -11,6 +11,8 @@ or every month. Nothing on a device changes.
 | Backups | VMs and containers with their newest Proxmox Backup Server backup, age and verification, failed backup tasks in the period, and the HyperX RMM self-backup |
 | Security posture | Per device: antivirus, firewall, encryption, Secure Boot, administrators and automatic updates, and how many devices fail each check |
 | Uptime | Per device: availability in the period, state now, running since and last heartbeat; uptime probes and their availability |
+| Warranties & licenses | Warranties expired, ending soon or not recorded, with coverage and supplier; licenses with seats, installs or assigned devices, expiry and renewal cost ([LIFECYCLE.md](LIFECYCLE.md)) |
+| Hardware age & refresh plan | Average age, devices past their lifespan or due within the planning window, devices to replace per year with estimated costs, the age distribution, and every device with its replace-by date |
 
 A **PDF** holds every report of a schedule, each with its figures first and then its tables (up to 600 rows per table).
 A **CSV** has every row, one file per report, in UTF-8 with a header row; a cell that starts with `=`, `+`, `-` or `@`
@@ -29,7 +31,7 @@ report when you chose more than one).
 Administrators, and custom roles with the *Settings* permission ([ROLES.md](ROLES.md)), add schedules with
 **New schedule**:
 
-- **Reports**: one or more of the six above.
+- **Reports**: one or more of the eight above.
 - **Devices**: every device, or one [device group](GROUPS.md). For reports per site, make a group per site (static,
   or a rule on a *Site* custom field) and one schedule per group. VMs and containers in the backup report are matched
   to the group by name. Uptime probes are not tied to devices, so they appear only in reports for every device.

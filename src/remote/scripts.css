@@ -32,3 +32,19 @@ tr.out a{display:inline-block;margin-top:6px;color:#79e3f4;font-size:12px}detail
 @media (max-width:880px){.cols{grid-template-columns:1fr}.items{max-height:240px}}
 /* HX SECRETS VAULT 1.0.0 */
 .badge.vault{background:#5a4220;color:#ffe2a8}header code{font:12px ui-monospace,Consolas,monospace;color:#cfe9f5;background:#0a1a29;padding:1px 4px;border-radius:4px}#v-value{min-height:70px;height:auto}
+/* HX SCRIPT LIBRARY 1.1.0: parameters, versions, starter scripts, run summary */
+code{font:12px ui-monospace,Consolas,monospace;color:#cfe9f5;background:#0a1a29;padding:1px 4px;border-radius:4px}
+fieldset.params{border:1px solid #284257;border-radius:8px;padding:8px 10px;margin:0;display:grid;gap:6px;min-width:0}fieldset.params legend{font-size:12px;font-weight:650;color:#c5d8e7;padding:0 4px}
+.plist{display:grid;gap:5px}.prow{display:flex;gap:5px;flex-wrap:wrap;align-items:center;padding:5px;border:1px solid #223a4f;border-radius:7px;background:#0c1c2b}
+.prow input,.prow select{min-height:30px;padding:4px 8px}.prow .pname{width:150px;font-family:ui-monospace,Consolas,monospace}.prow input:not(.pname):not(.num):not([type=checkbox]){flex:1 1 110px}.prow .num{width:90px}.prow button.x{min-height:30px;padding:2px 9px}
+label.inline{display:flex;gap:6px;align-items:center;font-weight:600}label.inline input{min-height:0;margin:0}
+.pform{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:8px;border:1px solid #284257;border-radius:8px;background:#0c1c2b}.pform textarea{min-height:60px;height:auto}.pform small{font-weight:400}
+.items li.cat{cursor:default;padding:8px 9px 2px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#83d5e7;font-weight:700}.items li.cat:hover{background:none}
+small.pv{display:block;color:#93abbf;letter-spacing:0;font-size:11px;white-space:normal;max-width:420px}
+pre.code{padding:8px;background:#07121d;border-radius:8px}pre.diff span{display:block}pre.diff .add{background:#123a2c;color:#9ff3cf}pre.diff .del{background:#3e1a20;color:#ffb8b8}pre.diff .same{color:#8fa6b9}
+.subtabs{gap:4px}.subtabs .push{margin-left:auto}
+.summary{display:grid;gap:8px}.summary h3{font-size:13px;margin:4px 0 0}.group{border:1px solid #284257;border-radius:8px;padding:8px 10px;display:grid;gap:5px}.group .row{align-items:center}.hostlist{margin:0;color:#c5d8e7;word-break:break-word}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border:1px solid #284257;border-radius:8px;padding:5px 8px;font-size:12px}.chip .val{display:inline-block;margin:0 3px;padding:1px 6px;border-radius:999px;background:#1a3a50}
+.results{max-height:360px}
+button.restore,button.st-add{margin-left:4px}
+.items{grid-template-columns:minmax(0,1fr)}.pform small{letter-spacing:0;font-size:11.5px}.prow input.pdesc{flex:2 1 180px}

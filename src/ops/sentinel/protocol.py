@@ -233,7 +233,7 @@ def validate_nics(raw):
 # HX INVENTORY 1.0: installed software, kernel, Windows update level and hardware. Sent after each patch scan.
 INVENTORY_LIMITS={'packages':8000,'programs':4000,'hotfixes':1000}
 INVENTORY_OS=('id','version_id','name','pretty','product','product_version','version_codename','id_like','caption','version','build','ubr','display_version','edition','installation','arch')
-INVENTORY_HW=('vendor','model','serial','bios','cpu')
+INVENTORY_HW=('vendor','model','serial','bios','bios_date','cpu')
 KB=re.compile(r'KB[0-9]{1,9}\Z')
 def field(v,n=120,empty=True):
     need(isinstance(v,str) and len(v)<=n and (empty or v) and all(ord(c)>=32 and ord(c)!=127 for c in v),'Invalid inventory text'); return v
