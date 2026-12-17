@@ -153,8 +153,9 @@ for web remote desktop with an RDP session open.
 | 🛡️ **Compliance** | Certificates, Windows Update and Linux patch state, backups |
 | 🌐 **Network devices** | Switches, printers and UPS without an agent, read over SNMP v2c/v3 or ping: port, toner, battery and reachability alerts; read-only network scans from a Linux agent ([details](docs/NETWORK-DEVICES.md)) |
 | 🧾 **Software inventory** | Installed packages and programs, OS update level and hardware of every device, with a fleet-wide "where is it installed?" search |
+| ⏳ **Asset lifecycle** | Warranty and license expiry with reminders, hardware age (from the purchase date or the firmware date), seats in use, and a yearly refresh plan with costs ([details](docs/LIFECYCLE.md)) |
 | 🚨 **Vulnerability Intelligence** | Optional: CVEs from OSV.dev, Microsoft, CISA KEV and EPSS matched against the inventory on the server, ranked by exploitation and severity, with alerts and a proposed fix for each. Also covers Proxmox VE/Backup Server and Synology DSM advisories, the images on Docker hosts, and air-gapped sites through signed offline bundles |
-| 📊 **Reports** | Weekly or monthly PDF and CSV reports e-mailed to you: patch compliance, vulnerabilities (open, overdue, accepted, mean time to fix), inventory, backups, security posture and uptime, for every device or one device group ([details](docs/REPORTS.md)) |
+| 📊 **Reports** | Weekly or monthly PDF and CSV reports e-mailed to you: patch compliance, vulnerabilities (open, overdue, accepted, mean time to fix), inventory, backups, security posture, uptime, warranties and licenses, and a hardware refresh plan, for every device or one device group ([details](docs/REPORTS.md)) |
 | 🧩 **Enterprise integrations** | Optional: audit and security events to a SIEM (CEF or JSON over syslog), tickets in Jira, ServiceNow, Zendesk or a webhook from incidents and vulnerabilities, read-only Intune and Entra ID sync that flags unmanaged devices |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux with drift alerts, CVE exposure and mitigation detection, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
@@ -276,7 +277,7 @@ approvals all end in the same place: a request that an administrator approves.
 | 👀 **Four-eyes approval** | Scripts, commands, patch installs and restarts can need a second person, per custom role and device group ([details](docs/ROLES.md)) |
 | 🔗 **REST API and webhooks** | `/api/v1` with scoped, expiring tokens that can read and ask, never change; signed outbound webhooks for incidents, findings and patch runs ([details](docs/API.md)) |
 | 🏢 **Enterprise integrations** | SIEM export over syslog (CEF or JSON) with the audit chain hash, tickets in Jira, ServiceNow, Zendesk or a webhook, and read-only Intune and Entra ID sync that flags unmanaged devices ([details](docs/ENTERPRISE-INTEGRATIONS.md)) |
-| 📊 **Scheduled reports** | Weekly or monthly PDF and CSV by e-mail: patch compliance, vulnerabilities, inventory, backups, posture and uptime ([details](docs/REPORTS.md)) |
+| 📊 **Scheduled reports** | Weekly or monthly PDF and CSV by e-mail: patch compliance, vulnerabilities, inventory, backups, posture, uptime, warranties and licenses, and hardware refresh planning ([details](docs/REPORTS.md)) |
 
 <p align="center">
   <img src="docs/assets/hyperx-rmm-monitoring.png" alt="See the whole network, not just the agents: uptime probes, SNMP, UPS and five years of history" width="100%">
@@ -467,6 +468,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
+- [Asset lifecycle: warranties, licenses, hardware age and refresh planning](docs/LIFECYCLE.md)
 - [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
 - [Clients and sites (multi-tenancy)](docs/CLIENTS.md)
 - [High availability: warm standby, fallback servers and agent relays](docs/HIGH-AVAILABILITY.md)
