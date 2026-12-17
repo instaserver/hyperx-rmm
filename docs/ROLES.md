@@ -28,7 +28,8 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Edit software library | server-wide | The Software page's package library and report-only app policies. Only an Administrator can save a policy with automatic enforcement, because it removes and installs software by itself |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
-| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, HyperX RMM updates |
+| File backup | per device | Back up now, restore files to the device, test storage from it, stop a run ([file backup](FILE-BACKUP.md)) |
+| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, file backup storage and plans, HyperX RMM updates |
 
 Seeing pages needs no permission: every role sees every page.
 

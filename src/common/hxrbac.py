@@ -45,6 +45,7 @@ PERMISSIONS = {
     'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
     'helpdesk': ('Help requests', 'device', 'Reply to, take, close and open tickets for help requests sent from the HyperX Help app'),
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
+    'backup': ('File backup', 'device', 'Back up files now, restore files to devices and test storage from them (HX FILE BACKUP 1.0)'),
     'patch.approve': ('Approve patches', 'server', 'Approve or decline updates, edit rings, assign devices to rings'),
     'scripts.edit': ('Edit scripts', 'server', 'Add, change and delete Script Library scripts, device lists and patching actions (scripts that use vault secrets: Administrators only)'),
     'software.edit': ('Edit software library', 'server', 'Add, change and delete library packages and report-only app policies (automatic enforcement: Administrators only)'),
@@ -52,7 +53,7 @@ PERMISSIONS = {
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
-APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'software.deploy')
+APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -372,6 +373,13 @@ def classify(service, path, body=None, query=None):
             return 'settings', []
         if sub.startswith('api-access/'):   # HX API ACCESS 1.0.0
             return api_access_permission(sub[len('api-access/'):], body)
+        if sub.startswith('file-backup/api/'):   # HX FILE BACKUP 1.0: storage targets and plans are server-wide settings
+            op = sub[len('file-backup/api/'):]
+            if op == 'cancel':
+                return 'backup', STOP
+            if op in ('run', 'restore', 'test'):
+                return 'backup', _hosts(body, 'host')
+            return 'settings', []
         if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body
             return 'commands', _hosts(body, 'host', 'hosts')
         if sub == 'api/ack':

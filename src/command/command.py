@@ -161,6 +161,7 @@ import approvals  # HX RMM PUSH 1.0.0: Approvals page (Patch Center and any othe
 import network_discovery  # HX NETWORK DISCOVERY 1.0
 import high_availability, hxha  # HX HIGH AVAILABILITY 1.0: fallback servers, agent relays, warm standby status
 import software  # HX SOFTWARE 1.0: software inventory changes, package library, deployments and app policies
+import file_backup  # HX FILE BACKUP 1.0: endpoint file backup to S3 or Proxmox Backup Server, restore from the device page
 SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
 SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; SOFTWARE_CAPS={}; HANDED=set(); SHELL_WAIT=60
 def shell_request(conn,broker_uid):
@@ -406,7 +407,7 @@ class AgentServer(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
 # HX CLIENTS 1.0: what a role limited to clients may use here (answers are filtered to its clients' devices). Node
 # maintenance, integrations, API access, network discovery, enrollment and compliance endpoints are whole-server pages.
 CLIENT_ROUTES=(PREFIX,PREFIX+'app.js',PREFIX+'style.css',PREFIX+'patches/*',PREFIX+'approvals/*',PREFIX+'software/*',PREFIX+'api/status',PREFIX+'api/run',
-               PREFIX+'api/bulk',PREFIX+'api/ack',PREFIX+'api/wake')
+               PREFIX+'api/bulk',PREFIX+'api/ack',PREFIX+'api/wake',PREFIX+'file-backup/*')
 class Web(http.server.BaseHTTPRequestHandler):
     hx_view=None
     def setup(self):super().setup();self.connection.settimeout(12)
@@ -444,6 +445,7 @@ class Web(http.server.BaseHTTPRequestHandler):
             if p.startswith(PREFIX+'api-access/'):api_access.web(self,post,p,actor);return  # HX API ACCESS 1.0.0
             if p.startswith(PREFIX+'network/'):network_discovery.web(self,post,p,actor,sys.modules[__name__]);return  # HX NETWORK DISCOVERY 1.0
             if p.startswith(PREFIX+'ha/'):high_availability.web(self,post,p,actor,sys.modules[__name__]);return  # HX HIGH AVAILABILITY 1.0
+            if p.startswith(PREFIX+'file-backup/'):file_backup.web(self,post,p,actor,sys.modules[__name__]);return  # HX FILE BACKUP 1.0
             if p.startswith(PREFIX+'integrations/'):integrations.web(self,post,p,actor,sys.modules[__name__],patch_center.broker_call,patch_center.in_use,patch_center.log_event);return  # HX INTEGRATIONS 1.0.0
             need(self.headers.get('X-HX-Command')=='1','Request guard missing')
             if post:need(self.headers.get('Origin')=='https://'+HOST,'Invalid origin')
@@ -503,5 +505,5 @@ class Server(http.server.ThreadingHTTPServer):
 def main():
     os.umask(0o077);setup();pathlib.Path(SOCKET).unlink(missing_ok=True)
     with AgentServer(SOCKET,Agent) as agent:
-        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);software.start(sys.modules[__name__]);approvals.register('patch','Patch Center',*approvals.patch_provider(patch_center));approvals.register('requests','Four-eyes requests',*approvals.four_eyes_provider());approvals.register('api','REST API requests',*approvals.api_provider());approvals.start_notifier();node_maintenance.start(sys.modules[__name__]);api_access.start(sys.modules[__name__],patch_center);integrations.ups_integration.start(sys.modules[__name__],patch_center.broker_call,patch_center.log_event);integrations.start_enterprise(sys.modules[__name__],patch_center.log_event);Server((BIND,PORT),Web).serve_forever()
+        os.chown(SOCKET,0,pwd.getpwnam('hxsentinel').pw_gid);os.chmod(SOCKET,0o660);threading.Thread(target=agent.serve_forever,daemon=True).start();start_shell_server();patch_center.start(sys.modules[__name__]);file_backup.start(sys.modules[__name__]);software.start(sys.modules[__name__]);approvals.register('patch','Patch Center',*approvals.patch_provider(patch_center));approvals.register('requests','Four-eyes requests',*approvals.four_eyes_provider());approvals.register('api','REST API requests',*approvals.api_provider());approvals.start_notifier();node_maintenance.start(sys.modules[__name__]);api_access.start(sys.modules[__name__],patch_center);integrations.ups_integration.start(sys.modules[__name__],patch_center.broker_call,patch_center.log_event);integrations.start_enterprise(sys.modules[__name__],patch_center.log_event);Server((BIND,PORT),Web).serve_forever()
 if __name__=='__main__':main()

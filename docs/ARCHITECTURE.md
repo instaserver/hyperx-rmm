@@ -67,6 +67,14 @@ works. See [PROXMOX.md](PROXMOX.md).
 SSH keys and the SSH host keys to `/var/backups/hyperx-rmm`, optionally copied to S3, Synology or Proxmox Backup
 Server. Sentinel raises an incident when it fails or gets old. See [BACKUP.md](BACKUP.md).
 
+## Endpoint file backup
+
+hxcommand keeps file backup storage targets (`/etc/hyperx-rmm/file-backup`, vault names only) and per-device plans,
+and every 30 seconds starts the backups that are due through the Remote broker's action socket, like Patch Center's
+patching actions. The broker runs a generated script on the device (the device program in `hxfilebackup_device.py` or
+`.ps1`) with the storage secret and encryption key from the vault. S3 archives are encrypted and uploaded by the
+device; Linux devices can use Proxmox Backup Server instead. See [FILE-BACKUP.md](FILE-BACKUP.md).
+
 ## Software inventory and vulnerabilities
 
 Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` (every 15 minutes, `ops/vuln/hxvuln.py`)
