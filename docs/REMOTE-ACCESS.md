@@ -50,6 +50,9 @@ sudo hxremote-windesk disable             # off everywhere
 
 # Linux terminal and Linux scripts: set "enabled" to false
 sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/trust-policy.json
+
+# macOS scripts (through the agent): set "enabled" to false, or list hosts in "hosts"
+sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/macos-scripts.json
 ```
 
 ## Session recording

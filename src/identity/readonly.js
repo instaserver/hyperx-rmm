@@ -15,7 +15,7 @@
  const LOCK = {
   ops: '#hx-net-admin,#hx-net-agents,#hx-notify input,#hx-notify select,#hx-notify textarea,#hx-bk-settings input',
   maintenance: '#settings input,#settings select,#settings textarea,#node-pick input,#force',
-  patches: 'form.ring input,form.ring select,form.ring textarea',
+  patches: 'form.ring input,form.ring select,form.ring textarea,#catalog-table select,#catalog-table input,#app-form input',
   scripts: '#s-form input,#s-form select,#s-form textarea,#g-form input:not([type=search]),#g-form select',
   updates: '#gh input'
  }[app];

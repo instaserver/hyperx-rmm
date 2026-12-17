@@ -1,8 +1,8 @@
 # macOS agent
 
-The macOS agent reports a Mac the same way the Linux agent reports a server: heartbeat, security posture, software
-inventory and pending macOS updates. It is read only. It never installs updates, changes a setting or runs anything
-the server sends; remote commands, scripts and Patch management stay Windows and Linux only for now.
+The macOS agent reports a Mac the same way the Linux agent reports a server (heartbeat, security posture, software
+inventory and pending macOS updates) and takes the same signed commands: Patch Center installs and restarts, Script
+Library runs, launchd services, processes and diagnostics. It never runs anything else the server sends.
 
 Supported: macOS 11 Big Sur and later, on Apple silicon and Intel.
 
@@ -30,7 +30,9 @@ The installer:
 - puts the agent in `/opt/hyperx-agent` (root only), with the same pinned SSH identity as the Linux agent;
 - enrolls the Mac under its **LocalHostName** (System Settings → General → Sharing → Local hostname), in capitals;
 - adds three LaunchDaemons: `com.hyperx.agent.heartbeat` (every minute), `com.hyperx.agent.patch` (every 6 hours)
-  and `com.hyperx.agent.update` (checks for a signed agent update every minute).
+  and `com.hyperx.agent.update` (checks for a signed agent update every minute);
+- the first heartbeat adds a fourth, `com.hyperx.agent.command`, the command channel (always running). A Mac whose
+  agent updates from an older release gets it the same way, within a minute of the update.
 
 Agent updates are signed and verified exactly like the Windows and Linux agents (see [Releases](RELEASES.md)).
 
@@ -61,12 +63,56 @@ macOS rows on **Protection → Security posture** use the same columns as Window
 | Administrators | Members of the local `admin` group |
 | Automatic updates | Automatic check and security responses in Software Update |
 
-Some checks need the agent to run as root, which the LaunchDaemons do. Nothing is changed on the Mac.
+Some checks need the agent to run as root, which the LaunchDaemons do. The posture checks change nothing on the Mac.
+
+## Management
+
+The command channel is the Linux agent's: one outbound SSH request waits on the server for a job (no port is opened on
+the Mac). Every job is a manifest signed with this server's Command key that names the Mac and expires within two
+minutes, and the agent only knows the actions below.
+
+| Where | What it does on a Mac |
+| --- | --- |
+| **Patch Center** | Lists the updates `softwareupdate --list` finds, classified as *Security Updates* (security responses, XProtect and other security updates), *Updates* (macOS point releases, Safari, Command Line Tools) or *Upgrades* (a new major macOS, never auto-approved). Approvals, rings, maintenance windows and restarts work as for Windows and Linux. The agent installs exactly the approved labels with `softwareupdate --install`; updates that need a restart finish when the Mac restarts, which Patch Center does one minute later when the ring allows it |
+| **Script Library** | Bash scripts run on Macs as well as Linux devices (**All macOS** is a built-in group). A Mac script runs as root with `/bin/bash` (bash 3.2), in its own session, with the run's time limit; stopping the run stops it and everything it started. `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin` only: call anything else (Homebrew, for example) by its full path |
+| **Command Center** | Diagnostics, fresh heartbeat, patch scan, agent status and logs, signed agent update, time settings, the launchd job list, the process list, and start, stop or restart of an approved launchd job or stop of an approved process (`/etc/hyperx-rmm/command/service-policy.json` and `process-policy.json`, as for Linux) |
+
+A Script Library run uses a signed, single-use `script_open` ticket: the agent opens one more connection over its own
+enrolled SSH identity and the server hands that connection to the Remote broker, which sends the script with its
+SHA-256. The agent refuses a script whose checksum differs, and nothing is installed or opened on the Mac for it.
+
+Never changed by the agent: Apple's own launchd jobs (`com.apple.*`), the agent itself, SSH, and processes of root
+or system accounts (only processes of people's accounts, uid 501 and up, can be stopped). A Mac marked as
+infrastructure in **Settings › Protected hosts** gets no installs, restarts, service or process changes.
+
+### Apple silicon and macOS updates
+
+On a Mac with Apple silicon, Apple lets only a *volume owner* approve the install of a macOS update; root alone cannot.
+Patch Center shows such an update as failed with that reason. Security responses, Safari, XProtect and the Command
+Line Tools install normally. For macOS itself, let automatic updates install it (see **Automatic updates** in Security
+posture), or install it from System Settings › General › Software Update. Intel Macs install every update.
+
+### Turning management off
+
+On the RMM server, as root:
+
+```bash
+# No scripts on any Mac (or put a list of host names in "hosts")
+sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/macos-scripts.json
+```
+
+On one Mac, in Terminal:
+
+```bash
+sudo touch /opt/hyperx-agent/scripts.disabled    # no Script Library runs
+sudo touch /opt/hyperx-agent/patches.disabled    # no installs or restarts from Patch Center
+sudo touch /opt/hyperx-agent/commands.disabled   # no commands at all (reports continue)
+```
 
 ## Remove
 
 ```bash
-for d in heartbeat patch update; do sudo launchctl bootout system/com.hyperx.agent.$d; sudo rm -f /Library/LaunchDaemons/com.hyperx.agent.$d.plist; done
+for d in heartbeat patch update command; do sudo launchctl bootout system/com.hyperx.agent.$d; sudo rm -f /Library/LaunchDaemons/com.hyperx.agent.$d.plist; done
 sudo rm -rf /opt/hyperx-agent
 ```
 

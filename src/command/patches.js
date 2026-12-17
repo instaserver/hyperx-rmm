@@ -1,5 +1,5 @@
 'use strict';
-// HX PATCH CENTER 1.6.0 — browser console. All data is rendered as text; no inline script or style (CSP).
+// HX PATCH CENTER 1.7.0 — browser console. All data is rendered as text; no inline script or style (CSP).
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e;};
 const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -51,7 +51,7 @@ function hostRow(h){
  const tr=el('tr'),inv=h.inventory,cb=el('input');cb.type='checkbox';cb.checked=selHosts.has(h.name);cb.setAttribute('aria-label','Select '+h.name);
  cb.addEventListener('change',()=>{cb.checked?selHosts.add(h.name):selHosts.delete(h.name);selCounts();});cell(tr,cb,'check');
  const name=el('button','link',h.name);name.type='button';name.setAttribute('aria-expanded',String(open.has(h.name)));name.addEventListener('click',()=>{open.has(h.name)?open.delete(h.name):open.add(h.name);renderHosts();});cell(tr,name);
- cell(tr,h.ring?h.ring+(h.ring_source==='policy'?' (policy)':''):'Not managed',h.ring?'':'muted');/*HX POLICIES 1.0: a ring chosen by the device's policy*/cell(tr,(h.kind==='linux'?'Linux ':h.kind==='windows'?'Windows ':'')+(h.version||'—')+(h.online?'':' · offline'),h.capable?'':'muted');
+ cell(tr,h.ring?h.ring+(h.ring_source==='policy'?' (policy)':''):'Not managed',h.ring?'':'muted');/*HX POLICIES 1.0: a ring chosen by the device's policy*/cell(tr,(h.kind==='linux'?'Linux ':h.kind==='windows'?'Windows ':h.kind==='macos'?'macOS ':'')+(h.version||'—')+(h.online?'':' · offline'),h.capable?'':'muted');
  if(inv){const p=el('span','',inv.updates.length+(inv.truncated?'+':''));if(inv.security)p.append(' ',tag(inv.security+' security','bad'));cell(tr,p);cell(tr,inv.approved+(h.ring?' · '+inv.ready_now+' due':''));}
  else if(h.legacy){cell(tr,h.legacy.ok?String(h.legacy.pending):'scan failed');cell(tr,'—','muted');}else{cell(tr,'—','muted');cell(tr,'—','muted');}
  const rb=inv?inv.reboot_pending:h.legacy?.reboot;cell(tr,rb===true?tag('Required','warn'):rb===false?'No':'—');
@@ -86,7 +86,7 @@ function renderUpdates(){
   const tr=el('tr'),cb=el('input');cb.type='checkbox';cb.checked=selUpdates.has(u.id);cb.setAttribute('aria-label','Select '+(u.kb||u.title));
   cb.addEventListener('change',()=>{cb.checked?selUpdates.add(u.id):selUpdates.delete(u.id);selCounts();});cell(tr,cb,'check');
   cell(tr,u.kb||(u.source?SRC[u.source]||u.source:'—'));const t=cell(tr,u.title,'title');t.title=u.title+(u.published?' · published '+when(u.published):'');
-  cell(tr,u.classification);cell(tr,u.severity||'—');cell(tr,mb(u.size));const hc=cell(tr,String(u.hosts.length));hc.title=u.hosts.join(', ');
+  const cl=cell(tr,u.classification);const ap=u.app_key&&S.app_catalog.apps.find(a=>a.key===u.app_key);if(ap&&ap.mode!=='manual')cl.append(' ',tag(ap.mode==='auto'?'Automatic':'Kept',ap.mode==='auto'?'info':''));cell(tr,u.severity||'—');cell(tr,mb(u.size));const hc=cell(tr,String(u.hosts.length));hc.title=u.hosts.join(', ');
   const a=cell(tr,approvalTag(u));if(u.approved_by)a.title=u.approval+' by '+u.approved_by+' · '+when(u.approved_at);
   cell(tr,u.approval==='approved'?S.rings.filter(r=>r.hosts.some(x=>u.hosts.includes(x))).map(r=>eligibility(u,r)).join(' · ')||'No ringed host':'—','small');
   rows.push(tr);}
@@ -152,7 +152,7 @@ function render(){
  options($('host-ring-filter'),[['','All rings'],...S.rings.map(r=>[r.name,r.name]),['__none','Not managed']],true);
  options($('assign-ring'),[...S.rings.map(r=>[r.name,r.name]),['','Not managed']],true);
  options($('update-class'),[['','All classifications'],...[...new Set(S.updates.map(u=>u.classification))].map(c=>[c,c])],true);
- renderHosts();renderUpdates();renderRings(false);renderActivity();}
+ renderHosts();renderUpdates();renderCatalog();renderRings(false);renderActivity();}
 async function load(){try{S=await api('state');render();}catch(e){msg(e.message,true);}}
 
 function rebootDialog(host){$('reboot-host').textContent=host;$('reboot-dialog').dataset.host=host;$('reboot-dialog').showModal();$('reboot-go').focus();}
@@ -237,7 +237,7 @@ function P(){return S.patching||{actions:[],runs:[],types:{},scripts:[]};}
 function dur(a,b){if(!a)return '—';const s=Math.max(0,Math.round(((b||S.now)-a)));return s<90?s+' s':s<5400?Math.round(s/60)+' min':(s/3600).toFixed(1)+' h';}
 function actRunTag(r){if(r.phase!=='done')return tag(APHASE[r.phase]||r.phase,r.phase==='blocked'?'bad':'info');const x=ARES[r.result]||[r.result||'—',''];return tag(x[0],x[1]);}
 function actionRunOf(id){return P().runs.find(r=>r.id===id);}
-function enrolled(){return S.hosts.filter(h=>h.kind==='windows'||h.kind==='linux').map(h=>h.name);}
+function enrolled(){return S.hosts.filter(h=>h.kind==='windows'||h.kind==='linux'||h.kind==='macos').map(h=>h.name);}
 function kindOf(n){return (S.hosts.find(h=>h.name===n)||{}).kind;}
 function inOther(n){const a=P().actions.find(a=>a.devices.includes(n));return a&&(!ED||a.id!==ED.id)?a.name:null;}
 
@@ -425,3 +425,58 @@ $('action-from-template').addEventListener('click',()=>{const k=$('action-templa
  $('action-template').value='';$('action-from-template').disabled=true;
  msg(k==='service'?'Template loaded: enter the service name in both steps, choose the devices, then save.':'Template loaded: choose the devices and the '+(k==='fs-portainer'?'stacks':'containers')+', check the steps, then save. The TCP port step waits for SMB (445); change or remove it if the device is not a file server.');});
 /*HX INTEGRATION STEPS 1.0.0 END*/
+/*HX APP CATALOG 1.0 BEGIN*/
+// App catalog tab: one rule per third-party application. Changes are kept in `ruleEdits` until "Save rules".
+const MODE_TEXT={manual:'Approve by hand',auto:'Update automatically',hold:'Keep the installed version'};
+const ruleEdits=new Map();let appEditing=null;
+function appRule(a){return Object.assign({mode:a.mode,wait_days:a.wait_days},ruleEdits.get(a.key)||{});}
+function appIds(a){const w=el('div','catalog-ids');for(const [s,label] of [['winget','winget'],['flatpak','Flatpak'],['snap','Snap']])if(a[s]&&a[s].length){const d=el('div','',label+': ');a[s].forEach((x,i)=>{if(i)d.append(', ');d.append(el('code','',x));});w.append(d);}
+ if(a.key==='*')w.textContent='Every application update the catalog does not list, and updates from agents that do not report package IDs yet';return w;}
+function appWaiting(a){
+ if(!a.updates.length)return el('span','muted','None');const w=el('div','');
+ for(const u of a.updates.slice(0,4)){const lab=(u.app||'')+(u.version?' '+u.version:'')||u.title;
+  const t=u.approval==='approved'?tag(lab+' · approved',u.by_rule?'info':'ok'):u.approval==='declined'?tag(lab+' · declined',''):u.auto_at?tag(lab+' · approves '+when(u.auto_at),'info'):tag(lab+' · needs review','warn');
+  t.title=u.title+' · '+u.hosts+' device(s)';w.append(t,' ');}
+ if(a.updates.length>4)w.append(el('span','muted small','+'+(a.updates.length-4)+' more'));return w;}
+function appRow(a){
+ const tr=el('tr',ruleEdits.has(a.key)?'dirty':''),r=appRule(a);
+ const n=el('div','');n.append(el('b','',a.name));if(a.vendor)n.append(el('div','muted small',a.vendor));else if(!a.builtin)n.append(el('div','muted small','Added by '+(a.created_by||'?').split(' @ ')[0]));cell(tr,n);
+ cell(tr,a.category||'—');cell(tr,appIds(a));
+ const sel=el('select');sel.setAttribute('aria-label','Rule for '+a.name);for(const m of S.app_catalog.modes){const o=el('option','',MODE_TEXT[m]);o.value=m;sel.append(o);}sel.value=r.mode;cell(tr,sel);
+ const w=el('input','wait');w.type='number';w.min=0;w.max=S.app_catalog.max_wait;w.value=r.wait_days;w.disabled=r.mode!=='auto';w.setAttribute('aria-label','Days to wait for '+a.name);w.title='Days a new version must have been out (first reported by any agent) before it is approved';cell(tr,w);
+ const edit=()=>{const v={mode:sel.value,wait_days:Math.max(0,Math.min(S.app_catalog.max_wait,parseInt(w.value,10)||0))};if(v.mode===a.mode&&v.wait_days===a.wait_days)ruleEdits.delete(a.key);else ruleEdits.set(a.key,v);w.disabled=v.mode!=='auto';tr.classList.toggle('dirty',ruleEdits.has(a.key));catalogButtons();};
+ sel.addEventListener('change',edit);w.addEventListener('change',edit);
+ cell(tr,appWaiting(a));
+ const dv=el('span','',String(a.hosts.length));if(a.hosts.length)dv.title=a.hosts.join(', ');if(r.mode==='auto'&&a.unscheduled.length){dv.append(' ',tag(a.unscheduled.length+' not scheduled','warn'));dv.lastChild.title='In no ring with a schedule: '+a.unscheduled.join(', ');}cell(tr,dv);
+ const act2=el('span','row');
+ if(!a.builtin){const e=el('button','secondary small','Edit');e.type='button';e.dataset.hxChange='';e.addEventListener('click',()=>appForm(a));
+  const d=el('button','secondary small','Delete');d.type='button';d.dataset.hxChange='';d.addEventListener('click',()=>{if(confirm('Delete '+a.name+' from the catalog? Its updates then follow "Other applications".'))act('app_custom_delete',{key:a.key},()=>a.name+' deleted.');});act2.append(e,d);}
+ cell(tr,act2);return tr;}
+function renderCatalog(force){
+ const C=S.app_catalog;if(!C)return;
+ const cats=[...new Set(C.apps.map(a=>a.category).filter(Boolean))].sort();options($('catalog-category'),[['','All categories'],...cats.map(c=>[c,c])],true);
+ const q=$('catalog-search').value.trim().toLowerCase(),cf=$('catalog-category').value,mf=$('catalog-mode').value,rows=[];
+ const apps=[...C.apps].sort((a,b)=>(a.key==='*')-(b.key==='*')||(b.updates.length>0)-(a.updates.length>0)||a.name.localeCompare(b.name));
+ for(const a of apps){
+  if(q&&![a.name,a.vendor,a.category,...a.winget,...a.flatpak,...a.snap].some(x=>(x||'').toLowerCase().includes(q)))continue;
+  if(cf&&a.category!==cf)continue;if(mf==='waiting'?!a.updates.length:mf&&appRule(a).mode!==mf)continue;rows.push(appRow(a));}
+ if(!rows.length){const tr=el('tr');const td=cell(tr,'No applications match the filter.','muted');td.colSpan=8;rows.push(tr);}
+ const tb=$('catalog-table').tBodies[0];if(force||!tb.contains(document.activeElement))tb.replaceChildren(...rows);
+ catalogButtons();
+ $('count-catalog').textContent=C.apps.filter(a=>a.mode==='manual'&&a.updates.some(u=>u.approval==='unreviewed')).length||'';
+ const auto=C.apps.filter(a=>a.mode==='auto'&&a.unscheduled.length),un=[...new Set(auto.flatMap(a=>a.unscheduled))];
+ const box=$('catalog-warning');box.replaceChildren();
+ if(un.length){const n=el('p','note',un.length+' device(s) wait for updates of automatically updated applications but are in no ring with a schedule, so nothing installs there: '+un.slice(0,8).join(', ')+(un.length>8?' …':'')+'. Put them in a ring on the Hosts tab and turn on its schedule under Rings & schedule.');box.append(n);}}
+function catalogButtons(){$('catalog-save').disabled=!ruleEdits.size;$('catalog-discard').hidden=!ruleEdits.size;$('catalog-dirty').textContent=ruleEdits.size?ruleEdits.size+' unsaved change(s)':'';}
+function appForm(a){appEditing=a?a.key:null;$('app-form-box').open=true;$('app-name').value=a?a.name:'';$('app-category').value=a&&a.category!=='Custom'?a.category:'';
+ for(const s of ['winget','flatpak','snap'])$('app-'+s).value=a?a[s].join(', '):'';$('app-save').textContent=a?'Save application':'Add application';$('app-cancel').hidden=!a;$('app-name').focus();}
+$('app-cancel').addEventListener('click',()=>appForm(null));
+$('app-form').addEventListener('submit',e=>{e.preventDefault();const split=v=>v.split(/[\s,]+/).filter(Boolean);
+ const app={name:$('app-name').value.trim(),category:$('app-category').value.trim()||'Custom',winget:split($('app-winget').value),flatpak:split($('app-flatpak').value),snap:split($('app-snap').value)};
+ act('app_custom',appEditing?{key:appEditing,app}:{app},()=>app.name+' saved.').then(()=>{if(!$('message').classList.contains('bad')){appForm(null);$('app-form-box').open=false;}});});
+$('catalog-save').addEventListener('click',()=>{const rules=[...ruleEdits].map(([key,v])=>Object.assign({key},v));
+ const autos=rules.filter(r=>r.mode==='auto').length;if(autos&&!confirm(autos+' application(s) will update on their own: new versions are approved after the wait and install in each device\'s ring window. Continue?'))return;
+ act('app_rules',{rules},d=>d.changed+' rule(s) saved.').then(()=>{if(!$('message').classList.contains('bad')){ruleEdits.clear();renderCatalog(true);}});});
+$('catalog-discard').addEventListener('click',()=>{ruleEdits.clear();renderCatalog(true);});
+for(const id of ['catalog-search','catalog-category','catalog-mode'])$(id).addEventListener('input',()=>renderCatalog(true));
+/*HX APP CATALOG 1.0 END*/
