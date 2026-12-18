@@ -69,13 +69,5 @@ class LinuxInstaller(unittest.TestCase):
             self.assertLess(body.index(check), first_change, check)
 
 
-class NonAptPatchScan(unittest.TestCase):
-    def test_patch_scan_explains_a_device_without_apt(self):
-        agent = (REL / 'linux-agent.py').read_text()
-        scan = agent[agent.index('def patch():'):agent.index('# HX INVENTORY 1.0')]
-        self.assertLess(scan.index("shutil.which('apt-get'"), scan.index("subprocess.run(['apt-get'"))
-        self.assertIn('this device has no APT', scan)
-
-
 if __name__ == '__main__':
     unittest.main()

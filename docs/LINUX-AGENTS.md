@@ -44,11 +44,36 @@ All routes serve the same installer; `/deploy/debian` and `/deploy/ubuntu` stay 
 | Health, services, alerts, Command Center, scripts, terminal | yes | yes | yes |
 | Software inventory | yes | yes (RPM) | no |
 | Vulnerability matching (OSV.dev) | Debian, Ubuntu | Rocky Linux, AlmaLinux | no |
-| Operating system updates in Patch Center | yes | not yet | not yet |
+| Operating system updates in Patch Center | yes | yes | pacman: yes (as one system upgrade); Portage: no |
 | Flatpak and Snap app updates | yes | yes | yes |
 
-On a distribution without APT the agent's patch scan records "this device has no APT" instead of an error, so Patch
-Center shows why no operating system updates are listed.
+### Operating system updates
+
+Patch Center lists, approves and installs operating system updates the same way on every package manager: the scan
+(every 6 hours, or **Scan now**) only reads, approvals and rings work as on Windows, and an install names the exact
+versions that were approved.
+
+| Package manager | Scan | Security classification | Install |
+|---|---|---|---|
+| APT | `apt-get update`, `apt list --upgradable` | the `-security` archive | `apt-get install --only-upgrade name=version`, simulated first |
+| DNF (dnf 4 and dnf5) | `dnf makecache`, `dnf repoquery --upgrades` | applicable security advisories (`dnf updateinfo`) | `dnf upgrade name-[epoch:]version-release.arch`, simulated with `--assumeno` first; weak dependencies are not added |
+| Zypper | `zypper refresh`, `zypper list-updates` | packages the needed security patches update | `zypper install --no-recommends name=version`, simulated with `--dry-run` first |
+| pacman | `pacman -Sy` into the agent's own copy of the sync databases, `pacman -Qu` (as `checkupdates` does) | packages `arch-audit` reports, when it is installed | `pacman -Su` to exactly the scanned versions |
+
+Every install is refused when it would remove a package (DNF retiring an old kernel under `installonly_limit` is fine).
+After an install the agent reads the installed versions back, so each update shows succeeded or failed.
+
+**Arch Linux and Manjaro:** Arch does not support partial upgrades, so a device's pending updates are one row, *System
+upgrade, N packages*. Approving it approves exactly those versions. If the mirrors move on before the install, the agent
+refuses and the next scan lists the new set for approval. The scan never changes the system's own package databases.
+
+**Restarts:** APT and Zypper report a needed restart themselves (`/run/reboot-required`, `/run/reboot-needed`). On DNF
+the agent asks `dnf needs-restarting -r`; on every package manager an installed kernel, C library, systemd, D-Bus,
+OpenSSL or microcode update marks the device as needing a restart until it boots again.
+
+Gentoo (Portage) and distributions without one of these package managers record "this device has none of them" instead
+of an error, so Patch Center shows why no operating system updates are listed. Proxmox VE nodes are patched through
+Node maintenance, never Patch Center.
 
 ## Test on a VM
 
