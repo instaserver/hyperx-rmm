@@ -71,10 +71,11 @@ EXTERNAL = re.compile(r'[A-Za-z0-9][A-Za-z0-9 #._:/-]{0,79}\Z')
 # HX PORTAL 1.0: columns added after 1.0 (tickets.portal: the portal account that opened it; entries.shared: the client
 # reads it in the portal; entries.from_client: written by the client in the portal).
 MIGRATIONS = (('tickets', 'portal', 'INTEGER'), ('entries', 'shared', 'INTEGER NOT NULL DEFAULT 0'),
-              ('entries', 'from_client', 'INTEGER NOT NULL DEFAULT 0'))
+              ('entries', 'from_client', 'INTEGER NOT NULL DEFAULT 0'),
+              ('tickets', 'merged_into', 'INTEGER'))   # HX PSA 1.1: the ticket this one was merged into
 PORTAL_LIST = 500
 # Actions that change server-wide terms (plans, rates): the Settings permission. Everything else: Tickets and time.
-SETTINGS_ACTIONS = ('plan_save', 'plan_delete', 'terms_save', 'settings_save')
+SETTINGS_ACTIONS = ('plan_save', 'plan_delete', 'terms_save', 'settings_save', 'reply_save', 'reply_delete')
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS plans(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, business INTEGER NOT NULL DEFAULT 0,
@@ -95,7 +96,10 @@ CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY, ticket INTEGER NOT NU
   author TEXT NOT NULL, work_date TEXT NOT NULL, minutes INTEGER NOT NULL DEFAULT 0, billable INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '',
   shared INTEGER NOT NULL DEFAULT 0, from_client INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS entries_date ON entries(work_date);
+CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE COLLATE NOCASE, text TEXT NOT NULL,
+  updated REAL NOT NULL, actor TEXT NOT NULL);
 '''
+MAX_REPLIES = 200
 
 
 class Error(ValueError):
@@ -376,6 +380,7 @@ def snapshot(clients=None, ticket=None, status='active', now=None):
         rows = [_describe(c, dict(r), now, by_id, names) for r in c.execute(q, args).fetchall()]
         out = {'schema': 1, 'version': VERSION, 'now': now, 'priorities': PRIORITIES, 'statuses': STATUSES,
                'tickets': rows, 'plans': ps, 'settings': settings(c),
+               'replies': [dict(r) for r in c.execute('SELECT id, title, text FROM replies ORDER BY title COLLATE NOCASE')],
                'clients': [{'id': k, 'name': v['name'], 'sites': [{'id': s['id'], 'name': s['name']} for s in v.get('sites', [])],
                             **terms(c, k)} for k, v in names.items() if clients is None or k in clients],
                'devices': {h: v['client'] for h, v in devices.items() if clients is None or v['client'] in clients}}
@@ -569,6 +574,27 @@ def apply(action, d, actor, scope=None, now=None):
             what += ' shared with the client' if shared else ''
             _log(c, t['id'], actor, what + (' added' if not shared else ''), 'open' if t['status'] == 'new' else None, now)
             return {'id': eid}
+        if action == 'ticket_merge':   # HX PSA 1.1: fold a duplicate into another ticket of the same client
+            src, dst = _ticket(c, d.get('id')), _ticket(c, d.get('into'))
+            need(src['id'] != dst['id'], 'Choose another ticket to merge into')
+            for t in (src, dst):
+                scope.client(t['client']); scope.device(t['device'])
+            need(src['client'] == dst['client'], 'Both tickets must belong to the same client')
+            need(dst['merged_into'] is None, 'Ticket #%d was itself merged into #%d' % (dst['id'], dst['merged_into'] or 0))
+            need(src['merged_into'] is None, 'This ticket was already merged')
+            moved = c.execute('UPDATE entries SET ticket=? WHERE ticket=?', (dst['id'], src['id'])).rowcount
+            if src['description']:
+                c.execute('INSERT INTO entries(ticket, at, author, work_date, minutes, billable, text, shared) VALUES(?,?,?,?,0,0,?,0)',
+                          (dst['id'], now, actor, datetime.date.fromtimestamp(now).isoformat(),
+                           'From #%d %s:\n%s' % (src['id'], src['subject'], src['description'])[:8000]))
+            c.execute("UPDATE tickets SET status='closed', resolved=COALESCE(resolved, ?), merged_into=?, updated=? WHERE id=?",
+                      (now, dst['id'], now, src['id']))
+            if src['portal'] is not None and dst['portal'] is None:   # the client keeps seeing the conversation in the portal
+                c.execute('UPDATE tickets SET portal=? WHERE id=?', (src['portal'], dst['id']))
+            c.execute('UPDATE tickets SET updated=? WHERE id=?', (now, dst['id']))
+            _log(c, src['id'], actor, 'Merged into #%d' % dst['id'], 'closed', now)
+            _log(c, dst['id'], actor, '#%d %s merged in (%d entr%s)' % (src['id'], src['subject'], moved, 'y' if moved == 1 else 'ies'), None, now)
+            return {'id': dst['id'], 'moved': moved}
         if action == 'entry_delete':
             e = c.execute('SELECT * FROM entries WHERE id=?', (d.get('id'),)).fetchone()
             need(e, 'Unknown entry')
@@ -611,6 +637,22 @@ def apply(action, d, actor, scope=None, now=None):
             c.execute('INSERT INTO terms(client, plan, rate, contract_minutes, updated, actor) VALUES(?,?,?,?,?,?) ON CONFLICT(client) DO UPDATE SET '
                       'plan=excluded.plan, rate=excluded.rate, contract_minutes=excluded.contract_minutes, updated=excluded.updated, actor=excluded.actor',
                       (client, pid, rate, contract, now, actor))
+            return {'ok': True}
+        if action == 'reply_save':   # HX PSA 1.1: canned replies, inserted into a note on the ticket page
+            title = text(d.get('title'), 80, 'Title')
+            body = text(d.get('text'), 4000, 'Reply text', lines=True)
+            rid = d.get('id')
+            clash = c.execute('SELECT id FROM replies WHERE title=? COLLATE NOCASE', (title,)).fetchone()
+            need(not clash or clash['id'] == rid, 'A reply with that title exists')
+            if rid is None:
+                need(c.execute('SELECT count(*) FROM replies').fetchone()[0] < MAX_REPLIES, 'Up to %d canned replies' % MAX_REPLIES)
+                rid = c.execute('INSERT INTO replies(title, text, updated, actor) VALUES(?,?,?,?)', (title, body, now, actor)).lastrowid
+            else:
+                need(type(rid) is int and c.execute('UPDATE replies SET title=?, text=?, updated=?, actor=? WHERE id=?',
+                                                    (title, body, now, actor, rid)).rowcount, 'Unknown reply')
+            return {'id': rid}
+        if action == 'reply_delete':
+            need(type(d.get('id')) is int and c.execute('DELETE FROM replies WHERE id=?', (d['id'],)).rowcount, 'Unknown reply')
             return {'ok': True}
         if action == 'settings_save':
             cur = d.get('currency', 'USD')

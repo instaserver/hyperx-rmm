@@ -28,6 +28,21 @@ and time, and read the history of every change. Each entry has a date (the day t
 *Billable* tick and a note. The **+15m**, **+30m** and **+1h** buttons add to the minutes. You can delete your own
 entries; an Administrator can delete anyone's.
 
+### Canned replies
+
+At the bottom of **SLA plans and rates**, **Canned replies** keeps up to 200 short texts with a title, such as "Reboot needed" or
+"Waiting for the vendor". In a ticket, pick one under **Canned reply** above the note box and it is put into the
+note, where you can change it before saving. Adding, changing and deleting canned replies needs the Settings
+permission; everyone who works tickets can use them.
+
+### Merging a duplicate
+
+When two tickets describe the same problem, open the duplicate and use **Merge into another ticket**. The list shows
+the other open tickets of the same client. Merging moves every note, time entry and client reply to the chosen
+ticket, adds the duplicate's description there as a note, and closes the duplicate with *Merged into #N*. A ticket
+shared in the portal keeps being shared. Both tickets record the merge in their history, and you need access to
+both tickets.
+
 ### The client portal
 
 Tick **Share with the client (portal)** on a note and the people at the client read it in the
