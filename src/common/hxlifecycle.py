@@ -16,7 +16,7 @@ Hardware age counts from the purchase date. Without one it is estimated from the
 that agents report in their inventory; a firmware update moves that date forward, so the estimate is a lower bound
 ("at least"). A device is due for refresh when its age reaches the lifespan of its class.
 
-The dashboard shows everything under Protection > Asset lifecycle and on the device page (Lifecycle tab).
+The dashboard shows everything under Devices › Asset lifecycle and on the device page (Lifecycle tab).
 Administrators and roles with the "Device groups and docs" permission change it; the settings need the "Settings"
 permission. Read-only users see everything. Nothing here changes a device.
 
@@ -620,7 +620,7 @@ def warranties_report(scope, start, end, tz, now):
                   ('No warranty recorded', str(lu), 'warning' if lu else None), ('Licenses', str(len(lics))),
                   ('Licenses expired', str(le), 'critical' if le else None), ('Licenses ending soon', str(lx), 'warning' if lx else None),
                   ('Over-allocated', str(over), 'warning' if over else None)]
-    s['notes'].append(f"Expiring means ending within {cfg['warn_days']} days (Protection > Asset lifecycle > Settings). "
+    s['notes'].append(f"Expiring means ending within {cfg['warn_days']} days (Devices › Asset lifecycle > Settings). "
                       'Warranty dates are entered on the Lifecycle tab of each device.')
     if scope.names is not None:
         s['notes'].append('Licenses are included when at least one of their assigned devices is in this report.')

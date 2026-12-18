@@ -27,7 +27,7 @@ let V=null,vBusy=false,shown=150;
 function vState(){const s=$('vx-state');if(!V){s.textContent='Waiting for the collector';s.className='tag';return;}
  if(V.waiting){s.textContent='Waiting for the first run';s.className='tag';return;}
  if(!V.enabled){s.textContent='Off';s.className='tag';return;}
- const bad=Object.values(V.feeds||{}).filter(f=>!f.ok).length;s.textContent=(bad?bad+' feed'+(bad>1?'s':'')+' failed · ':'')+'Checked '+when(V.sampled)+(V.offline?(V.bundle?' · offline, bundle of '+day(V.bundle.created):' · offline, no bundle imported'):'');s.className='tag'+(bad?' vx-tag-warn':'');}
+ const bad=Object.values(V.feeds||{}).filter(f=>!f.ok).length,stale=Object.values(V.feeds||{}).filter(f=>f.stale).length;s.textContent=(stale?stale+' feed'+(stale>1?'s':'')+' out of date · ':bad?bad+' feed'+(bad>1?'s':'')+' failed · ':'')+'Checked '+when(V.sampled)+(V.offline?(V.bundle?' · offline, bundle of '+day(V.bundle.created):' · offline, no bundle imported'):'');s.className='tag'+(bad?' vx-tag-warn':'');}
 function vOff(){const box=$('vx-body');box.replaceChildren();const c=n('div','panel vx-off');
  add(c,n('h2','',V&&V.waiting?'Waiting for the first run':'Vulnerability Intelligence is off'),
   n('p','',V&&V.waiting?'The collector runs every 15 minutes. Software inventory arrives from each agent after its next patch scan (every 6 hours).':'Turn it on under Integrations > Vulnerability feeds. HyperX RMM then downloads public vulnerability feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS) and compares them with the software your agents report. Device names and package lists never leave this server.'));
@@ -86,7 +86,7 @@ function vRender(){vState();const box=$('vx-body');if(!V||V.waiting||!V.enabled)
   kpi('Known exploited',s.kev??0,'CISA KEV or Microsoft',s.kev?'critical':'healthy'),kpi('Devices affected',s.hosts_affected??0,(s.hosts_high_risk?s.hosts_high_risk+' at high risk, ':'')+(s.cves??0)+' CVEs, '+(s.findings??0)+' findings',s.hosts_high_risk?'warning':null),
   kpi('Overdue',s.overdue??0,'Past the fix-by target'+(V.settings&&V.settings.sla?' ('+V.settings.sla.critical+' days for critical)':''),s.overdue?'critical':'healthy'),
   kpi('Waiting for a vendor fix',s.no_fix??0,'Listed, alerts only if exploited'),kpi('Accepted risk',s.accepted??0,'Findings an administrator accepted until a date'),kpi('Resolved in 30 days',s.resolved_30d??0,s.mttr_days!=null?'Mean time to fix '+s.mttr_days+' days':'Closed by the next inventory scan'));
- const feeds=$('vx-feeds');feeds.replaceChildren();for(const [k,f] of Object.entries(V.feeds||{}))feeds.append(n('span','vx-pill '+(f.ok?'vx-ok':'vx-bad'),k+(f.ok?'':' failed')+(f.error?': '+f.error:'')));
+ const feeds=$('vx-feeds');feeds.replaceChildren();for(const [k,f] of Object.entries(V.feeds||{})){const p=n('span','vx-pill '+(f.ok?'vx-ok':'vx-bad'),k+(f.ok?'':f.stale?' not updated for a day':' failed')+(f.error?': '+f.error:''));p.title=f.last_ok?'Last good read '+when(f.last_ok):'Never read';feeds.append(p);}
  const hosts=new Set();for(const c of V.cves||[])for(const h of c.hosts)hosts.add(h.host);const sel=$('vx-host'),cur=sel.value;sel.replaceChildren(add(n('option','','All devices'),));sel.firstChild.value='';
  for(const h of [...hosts].sort()){const o=n('option','',h);o.value=h;sel.append(o);}sel.value=hosts.has(cur)?cur:'';
  risk();list();const cov=Object.entries(V.coverage||{}).filter(([,v])=>!/^(OSV|MSRC|Synology advisories:) /.test(v));

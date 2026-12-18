@@ -76,6 +76,14 @@ Alpine.
 - Devices whose operating system no feed covers yet (for example Arch Linux) are listed under *Devices not checked*,
   with the reason.
 
+### When a feed stops updating
+
+Each feed's last good read is kept across checks and shown under **Integrations › Vulnerability feeds** and as a
+tooltip on the feed pills of **Security › Vulnerabilities**. A feed that has not read successfully for a day is marked
+out of date, and one warning goes to the notification channels naming the feed, its error and its last good read. No
+more warnings follow until the feed has read again. Until then, new CVEs from that feed are not found and fixed ones are
+not closed.
+
 ## Container images on Docker hosts
 
 With **Container images on Docker hosts** on (step 2 of the wizard, on by default) and at least one host under

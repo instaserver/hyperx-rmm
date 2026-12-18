@@ -898,8 +898,8 @@ def notify(con, rows, cfg, now, send=None):
         lines.append('%s [%s] %s' % (c['cve'], c['level'].upper(), '; '.join(c['why'])))
         lines.append('  %s on %s' % (c['package'], ', '.join(sorted(set(hs))[:10]) + (' and more' if len(set(hs)) > 10 else '')))
         lines.append('  Proposed fix: ' + c['fix']['text'])
-    if len(by) > 25: lines.append('... and %d more. See Protection > Vulnerabilities.' % (len(by) - 25))
-    lines += ['', 'Nothing has been changed on any device. Review and approve fixes in HyperX RMM under Protection > Vulnerabilities and Patch management.']
+    if len(by) > 25: lines.append('... and %d more. See Security › Vulnerabilities.' % (len(by) - 25))
+    lines += ['', 'Nothing has been changed on any device. Review and approve fixes in HyperX RMM under Security › Vulnerabilities and Patch management.']
     if send is None:
         import hxnotify
         send = hxnotify.send
@@ -932,6 +932,38 @@ def webhooks(con, rows, now, emit=None):
         log('Finding webhooks not queued:', type(e).__name__)
 
 
+FEED_STALE = 86400   # a feed with no successful read for a day is stale
+
+
+def feed_health(status, previous, now, send=None):
+    """HX VULN FEEDS 1.1: carry each feed's last successful read across runs, mark a feed stale after a day without
+    one, and send one warning when a feed becomes stale (and nothing more until it has read again). Changes status in
+    place; returns the notification outcome or None."""
+    prev = (previous or {}).get('feeds') or {}
+    newly = []
+    for name, st in status.items():
+        old = prev.get(name) or {}
+        ok = bool(st.get('ok'))
+        st['last_ok'] = now if ok else old.get('last_ok')
+        st['first_failed'] = None if ok else (old.get('first_failed') if old and not old.get('ok') and old.get('first_failed') else now)
+        st['stale'] = not ok and now - (st['last_ok'] or st['first_failed']) >= FEED_STALE
+        st['stale_notified'] = bool(st['stale'] and old.get('stale_notified'))
+        if st['stale'] and not st['stale_notified']:
+            newly.append(name); st['stale_notified'] = True
+    if not newly:
+        return None
+    lines = ['%s: %s, last good read %s' % (n, status[n].get('error') or 'failed',
+             time.strftime('%Y-%m-%d %H:%M', time.localtime(status[n]['last_ok'])) if status[n]['last_ok'] else 'never') for n in sorted(newly)]
+    lines += ['', 'Findings from these feeds are not current: new CVEs are not found and fixed ones are not closed. Check the '
+              "server's internet access, or the feed under Integrations › Vulnerability feeds."]
+    if send is None:
+        import hxnotify
+        send = hxnotify.send
+    try: return send('HyperX RMM: %d vulnerability feed%s not updated for a day' % (len(newly), '' if len(newly) == 1 else 's'),
+                     '\n'.join(lines), severity='warning')
+    except Exception as e: return 'failed: ' + type(e).__name__
+
+
 def overdue_reminder(data, cfg, now, send=None, path=None):
     """At most once a day: one message listing findings past their fix-by date, so they do not go quiet after the first alert."""
     if cfg['notify'] == 'off': return None
@@ -945,7 +977,7 @@ def overdue_reminder(data, cfg, now, send=None, path=None):
     hosts = sorted({h['host'] for _, h in late})
     subject = 'HyperX RMM: %d vulnerabilit%s past the fix-by date on %d device%s' % (len(late), 'y' if len(late) == 1 else 'ies', len(hosts), '' if len(hosts) == 1 else 's')
     lines = ['%s [%s] %s on %s: due %s. %s' % (c['cve'], c['level'].upper(), h['package'], h['host'], time.strftime('%Y-%m-%d', time.localtime(h['due'])), h['fix']['text']) for c, h in late[:30]]
-    if len(late) > 30: lines.append('... and %d more. See Protection > Vulnerabilities (Status: Overdue).' % (len(late) - 30))
+    if len(late) > 30: lines.append('... and %d more. See Security › Vulnerabilities (Status: Overdue).' % (len(late) - 30))
     lines += ['', 'Nothing has been changed on any device. Approve the fixes in Patch management, or record an accepted risk with a reason and an end date.']
     if send is None:
         import hxnotify
@@ -1137,6 +1169,9 @@ def run(now=None, force_images=False):
         nas = synology_systems() if cfg['feeds']['synology'] else {}
         scopes = set()
         results, coverage, status, kev, epss = run_match(cfg, hosts, now, scopes, images, nas)
+        try: previous = json.loads((FEEDS / 'status.json').read_text())
+        except (OSError, ValueError): previous = {}
+        stale = feed_health(status, previous, now)
         con = vuln_db(); record(con, results, scopes, now)
         import hxbundle
         data = snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, images=images, nas=nas or None,
@@ -1146,6 +1181,7 @@ def run(now=None, force_images=False):
         try: reminder = overdue_reminder(data, cfg, now)
         except Exception as e: reminder = 'failed: ' + str(e)[:200]
         if reminder: outcome = (outcome + '; ' if outcome else '') + 'overdue reminder: ' + str(reminder)
+        if stale: outcome = (outcome + '; ' if outcome else '') + 'stale feeds: ' + str(stale)
         con.close()
         atomic(FEEDS / 'status.json', json.dumps(dict(checked=now, feeds=status, notified=outcome, offline=cfg['offline'])), 0o600)
         s = data['summary']

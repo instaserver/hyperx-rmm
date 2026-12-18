@@ -1,5 +1,5 @@
 """HX ENDPOINT SECURITY 1.0.0: antivirus actions and disk encryption recovery keys, on the device page's Security tab
-(the "Antivirus & encryption" card) and on Protection > Recovery keys.
+(the "Antivirus & encryption" card) and on Security › Recovery keys.
 
 Lives in the Remote broker (hxremote-native) next to Remote tools and uses the same two already-authorised paths to the
 device, with the same runner, so agents need no update:

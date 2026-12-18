@@ -1,4 +1,4 @@
-/* HX ENDPOINT SECURITY 1.0.0: Antivirus & encryption card (device Security tab) and Protection > Recovery keys. */
+/* HX ENDPOINT SECURITY 1.0.0: Antivirus & encryption card (device Security tab) and Security › Recovery keys. */
 .es-card .hd-panel-head{align-items:flex-start}
 .es-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
 .es-msg{font-size:12px;color:#70e0b4;font-weight:600;max-width:420px;text-align:right;overflow-wrap:anywhere}.es-msg.es-bad,.es-bad{color:#ff9aa8}

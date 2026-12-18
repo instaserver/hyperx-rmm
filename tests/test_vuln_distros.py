@@ -77,3 +77,39 @@ class DevicePage(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FeedHealth(unittest.TestCase):
+    def run_once(self, status, previous, now):
+        sent = []
+        out = H.feed_health(status, previous, now, send=lambda s, b, severity=None: sent.append((s, b, severity)) or 'sent')
+        return out, sent, {'feeds': status}
+
+    def test_stale_after_a_day_and_warned_once(self):
+        t = 1.8e9
+        _, sent, prev = self.run_once({'osv': {'ok': True}, 'kev': {'ok': True}}, {}, t)
+        self.assertEqual(prev['feeds']['osv']['last_ok'], t)
+        self.assertEqual(sent, [])
+        _, sent, prev = self.run_once({'osv': {'ok': False, 'error': 'URLError: timed out'}, 'kev': {'ok': True}}, prev, t + 3600)
+        self.assertEqual((prev['feeds']['osv']['last_ok'], prev['feeds']['osv']['stale']), (t, False))
+        self.assertEqual(sent, [])
+        out, sent, prev = self.run_once({'osv': {'ok': False, 'error': 'URLError: timed out'}, 'kev': {'ok': True}}, prev, t + 86400)
+        self.assertTrue(prev['feeds']['osv']['stale'])
+        self.assertFalse(prev['feeds']['kev']['stale'])
+        self.assertEqual(out, 'sent')
+        self.assertEqual(len(sent), 1)
+        self.assertIn('osv', sent[0][1])
+        self.assertEqual(sent[0][2], 'warning')
+        _, sent, prev = self.run_once({'osv': {'ok': False}, 'kev': {'ok': True}}, prev, t + 90000)
+        self.assertEqual(sent, [])                                       # once per stale spell
+        _, sent, prev = self.run_once({'osv': {'ok': True}, 'kev': {'ok': True}}, prev, t + 95000)
+        self.assertFalse(prev['feeds']['osv']['stale'])
+        _, sent, prev = self.run_once({'osv': {'ok': False}, 'kev': {'ok': True}}, prev, t + 96000)
+        self.assertEqual((prev['feeds']['osv']['first_failed'], prev['feeds']['osv']['stale']), (t + 96000, False))
+
+    def test_never_read_counts_from_the_first_failure(self):
+        t = 1.8e9
+        _, _, prev = self.run_once({'epss': {'ok': False}}, {}, t)
+        _, sent, prev = self.run_once({'epss': {'ok': False}}, prev, t + 86400)
+        self.assertTrue(prev['feeds']['epss']['stale'])
+        self.assertIn('last good read never', sent[0][1])
