@@ -39,7 +39,7 @@ function render(d){renderCompliance(d.compliance);const ss=d.servers||[],p=d.clu
  fill('cluster-cards',[kpi('Cluster quorum',p.quorum,'Voting state',signal(p.quorum)),kpi('Cluster nodes',p.nodes,'Online nodes',signal(p.state)),kpi('High availability',p.ha,'Manager and resources',signal(p.ha)),kpi('ZFS pools',p.zfs,'Physical pool health',signal(p.zfs))]);
  $('rep-counts').textContent=repKnown?`${counts.healthy||0} current · ${counts.replicating||0} syncing · ${counts.warning||0} warning · ${counts.critical||0} critical · ${counts.unconfigured||0} not configured`:'';
  $('replication').replaceChildren(table(['VM / CT','Health','Source → target','Schedule','Expected','Last successful sync','Age'],(d.replication||[]).map(j=>{const old=j.last_sync?Math.max(0,Math.floor((Date.now()/1000-j.last_sync)/60)):null,A=window.hxAlerts;return [A?A.vmCell(j):j.name,flag(j.level,j.status==='—'?statusNames[norm(j.level)]:j.status),`${j.source} → ${j.target}`,j.schedule,A?A.expectedCell(j):'—',j.last_sync?fmtTime(j.last_sync):j.last_sync_label,old===null?'—':old<1?'<1 min':old<60?`${old} min`:`${Math.floor(old/60)}h ${old%60}m`];})));
- $('ha').replaceChildren(table(['Resource','Reported state'],(d.ha||[]).map(r=>[r.name,r.label])));
+ $('ha-resources').replaceChildren(table(['Resource','Reported state'],(d.ha||[]).map(r=>[r.name,r.label])));
  fill('server-grid',ss.map(server));fill('storage-grid',st.map(gauge));fill('storage-preview',st.slice(0,6).map(gauge));$('storage-time').textContent=st.length?'Sampled '+fmtTime(d.storage_epoch):'No verified storage sample';
  $('pom-time').textContent=m.name?m.name:'';fill('pom-grid',[service('Repository health',[['Current',m.current],['State',m.state]],signal(m.state)),service('Synchronization',[['Status',m.sync],['Repository / log mention',m.repository],['Elapsed',m.elapsed]],signal(m.sync)),service('Schedule & progress',[['Last success',m.last],['Next job',m.next],['Published',m.published],['Host receive rate',m.rx],['Activity',m.activity]],signal(m.state))]);
  fill('events-preview',(d.events||[]).slice(0,5).map(event));fill('event-list',(d.events||[]).map(event));renderLinks();updateSelectors(d);if(location.hash==='#history'&&Date.now()-lastChart>60000)loadChart();
@@ -607,7 +607,7 @@ function apply(nav=false){
 }
 // Re-apply after every re-render of the boxes the page fills (the dashboard refreshes every few seconds).
 let queued=false;const later=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;apply(false);});};
-for(const id of ['kpis','compliance-preview','compliance-kpis','compute-preview','hx-host-grid','server-grid','services-preview','cluster-cards','storage-preview','storage-grid','events-preview','cert-table','backup-table','backup-failures','windows-patches','linux-patches','replication','ha','sn-kpis','sn-incidents','af-kpis','hd-kpis','history-name','history-metric'])
+for(const id of ['kpis','compliance-preview','compliance-kpis','compute-preview','hx-host-grid','server-grid','services-preview','cluster-cards','storage-preview','storage-grid','events-preview','cert-table','backup-table','backup-failures','windows-patches','linux-patches','replication','ha-resources','sn-kpis','sn-incidents','af-kpis','hd-kpis','history-name','history-metric'])
  {const n=get(id);if(n)new MutationObserver(later).observe(n,{childList:true,subtree:!/^history-/.test(id)});}
 // Filter controls changed by hand update the URL.
 const bind=(id,key,ev='change',when=()=>true)=>get(id)?.addEventListener(ev,e=>{if(!quiet&&when())setParam(key,e.target.value.trim());});
