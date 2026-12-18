@@ -45,7 +45,7 @@ The server needs outbound HTTPS to the addresses below.
 
 | Feed | Address | Used for | Refreshed |
 | --- | --- | --- | --- |
-| [OSV.dev](https://osv.dev) | `osv-vulnerabilities.storage.googleapis.com` | Debian, Ubuntu, Rocky Linux and AlmaLinux advisories with the fixed package version per release (about 90 MB for Debian, 150 MB per Ubuntu release) | Every 6 hours, only when changed |
+| [OSV.dev](https://osv.dev) | `osv-vulnerabilities.storage.googleapis.com` | Debian, Ubuntu, Red Hat Enterprise Linux, Rocky Linux, AlmaLinux, SUSE Linux Enterprise and openSUSE advisories with the fixed package version per release (about 90 MB for Debian, 150 MB per Ubuntu release, 30 MB for Red Hat, 80 MB for SUSE and openSUSE together) | Every 6 hours, only when changed |
 | [Microsoft Security Response Center](https://msrc.microsoft.com/update-guide) | `api.msrc.microsoft.com` | The monthly security update documents (CVRF): CVE, product, fixed build and KB | Every 12 hours |
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | `www.cisa.gov`, fallback `raw.githubusercontent.com/cisagov/kev-data` | CVEs known to be exploited, with CISA's due date | Every 3 hours |
 | [FIRST EPSS](https://www.first.org/epss/) | `epss.empiricalsecurity.com` | Probability that a CVE is exploited in the next 30 days | Every 12 hours |

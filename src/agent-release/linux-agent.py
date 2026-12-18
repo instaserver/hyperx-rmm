@@ -463,8 +463,8 @@ def patch():
     r=dict(mode='patch',ok=False)
     pm=patch_manager()
     if not pm:
-        # Gentoo (Portage) and other distributions: health, inventory and scripts only.
-        try:patch_record([],False,'Operating system updates are managed for APT, DNF, Zypper and pacman distributions; this device has none of them')
+        # Distributions without a supported package manager: health, inventory and scripts only.
+        try:patch_record([],False,'Operating system updates are managed for APT, DNF, Zypper, pacman and Portage distributions; this device has none of them')
         except Exception:pass
         return r
     try:
@@ -508,6 +508,24 @@ def inventory_packages():
             m=re.match(r'(.+)-[^-]+-[^-]+\.src\.rpm$',src)
             rows.append([n,v,a,m.group(1),''] if m and m.group(1)!=n else [n,v,a])
         return 'rpm',rows[:INVENTORY_MAX]
+    # HX INVENTORY 1.1: pacman (Arch, Manjaro) and Portage (Gentoo), read without changing anything.
+    pacman=ptool('pacman')
+    if pacman:
+        raw=subprocess.run([pacman,'-Q'],capture_output=True,text=True,timeout=60,env=ENV).stdout
+        for line in raw.splitlines():
+            f=line.split()
+            if len(f)==2:rows.append([inv_text(f[0],120),inv_text(f[1],120),''])
+        return 'pacman',[r for r in rows if r[0] and r[1]][:INVENTORY_MAX]
+    vdb=pathlib.Path('/var/db/pkg')
+    if ptool('emerge') and vdb.is_dir():
+        for cat in sorted(vdb.iterdir()):
+            if not cat.is_dir() or cat.name.startswith('.'):continue
+            for pk in sorted(cat.iterdir()):
+                m=re.fullmatch(PORTAGE_PF,pk.name)
+                if not m or not pk.is_dir():continue
+                arch=safe(lambda:(pk/'KEYWORDS').read_text(errors='replace').split()[0].lstrip('~'),'') if (pk/'KEYWORDS').is_file() else ''
+                rows.append([inv_text(cat.name+'/'+m[1],120),inv_text(m[2],120),inv_text(arch or '',40)])
+        return 'portage',rows[:INVENTORY_MAX]
     return 'none',rows
 def inventory_hardware():
     import re
@@ -965,7 +983,9 @@ PATCH_REBOOT_RE=r'patch_reboot:([0-9a-f]{32})'
 PATCH_LIFECYCLE_HOST=r'(?!)'
 PATCH_REBOOT_PKG=(r'^(?:linux-(?:image|modules)|proxmox-kernel|pve-kernel|libc6$|systemd$|dbus$|libssl|openssl$|intel-microcode|amd64-microcode|'
                   r'kernel(?:-core|-default|-modules(?:-core)?)?$|glibc$|openssl-libs$|libopenssl|dbus-1$|dbus-broker$|microcode_ctl$|ucode-(?:intel|amd)$|'
-                  r'linux(?:-lts|-zen|-hardened)?$|(?:intel|amd)-ucode$|linux-firmware$)')
+                  r'linux(?:-lts|-zen|-hardened)?$|(?:intel|amd)-ucode$|linux-firmware$|'
+                  r'sys-kernel/(?:gentoo-kernel(?:-bin)?|gentoo-sources|vanilla-kernel|linux-firmware)$|sys-libs/glibc$|sys-apps/systemd$|sys-apps/dbus$|'
+                  r'dev-libs/openssl$|sys-firmware/intel-microcode$)')
 PATCH_LINE=r'([a-z0-9][a-z0-9+.-]*)/(\S+) (\S+) (\S+) \[upgradable from: (\S+)\]'
 def patch_id(name,version):
     import hashlib
@@ -1063,14 +1083,14 @@ def patch_ge(a,b):return subprocess.run(['/usr/bin/dpkg','--compare-versions',a,
 # only reads; an install names exact versions, is simulated first, and is refused when it would remove a package.
 # pacman: Arch does not support partial upgrades, so the scan uses its own copy of the sync databases (as checkupdates
 # does) and an install must cover every pending update of that scan; it then upgrades to exactly those versions.
-PATCH_TOOL={'apt':'APT','dnf':'DNF','zypper':'Zypper','pacman':'pacman'}
+PATCH_TOOL={'apt':'APT','dnf':'DNF','zypper':'Zypper','pacman':'pacman','portage':'Portage'}
 PATCH_PKG=r'[A-Za-z0-9_+][A-Za-z0-9._+-]{0,127}'
 PATCH_EVR=r'(?:[0-9]{1,10}:)?[A-Za-z0-9._+~^]{1,64}(?:-[A-Za-z0-9._+~^]{1,64})?'
 PATCH_ARCH=r'(?:x86_64|aarch64|noarch|i[3-6]86|ppc64le|s390x|armv7hl|armv7h|riscv64|any)'
 PATCH_SEC_CMDS=(('updateinfo','list','--updates','--security'),('advisory','list','--updates','--security'))
 def pacman_db():return BASE/'pacman-db'
 def patch_manager():
-    for pm,tool in (('apt','apt-get'),('dnf','dnf'),('zypper','zypper'),('pacman','pacman')):
+    for pm,tool in (('apt','apt-get'),('dnf','dnf'),('zypper','zypper'),('pacman','pacman'),('portage','emerge')):
         if ptool(tool):return pm
     return None
 def patch_tool_run(args,timeout,ok=(0,)):
@@ -1235,11 +1255,57 @@ def pacman_scan(refresh):
         try:sec=set(patch_tool_run(['/usr/bin/arch-audit','--upgradable','--format','%n'],120,(0,1)).split())
         except Exception:pass
     return pacman_upgrades(text,sec)
+# HX OS PATCHING 2.1: Gentoo (Portage). The scan asks emerge what an update of @world would do (--pretend changes
+# nothing) and lists each package it would upgrade with the exact new version; security comes from glsa-check. An
+# install emerges exactly the approved versions (=category/package-version, --oneshot so @world is not changed), is
+# simulated first, and is refused when it would uninstall or block a package. Gentoo builds from source, so an install
+# may take hours: the time limit is longer than on binary distributions.
+PORTAGE_PF=r'([A-Za-z0-9_+][A-Za-z0-9_+-]*?)-([0-9][0-9.]*[a-z]?(?:_(?:alpha|beta|pre|rc|p)[0-9]*)*(?:-r[0-9]+)?)'
+PORTAGE_CPV=r'([A-Za-z0-9_+][A-Za-z0-9_+.-]{0,63}/[A-Za-z0-9_+][A-Za-z0-9_+-]{0,95}?)-([0-9][0-9.]*[a-z]?(?:_(?:alpha|beta|pre|rc|p)[0-9]*)*(?:-r[0-9]+)?)'
+PORTAGE_ATOM=r'[A-Za-z0-9_+][A-Za-z0-9_+.-]{0,63}/[A-Za-z0-9_+][A-Za-z0-9_+-]{0,95}'
+PORTAGE_VER=r'[0-9][0-9.]*[a-z]?(?:_(?:alpha|beta|pre|rc|p)[0-9]*)*(?:-r[0-9]+)?'
+PORTAGE_TIMEOUT=5*3600+1800   # under Patch Center's 6-hour run limit
+def portage_env():return {**ENV,'NOCOLOR':'true'}
+def portage_plan(text):
+    """emerge --pretend output -> ([(atom, new, old or '', flags)], problems): what it would merge, and anything it would
+    uninstall or that blocks the merge."""
+    import re
+    out=[];bad=[]
+    for line in text.splitlines():
+        line=line.strip()
+        m=re.match(r'\[(ebuild|binary)\s+([A-Za-z~#*% ]{1,12})\]\s+'+PORTAGE_CPV+r'(?:::\S+)?(?:\s+\[([^\]]{1,80})\])?',line)
+        if m:
+            old=(m[5] or '').split('::')[0]
+            out.append((m[3],m[4],old if re.fullmatch(PORTAGE_VER,old) else '',m[2]))
+            continue
+        if re.match(r'\[(?:uninstall|blocks\s+B)',line):bad.append(line[:120])
+    return out,bad
+def portage_security():
+    """Packages (category/name) that an applicable GLSA names (glsa-check, from app-portage/gentoolkit), when installed."""
+    import re
+    g=ptool('glsa-check')
+    if not g:return set()
+    p=subprocess.run([g,'--list','affected','--nocolor'],capture_output=True,text=True,timeout=600,env=portage_env(),stdin=subprocess.DEVNULL)
+    atoms=set()
+    for grp in re.findall(r'\(\s*([^()]*?)\s*\)\s*$',p.stdout,re.M):atoms.update(a for a in grp.split() if re.fullmatch(PORTAGE_ATOM,a))
+    return atoms
+def portage_scan(refresh):
+    em=ptool('emerge')
+    if refresh:
+        sync=ptool('emaint')
+        patch_tool_run([sync,'sync','--auto'] if sync else [em,'--sync','--quiet'],1800)
+    p=subprocess.run([em,'--pretend','--update','--deep','--newuse','--with-bdeps=y','--quiet','--color=n','--nospinner','@world'],
+                     capture_output=True,text=True,timeout=1800,env=portage_env(),stdin=subprocess.DEVNULL)
+    plan,bad=portage_plan(p.stdout)
+    if p.returncode!=0 and not plan:raise RuntimeError(((p.stderr or p.stdout).strip().splitlines() or ['emerge exit '+str(p.returncode)])[-1][:200])
+    sec=portage_security()
+    rows=[patch_row('portage',a,new,old,'','gentoo',a in sec) for a,new,old,flags in plan if old and 'U' in flags]
+    return rows
 def apt_scan(refresh):
     if refresh:subprocess.run(['apt-get','-o','APT::Update::Error-Mode=any','-o','Acquire::Retries=1','update'],env=ENV,timeout=900,check=True,stdout=subprocess.DEVNULL)
     return patch_rows([x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x])
 def patch_scan(pm,refresh=False):
-    rows={'apt':apt_scan,'dnf':dnf_scan,'zypper':zypper_scan,'pacman':pacman_scan}[pm](refresh)
+    rows={'apt':apt_scan,'dnf':dnf_scan,'zypper':zypper_scan,'pacman':pacman_scan,'portage':portage_scan}[pm](refresh)
     rows.sort(key=lambda x:(x['c']!='Security Updates',x['name'],x.get('arch') or ''))
     return rows
 def patch_have(x):
@@ -1248,6 +1314,13 @@ def patch_have(x):
     if pm=='apt':
         cur=patch_installed(x['name'])
         return None if cur is None else patch_ge(cur,x['version'])
+    if pm=='portage':
+        q=ptool('portageq')
+        if not q:return None
+        p=subprocess.run([q,'has_version','/','>='+x['name']+'-'+x['version']],capture_output=True,text=True,timeout=60,env=ENV)
+        if p.returncode==0:return True
+        p=subprocess.run([q,'has_version','/',x['name']],capture_output=True,text=True,timeout=60,env=ENV)
+        return False if p.returncode==0 else None
     if pm in ('dnf','zypper'):
         p=subprocess.run(['/usr/bin/rpm','-q','--qf','%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n',x['name']+('.'+x['arch'] if x.get('arch') else '')],capture_output=True,text=True,timeout=20,env=ENV)
         have=[v[2:] if v.startswith('0:') else v for v in p.stdout.split()] if p.returncode==0 else []
@@ -1290,6 +1363,20 @@ def patch_os_install(pm,todo,st):
             st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
             p=subprocess.run(['/usr/bin/apt-get','-y','-q','install','--only-upgrade','--no-install-recommends',*opts,*spec],capture_output=True,text=True,timeout=5400,env=env)
             if p.returncode!=0:st['error']='apt-get exit '+str(p.returncode)+': '+last(p)
+        return
+    if pm=='portage':
+        for x in todo:
+            if not re.fullmatch(PORTAGE_ATOM,x.get('name') or '') or not re.fullmatch(PORTAGE_VER,x.get('version') or ''):st['error']='Refused: invalid inventory row';return
+        em=ptool('emerge');spec=['='+x['name']+'-'+x['version'] for x in todo]
+        base=[em,'--oneshot','--color=n','--nospinner']
+        sim=subprocess.run(base+['--pretend','--quiet',*spec],capture_output=True,text=True,timeout=1800,env=portage_env(),stdin=subprocess.DEVNULL)
+        plan,bad=portage_plan(sim.stdout)
+        if sim.returncode!=0 or not plan:st['error']='Portage could not plan the update (a version may no longer be available; scan again): '+last(sim);return
+        if bad:st['error']='Refused: the update would uninstall or block '+'; '.join(bad[:4]);return
+        st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
+        p=subprocess.run(base+['--quiet-build=y',*spec],capture_output=True,text=True,timeout=PORTAGE_TIMEOUT,env=portage_env(),stdin=subprocess.DEVNULL)
+        if p.returncode!=0:st['error']='emerge exit '+str(p.returncode)+': '+last(p)
+        if any(re.match(PATCH_REBOOT_PKG,a) for a,_,_,_ in plan):patch_mark_reboot()
         return
     for x in todo:
         if not re.fullmatch(PATCH_PKG,x.get('name') or '') or not re.fullmatch(PATCH_EVR,x.get('version') or '') or (x.get('arch') and not re.fullmatch(PATCH_ARCH,x['arch'])) or \

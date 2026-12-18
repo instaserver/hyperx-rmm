@@ -303,7 +303,42 @@ def ecosystem(h):
     if h['manager'] == 'rpm' and ident == 'rocky' and major.isdigit(): return 'Rocky Linux:' + major, 'rpm'
     if h['manager'] == 'rpm' and ident == 'almalinux' and major.isdigit(): return 'AlmaLinux:' + major, 'rpm'
     if h['manager'] == 'apk' and ident == 'alpine' and re.fullmatch(r'\d+\.\d+(?:\.\d+)?', ver): return 'Alpine:v' + '.'.join(ver.split('.')[:2]), 'apk'
+    # HX VULNERABILITY COVERAGE 1.1: Red Hat Enterprise Linux, SUSE Linux Enterprise and openSUSE through OSV.dev. RHEL
+    # and SLE publish one ecosystem per repository or module; the family key below collects them (eco_family).
+    if h['manager'] == 'rpm' and ident == 'rhel' and major.isdigit(): return 'Red Hat:enterprise_linux:' + major, 'rpm'
+    if h['manager'] == 'rpm' and ident == 'opensuse-leap' and re.fullmatch(r'\d+\.\d+', ver): return 'openSUSE:Leap ' + ver, 'rpm'
+    if h['manager'] == 'rpm' and ident == 'opensuse-tumbleweed': return 'openSUSE:Tumbleweed', 'rpm'
+    m = re.fullmatch(r'(\d+)(?:\.(\d+))?', ver)
+    if h['manager'] == 'rpm' and ident in ('sles', 'sled', 'sles_sap') and m:
+        return 'SUSE:Linux Enterprise ' + m[1] + (' SP' + m[2] if m[2] and m[2] != '0' else ''), 'rpm'
     return None, (os_label(h) + ' is not covered by the distribution feeds yet')
+
+
+def eco_family(key):
+    """The OSV ecosystems a family key stands for, as a regular expression; None for an exact ecosystem."""
+    if key.startswith('Red Hat:enterprise_linux:'):
+        return re.compile(re.escape(key) + r'(?:::[a-z0-9_]+|\.\d+)')
+    m = re.fullmatch(r'SUSE:Linux Enterprise (\d+)( SP\d+)?', key)
+    if m:
+        rel = re.escape(m[1]) + (re.escape(m[2]) if m[2] else r'(?:\.0)?')
+        return re.compile(r'SUSE:Linux Enterprise (?:Server|Desktop|Module for [^:]{1,60}?) ' + rel)
+    return None
+
+
+def eco_key(pkg_eco, want):
+    """The ecosystem (or family key) in want that an OSV record's ecosystem belongs to, or None."""
+    if pkg_eco in want: return pkg_eco
+    for w in want:
+        rx = eco_family(w)
+        if rx and rx.fullmatch(pkg_eco or ''): return w
+    return None
+
+
+def osv_sources(eco):
+    """Every OSV download that holds records of an ecosystem: SUSE publishes SUSE Linux Enterprise and openSUSE records in
+    both the SUSE and the openSUSE download."""
+    if eco.startswith(('SUSE:', 'openSUSE:')): return [('SUSE/all.zip', None), ('openSUSE/all.zip', None)]
+    return [osv_source(eco)]
 
 
 def osv_source(eco):
@@ -355,10 +390,11 @@ def osv_index(con, src, path, ecos, prefixes):
             summary = (d.get('summary') or d.get('details') or '')[:600]
             for a in d.get('affected') or []:
                 pkg = a.get('package') or {}
-                if pkg.get('ecosystem') not in want: continue
+                key = eco_key(pkg.get('ecosystem'), want)
+                if key is None: continue
                 es = a.get('ecosystem_specific') or {}
                 urg = es.get('urgency') or es.get('ubuntu_priority') or ''
-                con.execute('INSERT INTO adv VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (src, pkg['ecosystem'], pkg.get('name', ''), d.get('id', ''), json.dumps(cves),
+                con.execute('INSERT INTO adv VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (src, key, pkg.get('name', ''), d.get('id', ''), json.dumps(cves),
                             json.dumps(_ranges(a)), urg, words or '', vector or '', summary, d.get('published', '')[:10], json.dumps(refs)))
                 n += 1
     con.execute('INSERT OR REPLACE INTO loaded VALUES(?,?,?,?)', (src, mtime, n, time.time())); con.commit()
@@ -380,7 +416,7 @@ def affected(version, ranges, scheme):
 def match_linux(con, h, cfg):
     eco, scheme = ecosystem(h)
     if not eco: return None, scheme
-    found = []; by_source = {}
+    found = []; by_source = {}; seen = set()
     for n, v, a, sn, sv, _ in h['packages']: by_source.setdefault((sn, sv), []).append(n)
     for (sn, sv), binaries in by_source.items():
         for aid, cves, rng, urg, words, vector, summary, published, refs in con.execute(
@@ -389,6 +425,8 @@ def match_linux(con, h, cfg):
             hit, fixed = affected(sv, json.loads(rng), scheme)
             if not hit: continue
             for cve in json.loads(cves) or [aid]:
+                if (cve, sn, aid) in seen: continue   # one advisory listed for several repositories of a family
+                seen.add((cve, sn, aid))
                 found.append(dict(cve=cve, package=sn, binaries=sorted(binaries)[:20], installed=sv, fixed=fixed, source='osv:' + eco, advisory=aid,
                                   confidence='confirmed', urgency=urg, words=words, vector=vector, summary=summary, published=published, refs=json.loads(refs),
                                   scheme=scheme, eol=urg == 'end-of-life'))
@@ -744,14 +782,17 @@ def run_match(cfg, hosts, now, scopes=None, images=None, nas=None):
         con = osv_db(); groups = {}
         for h in linux + [r[3] for r in image_recs]:
             eco, _ = ecosystem(h)
-            if eco: groups.setdefault(osv_source(eco), set()).add(eco)
-        ok_ecos = set()
+            if eco:
+                for src in osv_sources(eco): groups.setdefault(src, set()).add(eco)
+        ok_ecos = set(); failed = set()
         for (src, prefixes), ecos in sorted(groups.items()):
             def load(src=src, prefixes=prefixes, ecos=ecos):
                 path = FEEDS / 'osv' / src.replace('/', '_').replace(':', '_')
                 download(OSV_BUCKET + urllib.parse.quote(src), path, max_age=REFRESH['osv'])
                 return osv_index(con, src, path, ecos, prefixes)
             if feed('osv:' + src.split('/')[0], load) is not None: ok_ecos |= ecos
+            else: failed |= ecos
+        ok_ecos -= failed   # an ecosystem read from two downloads needs both
         for h in linux:
             eco, _ = ecosystem(h)
             if eco and eco not in ok_ecos: coverage[h['host']] = 'Feed for ' + eco + ' unavailable'; continue
@@ -1126,7 +1167,8 @@ def bundle_request(now=None):
                 proxmox=cfg['feeds']['proxmox'], synology=cfg['feeds']['synology'])
 
 
-OSV_ECOSYSTEM = re.compile(r'(?:Debian:\d{1,2}|Ubuntu:\d\d\.\d\d(?::LTS)?|Rocky Linux:\d{1,2}|AlmaLinux:\d{1,2}|Alpine:v\d+\.\d+)')
+OSV_ECOSYSTEM = re.compile(r'(?:Debian:\d{1,2}|Ubuntu:\d\d\.\d\d(?::LTS)?|Rocky Linux:\d{1,2}|AlmaLinux:\d{1,2}|Alpine:v\d+\.\d+|'
+                           r'Red Hat:enterprise_linux:\d{1,2}|openSUSE:Leap \d{1,2}\.\d{1,2}|openSUSE:Tumbleweed|SUSE:Linux Enterprise \d{1,2}(?: SP\d{1,2})?)')
 
 
 def clean_request(d):
@@ -1146,7 +1188,7 @@ def bundle_create(req, out, key, now=None):
     now = now or time.time(); req = clean_request(req)
     stage = pathlib.Path(tempfile.mkdtemp(prefix='hxvuln-bundle-')); old = FEEDS; FEEDS = stage; OFFLINE = False
     try:
-        for src, prefixes in sorted({osv_source(e) for e in req['osv']}):
+        for src, prefixes in sorted({x for e in req['osv'] for x in osv_sources(e)}, key=lambda x: x[0]):
             log('OSV.dev', src); download(OSV_BUCKET + urllib.parse.quote(src), stage / 'osv' / src.replace('/', '_').replace(':', '_'))
         if req['msrc_months']: log('Microsoft security updates,', req['msrc_months'], 'months'); msrc_load(dict(msrc_months=req['msrc_months']))
         if req['kev']: log('CISA KEV'); kev_load()
