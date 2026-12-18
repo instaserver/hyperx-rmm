@@ -310,6 +310,7 @@ for web remote desktop with an RDP session open.
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
 | 🛟 **High availability** | A warm standby restores the nightly self-backup every hour and shows its lag; failover is a human-approved `promote`. Agents carry fallback server addresses, and a Linux agent can relay a remote site over one outbound TLS link ([details](docs/HIGH-AVAILABILITY.md)) |
 | 🧰 **Remote tools** | Files, services, processes, event logs, registry and scheduled tasks on any device, from its page, without opening a session; changes can need four-eyes approval ([details](docs/DEVICE-TOOLS.md)) |
+| 🔒 **Certificate Management** | Its own sidebar section: free certificates from Let's Encrypt, ZeroSSL, Google Trust Services or any ACME CA (DNS-01 with Cloudflare, Route 53, DigitalOcean or acme-dns, or HTTP-01), an internal CA for private names, CSRs for commercial CAs and imports; renewed by itself and installed on nginx, Apache, HAProxy, Postfix, Proxmox, IIS, Remote Desktop and more, with discovery, SSL scans and expiry alerts ([details](docs/SSL-AUTOMATION.md)) |
 | 🦠 **Antivirus and encryption** | Microsoft Defender, ClamAV and Defender for Endpoint scans, signature updates and real-time protection from the device page; BitLocker recovery keys stored automatically and encrypted, FileVault and LUKS keys typed in, every key shown audited ([details](docs/ENDPOINT-SECURITY.md)) |
 | 🙋 **HyperX Help for end users** | A tray app on Windows and a "Request IT help" launcher on Linux: people describe the problem, add a screenshot if they choose, and read your answers; requests land on the Help requests page with notifications, webhooks and optional tickets ([details](docs/HELP.md)) |
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
@@ -354,6 +355,43 @@ Findings feed everything else: alerts on every notification channel, automation 
 tickets and the scheduled vulnerability report (open, overdue, accepted, mean time to fix). See
 [docs/VULNERABILITIES.md](docs/VULNERABILITIES.md), [docs/CONFIG-CHECKS.md](docs/CONFIG-CHECKS.md) and
 [docs/POSTURE.md](docs/POSTURE.md).
+
+## Certificates that renew and install themselves
+
+Certificate Management is a section of its own in the sidebar, next to Patching. It takes a certificate from
+request to every server that uses it, and keeps it there:
+
+- **Issue from anywhere.** Let's Encrypt, ZeroSSL, Google Trust Services, SSL.com or any ACME server, validated by
+  DNS (Cloudflare, Route 53, DigitalOcean, acme-dns, or by hand) for wildcards and servers that are not on the
+  internet, or by HTTP on a managed web server. An internal CA covers short names and IP addresses; CSRs cover
+  commercial EV and OV certificates; existing certificates are imported from PEM or PFX.
+- **Install everywhere, safely.** nginx, Apache, HAProxy, lighttpd, Postfix, Dovecot, Proxmox VE and Cockpit on
+  Linux are tested and reloaded, and the old files come back if the test fails. On Windows, IIS bindings, the
+  Remote Desktop listener, certificate stores and PFX files.
+- **Never miss a renewal.** Renewed 30 days before expiry, retried with backoff, installed again everywhere; alerts
+  and webhooks when something expires, renews, installs or fails.
+- **Find what you did not know about.** Discovery reads the certificates already in use on every device, and SSL
+  scans check host names and ranges for trust, name, TLS versions and ciphers. One click takes a found certificate
+  under management.
+- **Keys stay put.** Private keys are sealed with the vault key, exported only with their own permission and
+  audited before they are shown.
+
+<p align="center">
+  <img src="docs/assets/screenshot-certificates.png" alt="Certificate Management: eight managed certificates from ACME, the internal CA, a CSR and an import, with expiry, renewal and install status" width="100%">
+</p>
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-cert-detail.png" alt="One certificate opened: installed on nginx and IIS, and where it was seen"><br><sub><b>One certificate, every place it lives.</b> Installed on nginx and IIS, seen by discovery and scans.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-cert-discovery.png" alt="Discovery: certificates found on Linux and Windows devices with self-signed and expiring ones flagged"><br><sub><b>Discovery.</b> Certificates in use on every device, unmanaged ones one click from managed.</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-ssl-scans.png" alt="SSL scans of a range and a host name with TLS versions, trust and problems"><br><sub><b>SSL scans.</b> Trust, name, TLS 1.0 to 1.3 and ciphers for names, addresses and ranges.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-cert-setup.png" alt="Setup: an ACME account, a Cloudflare DNS provider and the internal CA"><br><sub><b>Setup.</b> ACME accounts, DNS providers and the internal CA.</sub></td>
+</tr>
+</table>
+
+See [docs/SSL-AUTOMATION.md](docs/SSL-AUTOMATION.md).
 
 <p align="center">
   <img src="docs/assets/hyperx-rmm-clients-ha.png" alt="Many clients. One RMM that stays up: clients and sites, warm standby and agent relays" width="100%">
@@ -689,6 +727,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Proxmox VE and Proxmox Backup Server](docs/PROXMOX.md)
 - [Application directory: editor, icon library and logo licensing](docs/APP-DIRECTORY.md)
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)
+- [Certificate Management: SSL/TLS issuing, renewal, installation, discovery and scans](docs/SSL-AUTOMATION.md)
 - [Use a trusted certificate (Let's Encrypt with HTTP or Cloudflare DNS, or your own)](docs/CERTIFICATES.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)

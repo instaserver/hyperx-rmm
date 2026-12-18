@@ -47,6 +47,11 @@ PERMISSIONS = {
     'security': ('Antivirus and encryption', 'device', 'See live antivirus and disk encryption details of devices and which recovery keys are stored'),
     'security.manage': ('Antivirus and encryption actions', 'device', 'Start antivirus scans, update signatures, turn real-time protection on, remove threats, store and rotate recovery keys'),
     'security.keys': ('Show recovery keys', 'device', 'Reveal stored BitLocker, FileVault and LUKS recovery keys (each one is written to the audit log first)'),
+    # HX SSL AUTOMATION 1.0.0: Certificate Management (src/remote/certificates.py)
+    'certs': ('Certificates', 'server', 'See Certificate Management: managed certificates, expiry, discovered certificates and SSL scans'),
+    'certs.manage': ('Manage certificates', 'server', 'Request, renew, import, revoke certificates; ACME accounts, DNS providers, the internal CA, SSL scans and settings'),
+    'certs.deploy': ('Install certificates', 'device', 'Install certificates on devices (web servers, IIS, Remote Desktop, certificate stores), discover certificates on them and trust the internal CA there'),
+    'certs.keys': ('Export private keys', 'server', 'Download certificates with their private keys (PEM or PFX); each export is written to the audit log first'),
     # HX LOCAL ADMIN PASSWORDS 1.0.0: local administrator password rotation (src/remote/local_admin.py, hxlaps)
     'laps': ('Local admin passwords', 'device', 'See which devices have a managed local administrator password, for which account, and when it changes'),
     'laps.rotate': ('Change local admin passwords', 'device', 'Give a device a new local administrator password now'),
@@ -74,7 +79,7 @@ PERMISSIONS = {
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
 APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change',
-              'security.manage', 'security.keys', 'passwords', 'laps.rotate', 'laps.reveal')
+              'security.manage', 'security.keys', 'passwords', 'certs.manage', 'certs.deploy', 'certs.keys', 'laps.rotate', 'laps.reveal')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -358,6 +363,16 @@ TOOLS_LOOK = ('list',)   # a download reads any file as root or SYSTEM (keys, /e
 # the devices the role may not see.
 SECURITY = {'status': 'security', 'action': 'security.manage', 'keys/list': 'security', 'keys/add': 'security.manage',
             'keys/reveal': 'security.keys'}
+# HX SSL AUTOMATION 1.0.0 (src/remote/certificates.py). Routes that name a device carry it as "host" (targets/add,
+# targets/deploy, discover, trust) or "hosts" (certs/deploy: every device in the certificate's list); the route checks
+# that the named device is the right one. Deleting a certificate or the internal CA is Administrator-only.
+CERTS_DEVICE = ('targets/add', 'targets/deploy', 'discover', 'trust', 'certs/deploy')
+CERTS = {'certs/create': 'certs.manage', 'certs/update': 'certs.manage', 'certs/issue': 'certs.manage', 'certs/continue': 'certs.manage',
+         'certs/import': 'certs.manage', 'certs/complete': 'certs.manage', 'certs/revoke': 'certs.manage', 'certs/export': 'certs.keys',
+         'targets/delete': 'certs.manage', 'scan': 'certs.manage', 'endpoints/add': 'certs.manage', 'endpoints/delete': 'certs.manage',
+         'inventory/delete': 'certs.manage', 'accounts/add': 'certs.manage', 'accounts/delete': 'certs.manage', 'dns/add': 'certs.manage',
+         'dns/test': 'certs.manage', 'dns/delete': 'certs.manage', 'ca/create': 'certs.manage', 'settings': 'certs.manage',
+         **{k: 'certs.deploy' for k in CERTS_DEVICE}}
 # HX LOCAL ADMIN PASSWORDS 1.0.0 (src/remote/local_admin.py). list names no device: the route itself leaves out the
 # devices the role may not see. The policy and deleting an earlier password are Administrator-only.
 LAPS = {'status': 'laps', 'list': 'laps', 'rotate': 'laps.rotate', 'reveal': 'laps.reveal'}
@@ -445,6 +460,12 @@ def classify(service, path, body=None, query=None):
             if perm == 'admin':
                 return 'admin', []
             return perm, (STOP if op == 'keys/list' else _hosts(body, 'host'))
+        if '/certs/api/' in path:   # HX SSL AUTOMATION 1.0.0
+            op = path.split('/certs/api/', 1)[1]
+            perm = CERTS.get(op, 'admin')
+            if perm == 'admin':
+                return 'admin', []
+            return perm, (_hosts(body, 'host', 'hosts') if perm == 'certs.deploy' else [])
         if '/laps/api/' in path:   # HX LOCAL ADMIN PASSWORDS 1.0.0
             op = path.split('/laps/api/', 1)[1]
             perm = LAPS.get(op, 'admin')

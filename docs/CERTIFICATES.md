@@ -19,6 +19,9 @@ You have three options:
 NPM also supports DNS validation with many other DNS providers. They work like option A; only the token step
 differs.
 
+This page is about the HyperX RMM URL itself. To issue, renew and install certificates on the devices you manage
+(web servers, IIS, Remote Desktop and more), see [Certificate Management](SSL-AUTOMATION.md).
+
 ## Before you start
 
 1. **Open Nginx Proxy Manager** at `http://SERVER-IP:81` (the server's address, port 81). The setup wizard showed

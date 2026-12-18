@@ -773,6 +773,13 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
             problems.append(why + ' (stored BitLocker, FileVault and LUKS keys cannot be shown; see docs/ENDPOINT-SECURITY.md)')
     except Exception as e:
         problems.append('Recovery keys: could not be checked (%s)' % type(e).__name__)
+    try:   # HX SSL AUTOMATION 1.0.0: private keys, ACME account keys and DNS tokens of Certificate Management
+        import hxcerts
+        why = hxcerts.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/certs.sqlite3')
+        if why:
+            problems.append(why + ' (certificates cannot be renewed or installed; see docs/SSL-AUTOMATION.md)')
+    except Exception as e:
+        problems.append('Certificates: could not be checked (%s)' % type(e).__name__)
     try:   # HX LOCAL ADMIN PASSWORDS 1.0.0: local administrator passwords use the same key
         import hxlaps
         why = hxlaps.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/laps.sqlite3')
