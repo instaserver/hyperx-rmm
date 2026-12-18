@@ -344,6 +344,7 @@ are proposed, and an administrator approves them in Patch Center.
 | ✈️ **Air-gapped sites** | Signed offline feed bundles (Ed25519) carry the feeds on a USB drive; the server checks every file before it uses one |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux, drift alerts when a passing check starts failing, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🔒 **Security posture** | Antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
+| 🗝️ **Local admin passwords** | A unique local administrator password on every Windows and Linux device, changed on a schedule and after it was shown, stored encrypted before the device uses it; each one shown is in the audit log first ([details](docs/LOCAL-ADMIN-PASSWORDS.md)) |
 | 🔑 **Recovery keys** | BitLocker recovery passwords read from every encrypted Windows device and kept encrypted on the server, FileVault and LUKS keys typed in, a new recovery password on request; each key shown is in the audit log first ([details](docs/ENDPOINT-SECURITY.md)) |
 
 Findings feed everything else: alerts on every notification channel, automation workflows, webhooks, SIEM export,
@@ -661,6 +662,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Network devices: SNMP monitoring and network scans](docs/NETWORK-DEVICES.md)
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Antivirus and disk encryption: scans, signatures and recovery keys](docs/ENDPOINT-SECURITY.md)
+- [Local admin passwords: a unique, rotated administrator password per device](docs/LOCAL-ADMIN-PASSWORDS.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
 - [Software deployment, package library and app policies](docs/SOFTWARE.md)

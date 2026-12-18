@@ -23,6 +23,9 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Antivirus and encryption | device | The Antivirus & encryption card on the device page's Security tab, and which recovery keys are stored ([details](ENDPOINT-SECURITY.md)) |
 | Antivirus and encryption actions | device | Antivirus scans, signature updates, real-time protection, threat removal, storing and replacing recovery keys. Can need four-eyes approval |
 | Show recovery keys | device | Show a stored BitLocker, FileVault or LUKS recovery key; each one is written to the audit log first. Can need four-eyes approval. Only Administrators delete keys |
+| Local admin passwords | device | The Local admin passwords page and the device card: which devices have a managed local administrator password, for which account, and when it changes ([details](LOCAL-ADMIN-PASSWORDS.md)) |
+| Change local admin passwords | device | Give a device a new local administrator password now. Can need four-eyes approval |
+| Show local admin passwords | device | Show a stored local administrator password; each one is written to the audit log first. Can need four-eyes approval. Only Administrators change the policy and delete earlier passwords |
 | Device commands | device | Command actions (diagnostics, inventories, service and process control, agent updates), patch scans |
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |

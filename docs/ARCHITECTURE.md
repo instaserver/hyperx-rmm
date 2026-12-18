@@ -136,3 +136,10 @@ The Remote broker runs fixed programs for antivirus and BitLocker actions on the
 (`remote/endpoint_security.py`) and keeps disk encryption recovery keys in `hxrecovery`, encrypted with the secrets
 vault's key. Every 10 minutes it reads the BitLocker recovery passwords of devices Security posture reports as
 encrypted. See [ENDPOINT-SECURITY.md](ENDPOINT-SECURITY.md).
+
+## Local admin passwords
+
+The Remote broker also changes local administrator passwords (`remote/local_admin.py`) on the same paths, and keeps
+them in `hxlaps`, encrypted with the secrets vault's key. Each password is made on the server and stored before the
+device is asked to use it; every 10 minutes the broker changes the ones the policy says are due. See
+[LOCAL-ADMIN-PASSWORDS.md](LOCAL-ADMIN-PASSWORDS.md).
