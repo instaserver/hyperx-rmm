@@ -41,8 +41,9 @@ see the device details, the message, the screenshot and the conversation, then:
 - **Send reply**: shown in the app on that device. A first reply takes the request and marks it *In progress*.
 - **Add internal note**: for technicians only.
 - **State**: New, In progress, Waiting for the user, Resolved. **Take it** / **Release**.
-- **Open ticket**: opens one in the ticketing integration (Integrations > Ticketing: Jira, ServiceNow, Zendesk or a
-  webhook). Turn on **Open a ticket for every new request** to do it automatically.
+- **Open ticket**: opens one in the ticketing integration (Integrations › Ticketing: Jira, ServiceNow, Zendesk or a
+  webhook) when one is set up, and otherwise on **Workspace › Tickets** for the device's client, with the request's
+  urgency as its priority. Turn on **Open a ticket for every new request** to do it automatically.
 - **Delete screenshot** or **Delete request**.
 
 Reading needs no permission. Answering needs the **Help requests** permission on the request's device (a device
@@ -59,7 +60,7 @@ hour; more requests are still kept.
 | Show the app | Off | |
 | Company name, welcome text, phone, e-mail, support page, hours | empty | Shown in the app |
 | Offer a screenshot | On | Always the person's choice |
-| Open a ticket for every request | Off | Needs Integrations > Ticketing |
+| Open a ticket for every request | Off | Integrations › Ticketing when set up, otherwise Workspace › Tickets |
 | Delete resolved requests after | 180 days | |
 | Delete screenshots after | 30 days | |
 

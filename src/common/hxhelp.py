@@ -10,7 +10,8 @@ hyperx-rmm-help.timer (root, every 30 seconds) runs "hxhelp.py sync", which:
   1. takes new requests into the help store, one SQLite file in /var/lib/hyperx-rmm/help (folder shared with the
      dashboard through group hxops-help), screenshots included;
   2. sends a notice on the notification channels (hxnotify), queues the "help.requested" webhook event, and opens a
-     ticket in the ticketing integration when "Open a ticket for every request" is on;
+     ticket in the ticketing integration (or on Workspace › Tickets when none is set up) when "Open a ticket for every
+     request" is on;
   3. writes, for each enrolled device, what the app there may show: the end-user settings and that device's requests
      with the replies meant for the person (never internal notes) to /var/lib/hxsentinel/help/<DEVICE>.json. The
      agent fetches it (mode "help_status") and gives each account only its own requests.
@@ -54,7 +55,7 @@ DEFAULTS = {
     'welcome': 'Tell us what is wrong and we will get back to you.',
     'phone': '', 'email': '', 'url': '', 'hours': '',
     'screenshots': True,              # the app offers "Include a screenshot" (always the person's choice)
-    'ticket': False,                  # open a ticket in the ticketing integration for every new request
+    'ticket': False,                  # open a ticket (ticketing integration, else Workspace › Tickets) for every new request
     'retention_days': 180,            # resolved requests are deleted this long after their last change
     'screenshot_days': 30,            # screenshots are deleted this long after the request arrived
 }
@@ -439,13 +440,29 @@ def _emit(event, data, hosts):
 
 
 def _ticket(r, body):
+    """HX HELP 1.1: the ticketing integration when one is set up, otherwise a ticket on Workspace › Tickets."""
     sys.path.insert(0, '/opt/hyperx-rmm/command')
-    import ticketing
-    cfg = ticketing.settings()
-    need(cfg, 'Ticketing is not set up (Integrations > Ticketing)')
-    return ticketing.create(cfg, {'ref': 'help:' + r['id'], 'kind': 'help', 'severity': SEVERITY.get(r['urgency'], 'warning'),
-                                  'title': ('[HyperX RMM] Help: %s (%s on %s)' % (r['subject'], r['user'], r['host']))[:250],
-                                  'body': body, 'device': r['host']})
+    try:
+        import ticketing
+        cfg = ticketing.settings()
+    except ImportError:
+        cfg = None
+    if cfg:
+        return ticketing.create(cfg, {'ref': 'help:' + r['id'], 'kind': 'help', 'severity': SEVERITY.get(r['urgency'], 'warning'),
+                                      'title': ('[HyperX RMM] Help: %s (%s on %s)' % (r['subject'], r['user'], r['host']))[:250],
+                                      'body': body, 'device': r['host']})
+    return _psa_ticket(r, body)
+
+
+def _psa_ticket(r, body):
+    import hxpsa
+    try:
+        t = hxpsa.apply('ticket_open', {'device': r['host'], 'subject': ' '.join(('Help: %s (%s)' % (r['subject'], r['user'])).split())[:160],
+                                        'description': body[:8000], 'priority': r['urgency'] if r['urgency'] in hxpsa.PRIORITIES else 'normal'},
+                        'HyperX Help')
+    except hxpsa.Error as e:
+        raise Error('Ticket not opened: ' + str(e))
+    return {'id': 'Ticket %s' % t['id'], 'url': '#tickets', 'builtin': True}
 
 
 def portal(c, name, cfg, now):

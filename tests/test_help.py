@@ -367,3 +367,43 @@ class Agents(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BuiltinTickets(unittest.TestCase):
+    """HX HELP 1.1: with no ticketing integration, Open ticket opens one on Workspace › Tickets."""
+    def setUp(self):
+        import hxclients, hxgroups, hxpsa
+        self.hxpsa = hxpsa
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.patches = [mock.patch.object(hxgroups, 'DB', d / 'groups.sqlite3'), mock.patch.object(hxgroups, 'FLEET', d / 'fleet.json'),
+                        mock.patch.object(hxpsa, 'DB', d / 'psa' / 'psa.sqlite3')]
+        for x in self.patches:
+            x.start()
+        hxgroups.FLEET.write_text(json.dumps({'schema': 1, 'agents': [{'name': n, 'kind': 'windows', 'os': ''} for n in ('FS01', 'WEB01')]}))
+        acme = hxclients.apply('client_save', {'name': 'Acme'}, 'ann')['id']
+        hxclients.apply('assign', {'hosts': ['FS01'], 'client': acme}, 'ann')
+
+    def tearDown(self):
+        for x in self.patches:
+            x.stop()
+
+    def row(self, host='FS01'):
+        return {'id': 'a' * 32, 'host': host, 'user': 'EXAMPLE\\alice', 'subject': 'Printer  does not print', 'urgency': 'high'}
+
+    def test_opens_a_builtin_ticket(self):
+        with mock.patch.dict(sys.modules, {'ticketing': None}):          # no ticketing integration installed
+            t = hxhelp._ticket(self.row(), 'Since this morning.')
+        self.assertEqual(t['url'], '#tickets')
+        tk = self.hxpsa.snapshot(status='all')['tickets']
+        self.assertEqual(len(tk), 1)
+        self.assertEqual((tk[0]['device'], tk[0]['priority'], tk[0]['subject']), ('FS01', 'high', 'Help: Printer does not print (EXAMPLE\\alice)'))
+        self.assertEqual(t['id'], 'Ticket %s' % tk[0]['id'])
+
+    def test_device_without_a_client_goes_to_the_default_client(self):
+        with mock.patch.dict(sys.modules, {'ticketing': None}):
+            hxhelp._ticket(dict(self.row('WEB01'), urgency='low'), 'x')
+        tk = self.hxpsa.snapshot(status='all')['tickets']
+        self.assertEqual((tk[0]['device'], tk[0]['priority']), ('WEB01', 'low'))
+
+    def test_service_may_write_tickets(self):
+        self.assertIn('-/var/lib/hyperx-rmm/psa', (ROOT / 'packaging/systemd/hyperx-rmm-help.service').read_text())
