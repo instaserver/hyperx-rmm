@@ -340,7 +340,7 @@ class Consent(unittest.TestCase):
         cmd = (ROOT / 'src/command/command.py').read_text()
         self.assertIn("kind in ('linux','windows') and bool(CONSENT_WIRE.fullmatch(action))", cmd)
         broker = (ROOT / 'src/remote/broker.py').read_text()
-        self.assertIn("session_policy.consent('windows_terminal')", broker)
+        self.assertIn("session_policy.consent('linux_terminal' if lin else 'windows_terminal')", broker)
         agent = (ROOT / 'src/agent-release/windows-agent.ps1').read_text()
         self.assertIn("'^consent_ask:[1-9][0-9]:[01]:[a-z][a-z0-9_.-]{1,31}$'", agent)
         self.assertIn("$owner -ceq $sid", agent)                         # only the asked person's own file answers

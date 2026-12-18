@@ -331,7 +331,7 @@ class Server(unittest.TestCase):
 
     def test_wired(self):
         rec = (ROOT / 'src/ops/sentinel/receiver.py').read_text()
-        self.assertIn("kind in ('windows','macos')", rec)
+        self.assertIn("kind in ('windows','macos','linux')", rec)   # HX LINUX AGENT CHANNEL 1.0 added Linux
         cmd = (ROOT / 'src/command/command.py').read_text()
         self.assertIn("kind in ('linux','windows','macos'),'Invalid identity'", cmd)
         broker = (ROOT / 'src/remote/broker.py').read_text()

@@ -20,7 +20,7 @@ some clients sees only their devices.
 ## How it works
 
 - **Nothing is installed on the device.** Each run is a script that the Remote service runs exactly like a Script
-  Library script: Linux as root over the managed SSH trust, Windows as SYSTEM in the agent's PowerShell session. It
+  Library script: Linux as root over the managed SSH trust (or through the agent), Windows as SYSTEM in the agent's PowerShell session. It
   appears in Script Library history with its output and in the remote session audit. Windows devices therefore need
   the same remote PowerShell policy that Script Library uses.
 - **Secrets stay in the vault.** A storage target names two [vault secrets](VAULT.md): the storage secret (S3 secret

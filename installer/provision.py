@@ -297,8 +297,11 @@ def keygen():
     # Windows shell and remote desktop through the agent: on for every enrolled Windows agent, like the Linux
     # terminal. hxremote-winshell and hxremote-windesk narrow them to listed hosts or turn them off. macOS scripts
     # through the agent (HX MACOS MANAGEMENT 1.0): on for every enrolled Mac; edit macos-scripts.json to narrow them.
+    # Linux terminal, scripts and tools through the agent where the device has no SSH trust (HX LINUX AGENT CHANNEL
+    # 1.0): on for every enrolled Linux agent; edit linux-agent.json to narrow them.
     for name, policy in (('windows-shell.json', {'enabled': True, 'hosts': 'all'}),
                          ('macos-scripts.json', {'enabled': True, 'hosts': 'all'}),
+                         ('linux-agent.json', {'enabled': True, 'hosts': 'all'}),
                          ('windows-desktop.json', {'enabled': True, 'hosts': 'all', 'banner': True, 'files': True,
                                                    'clipboard': True})):
         if not (ETC / 'remote' / name).exists():

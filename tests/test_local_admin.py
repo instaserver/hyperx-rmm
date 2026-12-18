@@ -265,6 +265,9 @@ class FakeLib:
     def linux_args(self, host, size, timeout):
         return local_linux_args(size, timeout)
 
+    def linux_path(self, host):
+        return 'ssh'
+
 
 class FakeBroker:
     def session(self, r):

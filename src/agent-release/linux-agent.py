@@ -27,6 +27,8 @@ def remember_endpoint(e,preferred):
         if e==preferred:SERVERS_STATE.unlink(missing_ok=True)
         else:atomic_json(SERVERS_STATE,{'host':e[0],'port':e[1],'at':time.time()})
     except OSError:pass
+def ssh_args(key,e,connect=10):
+    return ['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','HostKeyAlias=__HX_SERVER__','-o','ConnectTimeout=%d'%connect,'-o','ClearAllForwardings=yes','-i',str(key),'-p',str(e[1]),'hxsentinel@'+e[0]]
 def ssh_call(key,data,connect=10,timeout=40):
     # ssh exits 255 when it cannot connect or log in: try the next address. Any other failure is the server's answer.
     lst=endpoints();preferred=None
@@ -34,7 +36,7 @@ def ssh_call(key,data,connect=10,timeout=40):
     except (OSError,ValueError,KeyError,TypeError,IndexError):preferred=('__HX_SERVER__',22)
     err=None
     for e in lst[:4]:
-        args=['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','HostKeyAlias=__HX_SERVER__','-o','ConnectTimeout=%d'%connect,'-o','ClearAllForwardings=yes','-i',str(key),'-p',str(e[1]),'hxsentinel@'+e[0]]
+        args=ssh_args(key,e,connect)
         r=subprocess.run(args,input=data,capture_output=True,timeout=timeout)
         if r.returncode==255:err=subprocess.CalledProcessError(255,args[:1],r.stdout,r.stderr);continue
         remember_endpoint(e,preferred)
@@ -583,6 +585,7 @@ def valid_action(action):
     if action.startswith('consent_ask:'):
         m=re.fullmatch(CONSENT_RE,action);return bool(m and 10<=int(m[1])<=90)
     if action.startswith('wake_on_lan:'):return bool(re.fullmatch(WAKE_RE,action))
+    if action.startswith(('shell_open:','script_open:')):return bool(re.fullmatch(STREAM_OPEN_RE,action)) and not stream_disabled(action.split(':')[0][:-5])  # HX LINUX AGENT CHANNEL 1.0
     if action.startswith(('patch_install:','patch_reboot:')):return bool((re.fullmatch(PATCH_INSTALL_RE,action) or re.fullmatch(PATCH_REBOOT_RE,action)) and not re.match(PATCH_LIFECYCLE_HOST,HOST) and not IS_PVE)
     if action.startswith('pve_'):return IS_PVE and pve_wire(action) is not None
     if action.startswith('net_scan:'):return net_scan_wire(action) is not None
@@ -907,7 +910,207 @@ def net_scan(action):
     rows=[[a,arp.get(a,''),names.get(a,''),rtt.get(a),opened.get(a,[])] for a in alive]
     return net_scan_pack(rows,{'network':str(net),'ports':ports,'scanned':len(targets),'own':own,'gateways':safe(lambda:net_scan_gateways(net),[]),'seconds':round(time.monotonic()-begin,1),'columns':['address','mac','name','ms','ports']})
 
+# ---------------------------------------------------------------------------------------------- HX LINUX AGENT CHANNEL 1.0
+# Remote terminal, Script Library and device tools without an SSH login to this device. A signed, single-use
+# shell_open:<token> or script_open:<token> ticket makes the agent open one more SSH connection to the server, over its
+# own enrolled key (the same way it reports), that presents the token; the server hands that stream to the Remote
+# broker. Nothing listens on this device and the server never logs in to it.
+#   shell   a root login shell on a pseudo-terminal. Server: b'HXSHELL1\n', then frames 0 = keyboard bytes,
+#           1 = size (cols, rows as two big-endian 16-bit numbers), 2 = close. Agent: the terminal's output, raw.
+#   script  as on a Mac: server 3 = {"size","timeout","sha256"}, 0 = script bytes, 2 = stop; agent 0 = output,
+#           4 = {"state","code","message"} once the script ended.
+# Turn them off on the device with: touch /opt/hyperx-agent/remote-shell.disabled (or scripts.disabled)
+STREAM_OPEN_RE=r'(?:shell|script)_open:([0-9a-f]{32})'
+STREAM_SLOTS=4; SHELL_MAX_SECONDS=2*3600+300
+SCRIPT_MAX=12*1024*1024   # device tools upload files of up to 8 MB inside the program
+STREAM_PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+def stream_disabled(kind):
+    return (BASE/('remote-shell.disabled' if kind=='shell' else 'scripts.disabled')).exists()
+def frame(kind,payload=b''):
+    import struct
+    return struct.pack('>BH',kind,len(payload))+payload
+def read_exact(f,n):
+    b=b''
+    while len(b)<n:
+        c=f.read(n-len(b))
+        if not c:raise EOFError('Stream closed')
+        b+=c
+    return b
+def read_frame(f):
+    import struct
+    k,n=struct.unpack('>BH',read_exact(f,3));return k,read_exact(f,n)
+def stream_slot():
+    import fcntl
+    d=BASE/'streams';d.mkdir(mode=0o700,exist_ok=True)
+    for i in range(STREAM_SLOTS):
+        f=(d/('slot-%d.lock'%i)).open('a+b')
+        try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);return f
+        except BlockingIOError:f.close()
+    raise RuntimeError('Remote session limit reached on this device')
+def stream_env():
+    return {'PATH':STREAM_PATH,'HOME':'/root','USER':'root','LOGNAME':'root','SHELL':'/bin/bash','LANG':'C.UTF-8','TERM':'xterm-256color','TMPDIR':'/tmp'}
+def stream_connect(kind,token):
+    """An SSH connection to the server that presents the ticket's token; returns the ssh process (pipes)."""
+    e=endpoints()[0]
+    p=subprocess.Popen(ssh_args(BASE/'id_ed25519',e),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,close_fds=True,bufsize=0)
+    p.stdin.write(json.dumps(dict(mode='shell_attach',host=HOST,kind='linux',token=token,agent_version=VERSION)).encode()+b'\n');p.stdin.flush()
+    return p
+def script_receive(f):
+    """The script the broker sends: header frame, then exactly SIZE bytes whose SHA-256 it named."""
+    import hashlib,re
+    if read_exact(f,10)!=b'HXSCRIPT1\n':raise ValueError('Unexpected stream')
+    k,raw=read_frame(f);h=json.loads(raw)
+    if (k!=3 or not isinstance(h,dict) or set(h)!={'size','timeout','sha256'} or type(h['size']) is not int or not 0<h['size']<=SCRIPT_MAX
+            or type(h['timeout']) is not int or not 30<=h['timeout']<=43200 or not isinstance(h['sha256'],str) or not re.fullmatch('[0-9a-f]{64}',h['sha256'])):
+        raise ValueError('Invalid script header')
+    body=bytearray()
+    while len(body)<h['size']:
+        k,part=read_frame(f)
+        if k!=0 or len(body)+len(part)>h['size']:raise ValueError('Invalid script body')
+        body+=part
+    if hashlib.sha256(body).hexdigest()!=h['sha256']:raise ValueError('Script checksum mismatch')
+    return bytes(body),h['timeout']
+def kill_group(pid):
+    import signal
+    for sig in (signal.SIGTERM,signal.SIGKILL):
+        try:os.killpg(pid,sig)
+        except (ProcessLookupError,PermissionError):return
+        time.sleep(2)
+def script_execute(body,limit,send,stopped):
+    """Run BODY with /bin/bash as root in its own session; SEND(bytes) gets the output. Returns (state, exit code).
+    The script reaches bash through a pipe, never a file: a password a tool sets is not written to the disk."""
+    import threading
+    rd,wr=os.pipe()
+    try:
+        p=subprocess.Popen(['/bin/bash','/dev/fd/%d'%rd],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,cwd='/root' if os.path.isdir('/root') else '/',env=stream_env(),start_new_session=True,close_fds=True,pass_fds=(rd,))
+    except BaseException:
+        os.close(wr);raise
+    finally:
+        os.close(rd)
+    def feed():
+        try:
+            view=memoryview(body)
+            while view:view=view[os.write(wr,view[:65536]):]
+        except OSError:pass
+        finally:os.close(wr)
+    def pump():
+        while True:
+            b=os.read(p.stdout.fileno(),16384)
+            if not b:break
+            try:send(b)
+            except OSError:pass
+    threading.Thread(target=feed,daemon=True).start()
+    t=threading.Thread(target=pump,daemon=True);t.start()
+    end=time.monotonic()+limit;why=None
+    while p.poll() is None:
+        why='cancelled' if stopped.is_set() else 'timeout' if time.monotonic()>end else None
+        if why:kill_group(p.pid);break
+        time.sleep(0.2)
+    p.wait();t.join(5);p.stdout.close()
+    kill_group(p.pid)   # anything the script left running in its session
+    return (why or 'done'),(None if why else p.returncode)
+def script_stream(token):
+    import threading
+    os.umask(0o077)   # what a script creates is private unless it says otherwise, as over SSH
+    slot=stream_slot()
+    try:
+        p=stream_connect('script',token);lock=threading.Lock();stopped=threading.Event()
+        def send(b,kind=0):
+            with lock:
+                for i in range(0,max(len(b),1),60000):p.stdin.write(frame(kind,b[i:i+60000]))
+                p.stdin.flush()
+        try:
+            body,limit=script_receive(p.stdout)
+            def watch():
+                try:
+                    while read_frame(p.stdout)[0]!=2:pass
+                except Exception:pass
+                stopped.set()
+            threading.Thread(target=watch,daemon=True).start()
+            print('Script session',token[:8],'started',file=sys.stderr,flush=True)
+            state,code=script_execute(body,limit,send,stopped)
+            send(json.dumps(dict(state=state,code=code,message={'timeout':'Stopped after the time limit','cancelled':'Stopped'}.get(state,''))).encode(),4)
+            print('Script session',token[:8],state,code,file=sys.stderr,flush=True)
+        except Exception as ex:
+            try:send(json.dumps(dict(state='error',code=None,message=''.join(c for c in str(ex) if c.isprintable())[:200])).encode(),4)
+            except Exception:pass
+            raise
+        finally:
+            try:p.stdin.close()
+            except OSError:pass
+            try:p.wait(15)
+            except subprocess.TimeoutExpired:p.kill()
+    finally:
+        slot.close()
+def shell_stream(token):
+    """A root login shell on a pseudo-terminal, joined to the stream until either side closes it."""
+    import fcntl,pty,select,struct,termios,threading
+    slot=stream_slot()
+    try:
+        p=stream_connect('shell',token)
+        line=b''
+        while not line.endswith(b'\n'):
+            c=p.stdout.read(1)
+            if not c or len(line)>16:raise RuntimeError('The server did not accept the session')
+            line+=c
+        if line!=b'HXSHELL1\n':raise RuntimeError('Unexpected stream')
+        pid,master=pty.fork()
+        if pid==0:
+            try:
+                os.chdir('/root' if os.path.isdir('/root') else '/')
+                os.execve('/bin/bash',['-bash','--login'],stream_env())
+            finally:os._exit(127)
+        print('Shell session',token[:8],'started',file=sys.stderr,flush=True)
+        done=threading.Event();end=time.monotonic()+SHELL_MAX_SECONDS
+        def size(cols,rows):
+            if 20<=cols<=400 and 5<=rows<=160:fcntl.ioctl(master,termios.TIOCSWINSZ,struct.pack('HHHH',rows,cols,0,0))
+        size(100,28)
+        def keyboard():
+            try:
+                while True:
+                    k,b=read_frame(p.stdout)
+                    if k==0:
+                        while b:b=b[os.write(master,b):]
+                    elif k==1 and len(b)==4:size(*struct.unpack('>HH',b))
+                    else:break
+            except (OSError,EOFError,ValueError):pass
+            done.set()
+        threading.Thread(target=keyboard,daemon=True).start()
+        try:
+            while not done.is_set() and time.monotonic()<end:
+                r,_,_=select.select([master],[],[],1)
+                if not r:continue
+                try:b=os.read(master,16384)
+                except OSError:break       # the shell exited
+                if not b:break
+                p.stdin.write(b);p.stdin.flush()
+        except (OSError,ValueError):pass
+        finally:
+            try:os.killpg(pid,1)           # hang up the shell and what it started in its session
+            except (ProcessLookupError,PermissionError):pass
+            kill_group(pid)
+            try:os.waitpid(pid,0)
+            except ChildProcessError:pass
+            os.close(master)
+            try:p.stdin.close()
+            except OSError:pass
+            try:p.wait(15)
+            except subprocess.TimeoutExpired:p.kill()
+            print('Shell session',token[:8],'ended',file=sys.stderr,flush=True)
+    finally:
+        slot.close()
+def stream_open(action):
+    import re
+    m=re.fullmatch(STREAM_OPEN_RE,action);kind=action.split(':')[0][:-5]
+    if not m:raise ValueError('Invalid session ticket')
+    if stream_disabled(kind):raise RuntimeError(('Remote shell' if kind=='shell' else 'Scripts')+' turned off on this device')
+    # Detached from the command channel (its own session), so a restart of the channel never stops the session.
+    with open('/var/log/hyperx-agent.log','ab') as log:
+        subprocess.Popen([sys.executable,'-E','-s',str(BASE/'agent.py'),'stream',kind,m[1]],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True,cwd=str(BASE),env=ENV)
+    return {kind:'started','identity':'root'}
+
 def command_action(action,r):
+    if action.startswith(('shell_open:','script_open:')):return stream_open(action)  # HX LINUX AGENT CHANNEL 1.0
     if action.startswith('av_'):return av_command(action)  # HX ANTIVIRUS 1.0
     if action.startswith('consent_ask:'):return consent_ask(action)
     if action.startswith('wake_on_lan:'):return wake_on_lan(action)
@@ -1929,7 +2132,7 @@ def command_cycle(key,r=None,expected=None):
         now=time.time()
         for p in seen.iterdir():
             if p.is_file() and not p.is_symlink() and now-p.stat().st_mtime>86400:p.unlink()
-        request={'mode':'command_wait','agent_version':VERSION,'software_capable':True,'av_capable':True,'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
+        request={'mode':'command_wait','agent_version':VERSION,'software_capable':True,'av_capable':True,'shell_capable':not stream_disabled('shell'),'script_capable':not stream_disabled('script'),'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
         response=command_transport(key,request);env=response.get('job');handle_tls(response)
         try:handle_servers(response)
         except Exception as e:print('Server list not updated:',type(e).__name__,file=sys.stderr,flush=True)
@@ -3195,6 +3398,10 @@ if __name__=='__main__':
     if mode=='software' and len(sys.argv)==3:sw_run(sys.argv[2]);sys.exit(0)
     if mode=='pveop' and len(sys.argv)==4 and sys.argv[2] in ('plan','upgrade'):pve_op_run(sys.argv[2],sys.argv[3]);sys.exit(0)
     if mode=='command':command_worker();sys.exit(0)
+    if mode=='stream' and len(sys.argv)==4 and sys.argv[2] in ('shell','script'):   # HX LINUX AGENT CHANNEL 1.0
+        import re
+        if not re.fullmatch('[0-9a-f]{32}',sys.argv[3]) or stream_disabled(sys.argv[2]):sys.exit(2)
+        (shell_stream if sys.argv[2]=='shell' else script_stream)(sys.argv[3]);sys.exit(0)
     if mode=='relay':relay_main();sys.exit(0)
     if mode=='av':AvEngine(BASE/'id_ed25519').run();sys.exit(0)  # HX ANTIVIRUS 1.0
     if mode=='avscan' and len(sys.argv)==4:av_scan_run(sys.argv[2],sys.argv[3]);sys.exit(0)

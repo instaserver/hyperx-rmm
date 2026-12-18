@@ -5,7 +5,7 @@ turned on.
 
 | Tool | Windows | Linux |
 | --- | --- | --- |
-| Terminal | PowerShell as SYSTEM through the agent's command channel | SSH as root, with a short-lived key the agent grants to this server only |
+| Terminal | PowerShell as SYSTEM through the agent's command channel | SSH as root, with a short-lived key the agent grants to this server only. Where the device refuses root SSH logins, a root shell through the agent's command channel instead (agent 1.9.0 or later) |
 | Remote desktop | Through the agent, with an on-screen banner for the signed-in user, optional consent prompt and recording | Not available |
 | Terminal consent and recording | Optional | Optional (consent asks the person at the graphical desktop) |
 | Wake-on-LAN | Through another agent on the same network | Through another agent on the same network |
@@ -27,8 +27,17 @@ Requirements:
 
 - Windows: any current agent. The terminal needs Windows 10 1809 or Server 2019 or later; remote desktop needs
   64-bit Windows 8 or Server 2012 or later.
-- Linux: the device's SSH server must allow root key logins (`PermitRootLogin prohibit-password`, the Debian and
-  Ubuntu default). The agent renews the key every few minutes; it only works from this server's address.
+- Linux: either way works, and HyperX RMM picks it for you.
+  - **SSH** when the device's SSH server allows root key logins (`PermitRootLogin prohibit-password`, the Debian and
+    Ubuntu default). The agent renews the key every few minutes; it only works from this server's address.
+  - **Through the agent** (agent 1.9.0 or later) when it does not, for example on a hardened server with
+    `PermitRootLogin no`. The agent opens one more connection to this server over its own enrolled key, the same way
+    it reports, after a signed, single-use ticket asks it to. Nothing listens on the device and this server never logs
+    in to it. The terminal, Script Library runs and remote tools all work this way; the terminal shows
+    "Bash (agent)". The session audit, recording and consent prompt work the same as over SSH.
+
+  To turn the agent way off on one device, run `sudo touch /opt/hyperx-agent/remote-shell.disabled` (terminal) or
+  `sudo touch /opt/hyperx-agent/scripts.disabled` (scripts and tools) on that device.
 
 ## Limiting or turning off remote access
 
@@ -49,8 +58,11 @@ sudo hxremote-windesk files off           # no file transfer
 sudo hxremote-windesk clipboard off       # no clipboard sync
 sudo hxremote-windesk disable             # off everywhere
 
-# Linux terminal and Linux scripts: set "enabled" to false
+# Linux terminal and Linux scripts over SSH: set "enabled" to false
 sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/trust-policy.json
+
+# Linux terminal, scripts and tools through the agent: set "enabled" to false, or list hosts in "hosts"
+sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/linux-agent.json
 
 # macOS scripts (through the agent): set "enabled" to false, or list hosts in "hosts"
 sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/macos-scripts.json

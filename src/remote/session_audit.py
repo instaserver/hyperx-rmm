@@ -12,7 +12,7 @@ import hxaudit
 DIR = pathlib.Path(os.environ.get('HX_AUDIT_DIR', '/var/lib/hyperx-rmm/remote/audit'))
 ROTATE = 4 * 1024 * 1024
 KEEP = 5
-KINDS = {'ssh': 'Linux SSH terminal', 'powershell-ssh': 'Windows PowerShell (SSH)', 'powershell': 'Windows PowerShell', 'desktop': 'Windows remote desktop', 'script': 'Script run'}
+KINDS = {'ssh': 'Linux SSH terminal', 'powershell-ssh': 'Windows PowerShell (SSH)', 'powershell': 'Windows PowerShell', 'agent-bash': 'Linux terminal (agent)', 'desktop': 'Windows remote desktop', 'script': 'Script run'}
 LOG = logging.getLogger('hyperx-remote')
 _lock = threading.Lock()
 _live = {}

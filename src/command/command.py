@@ -90,6 +90,7 @@ def approved_processes(host,kind):
         return sorted(set(n for n in names if isinstance(n,str) and PROCESS_NAME.fullmatch(n) and service_allowed(n,'windows') and not re.search(r'(?i)(?:init|bash|sh$|python|perl|ruby|node|java|sudo|login|cron|apt|dpkg|qemu|kvm|rsync)',n)))[:40] if isinstance(names,list) else []
     except (OSError,ValueError,TypeError,AttributeError):return []
 def mutation_allowed(host,kind,action):
+    if kind=='linux' and action.startswith(('shell_open:','script_open:')):return bool(linux_agent.WIRE.fullmatch(action)) and linux_agent.allowed(host)  # HX LINUX AGENT CHANNEL 1.0
     if action.startswith('shell_open:'):return kind=='windows' and bool(windows_shell.WIRE.fullmatch(action)) and windows_shell.allowed(host)
     if action.startswith('desktop_open:'):return kind=='windows' and bool(windows_desktop.WIRE.fullmatch(action)) and windows_desktop.allowed(host)
     if action.startswith('script_open:'):return kind=='macos' and bool(macos_scripts.WIRE.fullmatch(action)) and macos_scripts.allowed(host)  # HX MACOS MANAGEMENT 1.0
@@ -157,6 +158,7 @@ def poll(host,kind):
 # HX WINDOWS AGENT DESKTOP 2.5.0: the same relay also carries agent remote desktop streams (desktop_open tickets).
 import windows_shell, windows_desktop
 import macos_scripts  # HX MACOS MANAGEMENT 1.0: Script Library streams from Mac agents (script_open tickets)
+import linux_agent  # HX LINUX AGENT CHANNEL 1.0: terminal and script streams from Linux agents, without SSH logins
 import patch_center  # HX PATCH CENTER 1.0.0
 import api_access  # HX API ACCESS 1.0.0: API tokens, approval requests, webhooks
 import node_maintenance  # HX NODE MAINTENANCE 1.0.0
@@ -180,7 +182,8 @@ def shell_request(conn,broker_uid):
         if isinstance(d,dict) and d.get('op')=='consent':consent_request(conn,d);return  # HX REMOTE EXTRAS 1.0.0
         need(isinstance(d,dict) and set(d)=={'op','host','actor'} and d['op'] in ('open','desktop','script'),'Invalid request')
         host=d['host'];actor=d['actor'];need(isinstance(host,str) and NAME.fullmatch(host),'Invalid host');need(isinstance(actor,str) and 0<len(actor)<=64 and actor.isprintable(),'Invalid operator')
-        if d['op']=='script':mac_script_request(conn,host,actor);return  # HX MACOS MANAGEMENT 1.0
+        if d['op']=='script':mac_script_request(conn,host,actor);return  # HX MACOS MANAGEMENT 1.0 (and Linux agents)
+        if d['op']=='open' and registered().get(host)=='linux':linux_shell_request(conn,host,actor);return  # HX LINUX AGENT CHANNEL 1.0
         ident=(host,'windows');desk=d['op']=='desktop';policy=windows_desktop if desk else windows_shell;wire=('desktop_open:' if desk else 'shell_open:')
         with LOCK,db() as c:
             now=time.time();clean(c,now)
@@ -258,22 +261,35 @@ def wake(host,confirm,actor,client):
         WAKE.notify_all()
     hxaudit.record('command','device.wake',actor,client,host,'ok',{'peer':peer,'mac':p['mac'],'network':p['network'],'job':j})
     return {'id':j,'host':host,'peer':peer,'network':p['network'],'mac':p['mac']}
+def linux_shell_request(conn,host,actor):
+    """HX LINUX AGENT CHANNEL 1.0: a signed shell_open ticket for a Linux agent; hand its terminal stream to the broker."""
+    return agent_stream_request(conn,host,actor,'linux','shell')
 def mac_script_request(conn,host,actor):
-    """HX MACOS MANAGEMENT 1.0: a signed script_open ticket for a Mac agent; hand its stream to the broker."""
+    """HX MACOS MANAGEMENT 1.0: a signed script_open ticket for a Mac agent (or, HX LINUX AGENT CHANNEL 1.0, a Linux
+    agent); hand its stream to the broker."""
+    kind=registered().get(host)
+    return agent_stream_request(conn,host,actor,'linux' if kind=='linux' else 'macos','script')
+def agent_stream_request(conn,host,actor,kind,what):
     token=None
     try:
         with LOCK,db() as c:
-            now=time.time();clean(c,now);ident=(host,'macos')
+            now=time.time();clean(c,now);ident=(host,kind);mac=kind=='macos'
             need(available(),'Command execution disabled or maintenance/update active')
-            need(registered().get(host)=='macos','Not an enrolled macOS agent')
-            need(macos_scripts.allowed(host),'macOS scripts not enabled for this host on '+HXS.SERVER_NAME)
-            need(channel_ready(host,'macos'),'Agent command channel not connected')
-            need(macos_scripts.agent_version_ok(CHANNEL_VERSIONS.get(ident)) and SCRIPT_CAPS.get(ident) is True,'The agent on this Mac does not take scripts (update it, or scripts are turned off on the Mac)')
-            need(sum(1 for p in SHELL_PENDING.values() if p['host']==host)<2,'Script request already pending')
+            need(registered().get(host)==kind,'Not an enrolled macOS agent' if mac else 'Not an enrolled Linux agent')
+            if mac:
+                need(macos_scripts.allowed(host),'macOS scripts not enabled for this host on '+HXS.SERVER_NAME)
+            else:
+                need(linux_agent.allowed(host),'Terminal and scripts through the agent are not enabled for this host on '+HXS.SERVER_NAME)
+            need(channel_ready(host,kind),'Agent command channel not connected')
+            caps=SCRIPT_CAPS if what=='script' else SHELL_CAPS
+            need((macos_scripts if mac else linux_agent).agent_version_ok(CHANNEL_VERSIONS.get(ident)) and caps.get(ident) is True,
+                 'The agent on this Mac does not take scripts (update it, or scripts are turned off on the Mac)' if mac else
+                 'The agent on this device does not take '+('scripts' if what=='script' else 'terminal sessions')+' (update it to 1.9.0, or they are turned off on the device)')
+            need(sum(1 for p in SHELL_PENDING.values() if p['host']==host)<2,('Script' if what=='script' else 'Shell')+' request already pending')
             need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
-            token=secrets.token_hex(16);j=secrets.token_hex(16);wire='script_open:'+token
-            c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,'macos',wire,now,now+45,actor+' via Script Library','queued',None,None,None))
-            SHELL_PENDING[token]={'host':host,'kind':'macos','job':j,'action':wire,'expires':now+SHELL_WAIT,'conn':conn,'done':threading.Event()}
+            token=secrets.token_hex(16);j=secrets.token_hex(16);wire=what+'_open:'+token
+            c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,kind,wire,now,now+45,actor+(' via Script Library' if what=='script' else ' via Remote terminal'),'queued',None,None,None))
+            SHELL_PENDING[token]={'host':host,'kind':kind,'job':j,'action':wire,'expires':now+SHELL_WAIT,'conn':conn,'done':threading.Event()}
             WAKE.notify_all();done=SHELL_PENDING[token]['done']
         conn.sendall(json.dumps({'queued':True,'job':j}).encode()+b'\n')
         if done.wait(SHELL_WAIT):return token
@@ -304,12 +320,29 @@ def mac_caps_publish(host,capable):
             if SHELL_GID is None or not SHELL_DIR.is_dir():return
             tmp=MAC_CAPS.with_name('.macos-scripts.tmp');tmp.write_bytes(raw);os.chown(tmp,0,SHELL_GID);os.chmod(tmp,0o640);os.replace(tmp,MAC_CAPS)
     except OSError as e:print('macOS script readiness not published:',type(e).__name__,flush=True)
+# HX LINUX AGENT CHANNEL 1.0: Linux agents waiting on their command channel with the terminal or scripts on, for the
+# broker: SHELL_DIR/linux-agent.json ({"hosts": {host: {"at", "shell", "script"}}}), readable by the broker's group only.
+LINUX_CAPS=SHELL_DIR/'linux-agent.json'; LINUX_SEEN={}
+def linux_caps_publish(host,shell,script):
+    try:
+        now=time.time()
+        with LOCK:
+            prev=LINUX_SEEN.get(host);cur={'at':int(now),'shell':bool(shell),'script':bool(script)}
+            if shell or script:LINUX_SEEN[host]=cur
+            else:LINUX_SEEN.pop(host,None)
+            if prev and (shell or script) and now-prev['at']<15 and (prev['shell'],prev['script'])==(cur['shell'],cur['script']):return
+            for h in [h for h,v in LINUX_SEEN.items() if now-v['at']>300]:LINUX_SEEN.pop(h,None)
+            raw=json.dumps({'hosts':dict(sorted(LINUX_SEEN.items()))}).encode()
+            if SHELL_GID is None or not SHELL_DIR.is_dir():return
+            tmp=LINUX_CAPS.with_name('.linux-agent.tmp');tmp.write_bytes(raw);os.chown(tmp,0,SHELL_GID);os.chmod(tmp,0o640);os.replace(tmp,LINUX_CAPS)
+    except OSError as e:print('Linux agent channel readiness not published:',type(e).__name__,flush=True)
 def attach_policy(kind,action):
+    if kind=='linux':return linux_agent if action.startswith(('shell_open:','script_open:')) else None  # HX LINUX AGENT CHANNEL 1.0
     if kind=='macos':return macos_scripts if action.startswith('script_open:') else None
     return windows_desktop if action.startswith('desktop_open:') else windows_shell
 def shell_attach(host,kind,r,request):
-    need(kind in ('windows','macos') and isinstance(r,dict) and set(r)=={'mode','host','kind','token','agent_version'} and r['host']==host and r['kind']==kind,'Invalid shell attach')
-    token=r['token'];need(isinstance(token,str) and windows_shell.TOKEN.fullmatch(token) and (macos_scripts if kind=='macos' else windows_shell).agent_version_ok(r['agent_version']),'Invalid shell attach')
+    need(kind in ('windows','macos','linux') and isinstance(r,dict) and set(r)=={'mode','host','kind','token','agent_version'} and r['host']==host and r['kind']==kind,'Invalid shell attach')
+    token=r['token'];need(isinstance(token,str) and windows_shell.TOKEN.fullmatch(token) and ({'macos':macos_scripts,'linux':linux_agent}.get(kind,windows_shell)).agent_version_ok(r['agent_version']),'Invalid shell attach')
     with LOCK,db() as c:
         p=SHELL_PENDING.get(token);policy=attach_policy(kind,p['action']) if p else None
         need(p and p['host']==host and p.get('kind','windows')==kind and policy and time.time()<p['expires'] and policy.allowed(host) and registered().get(host)==kind,'Shell ticket invalid or expired')
@@ -436,6 +469,9 @@ class Agent(socketserver.StreamRequestHandler):
             elif r.get('mode')=='command_wait':
                 if kind=='windows':SHELL_CAPS[(host,kind)]=r.get('shell_capable') is True;DESKTOP_CAPS[(host,kind)]=r.get('desktop_capable') is True
                 if kind=='macos':SCRIPT_CAPS[(host,kind)]=r.get('script_capable') is True;mac_caps_publish(host,SCRIPT_CAPS[(host,kind)])  # HX MACOS MANAGEMENT 1.0
+                if kind=='linux':  # HX LINUX AGENT CHANNEL 1.0: what this agent takes, for the broker
+                    SHELL_CAPS[(host,kind)]=r.get('shell_capable') is True;SCRIPT_CAPS[(host,kind)]=r.get('script_capable') is True
+                    linux_caps_publish(host,SHELL_CAPS[(host,kind)],SCRIPT_CAPS[(host,kind)])
                 SOFTWARE_CAPS[(host,kind)]=r.get('software_capable') is True  # HX SOFTWARE 1.0: the agent takes sw_* tickets
                 AV_CAPS[(host,kind)]=r.get('av_capable') is True  # HX ANTIVIRUS 1.0: the agent takes av_* tickets
                 out=wait_job(host,kind,r.get('agent_version'),r.get('watch_updates',True) is True)

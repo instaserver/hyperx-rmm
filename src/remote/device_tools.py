@@ -210,7 +210,9 @@ class Tools:
         lock = self.locks.setdefault(host, asyncio.Lock())
         started = time.monotonic()
         async with self.slots, lock:
-            if kind == 'linux':
+            if kind == 'linux' and self.lib.linux_path(host) == 'agent':   # HX LINUX AGENT CHANNEL 1.0
+                out = await self.run_linux_agent(host, self.program(kind, args), timeout, operator)
+            elif kind == 'linux':
                 out = await self.run_linux(host, self.program(kind, args), timeout)
             else:
                 try:
@@ -263,6 +265,32 @@ class Tools:
             raise Refused('SSH connection failed (device unreachable or trust expired)')
         return bytes(out)
 
+    async def run_linux_agent(self, host, body, timeout, operator):
+        """The same program through the agent's script stream, for a device without SSH trust (HX LINUX AGENT CHANNEL
+        1.0). The program reaches bash through a pipe on the device, never a file."""
+        g = self.g
+        try:
+            sock = await asyncio.to_thread(g['request_mac_script'], host, (operator or 'unknown')[:40] + ' (tools)')
+        except g['AgentShellError'] as e:
+            raise Refused('Agent refused the session: ' + str(e)[:200])
+        sock.setblocking(False)
+        reader, writer = await asyncio.open_connection(sock=sock, limit=1 << 20)
+        session = AgentToolSession(reader, writer, g['frame'])
+        try:
+            result = await asyncio.wait_for(session.run(body.encode(), max(30, int(timeout))), timeout + 120)
+        except asyncio.TimeoutError:
+            await session.stop()
+            raise Refused('No answer from the device within %d seconds' % timeout)
+        except script_library.MacError as e:
+            raise Refused(str(e))
+        finally:
+            await session.close()
+        if result['state'] == 'timeout':
+            raise Refused('The device did not finish within %d seconds' % timeout)
+        if result['state'] in ('error', 'cancelled'):
+            raise Refused(result.get('message') or 'The tool could not run on the device')
+        return result['output']
+
     async def run_windows(self, host, body, timeout, operator, sealed=None):
         g = self.g
         try:
@@ -285,6 +313,12 @@ class Tools:
         if result['state'] == 'error':
             raise Refused(result.get('message') or 'The tool could not run on the device')
         return result['output']
+
+
+class AgentToolSession(script_library.MacSession):
+    """The agent script stream with the whole answer kept (a tool parses it), up to MAX_ANSWER."""
+    TRIM = False
+    LIMIT = MAX_ANSWER
 
 
 class ToolSession(script_library.WinSession):

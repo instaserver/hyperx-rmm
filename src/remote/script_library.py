@@ -274,7 +274,9 @@ class Library:
         g = self.g
         try:
             if kind == 'linux' and g['eligible'](host, data, now):
-                return ('bash', None) if g['trust_ready'](host, now) else (None, 'Linux SSH trust not ready (agent renews it every few minutes)')
+                if g['trust_ready'](host, now) or g['linux_agent_ready'](host, data, 'script', now):   # HX LINUX AGENT CHANNEL 1.0
+                    return 'bash', None
+                return None, 'No SSH trust and no agent channel (update the agent to 1.9.0, or check that scripts are not turned off on the device)'
             if kind == 'windows' and g['eligible'](host, data, now, 'windows'):
                 return ('powershell', None) if g['agent_shell_ready'](host, data) else (None, 'Needs HyperX agent 1.0.0 or later with PowerShell enabled in HyperX RMM')
             if kind == 'macos' and g['eligible'](host, data, now, 'macos'):
@@ -291,11 +293,28 @@ class Library:
                 return 'bash' if self.g['eligible'](host, data, now, 'macos') and self.g['mac_script_ready'](host, data) else None
             except (OSError, ValueError, TypeError, AttributeError, KeyError):
                 return None
+        return {'ssh': 'bash', 'agent': 'bash'}.get(self.linux_path(host)) or self.windows_route(host)
+
+    def windows_route(self, host):
         try:
             r = self.g['connection'](host, time.time())
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             r = None
-        return 'bash' if r and r[0] == 'linux' else 'powershell' if r and r[0] == 'windows-agent' else None
+        return 'powershell' if r and r[0] == 'windows-agent' else None
+
+    def linux_path(self, host):
+        """How a Linux device is reached right now: 'ssh' (trust lease), 'agent' (HX LINUX AGENT CHANNEL 1.0: a script
+        stream through its agent) or None."""
+        try:
+            now = time.time(); r = self.g['connection'](host, now)
+            if r and r[0] == 'linux':
+                return 'ssh'
+            data = self.g['read'](self.g['FLEET'])
+            if self.g['eligible'](host, data, now) and self.g['linux_agent_ready'](host, data, 'script', now):
+                return 'agent'
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            pass
+        return None
 
     # ---- read side ---------------------------------------------------------------------------------------------
     def state(self, operator):
@@ -777,7 +796,7 @@ class Library:
             body = hxfields.prepare(shell, body, fields)
             # HX SCRIPT LIBRARY 1.1.0: parameter values as variables in front (checked when the run started).
             body = SP.apply(shell, body, script.get('defs') or [], script.get('values') or {})
-            if kind == 'macos':
+            if kind == 'macos' or (kind == 'linux' and self.linux_path(host) == 'agent'):
                 await self.run_macos(rid, host, body, timeout, operator, cancel, result)
             elif shell == 'bash':
                 await self.run_linux(rid, host, body, timeout, cancel, result)
@@ -877,7 +896,8 @@ class Library:
         else:
             result.update(state='success' if code == 0 else 'failed', code=code)
 
-    # ---- macOS: agent script stream (signed script_open ticket, HX MACOS MANAGEMENT 1.0) ------------------------
+    # ---- macOS and Linux: agent script stream (signed script_open ticket, HX MACOS MANAGEMENT 1.0 and HX LINUX AGENT
+    # CHANNEL 1.0) -------------------------------------------------------------------------------------------------
     async def run_macos(self, rid, host, body, timeout, operator, cancel, result):
         g = self.g; actor = (operator[:40] + ' (script ' + rid[:8] + ')')
         try:
@@ -943,6 +963,8 @@ class MacSession:
     Broker: b'HXSCRIPT1\\n', 3 = {"size","timeout","sha256"}, 0 = script bytes, 2 = stop. Agent: 0 = output,
     4 = {"state","code","message"} once the script ended."""
     CHUNK = 60000; LIVE = 2
+    TRIM = True       # keep the head and tail of long output (a tool reads its whole answer: see device_tools)
+    LIMIT = None      # with TRIM off: the most output accepted
 
     def __init__(self, reader, writer, frame):
         self.r = reader; self.w = writer; self.frame = frame; self.out = bytearray(); self.total = 0
@@ -965,7 +987,10 @@ class MacSession:
             kind, data = await self.read_frame()
             if kind == 0:
                 self.total += len(data); self.out.extend(data)
-                if len(self.out) > 4 * (KEEP_HEAD + KEEP_TAIL):
+                if not self.TRIM:
+                    if self.LIMIT and len(self.out) > self.LIMIT:
+                        raise MacError('The answer from the device was too large')
+                elif len(self.out) > 4 * (KEEP_HEAD + KEEP_TAIL):
                     self.out[:] = keep(self.out)
                 if live and time.monotonic() - last > self.LIVE:
                     last = time.monotonic(); live(self.out, self.total)

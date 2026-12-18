@@ -25,7 +25,9 @@ installed on devices and no agent update is needed:
   device (`hxremote-winshell status`), like the Script Library. Each request opens a short PowerShell session, so an
   answer takes a few seconds.
 - **Linux**: SSH as root with the short-lived key the agent grants to this server, run with the device's own
-  `python3`. Turning off Linux scripts (`trust-policy.json`) turns these off too.
+  `python3`. Turning off Linux scripts (`trust-policy.json`) turns these off too. On a device that refuses root SSH
+  logins, the same program runs through the agent's script stream instead (agent 1.9.0 or later,
+  `linux-agent.json`); see [Remote access](REMOTE-ACCESS.md).
 
 The browser never sends code. It names a tool, an action and its arguments; the Remote service checks them against a
 fixed list and hands them to a fixed program as data, which uses them only as literal paths, names and values.
