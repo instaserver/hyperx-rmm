@@ -14,7 +14,7 @@
 
 <article class="card" id="card-proxmox"><div class="card-head"><span class="card-logo" data-logo="proxmox"></span><div><h2>Proxmox VE and Proxmox Backup Server</h2><p class="muted small">Snapshots before patching, Backup now, backup compliance, Install Agent on VMs, cluster and HA health. One API token for each, asked once.</p></div><span class="tag">Optional</span></div>
 <div class="row end"><a class="button secondary" href="/#proxmox-setup" target="_top">Status</a><a class="button" href="/#int-proxmox" target="_top">Open the Proxmox integration</a></div></article>
-<article class="card" id="card-synology"><div class="card-head"><span class="card-logo" data-logo="synology"></span><div><h2>Synology</h2><p class="muted small">Volume capacity and health and drive health of Synology NAS, on Storage &amp; backup and the overview. Read only.</p></div><span class="tag" id="synology-tag">None</span></div>
+<article class="card" id="card-synology"><div class="card-head"><span class="card-logo" data-logo="synology"></span><div><h2>Synology</h2><p class="muted small">Volume capacity and health and drive health of Synology NAS, on Storage capacity and the overview. Read only.</p></div><span class="tag" id="synology-tag">None</span></div>
 <div id="synology-summary"></div>
 <div class="row end"><button type="button" id="synology-open">Add a Synology NAS</button></div></article>
 <article class="card" id="card-mirror"><div class="card-head"><span class="card-logo" data-logo="mirror"></span><div><h2>Package mirror</h2><p class="muted small">Health, synchronization and capacity of an offline package mirror (for example Proxmox Offline Mirror), read from its status address.</p></div><span class="tag" id="mirror-tag">Not connected</span></div>
@@ -182,7 +182,7 @@
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Create the account</li><li data-n="3">Name and address</li><li data-n="4">Sign-in</li><li data-n="5">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>HyperX RMM signs in to DSM every five minutes and reads the NAS model, the DSM version, every volume (status, used and total space) and every drive (status and temperature). Volumes appear on <b>Storage &amp; backup</b> with a capacity gauge and 30 days of history, and each NAS gets a card on the overview. A degraded or crashed volume, a failing drive or a full volume raises the overall health like any other alert. HyperX RMM never changes anything on the NAS.</p>
+<p>HyperX RMM signs in to DSM every five minutes and reads the NAS model, the DSM version, every volume (status, used and total space) and every drive (status and temperature). Volumes appear on <b>Storage capacity</b> with a capacity gauge and 30 days of history, and each NAS gets a card on the overview. A degraded or crashed volume, a failing drive or a full volume raises the overall health like any other alert. HyperX RMM never changes anything on the NAS.</p>
 <h3>You need</h3>
 <ul class="check-list">
 <li><b>DSM 6.2 or DSM 7</b>, reachable over <b>HTTPS</b> from the HyperX RMM server. DSM answers HTTPS on port <code>5001</code> by default (Control Panel → Login Portal → DSM). Allow that port from the RMM server in any firewall between them.</li>
@@ -228,7 +228,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <label class="field">Name in HyperX RMM<input id="sw-name" type="text" placeholder="NAS01" autocomplete="off" spellcheck="false" maxlength="63"></label>
 <label class="field">DSM address<input id="sw-url" type="url" placeholder="https://nas01.example.com:5001" autocomplete="off" spellcheck="false"></label>
 <ul class="hints">
-<li>The name is how the NAS appears on Storage &amp; backup, for example <code>NAS01</code>: letters, digits and dashes.</li>
+<li>The name is how the NAS appears on Storage capacity, for example <code>NAS01</code>: letters, digits and dashes.</li>
 <li>The address is the one you open DSM with, with the <b>HTTPS</b> port: <code>https://nas01.example.com:5001</code> or <code>https://192.0.2.30:5001</code>. A QuickConnect address does not work.</li>
 <li>If you reach DSM through Nginx Proxy Manager or another reverse proxy, use that HTTPS address (usually without a port).</li>
 </ul>
@@ -259,7 +259,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Status address</li><li data-n="3">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>A package mirror keeps copies of Debian, Ubuntu or Proxmox repositories for devices without Internet access (for example <b>Proxmox Offline Mirror</b>). HyperX RMM reads one <b>JSON status document</b> from the mirror every collection and shows its health, synchronization progress and disk use on <b>Monitoring → Package mirror</b>, <b>Storage &amp; backup</b> and the overview. Nothing is installed or changed on the mirror, and no password is needed.</p>
+<p>A package mirror keeps copies of Debian, Ubuntu or Proxmox repositories for devices without Internet access (for example <b>Proxmox Offline Mirror</b>). HyperX RMM reads one <b>JSON status document</b> from the mirror every collection and shows its health, synchronization progress and disk use on <b>Monitoring → Package mirror</b>, <b>Storage capacity</b> and the overview. Nothing is installed or changed on the mirror, and no password is needed.</p>
 <h3>You need</h3>
 <ul class="check-list">
 <li><b>A Proxmox Offline Mirror host</b> (Debian with <code>proxmox-offline-mirror</code> and at least one mirror in <code>/etc/proxmox-offline-mirror.cfg</code>), reachable from the RMM server, and SSH access to it as root or a sudo user.</li>

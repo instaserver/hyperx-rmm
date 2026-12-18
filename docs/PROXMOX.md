@@ -3,6 +3,8 @@
 The Proxmox integration is optional. HyperX RMM installs and runs without it; connect it at any time from
 **Integrations › Proxmox VE & Backup Server** (also linked from the getting-started page). **Administration › Proxmox
 status** shows the same connection read-only: versions, nodes, token rights and whether the connector is running.
+**Virtualization → Hosts** lists every node next to the VMware and Hyper-V hosts; its **Add host** wizard opens the
+Proxmox wizard too.
 
 ## What it adds
 
@@ -15,7 +17,7 @@ status** shows the same connection read-only: versions, nodes, token rights and 
 | Verify Backup Now: verify the newest backup when Proxmox Backup Server never verified it | VM card |
 | Open-snapshot badge in All Devices, refreshed about every 12 seconds | All Devices |
 | Proxmox VMs without the HyperX Agent, with **Install Agent** through the QEMU guest agent | All Devices |
-| Backup compliance: last good backup of each VM and container, failed backup tasks of the last 7 days | Protection › Patch & backup compliance |
+| Backup compliance: last good backup of each VM and container, failed backup tasks of the last 7 days | Backups › VM & container backups |
 | Rolling node maintenance: update and restart the nodes one at a time while the guests keep running | Virtualization › Node maintenance |
 
 

@@ -3,7 +3,7 @@ under /updates/command/file-backup/.
 
 The device page's Backup tab (src/ops/web/filebackup.js) reads and changes everything here:
   GET  api/state?host=NAME     the device's plan, recovery points, runs, storage targets, what the person may do
-  GET  api/state               storage targets and every plan with its last run (Administration overview)
+  GET  api/state               storage targets and every plan the role may see, with its last run (Backups › Device backups)
   POST api/target, api/target_delete, api/plan, api/plan_delete       server-wide settings (permission Settings)
   POST api/run, api/test, api/restore                                 on one device (permission File backup)
   POST api/cancel                                                     stop a run (permission File backup)
@@ -215,7 +215,9 @@ def state(actor, host=None, view=None):
            'read_only': C.ops_read_only(actor) if C else True, 'scheduler': LAST}
     out['image_hours'] = list(IM.HOURS)
     if not host:
-        out['plans'] = HX.overview(); out['image_plans'] = IM.overview()
+        # Backups › Device backups lists only the devices this person's role may see.
+        sees = (lambda n: True) if view is None else view.sees
+        out['plans'] = [p for p in HX.overview() if sees(p['host'])]; out['image_plans'] = [p for p in IM.overview() if sees(p['host'])]
         return out
     platform, online = device_info(host)
     p = HX.plan(host)
@@ -331,7 +333,7 @@ def web(h, post, path, actor, command):
             if host:
                 HX.host_of(host)
                 HX.need(h.hx_view is None or h.hx_view.sees(host), 'Not available to your role')
-            h.reply(200, state(actor, host or None)); return
+            h.reply(200, state(actor, host or None, h.hx_view)); return
         HX.need(post and sub.startswith('api/'), 'Unknown route')
         HX.need(h.headers.get('Origin') == 'https://' + C.HOST, 'Invalid origin')
         d = h.data(32768)

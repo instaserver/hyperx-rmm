@@ -94,7 +94,7 @@ vulnerabilities, read the same way (read only); see
 
 ## Synology
 
-Shows the health and capacity of one or more Synology NAS: every volume on **Storage & backup** (status, used and
+Shows the health and capacity of one or more Synology NAS: every volume on **Storage capacity** (status, used and
 total space, 30 days of capacity history), a drive-health row per NAS, and one card per NAS on the overview. A
 degraded or crashed volume or a failing drive is critical; a volume 80 % full is a warning and 90 % is critical. Read
 only: HyperX RMM never changes anything on the NAS. Two-factor sign-in, several NAS and a capacity-alert switch per NAS
@@ -150,7 +150,7 @@ log as `hx-rmm` from the RMM server). A NAS that cannot be read shows one grey r
 ## Package mirror
 
 Shows an offline package mirror (for example Proxmox Offline Mirror) on **Monitoring → Package mirror** (health,
-synchronization, schedule and progress), its disk use on **Storage & backup**, and a card on the overview. The status
+synchronization, schedule and progress), its disk use on **Storage capacity**, and a card on the overview. The status
 address is a setting.
 
 HyperX RMM reads one JSON status document over HTTP or HTTPS on every collection (every 15 seconds). It holds no
