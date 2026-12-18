@@ -11,7 +11,7 @@ import helpers
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT / 'src' / 'remote'))
-import hxrbac, hxvault, hxlaps  # noqa: E402
+import hxrbac, hxapprovals, hxvault, hxlaps  # noqa: E402
 
 try:
     import aiohttp  # noqa: F401
@@ -173,7 +173,7 @@ class Store(unittest.TestCase):
 class Permissions(unittest.TestCase):
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
-        self.patches = [mock.patch.object(hxrbac, 'ROLES_FILE', self.dir / 'roles.json'),
+        self.patches = [mock.patch.object(hxrbac, 'ROLES_FILE', self.dir / 'roles.json'), mock.patch.object(hxapprovals, 'DB', self.dir / 'approvals.sqlite3'),
                         mock.patch.object(hxrbac, 'scope_hosts', lambda groups, resolve=None: {'FS01'})]
         for p in self.patches:
             p.start()

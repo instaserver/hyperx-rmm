@@ -376,6 +376,8 @@ def failed(host, rid, message, skipped=False, platform='', now=None):
 
 def recover():
     """At start-up: a change that was pending when the service stopped may or may not have reached the device."""
+    if not DB.exists():   # nothing stored yet: do not create the store just to look
+        return 0
     with db(write=True) as c:
         return c.execute("UPDATE passwords SET state='unconfirmed' WHERE state='pending'").rowcount
 
