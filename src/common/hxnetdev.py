@@ -28,7 +28,7 @@ passwords). Written by hxcommand, read by Sentinel.
   "scan_ports": [22, 80, 443, 445, 3389, 9100]
 }
 
-kind      switch (interfaces), printer (Printer-MIB supplies and faults), ups (UPS-MIB, RFC 1628), other (system only)
+kind      switch (interfaces), router (interfaces; read for the network map like a switch), printer (Printer-MIB supplies and faults), ups (UPS-MIB, RFC 1628), other (system only)
 version   2c, 3, or none (ping only: no SNMP)
 interval  minutes between checks: 1, 5, 15 or 60. A failing device is checked on every Sentinel run.
 
@@ -43,8 +43,8 @@ import hxsnmp
 DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
 FILE = DIR / 'network-devices.json'
 DISCOVERY = pathlib.Path(os.environ.get('HXRMM_DISCOVERY', '/var/lib/hyperx-rmm/command/network-discovery.json'))
-KINDS = ('switch', 'printer', 'ups', 'other')
-KIND_LABELS = {'switch': 'Switch', 'printer': 'Printer', 'ups': 'UPS', 'other': 'Other device'}
+KINDS = ('switch', 'router', 'printer', 'ups', 'other')
+KIND_LABELS = {'switch': 'Switch', 'router': 'Router or firewall', 'printer': 'Printer', 'ups': 'UPS', 'other': 'Other device'}
 VERSIONS = ('2c', '3', 'none')
 AUTHS = ('none',) + tuple(hxsnmp.AUTH)
 PRIVS = ('none', 'aes')
@@ -140,7 +140,7 @@ def normalize_device(raw, old=None):
     d['name'] = _text(raw.get('name'), 80, 'Name')
     d['address'] = address(raw.get('address'))
     d['kind'] = raw.get('kind', 'other')
-    _need(d['kind'] in KINDS, 'Type must be switch, printer, ups or other')
+    _need(d['kind'] in KINDS, 'Type must be switch, router, printer, ups or other')
     d['interval'] = raw.get('interval', 5)
     _need(type(d['interval']) is int and d['interval'] in INTERVALS, 'Check every 1, 5, 15 or 60 minutes')
     d['enabled'] = raw.get('enabled', True)
@@ -363,7 +363,7 @@ def poll(d, now=None):
         g = s.get(list(SYS.values()))
         out['ms'] = round((time.monotonic() - begin) * 1000, 1); out['up'] = True
         out['system'] = {k: (hxsnmp.text(g.get(o)) if k not in ('uptime', 'object') else g.get(o)) for k, o in SYS.items()}
-        if d['kind'] == 'switch':
+        if d['kind'] in ('switch', 'router'):
             out['interfaces'] = poll_interfaces(s)
         elif d['kind'] == 'printer':
             out['printer'] = poll_printer(s)
@@ -381,6 +381,109 @@ def poll(d, now=None):
     except Exception as e:
         out['error'] = 'Could not read the device (%s)' % type(e).__name__
     return out
+
+# ---- network map (HX NETWORK MAP 1.0) -----------------------------------------------------------------------------
+# Switches and routers polled over SNMP are also read, at most every TOPOLOGY_MINUTES, for the network map: their LLDP
+# neighbours (LLDP-MIB), the MAC addresses learned on each port (BRIDGE-MIB and Q-BRIDGE-MIB) and, on routers and
+# layer-3 switches, the ARP table (IP-MIB ipNetToMediaTable). Read-only like everything else here. Kept by Sentinel in
+# /var/lib/hyperx-rmm/sentinel-state/network-topology.json (root, 0600); hxnetmap turns it into the map.
+
+TOPOLOGY = pathlib.Path(os.environ.get('HXRMM_NETWORK_TOPOLOGY', '/var/lib/hyperx-rmm/sentinel-state/network-topology.json'))
+TOPOLOGY_MINUTES = 15
+LLDP = {'loc_id': '1.0.8802.1.1.2.1.3.7.1.3', 'loc_desc': '1.0.8802.1.1.2.1.3.7.1.4',
+        'chassis_type': '1.0.8802.1.1.2.1.4.1.1.4', 'chassis': '1.0.8802.1.1.2.1.4.1.1.5', 'port_type': '1.0.8802.1.1.2.1.4.1.1.6',
+        'port_id': '1.0.8802.1.1.2.1.4.1.1.7', 'port_desc': '1.0.8802.1.1.2.1.4.1.1.8', 'sys_name': '1.0.8802.1.1.2.1.4.1.1.9'}
+BRIDGE = {'base_port': '1.3.6.1.2.1.17.1.4.1.2', 'fdb': '1.3.6.1.2.1.17.4.3.1.2', 'qfdb': '1.3.6.1.2.1.17.7.1.2.2.1.2'}
+ARP_TABLE = '1.3.6.1.2.1.4.22.1.2'
+MAX_FDB, MAX_ARP, MAX_LLDP = 4096, 2048, 256
+
+
+def mac_text(v):
+    """Six bytes as aa:bb:cc:dd:ee:ff, anything else as ''."""
+    if isinstance(v, (bytes, bytearray)) and len(v) == 6 and any(v) and v != b'\xff' * 6:
+        return ':'.join('%02x' % b for b in v)
+    if isinstance(v, str) and re.fullmatch(r'(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}', v.strip()):
+        return v.strip().lower().replace('-', ':')
+    return ''
+
+
+def _mac_index(index):
+    """The last six numbers of an OID index as a MAC address."""
+    parts = index.split('.')[-6:]
+    try:
+        b = bytes(int(x) for x in parts)
+    except ValueError:
+        return ''
+    return mac_text(b) if len(b) == 6 else ''
+
+
+def poll_topology(d, interfaces=None, s=None):
+    """LLDP neighbours, the MAC table per port and the ARP table of one switch or router. Never raises: a table the
+    device does not offer is simply empty. Returns dict(checked, lldp, fdb, arp, error)."""
+    out = dict(id=d['id'], checked=time.time(), lldp=[], fdb={}, arp={}, error=None)
+    if d['snmp']['version'] == 'none' or d['kind'] not in ('switch', 'router'):
+        return out
+    try:
+        s = s or session(d)
+        if interfaces is None:
+            interfaces = poll_interfaces(s)
+        names = {r['index']: r['name'] for r in interfaces}
+
+        def col(base, limit):
+            try:
+                return _column(s, base, limit)
+            except hxsnmp.Error as e:
+                if str(e).startswith('No answer'):
+                    raise
+                return {}   # a table the device does not offer
+        loc = col(LLDP['loc_id'], MAX_LLDP); loc_desc = col(LLDP['loc_desc'], MAX_LLDP)
+        rem = {k: col(o, MAX_LLDP) for k, o in LLDP.items() if not k.startswith('loc')}
+        for idx in sorted(set(rem['chassis']) | set(rem['sys_name']), key=lambda x: [int(p) for p in x.split('.') if p.isdigit()]):
+            parts = idx.split('.')
+            if len(parts) < 3:
+                continue
+            lp = parts[1]
+            port = hxsnmp.text(loc_desc.get(lp), 64) if lp in loc_desc else ''
+            lid = loc.get(lp)
+            port = names.get(lp) or (hxsnmp.text(lid, 64) if lid is not None and not mac_text(lid) else '') or port or 'port ' + lp
+            ch = rem['chassis'].get(idx); pid = rem['port_id'].get(idx)
+            out['lldp'].append(dict(port=port, name=hxsnmp.text(rem['sys_name'].get(idx), 120),
+                                    mac=mac_text(ch) if _num(rem['chassis_type'].get(idx)) == 4 else '',
+                                    remote_port=(mac_text(pid) if _num(rem['port_type'].get(idx)) == 3 else hxsnmp.text(pid, 64))
+                                    or hxsnmp.text(rem['port_desc'].get(idx), 64)))
+        base = col(BRIDGE['base_port'], 1024)
+        fdb = col(BRIDGE['qfdb'], MAX_FDB) or col(BRIDGE['fdb'], MAX_FDB)
+        for idx, bp in fdb.items():
+            mac = _mac_index(idx); bp = _num(bp)
+            if not mac or not bp:
+                continue
+            ifi = base.get(str(bp)); ifi = str(ifi) if _num(ifi) else str(bp)
+            out['fdb'][mac] = names.get(ifi) or 'port %s' % bp
+        for idx, v in col(ARP_TABLE, MAX_ARP).items():
+            p = idx.split('.')[-4:]; mac = mac_text(v)
+            if len(p) == 4 and mac:
+                out['arp']['.'.join(p)] = mac
+    except hxsnmp.Error as e:
+        out['error'] = str(e)[:200]
+    except OSError as e:
+        out['error'] = e.strerror or type(e).__name__
+    except Exception as e:
+        out['error'] = 'Could not read the device (%s)' % type(e).__name__
+    return out
+
+
+def topology_due(d, last, now):
+    if not d['enabled'] or d['kind'] not in ('switch', 'router') or d['snmp']['version'] == 'none':
+        return False
+    return not last or not 0 <= now - last.get('checked', 0) < TOPOLOGY_MINUTES * 60 - 5
+
+
+def load_topology(path=None):
+    try:
+        t = json.loads(pathlib.Path(path or TOPOLOGY).read_text())
+        return t if isinstance(t, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 # ---- evaluation ----------------------------------------------------------------------------------------------------
 
@@ -578,6 +681,14 @@ def record_scan(job, state, data, now=None, path=None):
                 h.update(mac=mac or h.get('mac', ''), name=_clean(r[2], 120) or h.get('name', ''), ms=ms, ports=op, last=now,
                          agent=job['host'], network=str(net), own=str(a) in ((data or {}).get('own') or []))
                 disc['hosts'][str(a)] = h; found += 1
+            gws = []   # HX NETWORK MAP 1.0: the agent's default gateways inside the network
+            for g in (data.get('gateways') if isinstance(data.get('gateways'), list) else [])[:4]:
+                try:
+                    if isinstance(g, str) and ipaddress.IPv4Address(g) in net and g not in gws:
+                        gws.append(g)
+                except ValueError:
+                    pass
+            scan['gateways'] = gws
             scan.update(found=found, scanned=data.get('scanned') if isinstance(data.get('scanned'), int) else None,
                         seconds=data.get('seconds') if isinstance(data.get('seconds'), (int, float)) else None, truncated=data.get('truncated') is True)
             # Hosts of this network that did not answer this time are kept, marked as not seen in this scan.

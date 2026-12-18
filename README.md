@@ -249,7 +249,8 @@ Scoped API tokens, signed webhooks, SIEM export, Jira, ServiceNow and Zendesk ti
 Websites, ports, ping and certificates checked by the server, and metric history kept for up to five years.
 
 **🌐 [Network discovery, SNMP and UPS](#see-the-whole-network-not-just-the-agents)**<br>
-Network scans, switches and printers over SNMP v2c/v3, and UPS batteries through Network UPS Tools.
+Scheduled site scans that find unmanaged devices, a network map down to the switch port, switches and printers over
+SNMP v2c/v3, and UPS batteries through Network UPS Tools.
 
 **🏷️ [Groups, tags and custom fields](docs/GROUPS.md)**<br>
 Static and rule-based device groups that drive roles, reports, API tokens and automation.
@@ -472,7 +473,7 @@ approvals all end in the same place: a request that an administrator approves.
 | --- | --- |
 | 📡 **Uptime probes** | Websites (status code, text and certificate), TCP ports, ping and TLS certificates, checked by the server every 30 seconds, no agent needed ([details](docs/UPTIME-PROBES.md)) |
 | 📈 **Five years of history** | Every sample at 1-minute resolution, folded into hourly and daily averages and kept for up to five years, all adjustable |
-| 🔍 **Network discovery** | Read-only scans from one of your Linux agents find the devices on a network; pick one and choose **Monitor** ([details](docs/NETWORK-DEVICES.md)) |
+| 🔍 **Network discovery** | Scheduled, read-only scans of each site's subnets from one of its Linux agents list the devices without an agent, and a network map shows gateways, subnets, switches (LLDP) and the switch port each device is on ([details](docs/NETWORK-DISCOVERY.md)) |
 | 🖧 **SNMP v2c and v3** | Switch ports, printer toner and faults, and reachability for devices that cannot run an agent |
 | 🔋 **UPS through NUT** | Power and battery status, runtime and load from any Network UPS Tools server, notifications, and an ordered shutdown plan when the power stays out ([details](docs/INTEGRATIONS.md#ups-network-ups-tools)) |
 | 🗂️ **Groups, tags and custom fields** | Static and rule-based device groups (platform, OS, name, tag, custom field) that scope roles, reports, API tokens and workflows ([details](docs/GROUPS.md)) |
@@ -663,6 +664,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Uptime probes and metric history](docs/UPTIME-PROBES.md)
 - [Network devices: SNMP monitoring and network scans](docs/NETWORK-DEVICES.md)
+- [Network discovery: unmanaged devices and the network map](docs/NETWORK-DISCOVERY.md)
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Antivirus and disk encryption: scans, signatures and recovery keys](docs/ENDPOINT-SECURITY.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)

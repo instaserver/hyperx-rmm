@@ -162,7 +162,7 @@ class Settings(unittest.TestCase):
         self.assertEqual((d['interval'], d['enabled'], d['watch_ports'], d['snmp']['port']), (5, True, ['Gi1/0/1', 'Gi1/0/2'], 161))
         v3 = dev(snmp={'version': '3', 'user': 'hxmonitor', 'auth_key': 'authpass123', 'priv_key': 'privpass123'})
         self.assertEqual((v3['snmp']['auth'], v3['snmp']['priv']), ('sha256', 'aes'))
-        for bad in (dict(kind='router'), dict(interval=2), dict(address='bad host'), dict(snmp={'version': '1'}),
+        for bad in (dict(kind='firewall'), dict(interval=2), dict(address='bad host'), dict(snmp={'version': '1'}),
                     dict(snmp={'version': '2c'}), dict(snmp={'version': '3', 'user': 'x', 'auth_key': 'short'}),
                     dict(snmp={'version': '3', 'user': 'x', 'auth': 'none', 'priv': 'aes'}), dict(kind='printer', watch_ports=['Gi1'])):
             with self.assertRaises(N.Invalid, msg=bad):
