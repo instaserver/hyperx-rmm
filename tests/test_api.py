@@ -166,6 +166,19 @@ class Server(Base):
         r = c.getresponse(); d = json.loads(r.read() or b'{}'); c.close()
         return r.status, d
 
+    def test_openapi_description(self):
+        """HX API 1.2: GET /api/v1/openapi.json describes every endpoint the server answers, and docs/openapi.json is
+        the same document."""
+        import openapi
+        _, secret = self.token()
+        st, d = self.call('/api/v1/openapi.json', secret)
+        self.assertEqual(st, 200)
+        self.assertEqual(d['openapi'], '3.1.0')
+        self.assertEqual(sorted(openapi.endpoints(d)), sorted(self.m.ENDPOINTS))
+        self.assertEqual(d['components']['schemas']['NewRequest']['properties']['kind']['enum'], list(hxapi.KINDS))
+        self.assertEqual(json.loads((helpers.ROOT / 'docs/openapi.json').read_text()), d,
+                         'docs/openapi.json is out of date: cd src/ops/api && python3 openapi.py > ../../../docs/openapi.json')
+
     def test_needs_a_token_and_records_every_call(self):
         self.assertEqual(self.call('/api/v1/devices')[0], 401)
         _, secret = self.token()

@@ -1,0 +1,902 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "HyperX RMM API",
+  "version": "1.2.0",
+  "description": "Read devices, alerts, vulnerabilities and patches, and ask for approved actions. Every call is in the audit log. See docs/API.md.",
+  "license": {
+   "name": "PolyForm Noncommercial 1.0.0",
+   "identifier": "PolyForm-Noncommercial-1.0.0"
+  }
+ },
+ "servers": [
+  {
+   "url": "/api/v1",
+   "description": "This HyperX RMM server"
+  }
+ ],
+ "security": [
+  {
+   "token": []
+  }
+ ],
+ "tags": [
+  {
+   "name": "Read"
+  },
+  {
+   "name": "Approval requests"
+  }
+ ],
+ "paths": {
+  "/": {
+   "get": {
+    "summary": "This token and the endpoints",
+    "description": "The token itself (name, access, devices, expiry) and the list of endpoints.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/openapi.json": {
+   "get": {
+    "summary": "This description",
+    "description": "The OpenAPI 3.1 description of this API.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/devices": {
+   "get": {
+    "summary": "Devices",
+    "description": "Platform, operating system, online, agent version, last seen, patch status, groups, tags and custom fields.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 500
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "total",
+          "offset",
+          "limit",
+          "items"
+         ],
+         "properties": {
+          "total": {
+           "type": "integer"
+          },
+          "offset": {
+           "type": "integer"
+          },
+          "limit": {
+           "type": "integer"
+          },
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/devices/{name}": {
+   "get": {
+    "summary": "One device",
+    "description": "One device, as in the list.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "description": "Device name, such as FS01",
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/devices/{name}/inventory": {
+   "get": {
+    "summary": "Software inventory of a device",
+    "description": "Operating system, hardware, hotfixes and packages.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "description": "Device name, such as FS01",
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/devices/{name}/alerts": {
+   "get": {
+    "summary": "Open alerts of a device",
+    "description": "As /alerts, for one device.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "description": "Device name, such as FS01",
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/alerts": {
+   "get": {
+    "summary": "Open alerts",
+    "description": "As on the Alerts page, worst and newest first.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [
+     {
+      "name": "level",
+      "in": "query",
+      "description": "That level and above",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "warning",
+        "critical"
+       ]
+      }
+     },
+     {
+      "name": "device",
+      "in": "query",
+      "description": "One device",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "acknowledged",
+      "in": "query",
+      "description": "Only acknowledged (true) or unacknowledged (false)",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "true",
+        "false"
+       ]
+      }
+     },
+     {
+      "name": "maintenance",
+      "in": "query",
+      "description": "true includes devices in a maintenance window",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "true",
+        "false"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/clients": {
+   "get": {
+    "summary": "Clients",
+    "description": "Clients with their custom fields, sites and the token's devices in each.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/groups": {
+   "get": {
+    "summary": "Device groups",
+    "description": "Groups with the token's devices among their members.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/vulnerabilities": {
+   "get": {
+    "summary": "Open CVE findings",
+    "description": "Findings with the affected devices and the proposed fix.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [
+     {
+      "name": "host",
+      "in": "query",
+      "description": "One device",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "level",
+      "in": "query",
+      "description": "That level and above",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/patches": {
+   "get": {
+    "summary": "Patch management",
+    "description": "Devices with pending and approved updates, the pending updates with their approval, and recent runs.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/incidents": {
+   "get": {
+    "summary": "Sentinel incidents",
+    "description": "Open incidents and recent incident changes.",
+    "tags": [
+     "Read"
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/requests": {
+   "get": {
+    "summary": "This token's approval requests",
+    "description": "Newest first.",
+    "tags": [
+     "Approval requests"
+    ],
+    "parameters": [
+     {
+      "name": "state",
+      "in": "query",
+      "description": "Only this state",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "expired",
+        "canceled",
+        "failed"
+       ]
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 500
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "total",
+          "offset",
+          "limit",
+          "items"
+         ],
+         "properties": {
+          "total": {
+           "type": "integer"
+          },
+          "offset": {
+           "type": "integer"
+          },
+          "limit": {
+           "type": "integer"
+          },
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Ask for an action",
+    "tags": [
+     "Approval requests"
+    ],
+    "description": "Needs a token with \"Read and request approval\". The action runs only after a person approves it in HyperX RMM. Answers 202 with the request in state pending.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Waiting for approval",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Request"
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/Error"
+     },
+     "415": {
+      "$ref": "#/components/responses/Error"
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/requests/{id}": {
+   "get": {
+    "summary": "One approval request",
+    "description": "One of this token's requests.",
+    "tags": [
+     "Approval requests"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "token": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "An API token (hxr_...) from Administration \u203a API & webhooks"
+   }
+  },
+  "responses": {
+   "Error": {
+    "description": "Refused",
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "required": [
+        "error"
+       ],
+       "properties": {
+        "error": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "NewRequest": {
+    "type": "object",
+    "required": [
+     "kind",
+     "params"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "patch.approve",
+       "patch.install",
+       "patch.reboot"
+      ]
+     },
+     "params": {
+      "type": "object",
+      "description": "patch.approve: {\"ids\": [...]}; patch.install: {\"hosts\": [...], \"updates\": null or [...], \"reboot\": \"ring\" | \"if_required\" | \"never\"}; patch.reboot: {\"host\": \"FS01\"}"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300
+     }
+    }
+   },
+   "Request": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "patch.approve",
+       "patch.install",
+       "patch.reboot"
+      ]
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "approved",
+       "rejected",
+       "expired",
+       "canceled",
+       "failed"
+      ]
+     },
+     "hosts": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  }
+ }
+}

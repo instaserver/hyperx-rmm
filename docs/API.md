@@ -43,6 +43,7 @@ Everything is limited to the token's devices.
 | Endpoint | Answer |
 | --- | --- |
 | `GET /api/v1/` | The token itself (name, access, devices, expiry) and the list of endpoints |
+| `GET /api/v1/openapi.json` | The OpenAPI 3.1 description of this API, for client generators and API tools. The same document is in [openapi.json](openapi.json) |
 | `GET /api/v1/devices` | Devices: platform, operating system, online, agent version, last seen, patch status, groups, tags, custom fields, and `client` (id, name and the client's custom fields) |
 | `GET /api/v1/devices/{name}` | One device |
 | `GET /api/v1/devices/{name}/inventory` | Its software inventory: operating system, hardware, hotfixes, packages |
