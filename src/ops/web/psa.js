@@ -22,7 +22,7 @@ const PRIO = {urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low'};
 const STATUS = {new: 'New', open: 'Open', waiting: 'Waiting on customer', resolved: 'Resolved', closed: 'Closed'};
 const SLA = {met: 'Met', breached: 'Breached', running: 'Running', at_risk: 'At risk', paused: 'Paused'};
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-let dirty = false, S = null, failed = false, view = 'tickets', picked = null, showAll = false, opening = false, bill = null, billMonth = '';
+let dirty = false, S = null, failed = false, failMsg = '', view = 'tickets', picked = null, showAll = false, opening = false, bill = null, billMonth = '';
 const F = {q: '', client: '', status: 'active', mine: false};
 const readOnly = () => typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true;
 const canWork = () => !!(S && S.can_work) && !readOnly();
@@ -40,12 +40,12 @@ async function load(quiet) {
   if (showAll) q.set('status', 'all');
   if (picked) q.set('ticket', String(picked));
   const r = await fetch('/api/psa?' + q, {cache: 'no-store', credentials: 'same-origin'});
-  if (!r.ok) throw Error();
-  S = await r.json(); failed = false;
- } catch (e) { failed = true; }
+  if (!r.ok) { let j = {}; try { j = await r.json(); } catch (x) { /* not JSON */ } throw Error(j.error || 'The server answered ' + r.status); }
+  S = await r.json(); failed = false; failMsg = '';
+ } catch (e) { failed = true; failMsg = e.message || ''; }
  badge();
  // The minute refresh never redraws over something being typed.
- if (location.hash === '#tickets' && !(quiet && (dirty || opening || ($('px-root') && $('px-root').contains(document.activeElement) && document.activeElement.matches('input,textarea,select'))))) render();
+ if (location.hash === '#tickets' && !(quiet && (dirty || opening || ($('tk-root') && $('tk-root').contains(document.activeElement) && document.activeElement.matches('input,textarea,select'))))) render();
 }
 async function post(body) {
  const r = await fetch('/api/psa', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-HX-PSA': '1'}, body: JSON.stringify(body)});
@@ -55,9 +55,9 @@ async function post(body) {
  return j;
 }
 async function act(msg, body, done) {
- msg.textContent = 'Saving…'; msg.className = 'px-msg';
+ msg.textContent = 'Saving…'; msg.className = 'tk-msg';
  try { const r = await post(body); dirty = false; if (done) done(r); await load(); }
- catch (e) { msg.textContent = e.message; msg.className = 'px-msg px-bad'; }
+ catch (e) { msg.textContent = e.message; msg.className = 'tk-msg tk-bad'; }
 }
 function badge() {
  const b = $('hx-psa-badge');
@@ -70,7 +70,7 @@ function chip(t, which) {
  const s = t.sla[which];
  const label = (which === 'response' ? 'Response ' : 'Resolve ') + SLA[s.state];
  const tip = `${which === 'response' ? 'First response' : 'Resolution'} target ${dur(s.target)}, used ${dur(s.used)}` + (s.due ? `, due ${when(s.due)}` : '');
- return h('span', {class: 'px-sla px-' + s.state, title: tip}, label, s.due && s.state !== 'paused' ? h('small', {text: ' · ' + short(s.due)}) : null);
+ return h('span', {class: 'tk-sla tk-' + s.state, title: tip}, label, s.due && s.state !== 'paused' ? h('small', {text: ' · ' + short(s.due)}) : null);
 }
 
 // ------------------------------------------------------------ tickets
@@ -78,8 +78,8 @@ function openForm(msg) {
  const clients = S.clients;
  const cl = h('select', {'aria-label': 'Client', required: true}, ...clients.map(c => h('option', {value: String(c.id), text: c.name})));
  const site = h('select', {'aria-label': 'Site'});
- const dev = h('input', {type: 'text', maxlength: 63, placeholder: 'Device (optional), e.g. FS01', list: 'px-devices', 'aria-label': 'Device'});
- const list = h('datalist', {id: 'px-devices'});
+ const dev = h('input', {type: 'text', maxlength: 63, placeholder: 'Device (optional), e.g. FS01', list: 'tk-devices', 'aria-label': 'Device'});
+ const list = h('datalist', {id: 'tk-devices'});
  const fill = () => {
   const c = clientById(Number(cl.value));
   site.replaceChildren(h('option', {value: '', text: 'No site'}), ...(c ? c.sites : []).map(s => h('option', {value: String(s.id), text: s.name})));
@@ -94,12 +94,12 @@ function openForm(msg) {
  const who = h('input', {type: 'text', maxlength: 120, placeholder: 'Assignee', value: S.user || '', 'aria-label': 'Assignee'});
  const ext = h('input', {type: 'text', maxlength: 80, placeholder: 'External ticket (optional), e.g. OPS-12', 'aria-label': 'External ticket'});
  const desc = h('textarea', {rows: 4, maxlength: 8000, placeholder: 'What happened, who reported it, what was tried', 'aria-label': 'Description'});
- const f = h('form', {class: 'px-form', 'data-hx-change': true},
-  h('div', {class: 'px-row'}, h('label', {}, 'Client', cl), h('label', {}, 'Site', site), h('label', {}, 'Device', dev, list)),
-  h('label', {class: 'px-wide'}, 'Subject', subject),
-  h('div', {class: 'px-row'}, h('label', {}, 'Priority', prio), h('label', {}, 'Assignee', who), h('label', {}, 'External ticket', ext)),
-  h('label', {class: 'px-wide'}, 'Description', desc),
-  h('div', {class: 'px-actions'}, h('button', {type: 'submit', class: 'button', text: 'Open ticket'}),
+ const f = h('form', {class: 'tk-form', 'data-hx-change': true},
+  h('div', {class: 'tk-row'}, h('label', {}, 'Client', cl), h('label', {}, 'Site', site), h('label', {}, 'Device', dev, list)),
+  h('label', {class: 'tk-wide'}, 'Subject', subject),
+  h('div', {class: 'tk-row'}, h('label', {}, 'Priority', prio), h('label', {}, 'Assignee', who), h('label', {}, 'External ticket', ext)),
+  h('label', {class: 'tk-wide'}, 'Description', desc),
+  h('div', {class: 'tk-actions'}, h('button', {type: 'submit', class: 'button', text: 'Open ticket'}),
    h('button', {type: 'button', class: 'button secondary', text: 'Cancel', onclick: () => { opening = false; render(); }})));
  f.addEventListener('submit', e => {
   e.preventDefault();
@@ -117,7 +117,7 @@ function rowsShown() {
   && (!q || ('#' + t.id + ' ' + t.subject + ' ' + t.client_name + ' ' + t.device + ' ' + t.assignee + ' ' + t.external).toLowerCase().includes(q)));
 }
 function ticketsPanel() {
- const msg = h('span', {class: 'px-msg', role: 'status'});
+ const msg = h('span', {class: 'tk-msg', role: 'status'});
  const search = h('input', {type: 'search', placeholder: 'Search subject, client, device, assignee', value: F.q, 'aria-label': 'Search tickets'});
  const cl = h('select', {'aria-label': 'Client'}, h('option', {value: '', text: 'All clients'}), ...S.clients.map(c => h('option', {value: String(c.id), text: c.name})));
  cl.value = F.client;
@@ -127,36 +127,36 @@ function ticketsPanel() {
  const body = h('tbody');
  const draw = () => {
   const rows = rowsShown();
-  body.replaceChildren(...rows.map(t => h('tr', {class: 'px-trow' + (picked === t.id ? ' px-sel' : ''), tabindex: 0, onclick: () => pick(t.id), onkeydown: e => { if (e.key === 'Enter') pick(t.id); }},
+  body.replaceChildren(...rows.map(t => h('tr', {class: 'tk-trow' + (picked === t.id ? ' tk-sel' : ''), tabindex: 0, onclick: () => pick(t.id), onkeydown: e => { if (e.key === 'Enter') pick(t.id); }},
    h('td', {text: '#' + t.id}),
-   h('td', {}, h('b', {text: t.subject}), t.external ? h('small', {class: 'px-ext', text: ' ' + t.external}) : null),
+   h('td', {}, h('b', {text: t.subject}), t.external ? h('small', {class: 'tk-ext', text: ' ' + t.external}) : null),
    h('td', {text: t.client_name}), h('td', {text: t.device || '—'}),
-   h('td', {}, h('span', {class: 'px-prio px-p-' + t.priority, text: PRIO[t.priority]})),
-   h('td', {}, h('span', {class: 'px-status px-s-' + t.status, text: STATUS[t.status]})),
+   h('td', {}, h('span', {class: 'tk-prio tk-p-' + t.priority, text: PRIO[t.priority]})),
+   h('td', {}, h('span', {class: 'tk-status tk-s-' + t.status, text: STATUS[t.status]})),
    h('td', {text: t.assignee || '—'}),
-   h('td', {class: 'px-slas'}, t.status === 'closed' ? null : chip(t, 'response'), t.status === 'closed' ? null : chip(t, 'resolve')),
+   h('td', {class: 'tk-slas'}, t.status === 'closed' ? null : chip(t, 'response'), t.status === 'closed' ? null : chip(t, 'resolve')),
    h('td', {text: dur(t.minutes)}), h('td', {text: short(t.updated)}))));
-  if (!rows.length) body.append(h('tr', {}, h('td', {colspan: 10, class: 'px-none', text: S.tickets.length ? 'No ticket matches.' : 'No tickets yet.'})));
+  if (!rows.length) body.append(h('tr', {}, h('td', {colspan: 10, class: 'tk-none', text: S.tickets.length ? 'No ticket matches.' : 'No tickets yet.'})));
  };
  search.addEventListener('input', () => { F.q = search.value; draw(); });
  cl.addEventListener('change', () => { F.client = cl.value; draw(); });
  st.addEventListener('change', async () => { F.status = st.value; const need = ['closed', 'all'].includes(F.status); if (need !== showAll) { showAll = need; await load(); } else draw(); });
  mine.addEventListener('change', () => { F.mine = mine.checked; draw(); });
  draw();
- return h('article', {class: 'panel px-panel'},
+ return h('article', {class: 'panel tk-panel'},
   h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Tickets'}),
-   h('p', {text: 'Work per client, with the time spent and the SLA clock. Waiting on customer stops the resolution clock.'})),
-   h('div', {class: 'px-actions'}, msg, canWork() && !opening ? h('button', {type: 'button', class: 'button', 'data-hx-change': true, text: 'New ticket', onclick: () => { opening = true; render(); }}) : null)),
+   h('p', {text: 'Work per client, with the time spent and the SLA clock. Waiting on customer stops the resolution clock.'}), itsmLine()),
+   h('div', {class: 'tk-actions'}, msg, canWork() && !opening ? h('button', {type: 'button', class: 'button', 'data-hx-change': true, text: 'New ticket', onclick: () => { opening = true; render(); }}) : null)),
   opening && canWork() ? openForm(msg) : null,
-  h('div', {class: 'px-filters'}, search, cl, st, h('label', {class: 'px-check'}, mine, ' Assigned to me')),
-  h('div', {class: 'px-tablewrap'}, h('table', {class: 'px-table'},
+  h('div', {class: 'tk-filters'}, search, cl, st, h('label', {class: 'tk-check'}, mine, ' Assigned to me')),
+  h('div', {class: 'tk-tablewrap'}, h('table', {class: 'tk-table'},
    h('thead', {}, h('tr', {}, ...['#', 'Subject', 'Client', 'Device', 'Priority', 'Status', 'Assignee', 'SLA', 'Time', 'Updated'].map(x => h('th', {text: x})))), body)));
 }
-async function pick(id) { picked = id; await load(); const d = $('px-detail'); if (d) d.scrollIntoView({behavior: 'smooth', block: 'start'}); }
+async function pick(id) { picked = id; await load(); const d = $('tk-detail'); if (d) d.scrollIntoView({behavior: 'smooth', block: 'start'}); }
 function detailPanel() {
  const t = S.ticket;
  if (!picked || !t) return null;
- const msg = h('span', {class: 'px-msg', role: 'status'});
+ const msg = h('span', {class: 'tk-msg', role: 'status'});
  const work = canWork();
  const st = h('select', {'aria-label': 'Status', disabled: !work}, ...S.statuses.map(s => h('option', {value: s, text: STATUS[s]})));
  st.value = t.status;
@@ -164,7 +164,7 @@ function detailPanel() {
  pr.value = t.priority;
  const who = h('input', {type: 'text', maxlength: 120, value: t.assignee, 'aria-label': 'Assignee', disabled: !work});
  const ext = h('input', {type: 'text', maxlength: 80, value: t.external, 'aria-label': 'External ticket', disabled: !work});
- const upd = h('form', {class: 'px-row px-update', 'data-hx-change': true},
+ const upd = h('form', {class: 'tk-row tk-update', 'data-hx-change': true},
   h('label', {}, 'Status', st), h('label', {}, 'Priority', pr), h('label', {}, 'Assignee', who), h('label', {}, 'External ticket', ext),
   work ? h('button', {type: 'submit', class: 'button', text: 'Save'}) : null);
  upd.addEventListener('submit', e => { e.preventDefault(); act(msg, {action: 'ticket_update', id: t.id, status: st.value, priority: pr.value, assignee: who.value, external: ext.value}); });
@@ -173,31 +173,31 @@ function detailPanel() {
  const billable = h('input', {type: 'checkbox', checked: true, 'aria-label': 'Billable'});
  const note = h('textarea', {rows: 3, maxlength: 8000, placeholder: 'What you did or told the customer', 'aria-label': 'Note'});
  const shared = h('input', {type: 'checkbox', 'aria-label': 'Share with the client in the client portal'}); // HX PORTAL 1.0
- const quick = [15, 30, 60].map(m => h('button', {type: 'button', class: 'button secondary px-quick', text: '+' + dur(m), onclick: () => { mins.value = String((Number(mins.value) || 0) + m); }}));
- const add = work ? h('form', {class: 'px-form px-entry', 'data-hx-change': true},
-  h('div', {class: 'px-row'}, h('label', {}, 'Time worked', h('span', {class: 'px-inline'}, mins, ...quick)), h('label', {}, 'Date', day), h('label', {class: 'px-check'}, billable, ' Billable'), h('label', {class: 'px-check', title: 'People at the client read this note in the client portal. Time is never shown to them.'}, shared, ' Share with the client (portal)')),
-  h('label', {class: 'px-wide'}, 'Note', note),
-  h('div', {class: 'px-actions'}, h('button', {type: 'submit', class: 'button', text: 'Add'}))) : null;
+ const quick = [15, 30, 60].map(m => h('button', {type: 'button', class: 'button secondary tk-quick', text: '+' + dur(m), onclick: () => { mins.value = String((Number(mins.value) || 0) + m); }}));
+ const add = work ? h('form', {class: 'tk-form tk-entry', 'data-hx-change': true},
+  h('div', {class: 'tk-row'}, h('label', {}, 'Time worked', h('span', {class: 'tk-inline'}, mins, ...quick)), h('label', {}, 'Date', day), h('label', {class: 'tk-check'}, billable, ' Billable'), h('label', {class: 'tk-check', title: 'People at the client read this note in the client portal. Time is never shown to them.'}, shared, ' Share with the client (portal)')),
+  h('label', {class: 'tk-wide'}, 'Note', note),
+  h('div', {class: 'tk-actions'}, h('button', {type: 'submit', class: 'button', text: 'Add'}))) : null;
  if (add) add.addEventListener('submit', e => { e.preventDefault(); act(msg, {action: 'entry_add', ticket: t.id, minutes: Number(mins.value) || 0, date: day.value, billable: billable.checked, text: note.value, shared: shared.checked}); });
  const me = (S.user || '').toLowerCase();
- const entries = t.entries.length ? h('ul', {class: 'px-entries'}, ...t.entries.map(e => h('li', {},
-  h('div', {class: 'px-entry-head'}, h('b', {text: e.author.split(' @ ')[0]}), h('span', {class: 'px-muted', text: ' ' + e.work_date + (e.minutes ? ' · ' + dur(e.minutes) + (e.billable ? ' billable' : ' not billable') : '')}),
-   e.from_client ? h('span', {class: 'px-chip px-portal', text: 'From the client'}) : e.shared ? h('span', {class: 'px-chip px-portal', text: 'Shared with the client'}) : null,
-   work && (S.is_admin || e.author.split(' @ ')[0].toLowerCase() === me) ? h('button', {type: 'button', class: 'px-x', title: 'Delete entry', 'aria-label': 'Delete entry', 'data-hx-change': true,
+ const entries = t.entries.length ? h('ul', {class: 'tk-entries'}, ...t.entries.map(e => h('li', {},
+  h('div', {class: 'tk-entry-head'}, h('b', {text: e.author.split(' @ ')[0]}), h('span', {class: 'tk-muted', text: ' ' + e.work_date + (e.minutes ? ' · ' + dur(e.minutes) + (e.billable ? ' billable' : ' not billable') : '')}),
+   e.from_client ? h('span', {class: 'tk-chip tk-portal', text: 'From the client'}) : e.shared ? h('span', {class: 'tk-chip tk-portal', text: 'Shared with the client'}) : null,
+   work && (S.is_admin || e.author.split(' @ ')[0].toLowerCase() === me) ? h('button', {type: 'button', class: 'tk-x', title: 'Delete entry', 'aria-label': 'Delete entry', 'data-hx-change': true,
     onclick: () => { if (confirm('Delete this entry?')) act(msg, {action: 'entry_delete', id: e.id}); }}, '×') : null),
-  e.text ? h('p', {class: 'px-note', text: e.text}) : null))) : h('p', {class: 'px-none', text: 'No notes or time yet.'});
- const hist = h('details', {class: 'px-hist'}, h('summary', {text: 'History'}),
+  e.text ? h('p', {class: 'tk-note', text: e.text}) : null))) : h('p', {class: 'tk-none', text: 'No notes or time yet.'});
+ const hist = h('details', {class: 'tk-hist'}, h('summary', {text: 'History'}),
   h('ul', {}, ...t.history.map(x => h('li', {}, h('time', {text: when(x.at)}), ' ', h('span', {text: x.actor.split(' @ ')[0]}), ': ', x.what))));
  const site = (clientById(t.client) || {sites: []}).sites.find(s => s.id === t.site);
- return h('article', {class: 'panel px-panel px-detail', id: 'px-detail'},
+ return h('article', {class: 'panel tk-panel tk-detail', id: 'tk-detail'},
   h('div', {class: 'hd-panel-head'}, h('div', {},
    h('h2', {text: '#' + t.id + ' ' + t.subject}),
    h('p', {}, t.client_name + (site ? ' · ' + site.name : ''), t.device ? [' · ', h('a', {href: '#device/' + encodeURIComponent(t.device) + '/agents', text: t.device})] : null,
     ' · opened ' + when(t.created) + ' by ' + t.created_by.split(' @ ')[0] + ' · plan ' + t.plan_name)),
-   h('div', {class: 'px-actions'}, msg, h('button', {type: 'button', class: 'button secondary', text: 'Close panel', onclick: () => { picked = null; render(); }}))),
-  h('div', {class: 'px-slas px-big'}, chip(t, 'response'), chip(t, 'resolve'), h('span', {class: 'px-muted', text: 'Time logged ' + dur(t.minutes) + ' (' + dur(t.billable_minutes) + ' billable)'})),
+   h('div', {class: 'tk-actions'}, msg, h('button', {type: 'button', class: 'button secondary', text: 'Close panel', onclick: () => { picked = null; render(); }}))),
+  h('div', {class: 'tk-slas tk-big'}, chip(t, 'response'), chip(t, 'resolve'), h('span', {class: 'tk-muted', text: 'Time logged ' + dur(t.minutes) + ' (' + dur(t.billable_minutes) + ' billable)'})),
   upd,
-  t.description ? h('p', {class: 'px-desc', text: t.description}) : null,
+  t.description ? h('p', {class: 'tk-desc', text: t.description}) : null,
   add, entries, hist);
 }
 
@@ -217,22 +217,22 @@ function billingPanel() {
  month.addEventListener('change', () => { if (month.value) loadBilling(month.value); });
  const csv = h('a', {class: 'button secondary', href: '/api/psa/billing?format=csv&month=' + encodeURIComponent(billMonth), download: '', text: 'Download CSV'});
  let content;
- if (!bill || bill.month !== billMonth && !bill.error) content = h('p', {class: 'px-none', text: 'Loading…'});
- else if (bill.error) content = h('p', {class: 'px-none px-bad', text: bill.error});
- else if (!bill.clients.length) content = h('p', {class: 'px-none', text: 'No time logged in this month.'});
- else content = h('div', {class: 'px-tablewrap'}, h('table', {class: 'px-table px-bill'},
+ if (!bill || bill.month !== billMonth && !bill.error) content = h('p', {class: 'tk-none', text: 'Loading…'});
+ else if (bill.error) content = h('p', {class: 'tk-none tk-bad', text: bill.error});
+ else if (!bill.clients.length) content = h('p', {class: 'tk-none', text: 'No time logged in this month.'});
+ else content = h('div', {class: 'tk-tablewrap'}, h('table', {class: 'tk-table tk-bill'},
   h('thead', {}, h('tr', {}, ...['Client', 'Tickets', 'Billable', 'Not billable', 'Contract', 'Charged', 'Rate / hour', 'Amount'].map(x => h('th', {text: x})))),
   h('tbody', {}, ...bill.clients.map(c => [
-   h('tr', {}, h('td', {}, h('b', {text: c.name}), c.by_tech.length ? h('small', {class: 'px-muted', text: ' ' + c.by_tech.map(t => t.name + ' ' + dur(t.minutes)).join(', ')}) : null),
+   h('tr', {}, h('td', {}, h('b', {text: c.name}), c.by_tech.length ? h('small', {class: 'tk-muted', text: ' ' + c.by_tech.map(t => t.name + ' ' + dur(t.minutes)).join(', ')}) : null),
     h('td', {text: c.tickets}), h('td', {text: dur(c.billable_minutes)}), h('td', {text: dur(c.non_billable_minutes)}),
     h('td', {text: c.contract_minutes ? dur(c.included_minutes) + ' of ' + dur(c.contract_minutes) : '—'}), h('td', {text: dur(c.charged_minutes)}),
     h('td', {text: money(c.rate, bill.currency)}), h('td', {}, h('b', {text: money(c.amount, bill.currency)})))])),
   h('tfoot', {}, h('tr', {}, h('td', {text: 'Total'}), h('td', {}), h('td', {text: dur(bill.total.billable_minutes)}), h('td', {}), h('td', {}), h('td', {}), h('td', {}),
    h('td', {}, h('b', {text: money(bill.total.amount, bill.currency)}))))));
- return h('article', {class: 'panel px-panel'},
+ return h('article', {class: 'panel tk-panel'},
   h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Billing summary'}),
    h('p', {text: `Time worked per client in a month. Billable entries are rounded up to ${bill && bill.rounding ? bill.rounding : 15} minutes; contract hours are included first, the rest is charged at the client's rate. Informational only: HyperX RMM does not issue invoices.`})),
-   h('div', {class: 'px-actions'}, month, csv)),
+   h('div', {class: 'tk-actions'}, month, csv)),
   content);
 }
 
@@ -245,16 +245,16 @@ function planForm(p, msg) {
  const end = h('input', {type: 'time', value: p ? p.end : '17:00', 'aria-label': 'End'});
  const days = DAYS.map((d, i) => h('input', {type: 'checkbox', 'data-day': String(i + 1), checked: (p ? p.days : '12345').includes(String(i + 1)), 'aria-label': d}));
  const tg = {};
- const grid = h('table', {class: 'px-table px-targets'}, h('thead', {}, h('tr', {}, h('th', {text: 'Priority'}), h('th', {text: 'First response (minutes)'}), h('th', {text: 'Resolution (minutes)'}))),
+ const grid = h('table', {class: 'tk-table tk-targets'}, h('thead', {}, h('tr', {}, h('th', {text: 'Priority'}), h('th', {text: 'First response (minutes)'}), h('th', {text: 'Resolution (minutes)'}))),
   h('tbody', {}, ...S.priorities.map(k => {
    const v = p ? p.targets[k] : (S.plans[0] ? S.plans[0].targets[k] : [60, 480]);
    tg[k] = [h('input', {type: 'number', min: 1, max: 525600, value: v[0], 'aria-label': PRIO[k] + ' response'}), h('input', {type: 'number', min: 1, max: 525600, value: v[1], 'aria-label': PRIO[k] + ' resolution'})];
    return h('tr', {}, h('td', {text: PRIO[k]}), h('td', {}, tg[k][0]), h('td', {}, tg[k][1]));
   })));
- const f = h('form', {class: 'px-form', 'data-hx-change': true},
-  h('div', {class: 'px-row'}, h('label', {}, 'Name', name), h('label', {class: 'px-check'}, business, ' Count business hours only'), h('label', {}, 'Time zone', tz)),
-  h('div', {class: 'px-row'}, h('label', {}, 'From', start), h('label', {}, 'To', end), h('div', {class: 'px-days'}, ...days.map((d, i) => h('label', {class: 'px-check'}, d, ' ' + DAYS[i])))),
-  grid, h('div', {class: 'px-actions'}, h('button', {type: 'submit', class: 'button', text: p ? 'Save plan' : 'Add plan'})));
+ const f = h('form', {class: 'tk-form', 'data-hx-change': true},
+  h('div', {class: 'tk-row'}, h('label', {}, 'Name', name), h('label', {class: 'tk-check'}, business, ' Count business hours only'), h('label', {}, 'Time zone', tz)),
+  h('div', {class: 'tk-row'}, h('label', {}, 'From', start), h('label', {}, 'To', end), h('div', {class: 'tk-days'}, ...days.map((d, i) => h('label', {class: 'tk-check'}, d, ' ' + DAYS[i])))),
+  grid, h('div', {class: 'tk-actions'}, h('button', {type: 'submit', class: 'button', text: p ? 'Save plan' : 'Add plan'})));
  f.addEventListener('submit', e => {
   e.preventDefault();
   const targets = {}; for (const k of S.priorities) targets[k] = [Number(tg[k][0].value), Number(tg[k][1].value)];
@@ -264,10 +264,10 @@ function planForm(p, msg) {
  return f;
 }
 function plansPanel() {
- const msg = h('span', {class: 'px-msg', role: 'status'});
+ const msg = h('span', {class: 'tk-msg', role: 'status'});
  const edit = canSettings();
- const plans = S.plans.map(p => h('details', {class: 'px-plan'},
-  h('summary', {}, h('b', {text: p.name}), h('span', {class: 'px-muted', text: ' ' + (p.business ? `${p.days.split('').map(d => DAYS[d - 1]).join(', ')} ${p.start}–${p.end} (${p.tz})` : 'Round the clock') + ' · ' +
+ const plans = S.plans.map(p => h('details', {class: 'tk-plan'},
+  h('summary', {}, h('b', {text: p.name}), h('span', {class: 'tk-muted', text: ' ' + (p.business ? `${p.days.split('').map(d => DAYS[d - 1]).join(', ')} ${p.start}–${p.end} (${p.tz})` : 'Round the clock') + ' · ' +
    S.priorities.map(k => PRIO[k] + ' ' + dur(p.targets[k][0]) + ' / ' + dur(p.targets[k][1])).join(' · ')})),
   edit ? planForm(p, msg) : null,
   edit && p.id !== 1 ? h('button', {type: 'button', class: 'button secondary danger', 'data-hx-change': true, text: 'Delete plan', onclick: () => { if (confirm('Delete the plan ' + p.name + '?')) act(msg, {action: 'plan_delete', id: p.id}); }}) : null));
@@ -276,7 +276,7 @@ function plansPanel() {
  const rate = h('input', {type: 'number', min: 0, step: '0.01', value: (st.default_rate / 100).toFixed(2), 'aria-label': 'Default hourly rate', disabled: !edit});
  const round = h('select', {'aria-label': 'Rounding', disabled: !edit}, ...[1, 5, 6, 10, 15, 30, 60].map(m => h('option', {value: String(m), text: m === 1 ? 'No rounding' : m + ' minutes'})));
  round.value = String(st.rounding);
- const sf = h('form', {class: 'px-row', 'data-hx-change': true}, h('label', {}, 'Currency', cur), h('label', {}, 'Default rate per hour', rate), h('label', {}, 'Round billable entries up to', round),
+ const sf = h('form', {class: 'tk-row', 'data-hx-change': true}, h('label', {}, 'Currency', cur), h('label', {}, 'Default rate per hour', rate), h('label', {}, 'Round billable entries up to', round),
   edit ? h('button', {type: 'submit', class: 'button', text: 'Save'}) : null);
  sf.addEventListener('submit', e => { e.preventDefault(); act(msg, {action: 'settings_save', currency: cur.value.toUpperCase(), default_rate: Number(rate.value) || 0, rounding: Number(round.value)}); });
  const terms = h('tbody', {}, ...S.clients.map(c => {
@@ -287,37 +287,147 @@ function plansPanel() {
   return h('tr', {}, h('td', {text: c.name}), h('td', {}, pl), h('td', {}, r), h('td', {}, ch),
    h('td', {}, edit ? h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: 'Save', onclick: () => act(msg, {action: 'terms_save', client: c.id, plan: Number(pl.value), rate: r.value === '' ? null : Number(r.value), contract_hours: Number(ch.value) || 0})}) : null));
  }));
- return h('article', {class: 'panel px-panel'},
+ return h('article', {class: 'panel tk-panel'},
   h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'SLA plans and rates'}),
    h('p', {text: edit ? 'Targets per priority, counted round the clock or in business hours. New tickets take their client\'s plan; existing tickets keep theirs.' : 'Changing plans and rates needs the Settings permission.'})), msg),
-  h('h3', {text: 'Plans'}), ...plans, edit ? h('details', {class: 'px-plan'}, h('summary', {}, h('b', {text: 'Add a plan'})), planForm(null, msg)) : null,
+  h('h3', {text: 'Plans'}), ...plans, edit ? h('details', {class: 'tk-plan'}, h('summary', {}, h('b', {text: 'Add a plan'})), planForm(null, msg)) : null,
   h('h3', {text: 'Clients'}),
-  h('div', {class: 'px-tablewrap'}, h('table', {class: 'px-table'}, h('thead', {}, h('tr', {}, ...['Client', 'SLA plan', 'Rate per hour', 'Contract hours per month', ''].map(x => h('th', {text: x})))), terms)),
+  h('div', {class: 'tk-tablewrap'}, h('table', {class: 'tk-table'}, h('thead', {}, h('tr', {}, ...['Client', 'SLA plan', 'Rate per hour', 'Contract hours per month', ''].map(x => h('th', {text: x})))), terms)),
   h('h3', {text: 'Billing'}), sf);
+}
+
+
+// ------------------------------------------------------------ getting started: connect an ITSM (HX TICKETS START 1.0)
+// Shown on a fresh install (no ticket yet and no ticketing system connected) and from "Connect an ITSM". The choice
+// opens the ticketing wizard of Integrations > Ticketing on that system; "HyperX RMM only" keeps the built-in tickets.
+const ITSM = [
+ {k: 'jira', name: 'Jira', sub: 'Jira Cloud or Data Center · Jira Service Management',
+  need: ['The address of your site, for example https://example.atlassian.net', 'An account e-mail and an API token (Cloud), or a personal access token (Data Center)', 'The key of the project that receives the tickets, for example OPS']},
+ {k: 'servicenow', name: 'ServiceNow', sub: 'Incident table · optional assignment group',
+  need: ['The address of your instance, for example https://example.service-now.com', 'A user with the itil role, and its password', 'Optionally the assignment group that gets the incidents']},
+ {k: 'zendesk', name: 'Zendesk', sub: 'Zendesk Support · API token',
+  need: ['The address of your account, for example https://example.zendesk.com', 'The e-mail address of an agent: tickets are created as that agent', 'An API token from Admin Center → Apps and integrations → APIs']},
+ {k: 'webhook', name: 'Other system', sub: 'Any ITSM that takes a signed JSON webhook',
+  need: ['An https:// address that accepts a POST with JSON', 'A signing secret: HyperX RMM signs every request with HMAC-SHA256', 'An answer with id and url, if you want the ticket number shown here']},
+ {k: 'builtin', name: 'HyperX RMM only', sub: 'Built-in tickets, time and SLA timers · no ITSM'},
+];
+const START_KEY = 'hx-tickets-start';
+let itsm = null, itsmAsked = false, starting = false, startStep = 1, startPick = '';
+const startDone = () => { try { return localStorage.getItem(START_KEY) === 'done'; } catch (e) { return false; } };
+function startFinish() { try { localStorage.setItem(START_KEY, 'done'); } catch (e) { /* private mode */ } starting = false; startStep = 1; }
+async function loadItsm() {
+ // The ticketing settings live in Integrations (Command service); only administrators may read them.
+ itsmAsked = true;
+ try {
+  const r = await fetch('/updates/command/integrations/api/state', {cache: 'no-store', credentials: 'same-origin', headers: {'X-HX-Integrations': '1'}});
+  if (!r.ok) throw Error(String(r.status));
+  const t = (await r.json()).tickets || {};
+  itsm = {known: true, configured: !!t.configured, provider: t.provider || '', url: t.url || ''};
+ } catch (e) { itsm = {known: false, configured: false}; }
+ if (location.hash === '#tickets' && !dirty && !opening) render();
+}
+function showStart() {
+ if (starting) return true;
+ if (!S || !itsm || itsm.configured || readOnly() || startDone()) return false;
+ return S.tickets.length === 0 && !showAll;
+}
+function logo(k, cls) {
+ const s = k === 'builtin' ? null : (typeof window.hxLogo === 'function' ? window.hxLogo(k) : null);
+ if (s) { s.setAttribute('class', cls + ' tk-logo-' + k); return s; }
+ const n = h('span', {class: cls + ' tk-logo-builtin', 'aria-hidden': 'true'}); n.textContent = 'HX'; return n;
+}
+function openIntegration(k) {
+ // Integrations > Ticketing, with its wizard open on this system's credential step.
+ const f = document.querySelector('#int-tickets iframe');
+ if (f) f.src = '/updates/command/integrations/?only=tickets&setup=' + encodeURIComponent(k);
+ location.hash = '#int-tickets';
+}
+function startPanel() {
+ const pick = ITSM.find(x => x.k === startPick);
+ const stepbar = h('div', {class: 'hx-stepbar', 'aria-label': 'Getting started progress'},
+  ...['Choose your ticketing system', pick && pick.k === 'builtin' ? 'Get ready' : 'Connect it'].map((l, i) =>
+   h('span', {'aria-current': startStep === i + 1 ? 'step' : null, class: startStep > i + 1 ? 'hx-done' : null}, h('b', {text: String(i + 1)}), ' ' + l)));
+ let body, footer;
+ if (startStep === 1) {
+  const next = h('button', {type: 'button', class: 'button', text: 'Next', disabled: !pick, onclick: () => { startStep = 2; render(); }});
+  const tiles = ITSM.map(x => h('button', {type: 'button', class: 'hx-os tk-itsm', 'data-itsm': x.k, 'aria-pressed': String(startPick === x.k),
+   onclick: () => { startPick = x.k; render(); const b = document.querySelector('.tk-itsm[data-itsm="' + x.k + '"]'); if (b) b.focus(); }, ondblclick: () => { startPick = x.k; startStep = 2; render(); }},
+   logo(x.k, 'hx-os-icon tk-itsm-icon'), h('span', {}, h('strong', {text: x.name}), h('small', {text: x.sub})), h('span', {class: 'hx-os-indicator', 'aria-hidden': 'true'})));
+  body = h('div', {},
+   h('h2', {text: 'Where does your team work its tickets?'}),
+   h('p', {text: 'Connect your ITSM and HyperX RMM opens tickets there for Sentinel incidents and vulnerabilities, by hand or automatically. Time, SLA timers and the billing summary stay here either way: note the external ticket number on a ticket and the time still adds up.'}),
+   h('div', {class: 'hx-os-grid tk-itsm-grid'}, ...tiles));
+  footer = h('div', {class: 'hx-wizard-footer'},
+   h('button', {type: 'button', class: 'button secondary', text: 'Skip for now', onclick: () => { startFinish(); render(); }}), next);
+ } else if (pick.k === 'builtin') {
+  const noClients = !S.clients.length;
+  body = h('div', {},
+   h('h2', {text: 'Built-in tickets are ready'}),
+   h('p', {text: 'No ITSM needed: open tickets per client here, log time against them and watch the SLA clock. You can connect an ITSM later from this page or from Integrations > Ticketing.'}),
+   h('ol', {class: 'tk-start-list'},
+    h('li', {}, noClients ? [h('b', {text: 'Add a client first. '}), 'Every ticket belongs to a client. ', h('a', {href: '#clients', text: 'Open Clients & sites'})]
+     : [h('b', {text: S.clients.length + ' client' + (S.clients.length === 1 ? '' : 's') + ' ready. '}), 'Every ticket belongs to a client.']),
+    h('li', {}, h('b', {text: 'Check the SLA plan. '}), `New tickets use the plan of their client (${S.plans.length} plan${S.plans.length === 1 ? '' : 's'} now).`),
+    h('li', {}, h('b', {text: 'Set your rates. '}), 'The billing summary uses the default rate unless a client has its own.')));
+  footer = h('div', {class: 'hx-wizard-footer'},
+   h('button', {type: 'button', class: 'button secondary', text: 'Back', onclick: () => { startStep = 1; render(); }}),
+   h('div', {class: 'tk-actions'},
+    h('button', {type: 'button', class: 'button secondary', text: 'Review SLA plans & rates', onclick: () => { startFinish(); view = 'plans'; render(); }}),
+    canWork() && !noClients ? h('button', {type: 'button', class: 'button', text: 'Open the first ticket', onclick: () => { startFinish(); view = 'tickets'; opening = true; render(); }})
+     : h('button', {type: 'button', class: 'button', text: 'Done', onclick: () => { startFinish(); render(); }})));
+ } else {
+  const admin = itsm && itsm.known;
+  body = h('div', {},
+   h('div', {class: 'tk-start-head'}, logo(pick.k, 'tk-start-logo'), h('div', {}, h('h2', {text: 'Connect ' + (pick.k === 'webhook' ? 'your ITSM with a webhook' : pick.name)}), h('p', {class: 'tk-muted', text: pick.sub}))),
+   h('p', {text: 'Have these ready. The setup on the next page explains where to find each one, tests the connection without creating a ticket, and only then saves it.'}),
+   h('ul', {class: 'tk-start-list'}, ...pick.need.map(n => h('li', {text: n}))),
+   h('p', {class: 'tk-muted', text: 'The credential is stored on the RMM server only (root, mode 0600) and never goes back to the browser. Creating a ticket writes only to ' + (pick.k === 'webhook' ? 'your system' : pick.name) + '; nothing changes on a device.'}),
+   admin ? null : h('p', {class: 'tk-msg tk-bad', text: 'Connecting a ticketing system needs a HyperX RMM administrator. Ask one to open Integrations > Ticketing, or sign in as an administrator.'}));
+  footer = h('div', {class: 'hx-wizard-footer'},
+   h('button', {type: 'button', class: 'button secondary', text: 'Back', onclick: () => { startStep = 1; render(); }}),
+   h('button', {type: 'button', class: 'button', text: 'Open the ' + (pick.k === 'webhook' ? 'webhook' : pick.name) + ' setup', disabled: !admin, onclick: () => { startFinish(); openIntegration(pick.k); }}));
+ }
+ return h('article', {class: 'hx-wizard panel tk-start', 'aria-label': 'Get started with tickets'}, stepbar, body, footer);
+}
+function itsmLine() {
+ // Under the Tickets heading: which ITSM is connected, or a way to connect one.
+ if (!itsm || !itsm.known) return null;
+ if (itsm.configured) {
+  const p = ITSM.find(x => x.k === itsm.provider);
+  return h('p', {class: 'tk-itsm-line'}, logo(itsm.provider, 'tk-itsm-mini'), ' Connected to ' + (p ? (p.k === 'webhook' ? 'a webhook' : p.name) : itsm.provider) + '. Incidents and vulnerabilities open tickets there. ', h('a', {href: '#int-tickets', text: 'Ticketing settings'}));
+ }
+ return readOnly() ? null : h('p', {class: 'tk-itsm-line'}, 'No ITSM connected. ', h('a', {href: '#tickets', text: 'Connect Jira, ServiceNow, Zendesk or a webhook', onclick: e => { e.preventDefault(); starting = true; startStep = 1; startPick = ''; render(); }}));
 }
 
 // ------------------------------------------------------------ page
 function render() {
- const root = $('px-root'), live = $('px-live');
+ const root = $('tk-root'), live = $('tk-live');
  if (!root) return;
  if (live) {
   live.textContent = !S ? (failed ? 'Unavailable' : 'Loading…') : `${S.counts.open} open · ${S.counts.breached} past SLA · ${S.counts.at_risk} at risk`;
   live.className = 'af-tag ' + (!S ? (failed ? 'af-warn' : '') : S.counts.breached ? 'af-bad' : S.counts.at_risk ? 'af-warn' : 'af-good');
  }
- if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Tickets are unavailable. Check hyperx-rmm-ops.service.' : 'Loading…'})); return; }
+ if (!S) {
+  root.replaceChildren(failed ? h('div', {class: 'empty'}, h('b', {text: 'Tickets are unavailable. '}), failMsg ? h('span', {text: failMsg + '. '}) : null,
+   'Check hyperx-rmm-ops.service and the permissions of /var/lib/hyperx-rmm/psa. ', h('button', {type: 'button', class: 'button secondary', text: 'Try again', onclick: () => { failed = false; render(); load(); }}))
+   : h('div', {class: 'empty', text: 'Loading…'}));
+  return;
+ }
+ if (!itsmAsked) loadItsm();
+ if (showStart()) { root.replaceChildren(startPanel()); return; }
  const tabs = [['tickets', 'Tickets'], S.can_billing ? ['billing', 'Billing'] : null, ['plans', 'SLA plans & rates']].filter(Boolean);
  if (!tabs.some(t => t[0] === view)) view = 'tickets';
- const bar = h('div', {class: 'px-tabs', role: 'tablist'}, ...tabs.map(([k, l]) => h('button', {type: 'button', role: 'tab', 'aria-selected': String(view === k), class: 'px-tab' + (view === k ? ' px-on' : ''), text: l, onclick: () => { view = k; render(); }})));
+ const bar = h('div', {class: 'tk-tabs', role: 'tablist'}, ...tabs.map(([k, l]) => h('button', {type: 'button', role: 'tab', 'aria-selected': String(view === k), class: 'tk-tab' + (view === k ? ' tk-on' : ''), text: l, onclick: () => { view = k; render(); }})));
  const parts = view === 'billing' ? [billingPanel()] : view === 'plans' ? [plansPanel()] : [ticketsPanel(), detailPanel()];
  root.replaceChildren(bar, ...parts.filter(Boolean));
 }
-function onRoute() { if (location.hash === '#tickets') { dirty = false; render(); load(); } }
+function onRoute() { if (location.hash === '#tickets') { dirty = false; itsmAsked = false; render(); load(); } }
 window.hxTickets = {get data() { return S; }, reload: load};
 function init() {
  window.addEventListener('hashchange', onRoute);
  window.addEventListener('hx-role', () => { if (location.hash === '#tickets') render(); });
  load();
- const root = $('px-root');
+ const root = $('tk-root');
  if (root) root.addEventListener('input', e => { if (e.target.closest('form')) dirty = true; });
  setInterval(() => { if (!document.hidden) load(true); }, 60000);
 }
