@@ -123,7 +123,7 @@ def for_client(client, hosts, now=None, directory=None):
     hosts = {str(h).upper() for h in hosts}
     rows = [e for e in entries(directory) if e.get('client') == client and (e.get('expires') or 0) > now
             and str(e.get('host') or '').upper() in hosts and file(e['id'], directory)]
-    rows.sort(key=lambda e: e.get('start') or 0, reverse=True)
+    rows.sort(key=lambda e: (e.get('start') or 0, e['id']), reverse=True)   # newest first; the id breaks ties
     return rows
 
 
