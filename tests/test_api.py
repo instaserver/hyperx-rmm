@@ -204,6 +204,50 @@ class Server(Base):
         self.assertEqual(len(self.call('/api/v1/incidents', secret)[1]['items']), 3)
         self.assertEqual([c['cve'] for c in self.call('/api/v1/vulnerabilities?level=high', secret)[1]['items']], ['CVE-2026-0001'])
 
+    def test_alerts(self):   # HX API ACCESS 1.1.0
+        (self.ops / 'sentinel.json').write_text(json.dumps({'sampled': 1, 'incidents': [
+            {'key': 'agent:FS01', 'subject': 'FS01', 'level': 'critical', 'message': 'offline / stale', 'first': 10, 'group': 'FS01',
+             'ack': {'by': 'admin @ 192.0.2.10', 'at': 20, 'note': 'On it'}, 'flapping': False},
+            {'key': 'FS01:cpu', 'subject': 'FS01 cpu', 'level': 'warning', 'message': '95%', 'first': 30, 'cause': 'agent:FS01'},
+            {'key': 'DC01:cpu', 'subject': 'DC01 cpu', 'level': 'warning', 'message': '95%', 'first': 40, 'observation': 'maintenance'},
+            {'key': 'WEB01:disk:/', 'subject': 'WEB01 /', 'level': 'warning', 'message': '85%', 'first': 50, 'flapping': True},
+            {'key': 'cluster:quorum', 'subject': 'Cluster quorum', 'level': 'critical', 'message': 'No quorum', 'first': 5}]}))
+        _, every = self.token()
+        st, d = self.call('/api/v1/alerts', every)
+        self.assertEqual(st, 200)
+        self.assertEqual([a['key'] for a in d['items']], ['agent:FS01', 'cluster:quorum', 'WEB01:disk:/', 'FS01:cpu'])   # worst, newest first; maintenance left out
+        self.assertEqual((d['critical'], d['unacknowledged']), (2, 3))
+        a = d['items'][0]
+        self.assertEqual((a['device'], a['acknowledged'], a['ack']['note']), ('FS01', True, 'On it'))
+        self.assertEqual(d['items'][3]['cause'], 'agent:FS01')
+        self.assertTrue(d['items'][2]['flapping'])
+        self.assertEqual(len(self.call('/api/v1/alerts?maintenance=true', every)[1]['items']), 5)
+        self.assertEqual([a['key'] for a in self.call('/api/v1/alerts?level=critical', every)[1]['items']], ['agent:FS01', 'cluster:quorum'])
+        self.assertEqual([a['key'] for a in self.call('/api/v1/alerts?acknowledged=false&device=fs01', every)[1]['items']], ['FS01:cpu'])
+        self.assertEqual(self.call('/api/v1/alerts?level=info', every)[0], 400)
+        self.assertEqual(self.call('/api/v1/alerts?acknowledged=maybe', every)[0], 400)
+        _, files = self.token(scope={'groups': [self.gid]}, name='Files')
+        self.assertEqual([a['key'] for a in self.call('/api/v1/alerts', files)[1]['items']], ['agent:FS01', 'FS01:cpu'])
+        self.assertEqual([a['key'] for a in self.call('/api/v1/devices/FS01/alerts', files)[1]['items']], ['agent:FS01', 'FS01:cpu'])
+        self.assertEqual(self.call('/api/v1/devices/DC01/alerts', files)[0], 404)
+        self.assertIn('v1.alerts', [x[1] for x in self.audit])
+
+    def test_groups_and_clients(self):   # HX API ACCESS 1.1.0
+        import hxclients
+        hxgroups.apply('group_save', {'name': 'Domain controllers', 'kind': 'static', 'members': ['DC01']}, 'admin')
+        _, every = self.token()
+        st, g = self.call('/api/v1/groups', every)
+        self.assertEqual(st, 200)
+        self.assertEqual(sorted((x['name'], tuple(x['members'])) for x in g['items']), [('Domain controllers', ('DC01',)), ('File servers', ('FS01',))])
+        _, files = self.token(scope={'groups': [self.gid]}, name='Files')
+        self.assertEqual([x['name'] for x in self.call('/api/v1/groups', files)[1]['items']], ['File servers'])
+        st, c = self.call('/api/v1/clients', every)
+        self.assertEqual(st, 200)
+        default = next(x for x in c['items'] if x['id'] == hxclients.DEFAULT)
+        self.assertEqual(sorted(default['devices']), ['DC01', 'FS01', 'WEB01'])
+        self.assertEqual(self.call('/api/v1/clients', files)[1]['items'][0]['devices'], ['FS01'])
+        self.assertIn('GET /api/v1/alerts', self.call('/api/v1/', every)[1]['endpoints'])
+
     def test_requests_only_ask(self):
         _, ro = self.token()
         self.assertEqual(self.call('/api/v1/requests', ro, {'kind': 'patch.reboot', 'params': {'host': 'FS01'}})[0], 400)
