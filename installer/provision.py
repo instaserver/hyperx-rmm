@@ -89,6 +89,7 @@ DIRS = {
     VAR / 'agent-release': ('root', 'hxagent-release', 0o750),
     VAR / 'sentinel-state': ('root', 'root', 0o700),
     VAR / 'notify': ('root', 'root', 0o700),
+    VAR / 'cert-alerts': ('root', 'root', 0o700),  # which certificate expiry notices were sent (hxcerts.py alerts)
     VAR / 'vuln': ('root', 'root', 0o700),  # Vulnerability Intelligence: feed downloads and findings
     VAR / 'npm': ('root', 'root', 0o700),
     VAR / 'npm' / 'data': ('root', 'root', 0o700),
@@ -117,7 +118,7 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.tim
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
             'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hyperx-rmm-autofix.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
-            'hxrelay.service', 'hyperx-rmm-help.timer', 'hxportal.service')
+            'hxrelay.service', 'hyperx-rmm-help.timer', 'hxportal.service', 'hyperx-rmm-certs.timer')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 

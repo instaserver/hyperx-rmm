@@ -159,8 +159,9 @@ function renderCompliance(comp){
  const valid=comp&&!comp.stale, cert=valid?(comp.certificates||{}):{}, backup=valid?(comp.backups||{}):{}, updates=valid?(comp.updates||[]):[];
  const cr=cert.rows||[],br=backup.rows||[], failures=backup.failed||[], noBackups=valid&&backup.available===false;document.body.classList.toggle('hx-no-backups',noBackups);
  const worstCompliance=(rows,incomplete=false)=>rows.some(x=>x.level==='critical')?'critical':rows.some(x=>x.level==='warning')?'warning':incomplete||!rows.length||rows.some(x=>x.level==='unknown')?'unknown':'healthy';
- function cards(){return [kpi('TLS certificates',cr.length?`${cr.filter(x=>x.level==='healthy').length}/${cr.length}`:'—','Valid beyond 30 days',worstCompliance(cr,!!cert.notes?.length)),!noBackups&&kpi('Backup compliance',br.length?`${br.filter(x=>x.level==='healthy').length}/${br.filter(x=>x.level!=='disabled').length}`:'—',backup.task_complete?`${backup.failed_count||0} non-OK tasks / 7d`:valid?'Task coverage incomplete':'No backup data yet',/*HX OPS BACKUP CARD 1.0.0*/(w=>failures.length&&w!=='critical'?'warning':w)(worstCompliance(br.filter(x=>x.level!=='disabled'),!backup.complete||!backup.task_complete))),...['windows','linux'].map(kind=>{const r=updates.filter(x=>x.kind===kind);return kpi(kind==='windows'?'Windows Update':'Linux patches',r.length?`${r.filter(x=>x.level==='healthy').length}/${r.length}`:'—','Hosts with no pending updates or reboot flag',worstCompliance(r));})];}
- fill('compliance-preview',cards());fill('compliance-kpis',cards());$('compliance-time').textContent=valid?'Checked '+fmtTime(comp.sampled):comp?'Awaiting fresh compliance data':'Compliance data appears once agents report';
+ const tlsCard=()=>kpi('TLS certificates',cr.length?`${cr.filter(x=>x.level==='healthy').length}/${cr.length}`:'—','Valid beyond 30 days',worstCompliance(cr,!!cert.notes?.length));
+ function cards(tls=true){return [tls&&tlsCard(),!noBackups&&kpi('Backup compliance',br.length?`${br.filter(x=>x.level==='healthy').length}/${br.filter(x=>x.level!=='disabled').length}`:'—',backup.task_complete?`${backup.failed_count||0} non-OK tasks / 7d`:valid?'Task coverage incomplete':'No backup data yet',/*HX OPS BACKUP CARD 1.0.0*/(w=>failures.length&&w!=='critical'?'warning':w)(worstCompliance(br.filter(x=>x.level!=='disabled'),!backup.complete||!backup.task_complete))),...['windows','linux'].map(kind=>{const r=updates.filter(x=>x.kind===kind);return kpi(kind==='windows'?'Windows Update':'Linux patches',r.length?`${r.filter(x=>x.level==='healthy').length}/${r.length}`:'—','Hosts with no pending updates or reboot flag',worstCompliance(r));})];}
+ fill('compliance-preview',cards());fill('compliance-kpis',cards(false));fill('cert-kpis',[tlsCard()]);/* HX SSL AUTOMATION 1.0.0: TLS expiry lives under Certificate Management */$('compliance-time').textContent=valid?'Checked '+fmtTime(comp.sampled):comp?'Awaiting fresh compliance data':'Compliance data appears once agents report';
  $('cert-notes').textContent=(cert.notes||[]).join(' · ');$('backup-notes').textContent=[...(backup.notes||[]),backup.stores?.length?'Visible PBS storage: '+backup.stores.join(', '):'', 'Snapshots are not restore tests; batch failures remain unattributed.'].filter(Boolean).join(' · ');
  fill('cert-table',[table(['Certificate','Status','Days remaining','Expires','Source'],cr.map(r=>{const badge=flag(r.level,r.status);if(r.level==='warning'&&r.days<=14)badge.style.setProperty('--tone','#fb923c');return [r.name,badge,r.days,r.expires?fmtTime(r.expires):'—',r.source||'—'];}))]);
  fill('backup-table',[table(['Guest','VMID','Node','Last visible backup','Age (hours)','Storage','Status'],br.map(r=>[r.name,r.vmid,r.node,fmtTime(r.last),r.age_hours,r.storage,flag(r.level,r.status)]))]);
@@ -447,12 +448,12 @@ function overviewKpi(c){
 function complianceKpi(c){
  const l=kpiLabel(c),key={'TLS certificates':'certs','Backup compliance':'backups','Windows Update':'windows','Linux patches':'linux'}[l];if(!key)return null;
  const p=attention(c,key),what={certs:'TLS certificates',backups:'VMs and containers',windows:'Windows hosts',linux:'Linux hosts'}[key];
- return [link('compliance',p),p.status?`${what} that need attention`:`All ${what}`];
+ return [link(key==='certs'?'cert-expiry':'compliance',p),p.status?`${what} that need attention`:`All ${what}`];
 }
 function serviceCard(c){
  switch(text(c.querySelector('.name'))){
   case 'Proxmox cluster':return [link('hosts'),'Virtualization hosts'];
-  case 'Nginx Proxy Manager':return [link('compliance',{show:'certs'}),'TLS certificates served through Nginx Proxy Manager'];
+  case 'Nginx Proxy Manager':return [link('cert-expiry'),'TLS certificates served through Nginx Proxy Manager'];
   case 'Backup server':return [link('storage',{kind:'PBS'}),'PBS datastores'];
  }
  return null;
@@ -492,7 +493,7 @@ function deviceKpi(c){
  return null;
 }
 const CARDS=[
- ['kpis','.card',overviewKpi],['compliance-preview','.card',complianceKpi],['compliance-kpis','.card',complianceKpi],
+ ['kpis','.card',overviewKpi],['compliance-preview','.card',complianceKpi],['compliance-kpis','.card',complianceKpi],['cert-kpis','.card',complianceKpi],
  ['compute-preview','.card',c=>{const h=deviceOf(text(c.querySelector('.name')));return h?[h,'Open '+text(c.querySelector('.name'))]:null;}],
  ['hx-host-grid','.card',c=>{const h=deviceOf(text(c.querySelector('.name')));return h?[h,'Open '+text(c.querySelector('.name'))]:null;}],
  ['server-grid','.card',c=>{const h=deviceOf(text(c.querySelector('.name')));return h?[h,'Open '+text(c.querySelector('.name'))]:null;}],
@@ -526,13 +527,17 @@ let lastNav='';
 const PAGES={
  compliance(p){
   const s=p.get('show'),att=p.get('status')==='attention';
-  const sections={certs:['cert-notes','cert-table'],backups:['backup-notes','backup-table'],'backup-tasks':['backup-failures'],windows:['windows-patches'],linux:['linux-patches']};
+  const sections={backups:['backup-notes','backup-table'],'backup-tasks':['backup-failures'],windows:['windows-patches'],linux:['linux-patches']};
   const key=sections[s]?s:null;groups(sections,key);
-  const boxes={certs:'cert-table',backups:'backup-table',windows:'windows-patches',linux:'linux-patches'};let count=null;
-  for(const [k,id] of Object.entries(boxes)){const on=att&&key===k;const c=rows(get(id),on?notHealthy:null,{certs:'Every certificate is valid beyond 30 days.',backups:'Every VM and container has a good recent backup.',windows:'Every Windows host is up to date.',linux:'Every Linux host is up to date.'}[k]);if(on)count=c;}
+  const boxes={backups:'backup-table',windows:'windows-patches',linux:'linux-patches'};let count=null;
+  for(const [k,id] of Object.entries(boxes)){const on=att&&key===k;const c=rows(get(id),on?notHealthy:null,{backups:'Every VM and container has a good recent backup.',windows:'Every Windows host is up to date.',linux:'Every Linux host is up to date.'}[k]);if(on)count=c;}
   if(!key)return null;
-  const names={certs:['TLS certificates','not valid beyond 30 days'],backups:['VM & container backups','without a good recent backup'],'backup-tasks':['Backup tasks','not OK in the last 7 days'],windows:['Windows hosts','with pending updates or a restart'],linux:['Linux hosts','with pending updates or a restart']}[key];
+  const names={backups:['VM & container backups','without a good recent backup'],'backup-tasks':['Backup tasks','not OK in the last 7 days'],windows:['Windows hosts','with pending updates or a restart'],linux:['Linux hosts','with pending updates or a restart']}[key];
   return {label:names[0]+(key==='backup-tasks'||att&&boxes[key]?' '+names[1]:''),count,all:att&&boxes[key]?link('compliance',{show:key}):null};
+ },
+ 'cert-expiry'(p){ // HX SSL AUTOMATION 1.0.0: TLS certificates moved here from Patch & backup compliance
+  const att=p.get('status')==='attention';const c=rows(get('cert-table'),att?notHealthy:null,'Every certificate is valid beyond 30 days.');
+  return att?{label:'TLS certificates not valid beyond 30 days',count:c,all:link('cert-expiry')}:null;
  },
  telemetry(p){
   const lv=p.get('level')==='attention',miss=p.get('telemetry')==='missing';
@@ -602,12 +607,12 @@ function apply(nav=false){
  if(busy)return;busy=true;
  try{cards();const fn=PAGES[pageKey()];const info=fn?fn(params(),nav):null;bar(info);
   // Keep every other page's rows visible once their filter is gone.
-  if(pageKey()!=='compliance')PAGES.compliance(new URLSearchParams());if(pageKey()!=='telemetry')PAGES.telemetry(new URLSearchParams());if(pageKey()!=='compute')PAGES.compute(new URLSearchParams());if(pageKey()!=='storage')rows(get('storage-grid'),null);
+  if(pageKey()!=='compliance')PAGES.compliance(new URLSearchParams());if(pageKey()!=='cert-expiry')PAGES['cert-expiry'](new URLSearchParams());if(pageKey()!=='telemetry')PAGES.telemetry(new URLSearchParams());if(pageKey()!=='compute')PAGES.compute(new URLSearchParams());if(pageKey()!=='storage')rows(get('storage-grid'),null);
  }finally{busy=false;lastNav=location.href;}
 }
 // Re-apply after every re-render of the boxes the page fills (the dashboard refreshes every few seconds).
 let queued=false;const later=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;apply(false);});};
-for(const id of ['kpis','compliance-preview','compliance-kpis','compute-preview','hx-host-grid','server-grid','services-preview','cluster-cards','storage-preview','storage-grid','events-preview','cert-table','backup-table','backup-failures','windows-patches','linux-patches','replication','ha','sn-kpis','sn-incidents','af-kpis','hd-kpis','history-name','history-metric'])
+for(const id of ['kpis','compliance-preview','compliance-kpis','cert-kpis','compute-preview','hx-host-grid','server-grid','services-preview','cluster-cards','storage-preview','storage-grid','events-preview','cert-table','backup-table','backup-failures','windows-patches','linux-patches','replication','ha','sn-kpis','sn-incidents','af-kpis','hd-kpis','history-name','history-metric'])
  {const n=get(id);if(n)new MutationObserver(later).observe(n,{childList:true,subtree:!/^history-/.test(id)});}
 // Filter controls changed by hand update the URL.
 const bind=(id,key,ev='change',when=()=>true)=>get(id)?.addEventListener(ev,e=>{if(!quiet&&when())setParam(key,e.target.value.trim());});

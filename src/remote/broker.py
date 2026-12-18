@@ -19,6 +19,7 @@ import hxclients # HX CLIENTS 1.0
 import script_library
 import device_tools # HX DEVICE TOOLS 1.0.0: files, services, processes, event logs, registry and tasks without a session
 import endpoint_security # HX ENDPOINT SECURITY 1.0.0: antivirus actions and disk encryption recovery keys
+import certificates # HX SSL AUTOMATION 1.0.0: Certificate Management (issue, renew, install, discover, scan)
 # HX REMOTE EXTRAS 1.0.0: opt-in recording, end-user consent
 import session_policy, session_record
 # HX REMOTE WINDOWS 2.3.0
@@ -638,6 +639,6 @@ class Broker:
     await asyncio.sleep(3600)
   self.retention_task=asyncio.create_task(loop())
  def app(self):
-  a=web.Application(middlewares=[self.guard],client_max_size=4096);a.router.add_get(PREFIX,self.asset);a.router.add_get(PREFIX+'status',self.status);a.router.add_get(PREFIX+'ws',self.ws);a.router.add_get(PREFIX+'desktop/ws',self.desktop_ws);a.router.add_get(PREFIX+'audit/sessions',self.audit_sessions);a.router.add_get(PREFIX+'sessions/policy',self.session_settings);a.router.add_get(PREFIX+'recordings',self.recordings);a.router.add_get(PREFIX+'recordings/{sid}/meta',self.recording_meta);a.router.add_get(PREFIX+'recordings/{sid}',self.recording);a.router.add_post(PREFIX+'recordings/{sid}/delete',self.recording_delete);a.on_startup.append(self.retention);lib=script_library.routes(a,PREFIX,self,globals());device_tools.routes(a,PREFIX,self,globals(),lib);endpoint_security.routes(a,PREFIX,self,globals(),lib);a.router.add_get(PREFIX+'{name}',self.asset);return a
+  a=web.Application(middlewares=[self.guard],client_max_size=4096);a.router.add_get(PREFIX,self.asset);a.router.add_get(PREFIX+'status',self.status);a.router.add_get(PREFIX+'ws',self.ws);a.router.add_get(PREFIX+'desktop/ws',self.desktop_ws);a.router.add_get(PREFIX+'audit/sessions',self.audit_sessions);a.router.add_get(PREFIX+'sessions/policy',self.session_settings);a.router.add_get(PREFIX+'recordings',self.recordings);a.router.add_get(PREFIX+'recordings/{sid}/meta',self.recording_meta);a.router.add_get(PREFIX+'recordings/{sid}',self.recording);a.router.add_post(PREFIX+'recordings/{sid}/delete',self.recording_delete);a.on_startup.append(self.retention);lib=script_library.routes(a,PREFIX,self,globals());device_tools.routes(a,PREFIX,self,globals(),lib);endpoint_security.routes(a,PREFIX,self,globals(),lib);certificates.routes(a,PREFIX,self,globals(),lib);a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':
  logging.basicConfig(level=logging.INFO,format='%(message)s');web.run_app(Broker().app(),host=BIND,port=PORT,access_log=None)
