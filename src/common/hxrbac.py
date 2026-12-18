@@ -485,6 +485,11 @@ def classify(service, path, body=None, query=None):
             if body.get('action') in hxpsa.SETTINGS_ACTIONS:
                 return 'settings', []
             return 'tickets', STOP
+        if path.startswith('/api/accounting'):   # HX ACCOUNTING 1.0: customer names and settings are server-wide; a file is billing work
+            import hxaccounting
+            if body.get('action') in hxaccounting.SETTINGS_ACTIONS:
+                return 'settings', []
+            return 'tickets', STOP
         if path.startswith('/api/itdocs'):   # HX IT DOCS 1.0: hxitdocs checks the item's client and device against the role
             import hxitdocs
             act = body.get('action') if isinstance(body, dict) else None
