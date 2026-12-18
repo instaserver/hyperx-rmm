@@ -19,8 +19,9 @@ Scripts can use passwords and keys from the [secrets vault](VAULT.md) (`$HX_SECR
 `$env:HX_SECRET_NAME` in PowerShell) without the values ever appearing in the script or its history.
 
 Every session is logged with the operator, device and duration. Open **Administration → User Management → Remote
-session audit** to see them. Screen recording, a consent prompt for the person at the device, and Wake-on-LAN are
-described below; recording and consent are off until you turn them on.
+session audit** to see them, and **Security → Session recordings** for the recordings. Screen recording, a consent
+prompt for the person at the device, and Wake-on-LAN are described below; recording and consent are off until you
+turn them on.
 
 Requirements:
 
@@ -70,9 +71,25 @@ service), deleted after the retention period, and the oldest are deleted first w
 recording that reaches the per-session limit stops there; the session goes on. When recording is on and a recording
 cannot be started (for example the disk is full), the session is refused rather than started unrecorded.
 
-Administrators play recordings from **Remote session audit → Play** (Read-only users cannot open them). Playback
-starts while the file downloads; you can pause, change speed, skip idle time, jump ahead or back, download the file
-and delete it. Opening and deleting a recording are written to the audit log.
+Administrators find every recording under **Security → Session recordings** (Read-only users and roles limited to
+clients cannot open them). The page shows whether recording is on, how much storage the recordings use against the
+limit, and each recording's device, client, operator, length and size, with filters for client, session type,
+period and status. Each recording can also be played from **Remote session audit → Play**.
+
+- **Play** opens the player in a new tab. Playback starts while the file downloads; you can pause, change speed,
+  skip idle time, jump ahead or back, and download the file.
+- **Keep** holds a recording for an audit or a dispute, with a reason other administrators see. Retention never
+  deletes a kept recording and nobody can delete it until an administrator clicks **Release**. Kept recordings still
+  count toward the total size limit, so the oldest other recordings go first.
+- **Share** lets the people at the device's client play it in the [client portal](PORTAL.md) under **Recordings**,
+  for 7, 30 or 90 days or a year, with an optional note. HyperX RMM copies the recording to
+  `/var/lib/hyperx-rmm/shared-recordings` for the portal, which never reads the recordings folder itself.
+  **Stop sharing** removes the copy at once. A share also ends when it expires, when the recording is deleted, and when the
+  device moves to another client. Copies are left out of the server backup (the recording itself is not).
+- **Delete** removes the recording (and its portal copy) now.
+
+Opening, keeping, releasing, sharing and deleting a recording are written to the audit log, and so is every
+playback in the client portal.
 
 ```bash
 sudo hxremote-session status

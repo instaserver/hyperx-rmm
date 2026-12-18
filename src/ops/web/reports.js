@@ -1,4 +1,5 @@
-/* HX REPORTS 1.0: Administration › Reports (#reports).
+/* HX REPORTS 1.0: Reports (#reports). HX CLIENT REPORTS 1.0: client report schedules (every client gets its own
+ * report), report branding (company, logo, accent colour, cover note, footer) and each client's report contacts.
  * Download a PDF or CSV report now, and weekly or monthly schedules that e-mail them (src/common/hxreports.py).
  * Data: GET /api/reports, downloads: GET /api/reports/download, changes: POST /api/reports.
  * Read-only users see the schedules and can download reports; they get no change controls (the server refuses their
@@ -21,6 +22,7 @@ function h(tag, attrs, ...kids) {
  return e;
 }
 let S = null, failed = false, loading = null, editing = null, dl = null, dlKey = '';
+let brandRole = null;
 const ro = () => !S || S.read_only === true || (typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true);
 const when = ts => ts ? new Date(ts * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : '';
 const kindTitle = k => ((S && S.kinds.find(x => x.key === k)) || {}).title || k;
@@ -63,8 +65,10 @@ function confirmButton(label, run) {
  }});
  return b;
 }
-const groupSelect = (value, id) => h('select', {id, 'aria-label': 'Devices'},
+const EACH = 'each_client';
+const groupSelect = (value, id, each) => h('select', {id, 'aria-label': 'Devices'},
  h('option', {value: '', text: 'All devices'}),
+ each ? h('option', {value: EACH, text: 'Each client: its own report', selected: value === EACH}) : null,   // HX CLIENT REPORTS 1.0
  ...(S.clients || []).map(c => { const o = h('option', {value: 'client:' + c.id, text: `Client: ${c.name} (${c.count})`}); if (value === 'client:' + c.id) o.selected = true; return o; }),   // HX CLIENTS 1.0
  ...(S.groups || []).map(g => { const o = h('option', {value: String(g.id), text: `${g.name} (${g.count})`}); if (value === g.id) o.selected = true; return o; }));
 const kindBoxes = (chosen, name) => h('div', {class: 'rp-kinds'}, ...S.kinds.map(k =>
@@ -98,6 +102,7 @@ function downloadPanel() {
 // ------------------------------------------------------------ schedules
 function editor(s) {
  const isNew = !s.id;
+ const client = s.per_client || s.preset === 'client';
  const form = h('form', {class: 'panel rp-panel rp-editor', 'data-hx-change': true});
  const name = h('input', {type: 'text', maxlength: 80, value: s.name || '', placeholder: 'For example Weekly patch report', required: true, 'aria-label': 'Schedule name'});
  const freq = h('select', {'aria-label': 'How often'}, h('option', {value: 'weekly', text: 'Weekly'}), h('option', {value: 'monthly', text: 'Monthly'}));
@@ -115,26 +120,33 @@ function editor(s) {
  to.value = (s.recipients || []).join(', ');
  const on = h('input', {type: 'checkbox', checked: s.enabled !== false});
  const msg = h('span', {class: 'rp-msg', role: 'status'});
+ const hint = h('small', {class: 'muted'});
+ const syncHint = () => {
+  hint.textContent = form.querySelector('#rp-ed-group')?.value === EACH
+   ? `Each client's report goes to its report contacts (Client report contacts, below) and to up to ${S.max_contacts || 10} addresses here, for example your own team. With neither, it goes to the E-mail channel recipients.`
+   : 'Up to 20 addresses. Leave empty to use the recipients of the E-mail channel (Administration › Notifications), which also sends these reports.';
+ };
+ form.addEventListener('change', e => { if (e.target.id === 'rp-ed-group') syncHint(); });
  form.append(
-  h('h2', {text: isNew ? 'New report schedule' : 'Change “' + s.name + '”'}),
+  h('h2', {text: isNew ? (client ? 'New client report' : 'New report schedule') : 'Change “' + s.name + '”'}),
   h('div', {class: 'rp-grid'},
    h('label', {}, h('span', {text: 'Name'}), name),
-   h('label', {}, h('span', {text: 'Devices'}), groupSelect(s.client_id ? 'client:' + s.client_id : s.group_id ?? null, 'rp-ed-group')),
+   h('label', {}, h('span', {text: 'Devices'}), groupSelect(client ? EACH : s.client_id ? 'client:' + s.client_id : s.group_id ?? null, 'rp-ed-group', true)),
    h('div', {class: 'rp-field'}, h('span', {text: 'When'}), h('div', {class: 'rp-row'}, freq, weekday, monthday, at)),
    h('div', {class: 'rp-field'}, h('span', {text: 'Format'}), h('div', {class: 'rp-row'}, h('label', {class: 'rp-check'}, pdf, ' PDF'), h('label', {class: 'rp-check'}, csv, ' CSV')))),
   h('div', {class: 'rp-field'}, h('span', {text: 'Reports'}), kindBoxes(s.kinds || ['patch'], 'rp-ed-kind')),
-  h('label', {class: 'rp-field'}, h('span', {text: 'Recipients'}), to,
-   h('small', {class: 'muted', text: 'Up to 20 addresses. Leave empty to use the recipients of the E-mail channel (Administration › Notifications), which also sends these reports.'})),
+  h('label', {class: 'rp-field'}, h('span', {text: 'Recipients'}), to, hint),
   h('label', {class: 'rp-check'}, on, ' Send on schedule'),
   h('div', {class: 'rp-row'},
    h('button', {type: 'submit', class: 'button', text: isNew ? 'Add schedule' : 'Save schedule'}),
    h('button', {type: 'button', class: 'button secondary', text: 'Cancel', onclick: () => { editing = null; render(true); }}), msg));
+ syncHint();
  form.addEventListener('submit', e => {
   e.preventDefault();
   const formats = [pdf.checked && 'pdf', csv.checked && 'csv'].filter(Boolean);
   const g = form.querySelector('#rp-ed-group').value;
   act(msg, {action: 'save', id: s.id ?? null, schedule: {name: name.value, kinds: picked(form, 'rp-ed-kind'), formats, frequency: freq.value,
-   weekday: +weekday.value, monthday: +monthday.value, at: at.value, group: g ? (g.startsWith('client:') ? g : +g) : null, recipients: to.value, enabled: on.checked}},
+   weekday: +weekday.value, monthday: +monthday.value, at: at.value, group: g ? (g.startsWith('client:') || g === EACH ? g : +g) : null, recipients: to.value, enabled: on.checked}},
    () => { editing = null; });
  });
  return form;
@@ -148,20 +160,22 @@ function lastResult(s) {
 function schedulesPanel(admin) {
  const box = h('section', {class: 'panel rp-panel'});
  const head = h('div', {class: 'rp-head'}, h('h2', {text: 'Schedules'}),
-  admin ? h('button', {type: 'button', class: 'button', 'data-hx-change': true, text: 'New schedule', onclick: () => { editing = 'new'; render(true); }}) : null);
+  admin ? h('div', {class: 'rp-row', 'data-hx-change': true},
+   h('button', {type: 'button', class: 'button', text: 'New client report', title: 'A monthly PDF for every client: health, patching, backups and tickets', onclick: () => { editing = 'client'; render(true); }}),
+   h('button', {type: 'button', class: 'button secondary', text: 'New schedule', onclick: () => { editing = 'new'; render(true); }})) : null);
  box.append(head);
  if (!S.schedules.length) {
-  box.append(h('p', {class: 'muted', text: admin ? 'No schedules yet. Add one to e-mail reports every week or month.' : 'No schedules yet.'}));
+  box.append(h('p', {class: 'muted', text: admin ? 'No schedules yet. Add a client report to send every client a branded monthly PDF, or a schedule to e-mail reports to your team every week or month.' : 'No schedules yet.'}));
   return box;
  }
  const rows = S.schedules.map(s => {
   const msg = h('span', {class: 'rp-msg', role: 'status'});
   return h('tr', {class: s.enabled ? '' : 'rp-off'},
    h('td', {}, h('strong', {text: s.name}), s.enabled ? null : h('span', {class: 'rp-pill', text: 'Paused'}),
-    h('div', {class: 'rp-sub', text: (s.client_id ? 'Client: ' + (s.group_name || '#' + s.client_id) : s.group_id ? (groupName(s.group_id) || s.group_name || 'Deleted group') : 'All devices') + ' · ' + s.formats.map(f => f.toUpperCase()).join(' + ')})),
+    h('div', {class: 'rp-sub', text: (s.per_client ? 'Each client: its own report' : s.client_id ? 'Client: ' + (s.group_name || '#' + s.client_id) : s.group_id ? (groupName(s.group_id) || s.group_name || 'Deleted group') : 'All devices') + ' · ' + s.formats.map(f => f.toUpperCase()).join(' + ')})),
    h('td', {text: s.kinds.map(kindTitle).join(', ')}),
    h('td', {}, cadence(s), h('div', {class: 'rp-sub', text: s.enabled ? 'Next: ' + (s.next_run ? when(s.next_run) : 'worked out within a minute') : 'Paused'})),
-   h('td', {class: 'rp-to', text: s.recipients.length ? s.recipients.join(', ') : 'E-mail channel recipients'}),
+   h('td', {class: 'rp-to', text: s.per_client ? 'Each client\'s report contacts' + (s.recipients.length ? ', and ' + s.recipients.join(', ') : '') : s.recipients.length ? s.recipients.join(', ') : 'E-mail channel recipients'}),
    h('td', {}, lastResult(s), s.last_ok === false && s.last_message ? h('div', {class: 'rp-err', text: s.last_message}) : null),
    admin ? h('td', {class: 'rp-actions', 'data-hx-change': true},
     h('button', {type: 'button', class: 'button secondary', text: 'Change', onclick: () => { editing = s.id; render(true); $('rp-root').scrollIntoView({behavior: 'smooth'}); }}),
@@ -189,6 +203,87 @@ function changesPanel() {
   h('ul', {class: 'rp-changes'}, ...S.changes.map(c => h('li', {}, h('span', {class: 'muted', text: when(c.ts) + ' · ' + c.actor + ' · '}), c.summary))));
 }
 
+// ------------------------------------------------------------ HX CLIENT REPORTS 1.0: branding and client contacts
+let logoChange = 'keep', logoNote = '';
+async function readLogo(file, canvas) {
+ // The picture becomes a JPEG of at most 900 x 300 on white (the cover page is white), drawn here as the preview.
+ // createImageBitmap reads the file without an <img>, which the dashboard's content policy would refuse for data URLs.
+ if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw Error('Choose a PNG, JPEG, WebP or GIF picture');
+ if (file.size > 8 * 1024 * 1024) throw Error('The picture is larger than 8 MB');
+ const bmp = await createImageBitmap(file);
+ const k = Math.min(1, 900 / bmp.width, 300 / bmp.height);
+ canvas.width = Math.max(1, Math.round(bmp.width * k)); canvas.height = Math.max(1, Math.round(bmp.height * k));
+ const g = canvas.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+ canvas.hidden = false;
+ for (const q of [0.9, 0.8, 0.65]) { const url = canvas.toDataURL('image/jpeg', q); if (url.length < 380000) return url; }
+ throw Error('The picture is too detailed; choose a smaller logo');
+}
+function brandingPanel(admin) {
+ const b = S.branding || {};
+ const box = h('form', {class: 'panel rp-panel rp-brand'});
+ box.append(h('h2', {text: 'Report branding'}),
+  h('p', {class: 'muted', text: 'With a company name or a logo, every PDF opens with a cover page in your name: the logo, who the report is for, the period and the headline figures. Client reports use it, and so do downloads.'}));
+ if (!admin) {
+  box.append(h('div', {class: 'rp-grid'},
+   h('div', {class: 'rp-field'}, h('span', {text: 'Company'}), b.company || 'Not set'),
+   h('div', {class: 'rp-field'}, h('span', {text: 'Logo'}), b.has_logo ? h('img', {class: 'rp-logo', src: '/api/reports/logo?v=' + (b.updated || 0), alt: 'Report logo'}) : 'None'),
+   h('div', {class: 'rp-field'}, h('span', {text: 'Footer'}), b.footer || 'Not set')));
+  return box;
+ }
+ const company = h('input', {type: 'text', maxlength: 80, value: b.company || '', placeholder: 'Example IT Services', 'aria-label': 'Company name'});
+ const accent = h('input', {type: 'color', value: b.accent || '#08526f', 'aria-label': 'Accent colour'});
+ const footer = h('input', {type: 'text', maxlength: 160, value: b.footer || '', placeholder: 'Example IT Services · support@example.com · +1 555 0100', 'aria-label': 'Footer'});
+ const note = h('textarea', {rows: 2, maxlength: 400, placeholder: 'Shown at the bottom of the cover page. Leave empty for a standard note.', 'aria-label': 'Cover note'});
+ note.value = b.note || '';
+ const canvas = h('canvas', {class: 'rp-logo', hidden: true, 'aria-label': 'New logo preview'});
+ const current = b.has_logo && logoChange === 'keep' ? h('img', {class: 'rp-logo', src: '/api/reports/logo?v=' + (b.updated || 0), alt: 'Current logo'}) : null;
+ const file = h('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', 'aria-label': 'Logo file'});
+ const msg = h('span', {class: 'rp-msg', role: 'status', text: logoNote});
+ logoNote = '';
+ file.addEventListener('change', async () => {
+  if (!file.files[0]) return;
+  try { logoChange = await readLogo(file.files[0], canvas); if (current) current.hidden = true; msg.textContent = 'New logo ready: save to use it.'; msg.className = 'rp-msg'; }
+  catch (e) { msg.textContent = e.message; msg.className = 'rp-msg rp-err'; }
+ });
+ const remove = b.has_logo ? h('button', {type: 'button', class: 'button secondary', text: 'Remove logo', onclick: () => {
+  logoChange = null; if (current) current.hidden = true; canvas.hidden = true; msg.textContent = 'The logo goes when you save.'; msg.className = 'rp-msg';
+ }}) : null;
+ box.setAttribute('data-hx-change', '');
+ box.append(h('div', {class: 'rp-grid'},
+   h('label', {}, h('span', {text: 'Company name'}), company),
+   h('label', {}, h('span', {text: 'Accent colour'}), accent),
+   h('label', {}, h('span', {text: 'Footer'}), footer)),
+  h('div', {class: 'rp-field'}, h('span', {text: 'Logo'}), h('div', {class: 'rp-row'}, current, canvas, file, remove),
+   h('small', {class: 'muted', text: 'PNG, JPEG, WebP or GIF. It is placed on white at the top of the cover page.'})),
+  h('label', {class: 'rp-field'}, h('span', {text: 'Cover note'}), note),
+  h('div', {class: 'rp-row'}, h('button', {type: 'submit', class: 'button', text: 'Save branding'}),
+   h('a', {class: 'button secondary', href: '/api/reports/download?' + new URLSearchParams({kinds: (S.client_kinds || ['health']).join(','), format: 'pdf', group: '', frequency: 'monthly'}), download: '', text: 'Download a sample PDF'}), msg));
+ box.addEventListener('submit', e => {
+  e.preventDefault();
+  act(msg, {action: 'branding_save', branding: {company: company.value, accent: accent.value, footer: footer.value, note: note.value, logo: logoChange}},
+   () => { logoChange = 'keep'; logoNote = 'Branding saved.'; brandDirty = true; });
+ });
+ return box;
+}
+function contactsPanel(admin) {
+ const list = S.client_list || [];
+ const box = h('section', {class: 'panel rp-panel'}, h('h2', {text: 'Client report contacts'}),
+  h('p', {class: 'muted', text: `Who receives each client's report from a client report schedule: up to ${S.max_contacts || 10} addresses per client. Clients without devices get no report.`}));
+ if (!list.length) { box.append(h('p', {class: 'muted', text: 'No clients yet. Add them under Devices › Clients & sites.'})); return box; }
+ box.append(h('div', {class: 'tablewrap'}, h('table', {class: 'rp-table'},
+  h('thead', {}, h('tr', {}, ...['Client', 'Devices', 'Report contacts', admin ? '' : null].filter(x => x !== null).map(t => h('th', {text: t})))),
+  h('tbody', {}, ...list.map(c => {
+   if (!admin) return h('tr', {}, h('td', {text: c.name}), h('td', {text: String(c.count)}), h('td', {class: 'rp-to', text: c.contacts.join(', ') || 'None'}));
+   const to = h('input', {type: 'text', value: c.contacts.join(', '), placeholder: 'it-contact@example.com', spellcheck: 'false', 'aria-label': 'Report contacts of ' + c.name, class: 'rp-contacts'});
+   const msg = h('span', {class: 'rp-msg', role: 'status'});
+   return h('tr', {}, h('td', {text: c.name}), h('td', {text: String(c.count)}), h('td', {}, to),
+    h('td', {class: 'rp-actions', 'data-hx-change': true}, h('button', {type: 'button', class: 'button secondary', text: 'Save',
+     onclick: () => act(msg, {action: 'contacts_save', client: 'client:' + c.id, recipients: to.value}, () => { contactsDirty = true; })}), msg));
+  })))));
+ return box;
+}
+let brandPanel = null, brandDirty = true, contactsBox = null, contactsDirty = true, contactsKey = '';
+
 function render(force) {
  const root = $('rp-root'), live = $('rp-live');
  if (!root) return;
@@ -196,10 +291,15 @@ function render(force) {
  if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Reports are unavailable. Check hyperx-rmm-ops.service.' : 'Loading…'})); return; }
  if (!force && editing !== null && root.querySelector('.rp-editor')) return; // a background refresh leaves an open editor alone
  const admin = !ro();
- const ed = admin && editing !== null ? editor(editing === 'new' ? {} : S.schedules.find(s => s.id === editing) || {}) : null;
+ const preset = {preset: 'client', name: 'Monthly client report', kinds: S.client_kinds || ['health', 'patch', 'backups', 'tickets'], formats: ['pdf'], frequency: 'monthly', monthday: 1, at: '08:00'};
+ const ed = admin && editing !== null ? editor(editing === 'new' ? {} : editing === 'client' ? preset : S.schedules.find(s => s.id === editing) || {}) : null;
+ // The branding and contacts forms keep what is typed in them across the 30-second refresh, until they are saved.
+ if (brandDirty || !brandPanel || brandRole !== admin) { brandPanel = brandingPanel(admin); brandDirty = false; brandRole = admin; }
+ const ck = JSON.stringify([admin, (S.client_list || []).map(c => [c.id, c.name, c.count])]);
+ if (contactsDirty || !contactsBox || ck !== contactsKey) { contactsBox = contactsPanel(admin); contactsDirty = false; contactsKey = ck; }
  const key = JSON.stringify(S.groups);
  if (!dl || key !== dlKey) { dl = downloadPanel(); dlKey = key; } // keeps the choices made in it across refreshes
- root.replaceChildren(...[ed, schedulesPanel(admin), dl, runsPanel(), changesPanel()].filter(Boolean));
+ root.replaceChildren(...[ed, schedulesPanel(admin), brandPanel, contactsBox, dl, runsPanel(), changesPanel()].filter(Boolean));
 }
 function onRoute() { if (location.hash === '#reports') { render(true); load(); } }
 function init() {

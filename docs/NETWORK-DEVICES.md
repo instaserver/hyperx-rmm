@@ -1,19 +1,20 @@
 # Network devices
 
-**Monitoring → Network devices** covers devices that cannot run an agent: switches, printers, UPS and anything else
-with an IP address. HyperX RMM reads them over SNMP v2c or v3, or only pings them, and raises Sentinel incidents and
-notifications like it does for agents. A read-only scan from one of your Linux agents finds the devices on a network.
+**Devices → Network devices** covers devices that cannot run an agent: switches, routers, printers, UPS and anything
+else with an IP address. HyperX RMM reads them over SNMP v2c or v3, or only pings them, and raises Sentinel incidents
+and notifications like it does for agents. **Devices → Network discovery** finds them with read-only scans from your
+Linux agents and draws them on the network map ([details](NETWORK-DISCOVERY.md)).
 
 Everything here only reads. HyperX RMM never sends SNMP SET requests, never logs in to a device and never tries
 passwords. Give it a read-only community or a read-only SNMP v3 user.
 
 ## Monitored devices
 
-Add a device with **Add a device**, or pick a host from **Discovered hosts** and choose **Monitor**.
+Add a device with **Add a device**, or pick a host from **Network discovery** and choose **Monitor**.
 
 | Field | Meaning |
 | --- | --- |
-| Type | **Switch** (every port's state; watched ports alert), **Printer** (supplies, faults, page count), **UPS** (power source, battery, charge, runtime, load), **Other device** (name, description and uptime only) |
+| Type | **Switch** (every port's state; watched ports alert), **Router or firewall** (every port's state), **Printer** (supplies, faults, page count), **UPS** (power source, battery, charge, runtime, load), **Other device** (name, description and uptime only) |
 | Read with | **SNMP v2c** (community), **SNMP v3** (user, authentication MD5, SHA-1, SHA-224, SHA-256, SHA-384 or SHA-512, privacy AES-128 or none), or **Ping only** |
 | Check every | 1, 5, 15 or 60 minutes. A device that fails, or has an open incident, is checked on every Sentinel run (about every 30 seconds) |
 | Watched ports | Switches: interface names as the switch reports them (`Gi1/0/1`). A watched port that goes down raises an incident; a port an administrator turned off does not |
@@ -26,7 +27,9 @@ the audit log record of the change.
 What is read:
 
 - All devices: `sysName`, `sysDescr`, `sysUpTime`, `sysLocation`, `sysContact` (SNMPv2-MIB).
-- Switches: `ifDescr`, `ifName`, `ifAlias`, `ifAdminStatus`, `ifOperStatus`, `ifHighSpeed` (IF-MIB), up to 512 ports.
+- Switches and routers: `ifDescr`, `ifName`, `ifAlias`, `ifAdminStatus`, `ifOperStatus`, `ifHighSpeed` (IF-MIB), up to
+  512 ports. For the network map, every 15 minutes: LLDP neighbours (LLDP-MIB), the MAC address table (BRIDGE-MIB and
+  Q-BRIDGE-MIB) and the ARP table (IP-MIB `ipNetToMediaTable`).
 - Printers: `hrPrinterStatus`, `hrPrinterDetectedErrorState`, `hrDeviceStatus` (HOST-RESOURCES-MIB), supply levels and
   the page counter (Printer-MIB, RFC 3805).
 - UPS: the standard UPS-MIB (RFC 1628). Most UPS network cards offer it, sometimes as an option to turn on. A UPS
@@ -56,7 +59,7 @@ pausing a device closes its incidents without a notification.
 
 ## Network scans
 
-Under **Scan a network**, choose an enrolled Linux agent, a private IPv4 network of at most 256 addresses (for example
+Scans are on **Devices → Network discovery** ([details](NETWORK-DISCOVERY.md)). Under **Scan one network now**, choose an enrolled Linux agent, a private IPv4 network of at most 256 addresses (for example
 `172.16.10.0/24`) and the TCP ports to try. The agent:
 
 1. sends one ICMP echo to every address (a second one to those that did not answer),

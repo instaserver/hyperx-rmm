@@ -10,6 +10,10 @@ text. Terminal records keep what the operator saw: 64 output bytes, 65 terminal 
 text and file contents are never written. A recording that reaches max_session_mb stops there and is marked cut
 short; the session itself goes on. Retention (days, then total size, oldest first) runs when the broker starts and
 every hour.
+
+HX SESSION RECORDINGS 1.0: <id>.keep (JSON: who, when, why) keeps a recording for an audit or a dispute. Retention
+skips it and it cannot be deleted until an administrator releases it. Sharing a recording with a client's portal
+copies it out of this folder (hxrecshare.py), so the portal never reads it here.
 """
 import json, logging, os, pathlib, re, struct, threading, time
 
@@ -110,6 +114,47 @@ def _header(p):
     return d
 
 
+def _kept(d, sid):
+    try:
+        k = json.loads((d / (sid + '.keep')).read_bytes())
+        return k if isinstance(k, dict) else {}
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return {}   # an unreadable marker still keeps the recording
+
+
+def keep(sid, actor, reason='', directory=None):
+    """Keep a finished recording until it is released: retention skips it and delete() refuses it."""
+    d = pathlib.Path(directory or DIR)
+    if not isinstance(sid, str) or not ID.fullmatch(sid) or not (d / (sid + '.hxrec')).is_file():
+        return None
+    k = {'by': str(actor or '')[:120], 'at': round(time.time(), 3), 'reason': str(reason or '').strip()[:300]}
+    tmp = d / ('.' + sid + '.keep')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        json.dump(k, f)
+    os.replace(tmp, d / (sid + '.keep'))
+    return k
+
+
+def release(sid, directory=None):
+    """Let retention and delete() handle the recording again. False when it was not kept."""
+    if not isinstance(sid, str) or not ID.fullmatch(sid):
+        return False
+    try:
+        (pathlib.Path(directory or DIR) / (sid + '.keep')).unlink()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def kept(sid, directory=None):
+    if not isinstance(sid, str) or not ID.fullmatch(sid):
+        return None
+    return _kept(pathlib.Path(directory or DIR), sid)
+
+
 def info(sid, directory=None):
     """Metadata for one recording, or None."""
     if not isinstance(sid, str) or not ID.fullmatch(sid):
@@ -131,6 +176,7 @@ def info(sid, directory=None):
         meta['duration'] = int(time.time() - meta.get('start', time.time())) if sid in _live else None
     meta['bytes'] = st.st_size
     meta['open'] = sid in _live
+    meta['kept'] = _kept(d, sid)
     return meta
 
 
@@ -153,10 +199,12 @@ def path(sid, directory=None):
 
 
 def delete(sid, directory=None):
-    """Remove one finished recording. False when it is unknown or still being written."""
+    """Remove one finished recording. False when it is unknown, still being written or kept."""
     if not isinstance(sid, str) or not ID.fullmatch(sid) or sid in _live:
         return False
     d = pathlib.Path(directory or DIR)
+    if _kept(d, sid) is not None:
+        return False
     found = False
     for name in (sid + '.hxrec', sid + '.json'):
         try:
@@ -171,18 +219,18 @@ def prune(policy, now=None, directory=None):
     """Apply retention: older than retention_days first, then oldest until under max_total_gb. Returns deleted ids."""
     r = policy['recording']
     now = time.time() if now is None else now
-    rows = [x for x in listing(directory, 10**6) if not x.get('open')]
+    rows = [x for x in listing(directory, 10**6) if not x.get('open') and x.get('kept') is None]
     gone = []
-    keep = []
+    remaining = []
     for x in rows:
         if (x.get('start') or 0) < now - r['retention_days'] * 86400:
             if delete(x['id'], directory):
                 gone.append(x['id'])
         else:
-            keep.append(x)
-    total = sum(x.get('bytes') or 0 for x in keep) + sum(x.get('bytes') or 0 for x in listing(directory, 10**6) if x.get('open'))
+            remaining.append(x)
+    total = sum(x.get('bytes') or 0 for x in remaining) + sum(x.get('bytes') or 0 for x in listing(directory, 10**6) if x.get('open') or x.get('kept') is not None)
     cap = r['max_total_gb'] * 1024**3
-    for x in sorted(keep, key=lambda x: x.get('start') or 0):
+    for x in sorted(remaining, key=lambda x: x.get('start') or 0):
         if total <= cap:
             break
         if delete(x['id'], directory):

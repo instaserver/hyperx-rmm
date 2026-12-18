@@ -1,0 +1,19 @@
+/* HX SESSION RECORDINGS 1.0: Security > Session recordings. */
+.rc-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.rc-controls input{flex:0 1 280px}
+.rc-count{font-size:12px;color:var(--muted);margin-left:auto}
+.rc-msg{font-size:12px;color:#70e0b4;font-weight:600;overflow-wrap:anywhere}.rc-msg.rc-bad,.rc-bad{color:#ff9aa8}
+.rc-note{font-size:12px;color:var(--muted);margin:12px 0 10px}.rc-note code{font-size:11px}
+.rc-table td{vertical-align:middle}.rc-table td:first-child{white-space:nowrap}
+.rc-pills,.rc-actions{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+.rc-pill{display:inline-block;white-space:nowrap;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#22384b;color:var(--muted)}
+.rc-ok{background:#123d2e;color:#8ff0c4}.rc-warn{background:#4d3a10;color:#ffe29a}.rc-live{background:#5b1f2c;color:#ffc2cc}.rc-share{background:#163a57;color:#9fd3ff}
+.rc-btn{min-height:28px!important;padding:2px 9px!important;font-size:12px!important;text-decoration:none}
+.rc-danger{border-color:#9b3c48!important;color:#ffb3b3!important}
+.rc-edit-row td{background:#0a1d2b}
+.rc-edit{display:grid;gap:6px;padding:4px 2px}.rc-sub{font-size:12px;color:var(--muted);margin:0}
+.rc-form{display:grid;grid-template-columns:minmax(140px,180px) 1fr;gap:8px;align-items:end}
+.rc-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.rc-form input,.rc-form select{min-height:32px;padding:4px 8px;font-size:12px}
+.rc-wide{grid-column:1/-1}.rc-buttons{grid-column:1/-1;display:flex;gap:6px}
+@media(max-width:760px){.rc-form{grid-template-columns:1fr}.rc-count{margin-left:0}}

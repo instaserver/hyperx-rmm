@@ -249,7 +249,8 @@ Scoped API tokens, signed webhooks, SIEM export, Jira, ServiceNow and Zendesk ti
 Websites, ports, ping and certificates checked by the server, and metric history kept for up to five years.
 
 **🌐 [Network discovery, SNMP and UPS](#see-the-whole-network-not-just-the-agents)**<br>
-Network scans, switches and printers over SNMP v2c/v3, and UPS batteries through Network UPS Tools.
+Scheduled site scans that find unmanaged devices, a network map down to the switch port, switches and printers over
+SNMP v2c/v3, and UPS batteries through Network UPS Tools.
 
 **🏷️ [Groups, tags and custom fields](docs/GROUPS.md)**<br>
 Static and rule-based device groups that drive roles, reports, API tokens and automation.
@@ -277,7 +278,7 @@ for web remote desktop with an RDP session open.
 | --- | --- |
 | 🖥️ **Dashboard** | Every enrolled device at a glance: online state, operating system, health, Sentinel alerts and notifications |
 | 📊 **Performance** | CPU and memory history and per-disk throughput, IOPS and latency charts on every device page, from 24 hours to five years |
-| 🧩 **Agents** | Signed Windows, Linux and macOS agents, one-line enrollment, automatic signed updates; Macs get the same Patch Center, Script Library and Command Center actions ([details](docs/MACOS.md)) |
+| 🧩 **Agents** | Signed Windows, Linux and macOS agents, one-line enrollment with a Linux distribution picker (Debian, Ubuntu, RHEL, Alma, Rocky, Fedora, SUSE, Arch, Gentoo and more, [details](docs/LINUX-AGENTS.md)), automatic signed updates; Macs get the same Patch Center, Script Library and Command Center actions ([details](docs/MACOS.md)) |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks, approval requests and auto-fix playbooks. Nothing changes a device until an administrator approves it, or turned on auto-fix for an automatic playbook ([details](docs/AUTOMATION.md)) |
 | 🛠️ **Patch Center** | Windows Update and APT patching, plus winget, Flatpak and Snap applications (an app catalog updates common apps automatically), with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
@@ -297,9 +298,11 @@ for web remote desktop with an RDP session open.
 | 📋 **Policies & maintenance windows** | One policy per client, site or device group bundles alert thresholds, the patch ring and alert routing, inherited from all devices down to the group; maintenance windows (one-off, weekly or "mute now") silence alerts during planned work ([details](docs/POLICIES.md)) |
 | 💾 **Endpoint file backup** | Folders and files of Windows and Linux devices on a schedule, encrypted on the device, to S3-compatible storage or a Proxmox Backup Server; keys in the secrets vault, retention, restore from the device page into a new folder or over the original ([details](docs/FILE-BACKUP.md)) |
 | 💽 **Full-machine image backup** | Every partition of Windows (NTFS from a shadow copy, used clusters only) and Linux devices (LVM snapshots when there is room), encrypted on the device, to S3-compatible storage on a schedule; bare-metal restore onto the same or a new disk, or into a virtual machine disk file, with a recovery kit that also works without the server ([details](docs/IMAGE-BACKUP.md)) |
+| 🚀 **Getting started checklist** | A first-run guide under Workspace › Getting started walks a new install through clients, agents, alert channels and thresholds, server and device backups, a second administrator and a trusted certificate; steps tick themselves as they are set up ([details](docs/ONBOARDING.md)) |
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
 | 📚 **IT documentation** | A shared knowledge base, documents per client, checklists that save every tick, and a password vault per client: encrypted passwords shown only on request, every reveal audited first, rotation reminders ([details](docs/IT-DOCS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
+| 🧮 **Accounting export** | Billable time per client as invoices for QuickBooks Online and Xero, or time activities for QuickBooks Desktop, with customer names, invoice numbers and a record of what was exported ([details](docs/ACCOUNTING.md)) |
 | 🪟 **Client portal** | The people at each client sign in (password and authenticator app) to see their own devices and tickets, open tickets and reply; you share notes with them from the ticket ([details](docs/PORTAL.md)) |
 | 📱 **Mobile app** | HyperX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hyperx-rmm-mobile)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
@@ -459,7 +462,7 @@ approvals all end in the same place: a request that an administrator approves.
 | 👀 **Four-eyes approval** | Scripts, commands, patch installs and restarts can need a second person, per custom role and device group ([details](docs/ROLES.md)) |
 | 🔗 **REST API and webhooks** | `/api/v1` with scoped, expiring tokens that can read and ask, never change; signed outbound webhooks for incidents, findings and patch runs ([details](docs/API.md)) |
 | 🏢 **Enterprise integrations** | SIEM export over syslog (CEF or JSON) with the audit chain hash, tickets in Jira, ServiceNow, Zendesk or a webhook, and read-only Intune and Entra ID sync that flags unmanaged devices ([details](docs/ENTERPRISE-INTEGRATIONS.md)) |
-| 📊 **Scheduled reports** | Weekly or monthly PDF and CSV by e-mail: patch compliance, vulnerabilities, inventory, backups, posture, uptime, warranties and licenses, and hardware refresh planning ([details](docs/REPORTS.md)) |
+| 📊 **Client reports** | A branded monthly PDF for every client (your logo, colours and cover page) on health, patching, backups and tickets, e-mailed to each client's contacts; and weekly or monthly PDF and CSV reports on vulnerabilities, inventory, posture, uptime, warranties and licenses, and hardware refresh planning ([details](docs/REPORTS.md)) |
 
 <p align="center">
   <img src="docs/assets/hyperx-rmm-monitoring.png" alt="See the whole network, not just the agents: uptime probes, SNMP, UPS and five years of history" width="100%">
@@ -471,7 +474,7 @@ approvals all end in the same place: a request that an administrator approves.
 | --- | --- |
 | 📡 **Uptime probes** | Websites (status code, text and certificate), TCP ports, ping and TLS certificates, checked by the server every 30 seconds, no agent needed ([details](docs/UPTIME-PROBES.md)) |
 | 📈 **Five years of history** | Every sample at 1-minute resolution, folded into hourly and daily averages and kept for up to five years, all adjustable |
-| 🔍 **Network discovery** | Read-only scans from one of your Linux agents find the devices on a network; pick one and choose **Monitor** ([details](docs/NETWORK-DEVICES.md)) |
+| 🔍 **Network discovery** | Scheduled, read-only scans of each site's subnets from one of its Linux agents list the devices without an agent, and a network map shows gateways, subnets, switches (LLDP) and the switch port each device is on ([details](docs/NETWORK-DISCOVERY.md)) |
 | 🖧 **SNMP v2c and v3** | Switch ports, printer toner and faults, and reachability for devices that cannot run an agent |
 | 🔋 **UPS through NUT** | Power and battery status, runtime and load from any Network UPS Tools server, notifications, and an ordered shutdown plan when the power stays out ([details](docs/INTEGRATIONS.md#ups-network-ups-tools)) |
 | 🗂️ **Groups, tags and custom fields** | Static and rule-based device groups (platform, OS, name, tag, custom field) that scope roles, reports, API tokens and workflows ([details](docs/GROUPS.md)) |
@@ -643,6 +646,8 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 ## Docs
 
 - [Install](docs/INSTALL.md)
+- [Getting started: the first-run checklist](docs/ONBOARDING.md)
+- [Linux agents: supported distributions](docs/LINUX-AGENTS.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Device groups, tags and custom fields](docs/GROUPS.md)
 - [REST API and webhooks](docs/API.md)
@@ -660,6 +665,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Protection & compliance: certificates and patch state](docs/COMPLIANCE.md)
 - [Uptime probes and metric history](docs/UPTIME-PROBES.md)
 - [Network devices: SNMP monitoring and network scans](docs/NETWORK-DEVICES.md)
+- [Network discovery: unmanaged devices and the network map](docs/NETWORK-DISCOVERY.md)
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Antivirus and disk encryption: scans, signatures and recovery keys](docs/ENDPOINT-SECURITY.md)
 - [Local admin passwords: a unique, rotated administrator password per device](docs/LOCAL-ADMIN-PASSWORDS.md)
@@ -670,6 +676,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
 - [Clients and sites (multi-tenancy)](docs/CLIENTS.md)
 - [Tickets, time and SLAs](docs/PSA.md)
+- [Accounting export: QuickBooks and Xero](docs/ACCOUNTING.md)
 - [Client portal and mobile app](docs/PORTAL.md)
 - [IT documentation: knowledge base, client documents, checklists and passwords](docs/IT-DOCS.md)
 - [High availability: warm standby, fallback servers and agent relays](docs/HIGH-AVAILABILITY.md)

@@ -123,7 +123,7 @@ once your computers trust that CA (usually through group policy).
 
 Within a minute, HyperX RMM sees the new certificate:
 
-- On the **Overview**, the **Getting started** step **Use a trusted certificate** shows as done.
+- Under **Workspace › Getting started**, the step **Use a trusted certificate** shows as done.
 - On **Add an agent**, the install commands go back to normal certificate checks (no pinned key).
 - Agents keep reporting without interruption.
 

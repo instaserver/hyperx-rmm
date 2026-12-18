@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Session recording</title><link rel="icon" href="/portal/icon-192.png"><link rel="stylesheet" href="/portal/xterm.css"><link rel="stylesheet" href="/portal/player.css?v=1.1.0"><script defer src="/portal/xterm.js"></script><script defer src="/portal/player.js?v=1.1.0"></script></head><body data-portal="1"><!-- HX SESSION RECORDINGS 1.0: the console's player (src/remote/player.js) for a recording shared with this client -->
+<header><div><small>CLIENT PORTAL · SESSION RECORDING</small><h1 id="title">Session recording</h1><p id="meta"></p></div><div id="state" role="status">Loading…</div></header>
+<nav aria-label="Playback controls">
+<button id="play" type="button" disabled>Pause</button><button id="restart" type="button" disabled>Restart</button>
+<label>Speed <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select></label>
+<label class="check" title="Jump over pauses longer than two seconds"><input id="idle" type="checkbox" checked> Skip idle time</label>
+<input id="seek" type="range" min="0" max="0" value="0" step="100" aria-label="Position" disabled><span id="time">0:00 / 0:00</span>
+<span class="grow"></span><a id="download" class="button" download hidden>Download</a><button id="delete" type="button" hidden>Delete</button>
+</nav>
+<main id="stage"><canvas id="screen" width="1" height="1" hidden aria-label="Recorded remote screen"></canvas><div id="terminal" hidden></div><div id="overlay">Loading the recording…</div></main>
+<footer>Your IT team shared this recording of a remote session on one of your devices. It shows what the technician saw; keystrokes, clipboard text and file contents are never recorded. Each time it is played is logged.</footer>
+</body></html>

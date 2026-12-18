@@ -30,3 +30,8 @@
 .rp-pill{white-space:nowrap;margin-left:6px}
 .rp-table td>.rp-pill:first-child{margin-left:0}
 .rp-actions{width:1%}
+/* HX CLIENT REPORTS 1.0: report branding and client report contacts. */
+.rp-logo{max-height:56px;max-width:220px;background:#fff;border-radius:6px;padding:6px;border:1px solid var(--line,#ffffff14)}
+.rp-brand input[type=color]{width:64px;height:36px;padding:2px;cursor:pointer}
+.rp-brand input[type=file]{max-width:280px}
+.rp-contacts{width:100%;min-width:220px;box-sizing:border-box}

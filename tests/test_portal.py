@@ -330,6 +330,47 @@ class Server(Base):
         self.assertEqual((st, len(d['recovery'])), (200, 10))
         self.assertEqual(self.call('/portal/api/me')[1]['email'], 'jane@example.com')
 
+    def test_shared_session_recordings(self):
+        """HX SESSION RECORDINGS 1.0: only recordings shared with the account's client, of its own devices, not expired."""
+        import hxrecshare
+        out = pathlib.Path(tempfile.mkdtemp())
+        raw = b'HXREC1\n{"id":"x"}\n' + b'\0' * 300000
+        def put(sid, host, client, days=30):
+            src = out / ('src-' + sid)
+            src.write_bytes(raw)
+            hxrecshare.share({'id': sid, 'kind': 'desktop', 'host': host, 'operator': 'ann', 'start': time.time() - 60, 'duration': 42},
+                             src, client, 'x', 'ann', days, 'Printer fix', directory=out)
+            src.unlink()
+        with mock.patch.object(hxrecshare, 'DIR', out):
+            put('00000000000000a1', 'FS01', self.acme)
+            put('00000000000000a2', 'DC01', self.beta)
+            put('00000000000000a3', 'DC01', self.acme)   # shared before DC01 moved away from Acme
+            self.assertEqual(self.call('/portal/recordings/00000000000000a1/meta')[0], 401)
+            self.sign_in()
+            st, d = self.call('/portal/api/recordings')
+            self.assertEqual((st, [r['id'] for r in d['recordings']]), (200, ['00000000000000a1']))
+            r = d['recordings'][0]
+            self.assertEqual((r['host'], r['note'], r['duration']), ('FS01', 'Printer fix', 42))
+            for hidden in ('client', 'client_name', 'shared_by', 'shared_at'):
+                self.assertNotIn(hidden, r)
+            st, meta = self.call('/portal/recordings/00000000000000a1/meta')
+            self.assertEqual((st, meta['can_delete']), (200, False))
+            st, data = self.call('/portal/recordings/00000000000000a1', raw=True)
+            self.assertEqual((st, data), (200, raw))
+            self.assertEqual(self.audit[-1][1:4], ('recording.view', 'jane@example.com', '198.51.100.7'))
+            for sid in ('00000000000000a2', '00000000000000a3', '00000000000000ff', '../../etc/passwd'):
+                self.assertEqual(self.call('/portal/recordings/%s' % sid, raw=True)[0], 404, sid)
+            self.assertEqual(self.call('/portal/recordings/00000000000000a1', {})[0], 405)
+            st, page = self.call('/portal/player.html', raw=True)
+            self.assertEqual(st, 200)
+            self.assertIn(b'data-portal="1"', page)
+            self.assertIn("style-src 'self' 'unsafe-inline'", self.last.getheader('Content-Security-Policy'))
+            for f in ('player.js', 'player.css', 'xterm.js', 'xterm.css'):
+                self.assertEqual(self.call('/portal/' + f, raw=True)[0], 200, f)
+            self.assertNotIn('unsafe-inline', self.last.getheader('Content-Security-Policy'))
+            hxrecshare.unshare('00000000000000a1')
+            self.assertEqual(self.call('/portal/recordings/00000000000000a1/meta')[0], 404)
+
 
 class Wiring(unittest.TestCase):
     def test_settings_and_proxy(self):

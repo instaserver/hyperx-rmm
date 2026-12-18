@@ -461,6 +461,12 @@ def heartbeat():
 
 def patch():
     r=dict(mode='patch',ok=False)
+    import shutil
+    if not shutil.which('apt-get',path=ENV.get('PATH')):
+        # RHEL, SUSE, Arch and Gentoo agents report health, inventory and run scripts; OS updates are APT-only for now.
+        try:patch_record([],False,'Operating system updates are managed for APT distributions (Debian, Ubuntu, Mint, Proxmox); this device has no APT')
+        except Exception:pass
+        return r
     try:
         subprocess.run(['apt-get','-o','APT::Update::Error-Mode=any','-o','Acquire::Retries=1','update'],env=ENV,timeout=900,check=True,stdout=subprocess.DEVNULL)
         lines=[x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x]
@@ -851,6 +857,18 @@ def net_scan_own():
             try:out.append(str(ipaddress.IPv4Interface(f[f.index('inet')+1]).ip))
             except (ValueError,IndexError):pass
     return out
+def net_scan_gateways(net,path='/proc/net/route'):
+    """HX NETWORK MAP 1.0: the default gateways of this device that are inside the network, for the network map."""
+    import ipaddress,socket,struct
+    out=[]
+    for line in pathlib.Path(path).read_text().splitlines()[1:]:
+        f=line.split()
+        try:
+            if len(f)<4 or f[1]!='00000000' or not int(f[3],16)&2:continue
+            a=socket.inet_ntoa(struct.pack('<L',int(f[2],16)))
+            if ipaddress.IPv4Address(a) in net and a not in out:out.append(a)
+        except (ValueError,struct.error,OSError):continue
+    return out
 def net_scan_pack(rows,meta):
     """Fit the result into the command channel: drop names, then rows, and say so."""
     out=dict(meta,hosts=rows,truncated=False)
@@ -867,7 +885,7 @@ def net_scan(action):
     alive=sorted(set(rtt)|set(opened)|set(arp)|set(own),key=lambda a:tuple(map(int,a.split('.'))))
     names=net_scan_names(alive)
     rows=[[a,arp.get(a,''),names.get(a,''),rtt.get(a),opened.get(a,[])] for a in alive]
-    return net_scan_pack(rows,{'network':str(net),'ports':ports,'scanned':len(targets),'own':own,'seconds':round(time.monotonic()-begin,1),'columns':['address','mac','name','ms','ports']})
+    return net_scan_pack(rows,{'network':str(net),'ports':ports,'scanned':len(targets),'own':own,'gateways':safe(lambda:net_scan_gateways(net),[]),'seconds':round(time.monotonic()-begin,1),'columns':['address','mac','name','ms','ports']})
 
 def command_action(action,r):
     if action.startswith('consent_ask:'):return consent_ask(action)

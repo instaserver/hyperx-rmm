@@ -106,7 +106,10 @@ device one signed `sw_install` or `sw_remove` ticket through the Command job tab
 
 Sentinel polls agentless devices (switches, printers, UPS) over SNMP v2c/v3 or ping with the standard-library client
 `hxsnmp`, and raises incidents by the rules of Settings → Warnings & thresholds. Network scans run on a Linux agent as a
-signed, read-only `net_scan` ticket through hxcommand. See [NETWORK-DEVICES.md](NETWORK-DEVICES.md).
+signed, read-only `net_scan` ticket through hxcommand. Discovery sites (`hxnetmap`) queue one scan per block of 256
+addresses on a schedule from hxcommand's network thread, match the hosts found against the agents' adapters, and
+build the network map from the agents' gateways and the LLDP, MAC and ARP tables Sentinel reads from switches. See
+[NETWORK-DEVICES.md](NETWORK-DEVICES.md) and [NETWORK-DISCOVERY.md](NETWORK-DISCOVERY.md).
 
 ## Reports
 
