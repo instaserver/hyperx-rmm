@@ -625,6 +625,8 @@ FILES['/mobile.js']=('mobile.js','application/javascript; charset=utf-8'); FILES
 FILES['/reports.js']=('reports.js','application/javascript; charset=utf-8')
 # HX PSA 1.0: tickets, time entries, SLA timers and the per-client billing summary (src/common/hxpsa.py).
 FILES['/psa.js']=('psa.js','application/javascript; charset=utf-8'); FILES['/psa.css']=('psa.css','text/css; charset=utf-8')
+# HX ACCOUNTING 1.0: billable time to QuickBooks Online, QuickBooks Desktop and Xero as import files (src/common/hxaccounting.py).
+FILES['/accounting.js']=('accounting.js','application/javascript; charset=utf-8'); FILES['/accounting.css']=('accounting.css','text/css; charset=utf-8')
 # HX IT DOCS 1.0: knowledge base, client documents, checklists and the password vault (src/common/hxitdocs.py).
 FILES['/itdocs.js']=('itdocs.js','application/javascript; charset=utf-8'); FILES['/itdocs.css']=('itdocs.css','text/css; charset=utf-8')
 def itdocs_scopes(who):
@@ -772,6 +774,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except hxpsa.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.store_failed('Tickets store unavailable'); return
         self.lifecycle_reply(r)
+    def accounting_post(self,actor):
+        # HX ACCOUNTING 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site). hxrbac let
+        # the request through on Settings (customer names, export settings) or Tickets and time (making a file); the
+        # export holds every client's rates and amounts, so it is not for roles limited to clients or device groups.
+        import hxaccounting
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Accounting')!='1': self.send_error(403); return
+        if not psa_billing_allowed(actor): self.lifecycle_reply({'error':'The accounting export is not available to a role limited to clients or device groups'},403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=65536
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the action, target, month and clients
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxaccounting.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxaccounting.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.store_failed('Accounting store unavailable'); return
+        self.lifecycle_reply(r)
     def itdocs_post(self,actor):
         # HX IT DOCS 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site). hxrbac let
         # the request through on IT documentation, Reveal passwords or Manage passwords; hxitdocs checks the item's
@@ -917,6 +935,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/automation': self.automation_post(actor); return # HX AUTOMATION 1.0
         if self.path=='/api/psa': self.psa_post(actor); return # HX PSA 1.0
         if self.path=='/api/itdocs': self.itdocs_post(actor); return # HX IT DOCS 1.0
+        if self.path=='/api/accounting': self.accounting_post(actor); return # HX ACCOUNTING 1.0
         if self.path=='/api/policies': self.policies_post(actor); return # HX POLICIES 1.0
         if self.path=='/api/incidents': self.incidents_post(actor); return # HX SMART ALERTING 1.0
         if self.path=='/api/docs' or self.path.startswith('/api/docs/upload?'): self.docs_post(actor); return # HX DEVICE DOCS 1.0.0
@@ -965,6 +984,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import hxitdocs
                 q=urllib.parse.parse_qs(u.query).get('q',[''])[0][:200]
                 raw=json.dumps({'query':q,'articles':hxitdocs.search(q,None if view.all else set(view.clients or []))},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/accounting': # HX ACCOUNTING 1.0: the export preview of a month, customer names and export history
+                import hxaccounting, hxrbac
+                who=None if local else ops_identity(self.headers)
+                if not local and not psa_billing_allowed(who): self.lifecycle_reply({'error':'The accounting export is not available to a role limited to clients or device groups'},403); return
+                q=urllib.parse.parse_qs(u.query); month=q.get('month',[time.strftime('%Y-%m')])[0][:7]; target=q.get('target',['qbo'])[0][:8]
+                try: d=hxaccounting.snapshot(target,month)
+                except hxaccounting.Error as e: self.lifecycle_reply({'error':str(e)},400); return
+                d.update(can_export=local or (bool(who) and hxrbac.can(who,'tickets',hxrbac.STOP)),can_settings=bool(who) and hxrbac.can(who,'settings'))
+                raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/psa/billing': # HX PSA 1.0: JSON, or CSV with format=csv
                 import hxpsa
                 if not local and not psa_billing_allowed(ops_identity(self.headers)): self.lifecycle_reply({'error':'The billing summary is not available to a role limited to clients or device groups'},403); return
@@ -1064,7 +1092,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path in FILES:
                 f,mime=FILES[u.path]; raw=(APP/'web'/f).read_bytes()
             else: self.send_error(404); return
-            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies','/api/psa','/api/psa/billing','/api/itdocs','/api/itdocs/search'): # HX POLICIES 1.0: server-wide settings, not device data; HX PSA 1.0: hxpsa filters by client itself; HX IT DOCS 1.0: so does hxitdocs
+            if not view.all and mime.startswith('application/json') and u.path not in ('/api/clients','/api/policies','/api/psa','/api/psa/billing','/api/accounting','/api/itdocs','/api/itdocs/search'): # HX POLICIES 1.0: server-wide settings, not device data; HX PSA 1.0: hxpsa filters by client itself; HX IT DOCS 1.0: so does hxitdocs
                 raw=json.dumps(hxclients.restrict(json.loads(raw),view,CLIENT_KINDS.get(u.path)),allow_nan=False).encode()
         except (ValueError,TypeError): self.send_error(400 if u.path in ('/api/history','/api/device-history') else 503); return
         except Exception: self.send_error(503); return

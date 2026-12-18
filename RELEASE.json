@@ -27,7 +27,7 @@
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "f956a1abcfdd0299bcb89d8a030ff4a33abb7085dfe3e1b16c4bcb9577b3eaec"
+      "fingerprint": "b0448a894bee78a4a878fa13b2568dcf051d16f127476b3853a3246db4f510e4"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
@@ -35,15 +35,15 @@
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "49c618aa4ca7d611a9b0aa118890420b92d5d3ef6977dc0079d46288953f2a23"
+      "fingerprint": "2141bd19de95e1edd2b8ee8bfa628d8ef637fc573d2f4ef3fefacebf14c21804"
     },
     "identity": {
       "title": "Sign-in and users",
-      "version": "1.4.0-Build007",
+      "version": "1.4.1-Build008",
       "paths": [
         "src/identity"
       ],
-      "fingerprint": "68cabbe7d4e35d763f15b949a38595b0e64deefaddeba121c4a8f6df9e070fd0"
+      "fingerprint": "d9a86dd5f0da44074bcf2661145454184339a2fd3f6267f8dc4597e4bd1df040"
     },
     "command": {
       "title": "Command, Patch Center and patching actions",
@@ -51,7 +51,7 @@
       "paths": [
         "src/command"
       ],
-      "fingerprint": "0680bfad995d6723e6126afaa6c05fc88dd243dbe4cb5c8e15568f904dbe70b4"
+      "fingerprint": "31742284cfbaf0e35cdc67fbd0d35e5806a8862cca098a91f61484b992faa675"
     },
     "remote": {
       "title": "Remote access and Script Library",
@@ -63,11 +63,11 @@
     },
     "update-center": {
       "title": "Update Center",
-      "version": "1.4.0-Build005",
+      "version": "1.4.1-Build008",
       "paths": [
         "src/update-center"
       ],
-      "fingerprint": "2afc3bc97dae396e7b9ea2f2a693800f7c06550d941bfe4adc08a7d09262f864"
+      "fingerprint": "a00b363d251d1a9616b50320955c642a61a32b7073be9e3fe1235da7afec3c67"
     },
     "agent": {
       "title": "Windows and Linux agent",
