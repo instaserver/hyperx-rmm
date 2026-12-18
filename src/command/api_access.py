@@ -15,7 +15,7 @@ service (which cannot read Command's database) serves at /api/v1/patches.
 import json, os, pathlib, threading, time, urllib.parse
 import hxsettings as HXS, hxapi, hxwebhooks
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 EXPORT_EVERY = 60
 C = None; PC = None
 
@@ -141,10 +141,23 @@ def export(now=None):
     return True
 
 
+def announce(now=None):
+    """approval.requested for each pending API request, once. The API service cannot write the root-only webhook store,
+    so HyperX Command (root) queues the event here, within a minute of the request. Returns how many were queued."""
+    n = 0
+    for r in hxapi.requests(state='pending', limit=200, now=now):
+        n += hxwebhooks.emit_once('approval:' + r['id'], 'approval.requested',
+                                  {k: r[k] for k in ('id', 'kind', 'params', 'hosts', 'reason', 'token_name', 'created', 'expires')}
+                                  | {'url': HXS.OPS_URL + '/#api'}, [], now)
+    return n
+
+
 def loop():
     while True:
         try: export()
         except Exception as e: print('API access: patches export failed: ' + type(e).__name__, flush=True)
+        try: announce()
+        except Exception as e: print('API access: approval webhooks not queued: ' + type(e).__name__, flush=True)
         time.sleep(EXPORT_EVERY)
 
 

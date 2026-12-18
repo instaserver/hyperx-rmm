@@ -74,8 +74,8 @@ function sections(){
     text:'HyperX RMM backs up its own settings, keys and databases every night. Add a copy target (S3, a Synology NAS or a Proxmox Backup Server) so a lost disk does not take the backups with it.',
     done:copies===null?null:b.settings.enabled===true&&copies.length>0,
     detail:b?(b.settings.enabled===false?'The nightly backup is turned off. ':'')+(copies.length?'Copied to '+copies.length+' target'+(copies.length===1?'':'s')+'. ':'')+(b.health?.message||''):''},
-   {id:'device-backup',title:'Back up your devices',optional:true,href:deviceLink,go:first?'Open '+first.name:'All devices',
-    text:'Open a device and use its Backup tab: add a storage target (S3 or Proxmox Backup Server) once, then a file backup or full-machine image plan for each device.',
+   {id:'device-backup',title:'Back up your devices',optional:true,href:plans?'#device-backups':deviceLink,go:plans?'Device backups':first?'Open '+first.name:'All devices',
+    text:'Open a device and use its Backup tab: add a storage target (S3 or Proxmox Backup Server) once, then a file backup or full-machine image plan for each device. Backups › Device backups lists every plan.',
     done:plans===null?null:plans>0,detail:plans?plural(plans,'backup plan')+'.':stores?plural(stores,'storage target')+' ready; no plan yet.':''}]},
   {key:'security',title:'Security and integrations',about:'Recommended before you rely on it every day.',steps:[
    {id:'admin',title:'Add a second administrator',href:'#users',go:'Users & roles',

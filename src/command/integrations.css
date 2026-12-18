@@ -29,6 +29,8 @@ a.button{display:inline-flex;align-items:center;box-sizing:border-box;font-size:
 /* HX INTEGRATIONS 1.1.0: product logos; ?only=<card> shows one integration inside its own page of the dashboard. */
 .card-logo{flex:none;width:34px;height:34px;border-radius:8px;background:#0b1c2a;border:1px solid #1f3a4b;display:grid;place-items:center}
 .card-logo:empty{display:none}.card-logo svg{width:20px;height:20px}
+/* HX RMM LAYOUT 2.1: inside the dashboard, its page heading already shows the logo, name and description. */
+body.only.embedded .card-head>.card-logo,body.only.embedded .card-head>div{display:none}body.only.embedded .card-head{justify-content:flex-end}
 #cards>.card[hidden]{display:none}body.only main>header,body.embedded main>header{display:none}body.only .cards{grid-template-columns:1fr}body.only main{padding-top:0}
 .card-logo svg.hx-wordmark{width:28px;height:auto}
 /* HX VULNERABILITY INTELLIGENCE 1.0 */

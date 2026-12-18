@@ -1,4 +1,4 @@
-/* HX API ACCESS 1.0.0: Administration › API & webhooks (#api).
+/* HX API ACCESS 1.1.0: Administration › API & webhooks (#api).
  * Approval requests sent by API tokens, the tokens themselves and outbound webhook receivers. HyperX Command (root)
  * keeps them: GET/POST /updates/command/api-access/api/*. A token's secret and a receiver's signing secret are shown
  * once, right after they are made, and never again. Read-only users see everything; the change controls carry
@@ -10,8 +10,17 @@ if (!root) return;
 const API = '/updates/command/api-access/api/', H = {'X-HX-Api': '1'};
 const KIND = {'patch.approve': 'Approve updates', 'patch.install': 'Install approved updates', 'patch.reboot': 'Restart a device'};
 const EVENT = {'incident.opened': 'Incident opened', 'incident.changed': 'Incident severity changed', 'incident.resolved': 'Incident resolved',
+ 'alert.acknowledged': 'Alert acknowledged', 'device.offline': 'Device went offline', 'device.online': 'Device back online',
+ 'device.enrolled': 'Device enrolled', 'device.removed': 'Device removed',
  'finding.opened': 'New vulnerability finding', 'finding.resolved': 'Vulnerability finding resolved', 'patch_run.queued': 'Patch run queued',
  'patch_run.finished': 'Patch run finished', 'approval.requested': 'API approval requested', 'help.requested': 'Help request from a device user'};
+// HX API ACCESS 1.1.0: the read endpoints, shown under API tokens (docs/API.md has the details).
+const ENDPOINTS = [['GET /api/v1/devices', 'Devices with their client, groups, tags and custom fields'], ['GET /api/v1/devices/{name}', 'One device'],
+ ['GET /api/v1/devices/{name}/inventory', 'Its software inventory'], ['GET /api/v1/devices/{name}/alerts', 'Its open alerts'],
+ ['GET /api/v1/alerts', 'Open alerts, as on the Alerts page (level, device, acknowledged)'], ['GET /api/v1/clients', 'Clients and sites with their devices'],
+ ['GET /api/v1/groups', 'Device groups with their members'], ['GET /api/v1/incidents', 'Open incidents and recent changes'],
+ ['GET /api/v1/vulnerabilities', 'Open CVE findings'], ['GET /api/v1/patches', 'Pending updates and patch runs'],
+ ['POST /api/v1/requests', 'Ask for an action an administrator approves here']];
 let S = null, busy = false, shown = null, editing = null;
 const ro = () => typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true;
 function h(tag, attrs, ...kids) {
@@ -122,6 +131,8 @@ function tokensPanel() {
   shown ? secretBox(shown.title, shown.value, shown.note) : null,
   h('div', {class: 'panel tablewrap'}, rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Token', 'Access', 'Devices', 'Allowed from', 'Expiry', 'Last used', ''].map(t => h('th', {text: t})))), h('tbody', {}, rows))
    : h('p', {class: 'muted', text: 'No tokens yet.'})),
+  h('details', {class: 'panel ax-history'}, h('summary', {text: 'Endpoints (' + ENDPOINTS.length + ')'}),
+   h('table', {}, h('tbody', {}, ENDPOINTS.map(([e, what]) => h('tr', {}, h('td', {class: 'mono', text: e}), h('td', {text: what})))))),
   h('div', {class: 'panel'}, form)];
 }
 function hookForm(hk) {

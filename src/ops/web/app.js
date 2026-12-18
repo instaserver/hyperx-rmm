@@ -150,6 +150,8 @@ function hxHostsRender(d,ss){
   if(!foot){foot=el('div','hxh-foot muted');foot.dataset.needs='proxmox';box.after(foot);}
   foot.textContent=hosts.length?`Proxmox node data sampled ${fmtTime(d.hosts_epoch)} · graphs are 1-minute averages over the last 15 minutes`+(d.hosts_state&&d.hosts_state!=='OK'?` · ${d.hosts_state}`:''):note;
  }
+ // HX RMM LAYOUT 2.1: Virtualization › Hosts lists these nodes next to the other platforms' hosts (navhubs.js).
+ window.hxPveHosts={hosts:list,note,pve:d.integrations?.proxmox===true,epoch:d.hosts_epoch};window.hxHostsRefresh?.();
 }
 /*HX OPS HOSTS 1.0.0 END*/
 // HX compliance extension
@@ -160,7 +162,7 @@ function renderCompliance(comp){
  const cr=cert.rows||[],br=backup.rows||[], failures=backup.failed||[], noBackups=valid&&backup.available===false;document.body.classList.toggle('hx-no-backups',noBackups);
  const worstCompliance=(rows,incomplete=false)=>rows.some(x=>x.level==='critical')?'critical':rows.some(x=>x.level==='warning')?'warning':incomplete||!rows.length||rows.some(x=>x.level==='unknown')?'unknown':'healthy';
  function cards(){return [kpi('TLS certificates',cr.length?`${cr.filter(x=>x.level==='healthy').length}/${cr.length}`:'—','Valid beyond 30 days',worstCompliance(cr,!!cert.notes?.length)),!noBackups&&kpi('Backup compliance',br.length?`${br.filter(x=>x.level==='healthy').length}/${br.filter(x=>x.level!=='disabled').length}`:'—',backup.task_complete?`${backup.failed_count||0} non-OK tasks / 7d`:valid?'Task coverage incomplete':'No backup data yet',/*HX OPS BACKUP CARD 1.0.0*/(w=>failures.length&&w!=='critical'?'warning':w)(worstCompliance(br.filter(x=>x.level!=='disabled'),!backup.complete||!backup.task_complete))),...['windows','linux'].map(kind=>{const r=updates.filter(x=>x.kind===kind);return kpi(kind==='windows'?'Windows Update':'Linux patches',r.length?`${r.filter(x=>x.level==='healthy').length}/${r.length}`:'—','Hosts with no pending updates or reboot flag',worstCompliance(r));})];}
- fill('compliance-preview',cards());fill('compliance-kpis',cards());$('compliance-time').textContent=valid?'Checked '+fmtTime(comp.sampled):comp?'Awaiting fresh compliance data':'Compliance data appears once agents report';
+ fill('compliance-preview',cards());const isBk=c=>c&&c.querySelector('.label')?.textContent==='Backup compliance';fill('compliance-kpis',cards().filter(c=>c&&!isBk(c)));/*HX RMM LAYOUT 2.1: VM backups have their own page (Backups › VM & container backups)*/fill('vmb-kpis',[cards().find(isBk),!noBackups&&kpi('Non-OK backup jobs',backup.task_complete?String(failures.length):'—','Previous 7 days',backup.task_complete?(failures.length?'warning':'healthy'):'unknown'),!noBackups&&kpi('Without a good backup',br.length?String(br.filter(x=>x.level!=='healthy'&&x.level!=='disabled').length):'—','VMs and containers',worstCompliance(br.filter(x=>x.level!=='disabled'),!backup.complete))]);$('compliance-time').textContent=valid?'Checked '+fmtTime(comp.sampled):comp?'Awaiting fresh compliance data':'Compliance data appears once agents report';if($('vmb-time'))$('vmb-time').textContent=$('compliance-time').textContent;
  $('cert-notes').textContent=(cert.notes||[]).join(' · ');$('backup-notes').textContent=[...(backup.notes||[]),backup.stores?.length?'Visible PBS storage: '+backup.stores.join(', '):'', 'Snapshots are not restore tests; batch failures remain unattributed.'].filter(Boolean).join(' · ');
  fill('cert-table',[table(['Certificate','Status','Days remaining','Expires','Source'],cr.map(r=>{const badge=flag(r.level,r.status);if(r.level==='warning'&&r.days<=14)badge.style.setProperty('--tone','#fb923c');return [r.name,badge,r.days,r.expires?fmtTime(r.expires):'—',r.source||'—'];}))]);
  fill('backup-table',[table(['Guest','VMID','Node','Last visible backup','Age (hours)','Storage','Status'],br.map(r=>[r.name,r.vmid,r.node,fmtTime(r.last),r.age_hours,r.storage,flag(r.level,r.status)]))]);
@@ -447,7 +449,7 @@ function overviewKpi(c){
 function complianceKpi(c){
  const l=kpiLabel(c),key={'TLS certificates':'certs','Backup compliance':'backups','Windows Update':'windows','Linux patches':'linux'}[l];if(!key)return null;
  const p=attention(c,key),what={certs:'TLS certificates',backups:'VMs and containers',windows:'Windows hosts',linux:'Linux hosts'}[key];
- return [link('compliance',p),p.status?`${what} that need attention`:`All ${what}`];
+ return [link(key==='backups'?'vm-backups':'compliance',p),p.status?`${what} that need attention`:`All ${what}`];
 }
 function serviceCard(c){
  switch(text(c.querySelector('.name'))){
@@ -492,7 +494,7 @@ function deviceKpi(c){
  return null;
 }
 const CARDS=[
- ['kpis','.card',overviewKpi],['compliance-preview','.card',complianceKpi],['compliance-kpis','.card',complianceKpi],
+ ['kpis','.card',overviewKpi],['compliance-preview','.card',complianceKpi],['compliance-kpis','.card',complianceKpi],['vmb-kpis','.card',c=>kpiLabel(c)==='Backup compliance'?complianceKpi(c):kpiLabel(c)==='Non-OK backup jobs'?[link('vm-backups',{show:'backup-tasks'}),'Backup tasks that were not OK in the last 7 days']:kpiLabel(c)==='Without a good backup'?[link('vm-backups',{show:'backups',status:'attention'}),'VMs and containers without a good recent backup']:null],
  ['compute-preview','.card',c=>{const h=deviceOf(text(c.querySelector('.name')));return h?[h,'Open '+text(c.querySelector('.name'))]:null;}],
  ['hx-host-grid','.card',c=>{const h=deviceOf(text(c.querySelector('.name')));return h?[h,'Open '+text(c.querySelector('.name'))]:null;}],
  ['server-grid','.card',c=>{const h=deviceOf(text(c.querySelector('.name')));return h?[h,'Open '+text(c.querySelector('.name'))]:null;}],
@@ -504,7 +506,7 @@ const CARDS=[
 function cards(){
  for(const [id,sel,fn] of CARDS){const box=get(id);if(!box)continue;for(const c of box.querySelectorAll(':scope>'+sel)){const r=fn(c);decorate(c,r?.[0],r?.[1]);}}
  // The backup card's "N non-OK tasks / 7d" opens those tasks.
- for(const id of ['compliance-preview','compliance-kpis'])for(const c of get(id)?.children||[]){if(kpiLabel(c)!=='Backup compliance')continue;const d=c.querySelector('.detail'),n=/(\d+) non-OK/.exec(text(d));if(n&&+n[1]>0)decorate(c,c.querySelector('a.hx-cardlink')?.getAttribute('href'),c.querySelector('a.hx-cardlink')?.title,[d,link('compliance',{show:'backup-tasks'}),'Backup tasks that were not OK in the last 7 days']);}
+ for(const id of ['compliance-preview','vmb-kpis'])for(const c of get(id)?.children||[]){if(kpiLabel(c)!=='Backup compliance')continue;const d=c.querySelector('.detail'),n=/(\d+) non-OK/.exec(text(d));if(n&&+n[1]>0)decorate(c,c.querySelector('a.hx-cardlink')?.getAttribute('href'),c.querySelector('a.hx-cardlink')?.title,[d,link('vm-backups',{show:'backup-tasks'}),'Backup tasks that were not OK in the last 7 days']);}
 }
 
 // ---- Filters per page ----
@@ -526,13 +528,21 @@ let lastNav='';
 const PAGES={
  compliance(p){
   const s=p.get('show'),att=p.get('status')==='attention';
-  const sections={certs:['cert-notes','cert-table'],backups:['backup-notes','backup-table'],'backup-tasks':['backup-failures'],windows:['windows-patches'],linux:['linux-patches']};
+  const sections={certs:['cert-notes','cert-table'],windows:['windows-patches'],linux:['linux-patches']};
   const key=sections[s]?s:null;groups(sections,key);
-  const boxes={certs:'cert-table',backups:'backup-table',windows:'windows-patches',linux:'linux-patches'};let count=null;
-  for(const [k,id] of Object.entries(boxes)){const on=att&&key===k;const c=rows(get(id),on?notHealthy:null,{certs:'Every certificate is valid beyond 30 days.',backups:'Every VM and container has a good recent backup.',windows:'Every Windows host is up to date.',linux:'Every Linux host is up to date.'}[k]);if(on)count=c;}
+  const boxes={certs:'cert-table',windows:'windows-patches',linux:'linux-patches'};let count=null;
+  for(const [k,id] of Object.entries(boxes)){const on=att&&key===k;const c=rows(get(id),on?notHealthy:null,{certs:'Every certificate is valid beyond 30 days.',windows:'Every Windows host is up to date.',linux:'Every Linux host is up to date.'}[k]);if(on)count=c;}
   if(!key)return null;
-  const names={certs:['TLS certificates','not valid beyond 30 days'],backups:['VM & container backups','without a good recent backup'],'backup-tasks':['Backup tasks','not OK in the last 7 days'],windows:['Windows hosts','with pending updates or a restart'],linux:['Linux hosts','with pending updates or a restart']}[key];
-  return {label:names[0]+(key==='backup-tasks'||att&&boxes[key]?' '+names[1]:''),count,all:att&&boxes[key]?link('compliance',{show:key}):null};
+  const names={certs:['TLS certificates','not valid beyond 30 days'],windows:['Windows hosts','with pending updates or a restart'],linux:['Linux hosts','with pending updates or a restart']}[key];
+  return {label:names[0]+(att&&boxes[key]?' '+names[1]:''),count,all:att&&boxes[key]?link('compliance',{show:key}):null};
+ },
+ // HX RMM LAYOUT 2.1: Backups › VM & container backups (moved from the compliance page).
+ 'vm-backups'(p){
+  const s=p.get('show'),att=p.get('status')==='attention',key=['backups','backup-tasks'].includes(s)?s:null;
+  groups({backups:['backup-notes','backup-table'],'backup-tasks':['backup-failures']},key);
+  const c=rows(get('backup-table'),att&&key==='backups'?notHealthy:null,'Every VM and container has a good recent backup.');
+  if(!key)return null;
+  return key==='backup-tasks'?{label:'Backup tasks not OK in the last 7 days'}:{label:'VM & container backups'+(att?' without a good recent backup':''),count:att?c:null,all:att?link('vm-backups',{show:'backups'}):null};
  },
  telemetry(p){
   const lv=p.get('level')==='attention',miss=p.get('telemetry')==='missing';
@@ -602,12 +612,12 @@ function apply(nav=false){
  if(busy)return;busy=true;
  try{cards();const fn=PAGES[pageKey()];const info=fn?fn(params(),nav):null;bar(info);
   // Keep every other page's rows visible once their filter is gone.
-  if(pageKey()!=='compliance')PAGES.compliance(new URLSearchParams());if(pageKey()!=='telemetry')PAGES.telemetry(new URLSearchParams());if(pageKey()!=='compute')PAGES.compute(new URLSearchParams());if(pageKey()!=='storage')rows(get('storage-grid'),null);
+  if(pageKey()!=='compliance')PAGES.compliance(new URLSearchParams());if(pageKey()!=='vm-backups')PAGES['vm-backups'](new URLSearchParams());if(pageKey()!=='telemetry')PAGES.telemetry(new URLSearchParams());if(pageKey()!=='compute')PAGES.compute(new URLSearchParams());if(pageKey()!=='storage')rows(get('storage-grid'),null);
  }finally{busy=false;lastNav=location.href;}
 }
 // Re-apply after every re-render of the boxes the page fills (the dashboard refreshes every few seconds).
 let queued=false;const later=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;apply(false);});};
-for(const id of ['kpis','compliance-preview','compliance-kpis','compute-preview','hx-host-grid','server-grid','services-preview','cluster-cards','storage-preview','storage-grid','events-preview','cert-table','backup-table','backup-failures','windows-patches','linux-patches','replication','ha-resources','sn-kpis','sn-incidents','af-kpis','hd-kpis','history-name','history-metric'])
+for(const id of ['kpis','compliance-preview','compliance-kpis','vmb-kpis','compute-preview','hx-host-grid','server-grid','services-preview','cluster-cards','storage-preview','storage-grid','events-preview','cert-table','backup-table','backup-failures','windows-patches','linux-patches','replication','ha-resources','sn-kpis','sn-incidents','af-kpis','hd-kpis','history-name','history-metric'])
  {const n=get(id);if(n)new MutationObserver(later).observe(n,{childList:true,subtree:!/^history-/.test(id)});}
 // Filter controls changed by hand update the URL.
 const bind=(id,key,ev='change',when=()=>true)=>get(id)?.addEventListener(ev,e=>{if(!quiet&&when())setParam(key,e.target.value.trim());});
@@ -619,7 +629,7 @@ apply(true);
 })();
 /*HX OPS LINKS 1.0.0 END*/
 /*HX OPS LINKS 1.1.0 BEGIN*/
-// HX OPS LINKS 1.1.0 — each host on Patch & backup compliance opens Patch Center with that host found and selected,
+// HX OPS LINKS 1.1.0 — each host on Patch compliance opens Patch Center with that host found and selected,
 // ready for "Install approved…" (/?device=DC01#patches, bookmarkable). Proxmox VE nodes are not patched by Patch Center. Works with or without Ops Links 1.0.0, and does not change Patch Center's files
 // (Patch Center updates replace them): Ops drives the embedded console through its own controls, as a click would.
 (()=>{'use strict';

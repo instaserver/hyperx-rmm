@@ -9,6 +9,7 @@ entry lists what changed since the release before it. Component versions are in 
   created read-only for the dashboard (SQLite makes new files 0640). Every store shared by two services is now kept
   group-writable, and installing this release repairs the databases already on the server.
 - A "... store unavailable; see the hyperx-rmm-ops journal" message now writes the reason to that journal.
+- Tickets: the page no longer stays on Loading, and a getting-started wizard sets up tickets (ITSM).
 
 ## 1.6.0-Build007 — 2026-12-18
 

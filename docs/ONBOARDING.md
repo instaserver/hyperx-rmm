@@ -14,8 +14,8 @@ button opens the page where the step is done.
 | Agents | Put devices under their clients (optional) | A device belongs to a client other than Default. Not needed when the Clients step is skipped |
 | Alerts | Choose where alerts go | A notification channel is on (Administration › Notifications) |
 | Alerts | Review alert rules and thresholds | A policy exists, or someone selects **Mark as done** |
-| Backups | Copy the server backup off this server | The nightly server backup is on and has a copy target (Administration › Server backups) |
-| Backups | Back up your devices (optional) | A device has a file backup or image backup plan (the device's Backup tab) |
+| Backups | Copy the server backup off this server | The nightly server backup is on and has a copy target (Backups › Server backups) |
+| Backups | Back up your devices (optional) | A device has a file backup or image backup plan (the device's Backup tab; Backups › Device backups lists them) |
 | Security and integrations | Add a second administrator | Two administrator accounts are enabled |
 | Security and integrations | Use a trusted certificate | The HyperX RMM address has a publicly trusted certificate ([guide](CERTIFICATES.md)) |
 | Security and integrations | Connect integrations (optional) | Proxmox, Synology, a package mirror, Portainer or a UPS is connected |

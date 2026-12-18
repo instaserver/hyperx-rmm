@@ -83,13 +83,13 @@ function exposureCell(h){const e=h.exposure;if(!e)return h.confidence;const [cls
 function vRender(){vState();const box=$('vx-body');if(!V||V.waiting||!V.enabled){vOff();return;}
  if(!box.querySelector('#vx-list')){box.replaceChildren(...$('vx-template').content.cloneNode(true).children);bindControls();}
  const s=V.summary||{};$('vx-kpis').replaceChildren(kpi('Critical, fix available',s.fixable_critical??0,'Patch these first',s.fixable_critical?'critical':'healthy'),kpi('High, fix available',s.fixable_high??0,'Fixed packages or updates exist',s.fixable_high?'warning':'healthy'),
-  kpi('Known exploited',s.kev??0,'CISA KEV or Microsoft',s.kev?'critical':'healthy'),kpi('Devices affected',s.hosts_affected??0,(s.cves??0)+' CVEs, '+(s.findings??0)+' findings'),
+  kpi('Known exploited',s.kev??0,'CISA KEV or Microsoft',s.kev?'critical':'healthy'),kpi('Devices affected',s.hosts_affected??0,(s.hosts_high_risk?s.hosts_high_risk+' at high risk, ':'')+(s.cves??0)+' CVEs, '+(s.findings??0)+' findings',s.hosts_high_risk?'warning':null),
   kpi('Overdue',s.overdue??0,'Past the fix-by target'+(V.settings&&V.settings.sla?' ('+V.settings.sla.critical+' days for critical)':''),s.overdue?'critical':'healthy'),
   kpi('Waiting for a vendor fix',s.no_fix??0,'Listed, alerts only if exploited'),kpi('Accepted risk',s.accepted??0,'Findings an administrator accepted until a date'),kpi('Resolved in 30 days',s.resolved_30d??0,s.mttr_days!=null?'Mean time to fix '+s.mttr_days+' days':'Closed by the next inventory scan'));
  const feeds=$('vx-feeds');feeds.replaceChildren();for(const [k,f] of Object.entries(V.feeds||{}))feeds.append(n('span','vx-pill '+(f.ok?'vx-ok':'vx-bad'),k+(f.ok?'':' failed')+(f.error?': '+f.error:'')));
  const hosts=new Set();for(const c of V.cves||[])for(const h of c.hosts)hosts.add(h.host);const sel=$('vx-host'),cur=sel.value;sel.replaceChildren(add(n('option','','All devices'),));sel.firstChild.value='';
  for(const h of [...hosts].sort()){const o=n('option','',h);o.value=h;sel.append(o);}sel.value=hosts.has(cur)?cur:'';
- list();const cov=Object.entries(V.coverage||{}).filter(([,v])=>!/^(OSV|MSRC|Synology advisories:) /.test(v));
+ risk();list();const cov=Object.entries(V.coverage||{}).filter(([,v])=>!/^(OSV|MSRC|Synology advisories:) /.test(v));
  const im=V.containers||[];$('vx-images-head').hidden=$('vx-images').hidden=!V.containers;
  $('vx-images').replaceChildren(im.length?table(['Docker host','Image','Containers','Operating system','Vulnerabilities','Checked'],im.map(r=>[r.host,r.image,r.containers.join(', ')+(r.running?' ('+r.running+' running)':''),r.os,r.checked?r.cves:'—',r.checked?'Yes':(r.reason||'No')])):n('p','muted','No containers on the Docker hosts yet. Images are read through the Script Library every 6 hours.'));
  const nas=V.nas||[];$('vx-nas-head').hidden=$('vx-nas').hidden=!V.nas;
@@ -98,6 +98,19 @@ function vRender(){vState();const box=$('vx-body');if(!V||V.waiting||!V.enabled)
  const ex=(V.exceptions||[]).map(e=>[e.cve,e.host||'Every device',e.reason,e.by,day(e.until),removeButton(e.cve,e.host)]).concat((V.exceptions_expired||[]).map(e=>[e.cve,e.host||'Every device',e.reason,e.by,'Ended '+day(e.until),'']));
  $('vx-exceptions').replaceChildren(ex.length?table(['CVE','Device','Reason','Accepted by','Until',''],ex):n('p','muted','No accepted risks. Use Accept risk on a vulnerability to record why it is not fixed yet.'));
  $('vx-attrib').replaceChildren(...(V.attribution||[]).map(t=>n('p','',t)));}
+// Devices ranked by risk score (computed by the collector from each device's open findings).
+let riskAll=false;
+function ranked(){return Object.entries(V.hosts||{}).filter(([,p])=>p&&Number.isFinite(p.score)).map(([host,p])=>Object.assign({host},p)).sort((a,b)=>b.score-a.score||b.kev-a.kev||b.critical-a.critical||a.host.localeCompare(b.host));}
+function meter(p){const m=n('span','vx-meter');m.title='Risk score '+p.score+' of 100';const bar=n('span','vx-meter-bar');const fill=n('i','vx-'+p.risk);fill.style.width=Math.max(4,p.score)+'%';bar.append(fill);return add(m,n('b','',p.score),bar,pill(p.risk));}
+function focusHost(host){$('vx-host').value=host;$('vx-level').value='all';$('vx-status').value='open';$('vx-fix').value='all';$('vx-kev').checked=false;$('vx-search').value='';shown=150;list();$('vx-list').scrollIntoView({behavior:'smooth',block:'start'});}
+function risk(){const box=$('vx-risk'),rows=ranked();if(!rows.length){box.replaceChildren(n('p','muted','No device has open findings.'));return;}
+ const show=riskAll?rows:rows.slice(0,10);
+ const t=table(['#','Device','Risk','Why','Critical','High','Known exploited','Overdue','Fix available',''],show.map((p,i)=>{let dev;if(p.kind==='nas'){dev=n('span','',p.host);}else{dev=n('a','',p.host);dev.href='#device/'+encodeURIComponent(p.host)+'/agents';}
+  const b=n('button','button secondary vx-copy','Show findings');b.type='button';b.addEventListener('click',()=>focusHost(p.host));
+  return [String(i+1),dev,meter(p),n('span','vx-why muted',(p.why||[]).join(' · ')),p.critical,p.high,p.kev,p.overdue,p.fixable+' of '+p.open,b];}),'vx-risktable');
+ box.replaceChildren(t);if(rows.length>10){const m=n('button','button secondary vx-copy',riskAll?'Show the top 10':'Show all '+rows.length+' devices');m.type='button';m.addEventListener('click',()=>{riskAll=!riskAll;risk();});box.append(m);}
+ $('vx-risk-csv')?.remove();const c=n('button','button secondary vx-copy','Export CSV');c.id='vx-risk-csv';c.type='button';
+ c.addEventListener('click',()=>csv('device-risk.csv',[['rank','device','score','risk','open','critical','high','known_exploited','exposed','overdue','fixable','no_fix','top_cves']].concat(rows.map((p,i)=>[i+1,p.host,p.score,p.risk,p.open,p.critical,p.high,p.kev,p.exposed,p.overdue,p.fixable,p.no_fix,(p.top||[]).join(' ')]))));box.append(c);}
 function list(){const rows=filtered(),box=$('vx-list');box.replaceChildren(...rows.slice(0,shown).map(cveCard));if(!rows.length)box.append(n('p','empty','No vulnerabilities match these filters.'));
  $('vx-shown').textContent=rows.length?`Showing ${Math.min(shown,rows.length)} of ${rows.length}`:'';$('vx-more').hidden=rows.length<=shown;}
 function bindControls(){for(const id of ['vx-search','vx-level','vx-fix','vx-host','vx-kev','vx-status'])$(id).addEventListener(id==='vx-search'?'input':'change',()=>{shown=150;list();});

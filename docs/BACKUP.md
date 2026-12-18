@@ -3,6 +3,8 @@
 HyperX RMM backs itself up every night: one encrypted archive with everything a replacement server needs to take
 over, so agents keep working without being enrolled again.
 
+It lives under **Backups → Server backups**, next to the device and VM backups.
+
 | In the archive | Why |
 | --- | --- |
 | `/etc/hyperx-rmm` | Settings, Nginx Proxy Manager credentials, agent-release signing key, integrations, sign-in settings, the [secrets vault](VAULT.md) key |

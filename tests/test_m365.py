@@ -137,7 +137,7 @@ class Page(unittest.TestCase):
         src = (ROOT / 'src/command/integrations.py').read_text()
         for x in ("r.startswith('m365/')", "'integrations-m365.js'", 'm365=m365_health.public()', 'm365_health.start(log)'): self.assertIn(x, src)
         html = (ROOT / 'src/command/integrations.html').read_text()
-        for x in ('id="card-m365"', 'id="m365-summary"', 'id="mw"', 'integrations-m365.js?v=', 'IdentityRiskEvent.Read.All'): self.assertIn(x, html)
+        for x in ('id="card-m365"', 'id="m365-summary"', 'id="m365w"', 'integrations-m365.js?v=', 'IdentityRiskEvent.Read.All'): self.assertIn(x, html)
         self.assertIn('window.hxM365Render?.()', (ROOT / 'src/command/integrations.js').read_text())
         self.assertIn('src="/updates/command/integrations/?only=m365"', (ROOT / 'src/ops/web/index.html').read_text())
         self.assertEqual(hxrbac.classify('command', '/updates/command/integrations/api/m365/save', {}), ('settings', []))
