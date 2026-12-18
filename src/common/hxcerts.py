@@ -914,7 +914,10 @@ def target_options(kind, d, name='site'):
             out['group'] = d['group']
         unit = d.get('reload')
         if unit not in (None, ''):
-            need(isinstance(unit, str) and re.fullmatch(r'[A-Za-z0-9@_.:-]{1,80}', unit) and not unit.startswith('-'), 'Invalid service name')
+            # HX SECURITY REVIEW 1.7.0: a service only; "reboot.target" or "poweroff.target" would restart or stop the device
+            need(isinstance(unit, str) and re.fullmatch(r'[A-Za-z0-9@_.:-]{1,80}', unit) and not unit.startswith('-') and
+                 not unit.endswith(('.target', '.socket', '.mount', '.automount', '.swap', '.timer', '.path', '.slice', '.scope', '.device')),
+                 'Invalid service name: enter a service such as nginx or php8.2-fpm')
             out['reload'] = unit
     else:
         if kind == 'iis':

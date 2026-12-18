@@ -723,7 +723,8 @@ class Routes(Base):
     def test_linux_install_rolls_back_on_a_failed_check(self):
         dest = self.dir / 'etc'
         dest.mkdir()
-        (dest / 'fullchain.pem').write_text('OLD\n')
+        old = '-----BEGIN CERTIFICATE-----\nOLD\n-----END CERTIFICATE-----\n'   # only certificate files are replaced
+        (dest / 'fullchain.pem').write_text(old)
         self.fakebin('nginx', 'if [ "$1" = -t ]; then echo "nginx: [emerg] cannot load certificate"; exit 1; fi')
         self.fakebin('systemctl', 'exit 0')
         hxcerts.ca_create({}, 'ann')
@@ -732,7 +733,7 @@ class Routes(Base):
                                                   'options': {'cert_path': str(dest / 'fullchain.pem'), 'key_path': str(dest / 'privkey.pem')}}),
                          ('GET', 'cert?id=1', None)])
         self.assertIn('configuration check failed', res[1][1]['message'])
-        self.assertEqual((dest / 'fullchain.pem').read_text(), 'OLD\n')
+        self.assertEqual((dest / 'fullchain.pem').read_text(), old)
         self.assertFalse((dest / 'privkey.pem').exists())
         self.assertEqual(res[2][1]['targets'][0]['result'], 'failed')
 

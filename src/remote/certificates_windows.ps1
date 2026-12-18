@@ -29,7 +29,34 @@ function CheckPath([string]$p, [string]$what) {
     Need ($p -and $p.Length -le 255 -and $p -match '^[A-Za-z]:\\' -and $p -notmatch '(^|\\)\.\.(\\|$)' -and $p.IndexOfAny([IO.Path]::GetInvalidPathChars()) -lt 0) "$what must be a full path such as C:\Certificates\site.pfx"
     $win = [Environment]::GetFolderPath('Windows')
     Need (-not $p.StartsWith($win + '\', [StringComparison]::OrdinalIgnoreCase)) "$what is in the Windows folder"
+    # HX SECURITY REVIEW 1.7.0: never the agent's own folder, programs or anyone's start-up folder
+    foreach ($no in @((Join-Path $env:ProgramData 'HyperXAgent'), $env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu'))) {
+        if ($no) { Need (-not $p.StartsWith($no.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) "$what is in a program or start-up folder" }
+    }
+    Need ($p -notmatch '\\Start Menu\\') "$what is in a start-up folder"
     $p
+}
+
+function Replaceable([string]$path) {
+    # A file that is already there is replaced only when it holds a certificate, a key or a PFX (or is empty)
+    if (-not (Test-Path -LiteralPath $path)) { return $true }
+    $item = Get-Item -LiteralPath $path -Force
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+    if ($item.Length -eq 0) { return $true }
+    $fs = [IO.File]::OpenRead($path)
+    try { $buf = New-Object byte[] ([Math]::Min(65536, $item.Length)); $n = $fs.Read($buf, 0, $buf.Length) } finally { $fs.Close() }
+    if ($n -ge 2 -and $buf[0] -eq 0x30 -and $buf[1] -ge 0x82 -and $buf[1] -le 0x84) { return $true }
+    return ([Text.Encoding]::ASCII.GetString($buf, 0, $n)).Contains('-----BEGIN ')
+}
+
+function Protect-Secret([string]$path) {
+    # Administrators and SYSTEM only
+    $acl = New-Object Security.AccessControl.FileSecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in 'S-1-5-32-544', 'S-1-5-18') {
+        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'Allow')))
+    }
+    Set-Acl -LiteralPath $path -AclObject $acl
 }
 
 # ------------------------------------------------------------------------------------------------------------ http.sys
@@ -176,19 +203,21 @@ function Remove-Old($keep, [string]$store, $steps) {
 }
 
 function Write-Bytes([string]$path, [byte[]]$data, [bool]$secret) {
+    Need (Replaceable $path) "$path already exists and is not a certificate, key or PFX file; choose another path"
     $dir = Split-Path -Parent $path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    if (Test-Path -LiteralPath $path) { Copy-Item -LiteralPath $path -Destination ($path + '.hxbak') -Force }
-    [IO.File]::WriteAllBytes($path, $data)
-    if ($secret) {
-        # Administrators and SYSTEM only
-        $acl = New-Object Security.AccessControl.FileSecurity
-        $acl.SetAccessRuleProtection($true, $false)
-        foreach ($sid in 'S-1-5-32-544', 'S-1-5-18') {
-            $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'Allow')))
-        }
-        Set-Acl -LiteralPath $path -AclObject $acl
+    if (Test-Path -LiteralPath $path) {
+        # HX SECURITY REVIEW 1.7.0: a copy takes the folder's permissions, so the previous key is locked down first
+        $bak = $path + '.hxbak'
+        if ($secret) { [IO.File]::WriteAllBytes($bak, [byte[]]@()); Protect-Secret $bak; [IO.File]::WriteAllBytes($bak, [IO.File]::ReadAllBytes($path)) }
+        else { Copy-Item -LiteralPath $path -Destination $bak -Force }
     }
+    if ($secret) {
+        # Locked down while it is still empty: the key is never readable through the folder's permissions
+        [IO.File]::WriteAllBytes($path, [byte[]]@())
+        Protect-Secret $path
+    }
+    [IO.File]::WriteAllBytes($path, $data)
 }
 
 function Deploy {

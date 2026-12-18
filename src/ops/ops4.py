@@ -739,6 +739,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try: r=hxreports.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxreports.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.store_failed('Report schedules unavailable'); return
+        self.lifecycle_reply(r) # HX SECURITY REVIEW 1.7.0: a saved change answered nothing, so the page showed an error
     def policies_post(self,actor):
         # HX POLICIES 1.0: the Settings permission (hxrbac). Same-origin JSON only (the custom header cannot be sent cross-site).
         import hxpolicies
