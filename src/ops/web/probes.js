@@ -9,7 +9,7 @@ const pill=(level,text)=>n('span','pr-pill pr-'+(LEVELS.includes(level)?level:'u
 const when=t=>!Number.isFinite(t)?'—':Date.now()/1000-t<86400?new Date(t*1000).toLocaleTimeString():new Date(t*1000).toLocaleString();
 const pct=v=>Number.isFinite(v)?(v>=99.995?'100':v.toFixed(v>=99?2:1))+'%':'—';
 const ms=v=>Number.isFinite(v)?(v<10?v.toFixed(1):Math.round(v))+' ms':'—';
-const KIND={http:'Website (HTTP/HTTPS)',tcp:'TCP port',ping:'Ping',cert:'Certificate'};
+const KIND={http:'Website (HTTP/HTTPS)',tcp:'TCP port',ping:'Ping',cert:'Certificate',dns:'DNS name'};
 const EVERY={1:'1 minute',5:'5 minutes',15:'15 minutes',60:'1 hour',360:'6 hours',1440:'1 day'};
 async function call(url,body){const r=await fetch(url,body===undefined?{headers:H,cache:'no-store',credentials:'same-origin'}:{method:'POST',headers:{...H,'Content-Type':'application/json'},cache:'no-store',credentials:'same-origin',body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Request failed ('+r.status+')');return d;}
 
@@ -37,6 +37,7 @@ if(sentinel){
     field('port','Port',inp('number',{min:1,max:65535})),
     field('expect','Accepted status codes',inp('text',{maxlength:100,placeholder:'200-399'}),'Redirects are not followed.'),
     field('keyword','Text that must appear',inp('text',{maxlength:200,placeholder:'Optional'})),
+    field('answer','Must resolve to',inp('text',{maxlength:400,placeholder:'Optional: 192.0.2.10, 192.0.2.11'}),'Every address listed must be in the answer.'),
     field('slow_ms','Slow answer after (ms)',inp('number',{min:1,max:60000,placeholder:'Optional'}),'A slower answer is a warning.'),
     field('interval','Check every',sel(Object.entries(EVERY))),
     field('timeout','Timeout (seconds)',inp('number',{min:1,max:15})),
@@ -47,18 +48,18 @@ if(sentinel){
     field('enabled','Enabled',inp('checkbox'))),
     add(n('div','hx-actions'),save,test,cancel),testOut);
   function shape(){const k=f.kind.value,https=k==='http'&&/^https:/i.test(f.target.value.trim());
-    f.target_box.firstChild.textContent=k==='http'?'URL':'Host name or IP address';f.target.placeholder=k==='http'?'https://intranet.example.com/health':'server.example.com';
+    f.target_box.firstChild.textContent=k==='http'?'URL':k==='dns'?'Host name':'Host name or IP address';f.target.placeholder=k==='http'?'https://intranet.example.com/health':k==='dns'?'intranet.example.com':'server.example.com';f.answer_box.hidden=k!=='dns';
     f.port_box.hidden=!(k==='tcp'||k==='cert');f.port.placeholder=k==='cert'?'443':'';f.expect_box.hidden=f.keyword_box.hidden=k!=='http';f.slow_ms_box.hidden=k==='cert';
     f.cert_warning_days_box.hidden=f.cert_critical_days_box.hidden=f.verify_tls_box.hidden=!(k==='cert'||https);
     const r=cfg?.cert_rules||[30,7];f.cert_warning_days.placeholder=r[0]===null?'Off':String(r[0]);f.cert_critical_days.placeholder=r[1]===null?'Off':String(r[1]);}
   f.kind.addEventListener('change',shape);f.target.addEventListener('input',shape);
   function open(p){editing=p?.id||null;title.textContent=p?'Edit probe':'Add probe';testOut.textContent='';
     const d={kind:'http',interval:1,timeout:10,severity:'critical',verify_tls:true,enabled:true,expect:'200-399',...(p||{})};
-    for(const k of ['name','target','port','expect','keyword','slow_ms','timeout','cert_warning_days','cert_critical_days'])f[k].value=d[k]??'';
+    for(const k of ['name','target','port','expect','keyword','answer','slow_ms','timeout','cert_warning_days','cert_critical_days'])f[k].value=d[k]??'';
     f.kind.value=d.kind;f.interval.value=String(d.interval);f.severity.value=d.severity;f.verify_tls.checked=d.verify_tls;f.enabled.checked=d.enabled;
     if(!p&&f.kind.value==='cert')f.port.value=443;form.hidden=false;shape();f.name.focus();}
   function read(){const k=f.kind.value,num=x=>x.value.trim()===''?null:Number(x.value);const p={id:editing,name:f.name.value.trim(),kind:k,target:f.target.value.trim(),interval:Number(f.interval.value),timeout:num(f.timeout)??10,severity:f.severity.value,enabled:f.enabled.checked,verify_tls:f.verify_tls.checked};
-    if(k==='tcp'||k==='cert')p.port=num(f.port);if(k==='http'){p.expect=f.expect.value.trim()||'200-399';p.keyword=f.keyword.value;}if(k!=='cert')p.slow_ms=num(f.slow_ms);
+    if(k==='tcp'||k==='cert')p.port=num(f.port);if(k==='http'){p.expect=f.expect.value.trim()||'200-399';p.keyword=f.keyword.value;}if(k==='dns')p.answer=f.answer.value.trim();if(k!=='cert')p.slow_ms=num(f.slow_ms);
     if(!f.cert_warning_days_box.hidden){p.cert_warning_days=num(f.cert_warning_days);p.cert_critical_days=num(f.cert_critical_days);}return p;}
   addBtn.addEventListener('click',()=>open(null));cancel.addEventListener('click',()=>{form.hidden=true;editing=null;});
   test.addEventListener('click',async()=>{test.disabled=true;testOut.replaceChildren(n('span','','Testing from the server…'));try{const r=(await call('/updates/api/probes',{action:'test',probe:read()})).result;testOut.replaceChildren(pill(r.level,r.level),document.createTextNode(' '+r.status+(Number.isFinite(r.ms)?' · '+ms(r.ms):'')+(Number.isFinite(r.cert_days)?' · certificate: '+r.cert_days+' days left':'')));}catch(e){testOut.replaceChildren(pill('critical','Error'),document.createTextNode(' '+e.message));}test.disabled=false;});

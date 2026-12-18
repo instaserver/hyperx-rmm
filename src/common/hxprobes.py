@@ -16,11 +16,14 @@ One settings file, /etc/hyperx-rmm/probes.json (root-owned, world-readable, no s
     {"id": "77d1e0b3", "name": "Mail server", "kind": "tcp", "target": "mail.example.com", "port": 25},
     {"id": "0a6e5c21", "name": "Core switch", "kind": "ping", "target": "192.0.2.1"},
     {"id": "c3b8f410", "name": "LDAPS certificate", "kind": "cert", "target": "dc01.example.com", "port": 636,
-     "cert_warning_days": 30, "cert_critical_days": 7}
+     "cert_warning_days": 30, "cert_critical_days": 7},
+    {"id": "9d2e7a55", "name": "Intranet DNS", "kind": "dns", "target": "intranet.example.com", "answer": "192.0.2.10"}
   ]
 }
 
-kind      http (http:// or https:// URL), tcp (host and port), ping (host), cert (host and port of a TLS service)
+kind      http (http:// or https:// URL), tcp (host and port), ping (host), cert (host and port of a TLS service),
+          dns (a host name, looked up with this server's resolver)
+answer    dns: addresses the name must resolve to, comma-separated (optional; every one must be in the answer)
 expect    http: accepted status codes, such as "200-299,301" (default 200-399; redirects are not followed)
 keyword   http: text that must appear in the first MiB of the response (optional)
 verify_tls  https and cert: an untrusted or wrong-name certificate counts as a failure (default true)
@@ -35,7 +38,8 @@ cert_warning_days, cert_critical_days  https and cert: override the certificate 
 import datetime, http.client, ipaddress, json, os, pathlib, re, secrets, socket, ssl, struct, tempfile, threading, time, urllib.parse
 
 FILE = pathlib.Path(os.environ.get('HXRMM_PROBES', '/etc/hyperx-rmm/probes.json'))
-KINDS = ('http', 'tcp', 'ping', 'cert')
+KINDS = ('http', 'tcp', 'ping', 'cert', 'dns')
+MAX_ANSWERS = 8
 INTERVALS = (1, 5, 15, 60, 360, 1440)
 SEVERITIES = ('critical', 'warning')
 MAX_PROBES = 100
@@ -45,7 +49,7 @@ ID = re.compile(r'[0-9a-f]{8}\Z')
 LABEL = re.compile(r'(?!-)[A-Za-z0-9-]{1,63}(?<!-)\Z')
 EXPECT = re.compile(r'[1-5][0-9]{2}(-[1-5][0-9]{2})?(,[1-5][0-9]{2}(-[1-5][0-9]{2})?)*\Z')
 DEFAULTS = {'enabled': True, 'interval': 1, 'timeout': 10, 'severity': 'critical', 'verify_tls': True, 'expect': '200-399',
-            'keyword': '', 'slow_ms': None, 'port': None, 'cert_warning_days': None, 'cert_critical_days': None}
+            'keyword': '', 'slow_ms': None, 'port': None, 'cert_warning_days': None, 'cert_critical_days': None, 'answer': ''}
 _lock = threading.Lock()
 
 
@@ -112,7 +116,7 @@ def normalize_probe(raw, keep_id=None):
     _need(isinstance(p['id'], str) and ID.fullmatch(p['id']), 'Invalid probe id')
     p['name'] = _text(raw.get('name'), 80, 'Name')
     p['kind'] = raw.get('kind')
-    _need(p['kind'] in KINDS, 'Type must be http, tcp, ping or cert')
+    _need(p['kind'] in KINDS, 'Type must be http, tcp, ping, cert or dns')
     _need(type(p['enabled']) is bool and type(p['verify_tls']) is bool, 'Invalid on/off value')
     _need(p['interval'] in INTERVALS and type(p['interval']) is int, 'Check every 1, 5, 15, 60, 360 or 1440 minutes')
     p['timeout'] = _int(p['timeout'], 1, 15, 'Timeout (seconds)')
@@ -126,11 +130,20 @@ def normalize_probe(raw, keep_id=None):
     else:
         p['target'] = host(raw.get('target'))
         p['expect'] = DEFAULTS['expect']; p['keyword'] = ''
-        if p['kind'] == 'ping':
+        if p['kind'] in ('ping', 'dns'):
             p['port'] = None
         else:
             _need(p['port'] is not None or p['kind'] == 'cert', 'Enter the TCP port')
             p['port'] = _int(p['port'] if p['port'] is not None else 443, 1, 65535, 'Port')
+    p['answer'] = ''
+    if p['kind'] == 'dns':
+        _need(not _is_ip(p['target']), 'A DNS probe looks up a host name, not an IP address')
+        want = [x.strip() for x in str(raw.get('answer') or '').replace(' ', ',').split(',') if x.strip()]
+        _need(len(want) <= MAX_ANSWERS, 'Up to %d expected addresses' % MAX_ANSWERS)
+        try:
+            p['answer'] = ','.join(str(ipaddress.ip_address(x)) for x in want)
+        except ValueError:
+            raise Invalid('Expected addresses are IP addresses, such as 192.0.2.10')
     if p['slow_ms'] is not None:
         _need(p['kind'] != 'cert', 'A certificate probe has no response time limit')
         p['slow_ms'] = _int(p['slow_ms'], 1, 60000, 'Slow answer (ms)')
@@ -141,7 +154,7 @@ def normalize_probe(raw, keep_id=None):
     if p['cert_warning_days'] is not None and p['cert_critical_days'] is not None:
         _need(p['cert_critical_days'] <= p['cert_warning_days'], 'The critical certificate days must not be more than the warning days')
     return {k: p[k] for k in ('id', 'name', 'kind', 'target', 'port', 'enabled', 'interval', 'timeout', 'severity', 'expect',
-                              'keyword', 'verify_tls', 'slow_ms', 'cert_warning_days', 'cert_critical_days')}
+                              'keyword', 'verify_tls', 'slow_ms', 'cert_warning_days', 'cert_critical_days', 'answer')}
 
 
 def normalize(raw):
@@ -490,7 +503,38 @@ def run_ping(probe, now, count=3):
     return _result(probe, level, status, avg, loss=loss)
 
 
-RUNNERS = {'http': run_http, 'tcp': run_tcp, 'ping': run_ping, 'cert': run_cert}
+def run_dns(probe, now, resolve=None):
+    """HX PROBES 1.1: look the name up with this server's resolver (A and AAAA). getaddrinfo has no timeout of its own,
+    so it runs in a thread that is left behind when it takes too long."""
+    resolve = resolve or (lambda name: socket.getaddrinfo(name, None, proto=socket.IPPROTO_TCP))
+    box = {}
+
+    def look():
+        try:
+            box['a'] = sorted({ai[4][0] for ai in resolve(probe['target'])}, key=lambda x: (':' in x, x))
+        except Exception as e:
+            box['e'] = e
+    begin = time.monotonic()
+    t = threading.Thread(target=look, daemon=True)
+    t.start(); t.join(probe['timeout'])
+    ms = (time.monotonic() - begin) * 1000
+    if t.is_alive():
+        return _result(probe, probe['severity'], 'No answer from the DNS server within %d s' % probe['timeout'], up=False)
+    if 'e' in box:
+        e = box['e']
+        why = 'The name does not exist' if isinstance(e, socket.gaierror) and e.errno in (socket.EAI_NONAME, getattr(socket, 'EAI_NODATA', -5)) else _why(e)
+        return _result(probe, probe['severity'], why, up=False)
+    got = box['a']
+    shown = ', '.join(got[:4]) + (' and %d more' % (len(got) - 4) if len(got) > 4 else '')
+    want = [x for x in (probe.get('answer') or '').split(',') if x]
+    missing = [x for x in want if x not in got]
+    if missing:
+        return _result(probe, probe['severity'], 'Resolves to %s, not %s' % (shown, ', '.join(missing)), ms, up=False)
+    level, status = _slow(probe, 'healthy', 'Resolves to ' + shown, ms)
+    return _result(probe, level, status, ms)
+
+
+RUNNERS = {'http': run_http, 'tcp': run_tcp, 'ping': run_ping, 'cert': run_cert, 'dns': run_dns}
 
 
 def run(probe, now=None):

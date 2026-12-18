@@ -11,6 +11,7 @@ cover printers, switches, websites and appliances.
 | TCP port | Opens a connection to the host and port. | no connection |
 | Ping | Three ICMP echo requests (no `ping` program needed). | no reply at all; a lost reply is a warning |
 | Certificate | The certificate a TLS service presents on a port (LDAPS 636, SMTPS 465, RDP gateways, appliances…). | an expired certificate, or an untrusted one when *Require a trusted certificate* is on |
+| DNS name | Looks the host name up with this server's resolver (A and AAAA records). Optionally it must resolve to the addresses in *Must resolve to*. | the name does not exist, the resolver does not answer within the timeout, or an expected address is missing |
 
 Every type except Certificate can also warn on a slow answer (*Slow answer after (ms)*).
 
