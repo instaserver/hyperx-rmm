@@ -4,6 +4,9 @@ An optional, **read-only** integration for VMware vSphere. It has a card on **In
 Integrations menu (**VMware vSphere**) and the same five-step wizard as the [appliance integrations](APPLIANCES.md),
 with a **GUI** tab (vSphere Client) and a **CLI** tab (`govc`). HyperX RMM installs and runs without it.
 
+Every ESXi host of each connected vCenter is also listed on **Virtualization → Hosts**, next to the Proxmox VE
+and Hyper-V hosts. **Add host** there, then **VMware vSphere**, opens this wizard.
+
 | What HyperX RMM reads | Account it asks for | API |
 | --- | --- | --- |
 | ESXi hosts and their connection state, datastores and their capacity, every VM (power state, vCPU, memory) and, where VMware Tools runs, the guest's host name, operating system and IP address | A vCenter Single Sign-On user (for example `hx-rmm@vsphere.local`) with the built-in **Read-only** role on the vCenter object, propagated to its children | vSphere Automation REST API (vCenter Server 7.0 Update 2 and later): `POST /api/session`, `GET /api/vcenter/host`, `/api/vcenter/vm?hosts=…`, `/api/vcenter/datastore`, `/api/vcenter/vm/{vm}/guest/identity`, `/api/appliance/system/version` (optional), then `DELETE /api/session` |

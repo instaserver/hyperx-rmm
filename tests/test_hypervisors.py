@@ -99,6 +99,9 @@ class VMware(unittest.TestCase):
         self.assertEqual(rows['fileserver'][-1], 'FS01'); self.assertEqual(rows['fileserver'][5], 'fs01.example.com')
         self.assertNotIn('evil', rows)
         self.assertEqual(i['hypervisor'], dict(total=3, running=2, with_agent=2, without_agent=['appliance']))
+        # Virtualization › Hosts: one row per ESXi host, with its VM counts.
+        self.assertEqual(i['hosts'], [dict(name='esx01.example.com', state='connected', power='powered_on', vms=3, running=2),
+                                      dict(name='esx02.example.com', state='not_responding', power='', vms=0, running=0)])
         methods = {(m, p) for m, p, _ in c.seen}
         self.assertIn(('DELETE', '/api/session'), methods)                       # the session is always closed
         self.assertTrue(all(m == 'GET' for m, p, _ in c.seen if p != '/api/session'))   # nothing but reads
