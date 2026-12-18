@@ -6,6 +6,7 @@ const SETTINGS=[
  ['Administrator networks','settings','who may open HyperX RMM, allowed networks, lockout, ip ranges'],
  ['Agent networks','settings','where agents may download from, allowed networks'],
  ['Extra compact, reduce animations','settings','appearance, density, motion, interface defaults'],
+ ['Data kept on this server','settings','disk space, free space, retention, how long, cleanup, size'],
  ['Notification channels','notifications','e-mail, smtp, teams, slack, ntfy, webhook, push, channel'],
  ['Severity routing and quiet hours','notifications','info, warning, critical, quiet hours, time zone, test each severity'],
  ['Alert rules and thresholds','alerts','cpu, memory, disk, offline, threshold, rule, learned baselines'],
