@@ -72,6 +72,25 @@ the score but do not change it. Alerts are the monitoring incidents opened in th
 history when the timer sends the report; a report downloaded from the dashboard counts from the 100 most recent
 monitoring events and says so.
 
+## Report builder
+
+**Report builder** makes a report of your own: one row per device, with the columns you pick, only the devices that
+match your filters, in the order you choose. Press **New custom report**, then:
+
+- **Columns**: device, platform, operating system, client, site, tags, kernel, vendor, model, serial, CPU, cores,
+  memory, software entries, last inventory, patch status, pending updates, restart required, last patch scan,
+  purchase date, warranty end and status, age, replace-by date, refresh status, and every device custom field.
+  *Device* is always the first column.
+- **Only devices where**: up to eight filters, all of which must match, such as *Warranty end is less than
+  2027-06-30*, *Operating system contains Debian*, *Pending updates is more than 0* or *Owner is empty*. Text compares
+  without regard to case; dates are compared as YYYY-MM-DD.
+- **Sort by** one of the chosen columns. Devices with an empty value come last either way.
+
+A saved custom report has **PDF** and **CSV** buttons in the list, and appears under **Download a report now**
+(unticked) and in the report list of every schedule, so it can go out weekly or monthly like the others, for all
+devices, one group or one client. A custom report that a schedule still sends cannot be deleted. Creating, changing
+and deleting custom reports needs the same permission as schedules.
+
 ## Download a report now
 
 Everyone who can open the dashboard, the Read-only role included, can download a report: choose the reports, every

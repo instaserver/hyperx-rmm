@@ -15,6 +15,9 @@ Reports
   refresh          Hardware age, devices past their lifespan, and a refresh plan per year with estimated costs
   fields           Custom fields: every device with its client, site and custom field values, and every client's
                    client field values (HX CUSTOM FIELDS 1.1)
+  custom:ID        A report made with the report builder (HX REPORT BUILDER 1.0): one row per device with the columns,
+                   filters and sort order you chose, from inventory, patch status, clients, tags, custom fields and
+                   asset lifecycle data
 
 Each schedule picks reports, PDF and/or CSV, weekly (a weekday) or monthly (a day 1-28) at a time, optionally one
 device group (use a group per site) or one client, and up to 20 recipients (none: the E-mail channel's own recipients).
@@ -103,6 +106,8 @@ CREATE TABLE IF NOT EXISTS changes(id INTEGER PRIMARY KEY, ts REAL NOT NULL, act
 CREATE TABLE IF NOT EXISTS branding(id INTEGER PRIMARY KEY CHECK(id = 1), company TEXT NOT NULL DEFAULT '', accent TEXT NOT NULL DEFAULT '',
   footer TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', logo BLOB, updated REAL, actor TEXT);
 CREATE TABLE IF NOT EXISTS client_contacts(client INTEGER PRIMARY KEY, recipients TEXT NOT NULL, updated REAL, actor TEXT);
+CREATE TABLE IF NOT EXISTS custom(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, spec TEXT NOT NULL,
+  updated REAL, actor TEXT);
 '''
 
 
@@ -209,10 +214,12 @@ def snapshot():
         pass
     with db() as c:   # HX CLIENT REPORTS 1.0
         brand, who = branding(c), contacts(c)
+        mine = customs(c)
     return {'schema': 1, 'schedules': rows, 'runs': runs, 'changes': changes, 'groups': groups, 'clients': clients if len(clients) > 1 else [],
             'client_list': [dict(cl, contacts=who.get(cl['id'], [])) for cl in clients], 'branding': brand,
             'client_kinds': CLIENT_KINDS, 'max_contacts': MAX_CONTACTS,
-            'kinds': [{'key': k, 'title': v} for k, v in KINDS.items()], 'weekdays': list(WEEKDAYS)}
+            'kinds': [{'key': k, 'title': v} for k, v in KINDS.items()] + [{'key': 'custom:%d' % r['id'], 'title': r['name'], 'custom': True} for r in mine],
+            'weekdays': list(WEEKDAYS), 'custom': mine, 'columns': columns(), 'ops': OPS_LABELS}
 
 
 def _client(ref):
@@ -247,9 +254,7 @@ def clean(d):
     need(isinstance(name, str) and name.strip(), 'Give the schedule a name')
     name = ' '.join(name.split())
     need(len(name) <= 80 and name.isprintable(), 'The name is too long or has unprintable characters')
-    kinds = d.get('kinds')
-    need(isinstance(kinds, list) and kinds and all(k in KINDS for k in kinds), 'Choose at least one report')
-    kinds = [k for k in KINDS if k in kinds]
+    kinds = order_kinds(d.get('kinds'))
     formats = d.get('formats')
     need(isinstance(formats, list) and formats and all(f in FORMATS for f in formats), 'Choose PDF, CSV or both')
     formats = [f for f in FORMATS if f in formats]
@@ -344,6 +349,29 @@ def apply(action, d, actor):
             c.execute('INSERT OR REPLACE INTO branding(id, company, accent, footer, note, logo, updated, actor) VALUES(1,?,?,?,?,?,?,?)',
                       (b['company'], b['accent'], b['footer'], b['note'], b['logo'], now, actor))
             _log(c, actor, 'Changed the report branding' + (' (logo removed)' if old and old['logo'] and not b['logo'] else ''))
+            return {'ok': True}
+        if action == 'custom_save':   # HX REPORT BUILDER 1.0
+            spec = clean_custom(d.get('report'))
+            rid = d.get('id')
+            if rid is None:
+                need(c.execute('SELECT count(*) FROM custom').fetchone()[0] < MAX_CUSTOM, f'Up to {MAX_CUSTOM} custom reports')
+                need(not c.execute('SELECT 1 FROM custom WHERE name=?', (spec['name'],)).fetchone(), 'A custom report with that name exists')
+                rid = c.execute('INSERT INTO custom(name, spec, updated, actor) VALUES(?,?,?,?)', (spec['name'], json.dumps(spec), now, actor)).lastrowid
+                _log(c, actor, f'Added custom report "{spec["name"]}"')
+            else:
+                need(type(rid) is int and c.execute('SELECT 1 FROM custom WHERE id=?', (rid,)).fetchone(), 'Unknown custom report')
+                need(not c.execute('SELECT 1 FROM custom WHERE name=? AND id<>?', (spec['name'], rid)).fetchone(), 'A custom report with that name exists')
+                c.execute('UPDATE custom SET name=?, spec=?, updated=?, actor=? WHERE id=?', (spec['name'], json.dumps(spec), now, actor, rid))
+                _log(c, actor, f'Changed custom report "{spec["name"]}"')
+            return {'ok': True, 'id': rid}
+        if action == 'custom_delete':
+            rid = d.get('id')
+            r = c.execute('SELECT name FROM custom WHERE id=?', (rid,)).fetchone() if type(rid) is int else None
+            need(r, 'Unknown custom report')
+            used = [x['name'] for x in c.execute('SELECT name, kinds FROM schedules') if 'custom:%d' % rid in json.loads(x['kinds'] or '[]')]
+            need(not used, 'Schedules still send this report; take it out of them first: ' + ', '.join(used[:5]))
+            c.execute('DELETE FROM custom WHERE id=?', (rid,))
+            _log(c, actor, f'Deleted custom report "{r["name"]}"')
             return {'ok': True}
         if action == 'contacts_save':
             cid, cname = _client(d.get('client'))
@@ -1044,6 +1072,201 @@ def tickets_report(scope, start, end, tz, now):
     return s
 
 
+# ---------------------------------------------------------------------------------------------- HX REPORT BUILDER 1.0
+# A custom report is one table with a row per device: the columns, filters and sort order are chosen on the Reports
+# page. Values come from the same data files as the other reports; nothing here asks a device anything.
+
+MAX_CUSTOM = 50
+MAX_FILTERS = 8
+CUSTOM = re.compile(r'custom:([1-9][0-9]{0,8})\Z')
+# key: (label, PDF width, kind). kind: text, number or date (YYYY-MM-DD, compared as text)
+COLUMNS = {
+    'device': ('Device', 1.2, 'text'), 'platform': ('Platform', 0.8, 'text'), 'os': ('Operating system', 1.8, 'text'),
+    'client': ('Client', 1.2, 'text'), 'site': ('Site', 1.0, 'text'), 'tags': ('Tags', 1.2, 'text'),
+    'kernel': ('Kernel', 1.2, 'text'), 'vendor': ('Vendor', 1.0, 'text'), 'model': ('Model', 1.3, 'text'),
+    'serial': ('Serial', 1.1, 'text'), 'cpu': ('CPU', 1.8, 'text'), 'cores': ('Cores', 0.5, 'number'),
+    'memory_gb': ('Memory (GB)', 0.7, 'number'), 'software': ('Software entries', 0.7, 'number'),
+    'last_inventory': ('Last inventory', 0.9, 'date'), 'patch_status': ('Patch status', 1.2, 'text'),
+    'pending_updates': ('Pending updates', 0.7, 'number'), 'restart_required': ('Restart required', 0.7, 'text'),
+    'last_patch_scan': ('Last patch scan', 0.9, 'date'), 'purchased': ('Purchased', 0.9, 'date'),
+    'warranty_end': ('Warranty end', 0.9, 'date'), 'warranty': ('Warranty', 0.8, 'text'),
+    'age_years': ('Age (years)', 0.6, 'number'), 'replace_by': ('Replace by', 0.9, 'date'), 'refresh': ('Refresh', 0.7, 'text'),
+}
+OPS_LABELS = {'is': 'is', 'contains': 'contains', 'not_contains': 'does not contain', 'empty': 'is empty',
+              'not_empty': 'is not empty', 'gt': 'is more than', 'lt': 'is less than'}
+
+
+def columns():
+    """The columns the builder offers: the fixed ones, then every device custom field as field.<key>."""
+    out = [{'key': k, 'label': v[0], 'kind': v[2]} for k, v in COLUMNS.items()]
+    try:
+        import hxgroups
+        out += [{'key': 'field.' + f['key'], 'label': f['label'], 'kind': 'number' if f.get('type') == 'number' else 'text'}
+                for f in hxgroups.snapshot([])['fields']]
+    except Exception:
+        pass
+    return out
+
+
+def _column(key):
+    if key in COLUMNS:
+        return COLUMNS[key]
+    if isinstance(key, str) and re.fullmatch(r'field\.[a-z0-9_]{1,40}', key):
+        return (key[6:].replace('_', ' ').capitalize(), 1.0, 'text')
+    return None
+
+
+def clean_custom(d):
+    """Validate a custom report from the browser: {name, columns, filters, sort, descending}."""
+    need(isinstance(d, dict), 'Expected a report')
+    name = _text(d, 'name', 80, 'The name')
+    need(name, 'Give the report a name')
+    cols = d.get('columns')
+    need(isinstance(cols, list) and 1 <= len(cols) <= 20, 'Choose 1 to 20 columns')
+    need(all(_column(c) for c in cols), 'Unknown column')
+    cols = list(dict.fromkeys(cols))
+    if 'device' not in cols:
+        cols.insert(0, 'device')
+    flt = d.get('filters') or []
+    need(isinstance(flt, list) and len(flt) <= MAX_FILTERS, f'Up to {MAX_FILTERS} filters')
+    out = []
+    for f in flt:
+        need(isinstance(f, dict) and _column(f.get('column')) and f.get('op') in OPS_LABELS, 'Every filter needs a column and a condition')
+        v = f.get('value', '')
+        v = '' if v is None else str(v).strip()
+        need(len(v) <= 200 and v.isprintable(), 'A filter value is too long')
+        if f['op'] in ('gt', 'lt') and _column(f['column'])[2] == 'number':
+            try:
+                float(v)
+            except ValueError:
+                raise Error(f'"{_column(f["column"])[0]}" {OPS_LABELS[f["op"]]} needs a number') from None
+        if f['op'] in ('gt', 'lt') and _column(f['column'])[2] == 'date':
+            need(re.fullmatch(r'\d{4}-\d{2}-\d{2}', v), f'"{_column(f["column"])[0]}" {OPS_LABELS[f["op"]]} needs a date such as 2026-01-31')
+        need(f['op'] in ('empty', 'not_empty') or v, 'A filter needs a value')
+        out.append({'column': f['column'], 'op': f['op'], 'value': '' if f['op'] in ('empty', 'not_empty') else v})
+    sort = d.get('sort') or 'device'
+    need(sort in cols, 'Sort by one of the chosen columns')
+    return {'name': name, 'columns': cols, 'filters': out, 'sort': sort, 'descending': d.get('descending') is True}
+
+
+def customs(c=None):
+    if c is None:
+        with db() as c:
+            return customs(c)
+    return [dict(json.loads(r['spec']), id=r['id'], updated=r['updated'], actor=r['actor'])
+            for r in c.execute('SELECT * FROM custom ORDER BY name COLLATE NOCASE')]
+
+
+def order_kinds(kinds):
+    """The built-in reports in their usual order, then custom reports as chosen. Checks that every one exists."""
+    need(isinstance(kinds, list) and kinds and all(isinstance(k, str) for k in kinds), 'Choose at least one report')
+    mine = [k for k in dict.fromkeys(kinds) if k not in KINDS]
+    if mine:
+        need(all(CUSTOM.match(k) for k in mine), 'Choose at least one report')
+        with db() as c:
+            have = {r['id'] for r in c.execute('SELECT id FROM custom')}
+        need(all(int(k[7:]) in have for k in mine), 'That custom report no longer exists')
+    return [k for k in KINDS if k in kinds] + mine
+
+
+def device_facts(scope, tz=None, now=None):
+    """Every column's value for every device in scope: {name: {column: value}}."""
+    import hxgroups
+    devs = [d for d in hxgroups.devices() if scope.has(d['name'])]
+    inv = {h.get('name'): h for h in (_read('inventory.json') or {}).get('hosts') or [] if isinstance(h, dict)}
+    comp = {r.get('name'): r for r in (_read('compliance.json') or {}).get('updates') or [] if isinstance(r, dict)}
+    try:
+        snap = hxgroups.snapshot(devs)
+    except Exception:
+        snap = {'devices': {}}
+    try:
+        import hxclients
+        cl = hxclients.snapshot(devs)
+        clients = {c['id']: c for c in cl['clients']}
+    except Exception:
+        cl, clients = {'devices': {}}, {}
+    try:
+        import hxlifecycle
+        life = {r['name']: r for r in hxlifecycle.overview(now)['devices']}
+    except Exception:
+        life = {}
+    out = {}
+    for d in devs:
+        n = d['name']; h = inv.get(n) or {}; hw = h.get('hardware') if isinstance(h.get('hardware'), dict) else {}
+        p = comp.get(n) or {}; lf = life.get(n) or {}; own = snap['devices'].get(n) or {}
+        where = cl['devices'].get(n) or {}; c = clients.get(where.get('client'))
+        mem = hw.get('memory_mb')
+        row = {'device': n, 'platform': _platform(d['platform']), 'os': d.get('os') or h.get('os') or '',
+               'client': c['name'] if c else '', 'site': next((x['name'] for x in c['sites'] if x['id'] == where.get('site')), '') if c else '',
+               'tags': ', '.join(own.get('tags') or []), 'kernel': h.get('kernel') or '', 'vendor': hw.get('vendor') or '',
+               'model': hw.get('model') or '', 'serial': hw.get('serial') or '', 'cpu': hw.get('cpu') or '',
+               'cores': hw.get('cores') if _num(hw.get('cores')) else None,
+               'memory_gb': round(mem / 1024, 1) if _num(mem) else None, 'software': h.get('packages') if _num(h.get('packages')) else None,
+               'last_inventory': _date(h.get('received'), tz) if h.get('received') else '', 'patch_status': p.get('status') or '',
+               'pending_updates': p.get('pending') if _num(p.get('pending')) else None,
+               'restart_required': '' if p.get('reboot') is None else 'Yes' if p.get('reboot') else 'No',
+               'last_patch_scan': _date(p.get('sampled'), tz) if p.get('sampled') else '',
+               'purchased': lf.get('purchased') or '', 'warranty_end': lf.get('warranty_end') or '', 'warranty': lf.get('warranty') or '',
+               'age_years': lf.get('age_years'), 'replace_by': lf.get('replace_by') or '', 'refresh': lf.get('refresh') or ''}
+        for k, v in (own.get('fields') or {}).items():
+            row['field.' + k] = v
+        out[n] = row
+    return out
+
+
+def _match(value, f, kind):
+    v = '' if value is None else str(value)
+    op, want = f['op'], f['value']
+    if op == 'empty':
+        return v == ''
+    if op == 'not_empty':
+        return v != ''
+    if op == 'is':
+        return v.lower() == want.lower()
+    if op == 'contains':
+        return want.lower() in v.lower()
+    if op == 'not_contains':
+        return want.lower() not in v.lower()
+    if v == '':
+        return False
+    if kind == 'number':
+        try:
+            a, b = float(v), float(want)
+        except ValueError:
+            return False
+    else:
+        a, b = v, want
+    return a > b if op == 'gt' else a < b
+
+
+def custom_report(rid, scope, tz, now):
+    with db() as c:
+        r = c.execute('SELECT * FROM custom WHERE id=?', (rid,)).fetchone()
+    need(r, 'That custom report no longer exists')
+    spec = json.loads(r['spec'])
+    s = {'kind': 'custom-' + slug(spec['name']), 'title': spec['name'], 'tiles': [], 'notes': [], 'tables': [], 'csv': None}
+    facts = device_facts(scope, tz, now)
+    rows = [f for f in facts.values() if all(_match(f.get(x['column']), x, (_column(x['column']) or ('', 0, 'text'))[2]) for x in spec['filters'])]
+    kind = (_column(spec['sort']) or ('', 0, 'text'))[2]
+    key = spec['sort']
+    filled = [x for x in rows if x.get(key) not in (None, '')]
+    blank = [x for x in rows if x.get(key) in (None, '')]
+    filled.sort(key=lambda x: (float(x[key]) if kind == 'number' and _num(x[key]) else str(x[key]).lower()), reverse=spec.get('descending', False))
+    rows = filled + sorted(blank, key=lambda x: x['device'])   # empty values last either way
+    cols = [k for k in spec['columns'] if _column(k)]
+    s['tiles'] = [('Devices', str(len(rows))), ('Devices in scope', str(len(facts)))]
+    if spec['filters']:
+        s['notes'].append('Filters: ' + '; '.join(f'{_column(f["column"])[0]} {OPS_LABELS[f["op"]]}' + (f' "{f["value"]}"' if f['value'] else '')
+                                                  for f in spec['filters']))
+    cell = lambda v: '' if v is None else v
+    named = {c['key']: c['label'] for c in columns()}
+    labels = [named.get(k) or _column(k)[0] for k in cols]
+    s['tables'].append(_table('Devices', labels, [[cell(x.get(k)) for k in cols] for x in rows], [_column(k)[1] for k in cols],
+                              empty='No device matches.'))
+    s['csv'] = (cols, [[cell(x.get(k)) for k in cols] for x in rows])
+    return s
+
+
 BUILDERS = {'health': health_report, 'tickets': tickets_report, 'patch': patch_report, 'vulnerabilities': vulnerabilities_report, 'inventory': inventory_report,
             'backups': backups_report, 'posture': posture_report, 'uptime': uptime_report,
             'lifecycle': lifecycle_report, 'refresh': refresh_report, 'fields': fields_report}
@@ -1052,11 +1275,11 @@ BUILDERS = {'health': health_report, 'tickets': tickets_report, 'patch': patch_r
 def build(kinds, group=None, frequency='weekly', now=None, tz=None, scheduled=False, client=None):
     """The report data: {'title', 'scope', 'period', 'sections': [...]}. group may also be 'client:ID'."""
     now = time.time() if now is None else now
-    need(kinds and all(k in KINDS for k in kinds), 'Choose at least one report')
+    kinds = order_kinds(kinds)
     scope = Scope(group, client)
     start, end, label = period(frequency, now, tz, scheduled)
-    sections = [BUILDERS[k](scope, start, end, tz, now) for k in KINDS if k in kinds]
-    title = KINDS[kinds[0]] if len(kinds) == 1 else 'HyperX RMM report'
+    sections = [BUILDERS[k](scope, start, end, tz, now) if k in KINDS else custom_report(int(k[7:]), scope, tz, now) for k in kinds]
+    title = sections[0]['title'] if len(kinds) == 1 else 'HyperX RMM report'
     return {'title': title, 'scope': scope.label, 'group': scope.group_name, 'period': label, 'frequency': frequency,
             'start': start, 'end': end, 'generated': now, 'sections': sections, 'tz': tz}
 

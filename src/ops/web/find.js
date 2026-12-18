@@ -43,6 +43,7 @@ const SETTINGS=[
  ['Workflows','automation','automation, workflow, trigger, action, template, schedule'],
  ['Script Library secrets','scripts','script, secret, vault, variable, library'],
  ['Scheduled reports','reports','report, schedule, monthly, client report, e-mail, logo'],
+ ['Report builder (custom reports)','reports','custom report, report builder, columns, filter, warranty, serial, csv export'],
  ['Configuration checks','checks','compliance, configuration, baseline, script block logging, cis'],
  ['Vulnerability feeds','int-vuln','osv, msrc, epss, kev, feed, cve'],
  ['SIEM export','int-siem','siem, syslog, splunk, elastic, export'],

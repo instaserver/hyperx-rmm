@@ -550,6 +550,73 @@ class ClientSchedules(ClientBase):
         self.assertTrue(hxreports.schedules()[0]['last_ok'])
 
 
+class Builder(ClientBase):
+    """HX REPORT BUILDER 1.0: custom reports."""
+    def setUp(self):
+        super().setUp()
+        import hxlifecycle
+        hxlifecycle.DB = self.dir / 'lifecycle.sqlite3'; hxlifecycle.OPS = self.dir / 'ops'
+        hxgroups.apply('field_save', {'key': 'owner', 'label': 'Owner', 'type': 'text'}, ME)
+        hxgroups.apply('values_set', {'host': 'FS01', 'values': {'owner': 'Finance'}}, ME)
+        hxgroups.apply('tag_add', {'hosts': ['WEB01'], 'tag': 'dmz'}, ME)
+        hxlifecycle.apply('asset_save', {'host': 'FS01', 'warranty_end': '2027-03-31', 'purchased': '2024-04-01'}, ME)
+
+    def save(self, **kw):
+        r = dict(name='Warranty check', columns=['device', 'client', 'warranty_end', 'pending_updates', 'field.owner', 'tags'], filters=[], sort='device')
+        r.update(kw)
+        return hxreports.apply('custom_save', {'report': r}, ME)['id']
+
+    def test_columns_filters_and_sort(self):
+        rid = self.save()
+        snap = hxreports.snapshot()
+        self.assertIn({'key': 'custom:%d' % rid, 'title': 'Warranty check', 'custom': True}, snap['kinds'])
+        self.assertIn({'key': 'field.owner', 'label': 'Owner', 'kind': 'text'}, snap['columns'])
+        s = hxreports.build(['custom:%d' % rid], now=NOW, tz=UTC)['sections'][0]
+        t = s['tables'][0]
+        self.assertEqual(t['header'], ['Device', 'Client', 'Warranty end', 'Pending updates', 'Owner', 'Tags'])
+        self.assertEqual(t['rows'], [['FS01', 'Acme', '2027-03-31', 2, 'Finance', ''], ['WEB01', 'Beta', '', 0, '', 'dmz']])
+        self.assertEqual(s['csv'][0], ['device', 'client', 'warranty_end', 'pending_updates', 'field.owner', 'tags'])
+        # filters and a descending sort; empty values always last
+        hxreports.apply('custom_save', {'id': rid, 'report': dict(name='Warranty check', columns=['warranty_end', 'pending_updates'], sort='pending_updates',
+                                                                   descending=True, filters=[{'column': 'pending_updates', 'op': 'gt', 'value': '1'}])}, ME)
+        s = hxreports.build(['custom:%d' % rid], now=NOW, tz=UTC)['sections'][0]
+        self.assertEqual(s['tables'][0]['rows'], [['FS01', '2027-03-31', 2]])           # "device" is always the first column
+        self.assertIn('Pending updates is more than "1"', s['notes'][0])
+        for f, want in (({'column': 'warranty_end', 'op': 'empty'}, ['WEB01']), ({'column': 'warranty_end', 'op': 'lt', 'value': '2027-06-01'}, ['FS01']),
+                        ({'column': 'os', 'op': 'contains', 'value': 'debian'}, ['WEB01']), ({'column': 'tags', 'op': 'not_contains', 'value': 'dmz'}, ['FS01']),
+                        ({'column': 'client', 'op': 'is', 'value': 'acme'}, ['FS01'])):
+            hxreports.apply('custom_save', {'id': rid, 'report': dict(name='Warranty check', columns=['device'], filters=[f])}, ME)
+            rows = hxreports.build(['custom:%d' % rid], now=NOW, tz=UTC)['sections'][0]['tables'][0]['rows']
+            self.assertEqual([r[0] for r in rows], want, f)
+        # one client's scope
+        hxreports.apply('custom_save', {'id': rid, 'report': dict(name='Warranty check', columns=['device', 'client'])}, ME)
+        rows = hxreports.build(['custom:%d' % rid], group='client:%d' % self.beta, now=NOW, tz=UTC)['sections'][0]['tables'][0]['rows']
+        self.assertEqual(rows, [['WEB01', 'Beta']])
+
+    def test_checks_and_schedules(self):
+        rid = self.save()
+        for bad in (dict(columns=[]), dict(columns=['nope']), dict(name=''), dict(sort='os'),
+                    dict(filters=[{'column': 'pending_updates', 'op': 'gt', 'value': 'many'}]),
+                    dict(filters=[{'column': 'warranty_end', 'op': 'lt', 'value': 'soon'}]), dict(filters=[{'column': 'os', 'op': 'is', 'value': ''}])):
+            with self.assertRaises(hxreports.Error, msg=bad):
+                self.save(**bad)
+        with self.assertRaisesRegex(hxreports.Error, 'exists'):
+            self.save()
+        sid = self.schedule(kinds=['custom:%d' % rid, 'patch'])
+        self.assertEqual([s['kinds'] for s in hxreports.schedules() if s['id'] == sid], [['patch', 'custom:%d' % rid]])
+        with self.assertRaisesRegex(hxreports.Error, 'Schedules still send'):
+            hxreports.apply('custom_delete', {'id': rid}, ME)
+        with self.assertRaisesRegex(hxreports.Error, 'no longer exists'):
+            self.schedule(name='Other', kinds=['custom:999'])
+        r = hxreports.build(['patch', 'custom:%d' % rid], now=NOW, tz=UTC)
+        names = [f[0] for f in hxreports.files(r, ['csv', 'pdf'])]
+        self.assertTrue(any(n.startswith('hyperx-custom-warranty-check-') for n in names), names)
+        self.assertTrue(any(n.endswith('.pdf') for n in names))
+        hxreports.apply('delete', {'id': sid}, ME)
+        self.assertEqual(hxreports.apply('custom_delete', {'id': rid}, ME), {'ok': True})
+        self.assertEqual(hxreports.snapshot()['custom'], [])
+
+
 class ClientWiring(unittest.TestCase):
     def test_dashboard(self):
         ops = (ROOT / 'src/ops/ops4.py').read_text()
