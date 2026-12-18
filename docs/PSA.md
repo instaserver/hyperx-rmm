@@ -5,7 +5,8 @@ billing summary per client. Open it from **Workspace › Tickets**. The sidebar 
 SLA target.
 
 It is not an invoicing system. HyperX RMM is licensed for non-commercial use, and the billing summary only adds up
-the hours and the rates you entered so you can see where the time went.
+the hours and the rates you entered so you can see where the time went. To bill the time, **Workspace › Accounting export** makes
+invoice files for QuickBooks Online and Xero, and time activities for QuickBooks Desktop ([details](ACCOUNTING.md)).
 
 ## Tickets
 

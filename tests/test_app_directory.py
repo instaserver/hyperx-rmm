@@ -111,6 +111,16 @@ class Web(unittest.TestCase):
         for only in ('portainer', 'docker', 'synology', 'mirror'):
             self.assertIn(f'?only={only}"', html); self.assertIn(f'id="card-{only}"', (ROOT / 'src/command/integrations.html').read_text())
 
+    def test_filters_never_show_a_whole_page(self):
+        # The card filters (app.js groups({...})) show and hide blocks inside one page by id. An id that is a page
+        # section would be unhidden on every page (it happened to #ha when the HA table was renamed ha-resources).
+        html = (WEB / 'index.html').read_text(); js = (WEB / 'app.js').read_text()
+        pages = {re.search(r'\bid="([^"]+)"', t)[1] for t in re.findall(r'<section\b[^>]*>', html) if re.search(r'\bid="', t)}
+        ids = {i for m in re.findall(r'groups\(\{(.*?)\},', js) for i in re.findall(r"'([a-z0-9-]+)'", m)} - {'backup-tasks'}
+        self.assertIn('ha-resources', ids)
+        for i in ids:
+            if f'id="{i}"' in html: self.assertNotIn(i, pages, f'{i} is a whole page')
+
     def test_layout_every_page_reachable_once(self):
         html = (WEB / 'index.html').read_text()
         nav = html[html.index('<nav class="tabs hx-sidebar"'):html.index('</nav>')]
