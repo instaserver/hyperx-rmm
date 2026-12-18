@@ -1,5 +1,5 @@
 """HX SECURITY REVIEW 1.7.0: the review of the 1.7.0-Build009 features (certificate management, local admin passwords,
-session recordings, client reports, network discovery, API and webhooks, onboarding, accounting export, risk scores)."""
+session recordings, client reports, network discovery, API and webhooks, onboarding, risk scores)."""
 import ast, os, pathlib, shutil, subprocess, sys, tempfile, unittest
 from helpers import ROOT
 
