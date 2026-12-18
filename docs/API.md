@@ -57,6 +57,15 @@ Everything is limited to the token's devices.
 | `GET /api/v1/requests` | This token's approval requests (filter: `state`) |
 | `GET /api/v1/requests/{id}` | One of them |
 
+
+A small read-only client in Python (standard library only) is in [tools/hxrmm_api.py](../tools/hxrmm_api.py):
+
+```sh
+export HXRMM_URL=https://ops.example.com HXRMM_TOKEN=hxr_...
+python3 hxrmm_api.py devices                    # every device, one JSON line each (all pages)
+python3 hxrmm_api.py alerts --level critical    # any endpoint, with its filters as --name value
+```
+
 ## Approval requests
 
 With **Read and request approval**, a token can ask for the actions that already need an administrator's
