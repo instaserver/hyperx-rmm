@@ -23,6 +23,7 @@ Routes (prefix /updates/remote/tools/api/):
 import asyncio, base64, hashlib, json, logging, os, pathlib, re, time
 from aiohttp import web
 import script_library
+import win_seal  # HX SEALED HAND-OVER 1.0
 
 MARK = 'HX DEVICE TOOLS 1.0.0'
 APP = pathlib.Path(__file__).resolve().parent
@@ -145,9 +146,9 @@ def linux_program(args):
 
 
 def windows_program(args):
-    src = (APP / 'device_tools_windows.ps1').read_text()
-    payload = base64.b64encode(json.dumps(args).encode()).decode()
-    return "$hxA = '" + payload + "'\n" + src
+    """(script, sealed environment or None). HX SEALED HAND-OVER 1.0: the arguments travel sealed (win_seal.py), so a
+    registry value or a password never becomes script text that Script Block Logging would keep."""
+    return win_seal.tool_program((APP / 'device_tools_windows.ps1').read_text(), args)
 
 
 # ------------------------------------------------------------------------------------------------------------ tools
@@ -212,7 +213,11 @@ class Tools:
             if kind == 'linux':
                 out = await self.run_linux(host, self.program(kind, args), timeout)
             else:
-                out = await self.run_windows(host, self.program(kind, args), timeout, operator)
+                try:
+                    body, sealed = self.program(kind, args)
+                except win_seal.SealError as e:
+                    raise Refused(str(e))
+                out = await self.run_windows(host, body, timeout, operator, sealed)
         LOG.info('Device tool host=%s tool=%s action=%s seconds=%.1f', host, args['tool'], args['action'], time.monotonic() - started)
         answer = parse(out)
         if 'error' in answer:
@@ -258,7 +263,7 @@ class Tools:
             raise Refused('SSH connection failed (device unreachable or trust expired)')
         return bytes(out)
 
-    async def run_windows(self, host, body, timeout, operator):
+    async def run_windows(self, host, body, timeout, operator, sealed=None):
         g = self.g
         try:
             sock = await asyncio.to_thread(g['request_agent_shell'], host, (operator or 'unknown')[:40] + ' (tools)')
@@ -268,7 +273,7 @@ class Tools:
         reader, writer = await asyncio.open_connection(sock=sock, limit=1 << 20)
         session = ToolSession(reader, writer, g['frame'])
         try:
-            result = await asyncio.wait_for(session.run(body, timeout), timeout + 240)
+            result = await asyncio.wait_for(session.run(body, timeout, sealed), timeout + 240)
         except asyncio.TimeoutError:
             raise Refused('No answer from the device within the time limit')
         except script_library.WinError as e:

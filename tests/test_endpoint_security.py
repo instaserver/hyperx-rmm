@@ -424,8 +424,9 @@ class Routes(unittest.TestCase):
 class Programs(unittest.TestCase):
     def test_arguments_are_data(self):
         args = {'tool': 'security', 'action': 'rotate_add', 'volume': "C:'; Remove-Item -Recurse C:\\ #"}
-        ps = ES.program('windows', args)
-        self.assertRegex(ps.split('\n')[0], r"^\$hxA = '[A-Za-z0-9+/=]+'$")
+        ps, env = ES.program('windows', args)   # HX SEALED HAND-OVER 1.0
+        self.assertTrue(ps.startswith("$hxA = [Environment]::GetEnvironmentVariable('HX_TOOL_ARGS', 'Process')"))
+        self.assertNotIn(env['HX_TOOL_ARGS'], ps)
         self.assertNotIn('Invoke-Expression', ps)
         self.assertNotIn('iex ', ps)
         lx = ES.program('linux', {'tool': 'security', 'action': 'status'})

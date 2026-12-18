@@ -1,33 +1,33 @@
 {
   "schema": 1,
   "product": "HyperX RMM",
-  "version": "1.9.0-Build011",
+  "version": "1.9.1-Build012",
   "previous": {
-    "version": "1.8.0-Build010",
+    "version": "1.9.0-Build011",
     "components": {
-      "platform": "1.8.0-Build010",
-      "ops": "1.7.1-Build010",
+      "platform": "1.9.0-Build011",
+      "ops": "1.8.0-Build011",
       "identity": "1.5.0-Build009",
-      "command": "1.5.1-Build010",
-      "remote": "1.5.1-Build010",
+      "command": "1.6.0-Build011",
+      "remote": "1.5.2-Build011",
       "update-center": "1.4.1-Build008",
-      "agent": "1.6.0-Build010",
+      "agent": "1.7.0-Build011",
       "proxmox": "1.2.0-Build006",
       "mirror-status": "1.0.0-Build001"
     },
-    "agent_update_number": "1.7.0"
+    "agent_update_number": "1.8.0"
   },
   "components": {
     "platform": {
       "title": "Installer and platform",
-      "version": "1.9.0-Build011",
+      "version": "1.9.1-Build012",
       "paths": [
         "installer",
         "packaging",
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "14810e0ff62c4e9cdb90432a48f2e466224757da106b87f3185d46e8038a0feb"
+      "fingerprint": "99639bc995c4bd5b5af01d70316472e4983fab10aef5cdb2e895d0927386dff2"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
@@ -55,11 +55,11 @@
     },
     "remote": {
       "title": "Remote access and Script Library",
-      "version": "1.5.2-Build011",
+      "version": "1.5.3-Build012",
       "paths": [
         "src/remote"
       ],
-      "fingerprint": "939141da42555075b64a1e361aafc964afb789a84dd9e9b72873c2c249687713"
+      "fingerprint": "783925fce0deaecc0b4787a56001c62a7c787583e6aedc933fd7b1da64052b2f"
     },
     "update-center": {
       "title": "Update Center",

@@ -3,6 +3,19 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.9.1-Build012 — 2026-12-18
+
+- Security: on Windows, secrets no longer appear in PowerShell script text, where Script Block Logging (event 4104)
+  would copy them into the event log. That covered new local admin passwords, secrets-vault values used by scripts,
+  endpoint file and image backup keys, and certificate installs (the PFX and its password). Each run now has the
+  device make a one-time RSA key; the server sends the values encrypted to it (RSA-OAEP and AES-256) as input lines,
+  and they reach only the script's own process as environment variables, cleared from the runner at once. Every
+  Windows device tool (files, registry, services and the rest) takes its arguments the same way. Agents need no
+  update. Linux and macOS were not affected: their scripts arrive as input, which no log records. If Script Block
+  Logging was on for your Windows devices, change the local admin passwords (Security › Local admin passwords,
+  **Change now**) and the vault secrets your Windows scripts use, and clear or restrict the old
+  Microsoft-Windows-PowerShell/Operational logs.
+
 ## 1.9.0-Build011 — 2026-12-18
 
 - HyperX Anti-Virus, a new page under Security: malware protection built into the Windows and Linux agents, off

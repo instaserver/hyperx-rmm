@@ -743,8 +743,9 @@ class Wiring(unittest.TestCase):
     def test_programs_take_data_only(self):
         if aiohttp is None:
             self.skipTest('aiohttp not installed')
-        ps = CM.program('windows', {'tool': 'certs', 'action': 'deploy', 'name': "x'; Remove-Item -Recurse C:\\ #"})
-        self.assertRegex(ps.split('\n')[0], r"^\$hxA = '[A-Za-z0-9+/=]+'$")
+        ps, env = CM.program('windows', {'tool': 'certs', 'action': 'deploy', 'name': "x'; Remove-Item -Recurse C:\\ #", 'pfx': 'AAAA', 'password': 'pw'})
+        self.assertTrue(ps.startswith("$hxA = [Environment]::GetEnvironmentVariable('HX_TOOL_ARGS', 'Process')"))   # HX SEALED HAND-OVER 1.0
+        self.assertNotIn(env['HX_TOOL_ARGS'], ps)
         for bad in ('Invoke-Expression', 'iex '):
             self.assertNotIn(bad, ps)
         lx = CM.program('linux', {'tool': 'certs', 'action': 'discover'})

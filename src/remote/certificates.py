@@ -36,6 +36,7 @@ Routes (prefix /updates/remote/certs/api/): see routes() below.
 import asyncio, base64, json, logging, os, pathlib, re, secrets, time
 from aiohttp import web
 import device_tools
+import win_seal  # HX SEALED HAND-OVER 1.0
 from device_tools import Refused, need
 import hxcerts, hxacme, hxdns, hxsslscan
 
@@ -59,7 +60,8 @@ def program(kind, args):
     if kind == 'linux':
         src = (APP / 'certificates_linux.py').read_text()
         return ("exec /usr/bin/env python3 -I - <<'HXTOOLEOF'\n" + "HX_ARGS = '" + payload + "'\n" + src.rstrip('\n') + "\nHXTOOLEOF\n")
-    return "$hxA = '" + payload + "'\n" + (APP / 'certificates_windows.ps1').read_text()
+    # HX SEALED HAND-OVER 1.0: (script, sealed environment); the arguments never become script text.
+    return win_seal.tool_program((APP / 'certificates_windows.ps1').read_text(), args)
 
 
 def _err(e):

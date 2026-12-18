@@ -57,7 +57,10 @@ the device sees it:
 | does not answer (timeout, connection lost, server restarted) | The new password is kept as **unconfirmed**: it may be in use. Both it and the current one can be shown, so you can try each. The next confirmed change turns it into a previous password |
 
 A password is never in use on a device without being stored here first. The password is never on a command line, in
-a file on the device, in a log or in the audit log.
+a file on the device, in a log or in the audit log. On Windows it is not part of any script text either, so
+PowerShell Script Block Logging cannot record it: it travels encrypted to a one-time key the device makes for the
+change, and reaches the PowerShell process that sets it as an environment variable that is read and cleared at once
+(see [the secrets vault](VAULT.md#using-a-secret-in-a-script)).
 
 Previous passwords stay so an old disk image or a restored virtual machine can still be opened. The newest 100 per
 device are kept; Administrators can delete one on the device's card.
