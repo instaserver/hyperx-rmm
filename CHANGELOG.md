@@ -10,6 +10,13 @@ entry lists what changed since the release before it. Component versions are in 
   group-writable, and installing this release repairs the databases already on the server.
 - A "... store unavailable; see the hyperx-rmm-ops journal" message now writes the reason to that journal.
 - Tickets: the page no longer stays on Loading, and a getting-started wizard sets up tickets (ITSM).
+- Vulnerabilities: a risk score from 0 to 100 per device, shown as Devices by risk, on the device page and in the
+  Vulnerabilities report.
+- Integrations: the Microsoft 365 card's "Add a tenant" button works again.
+- REST API 1.1: alerts, clients and groups endpoints; webhooks for acknowledged alerts and devices going offline,
+  coming online, enrolling and being removed; approval.requested webhooks are sent again.
+- Navigation: a Backups section (device, VM and container, and server backups); Virtualization lists every
+  hypervisor host (Proxmox VE, vCenter ESXi and Hyper-V) with an Add host wizard; one page heading.
 
 ## 1.6.0-Build007 — 2026-12-18
 
