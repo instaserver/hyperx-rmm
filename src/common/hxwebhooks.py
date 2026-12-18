@@ -38,7 +38,8 @@ Delivery
   that was checked). Answers other than 2xx are retried with a growing pause for 24 hours. The answer's body is never
   read into HyperX RMM or shown.
 
-Sending services call emit(); it never raises and never waits for the network. hyperx-rmm-webhooks.timer runs
+Sending services call emit(); it never raises and never waits for the network. Every event is also kept for seven
+days in a journal that automation workflows read (journal()), whether or not a receiver wants it. hyperx-rmm-webhooks.timer runs
 "hxwebhooks.py deliver" every minute.
 
   hxwebhooks.py deliver      send what is due (run by hyperx-rmm-webhooks.timer)
@@ -69,7 +70,10 @@ CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY, hook TEXT NOT NULL, event
 CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state, next_at);
 CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(name TEXT PRIMARY KEY, first REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS journal(seq INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, created REAL NOT NULL,
+  hosts TEXT NOT NULL, data TEXT NOT NULL);
 '''
+JOURNAL_DAYS, JOURNAL_MAX = 7, 20000   # HX AUTOMATION 1.1: every event, for workflow triggers, receivers or not
 
 
 class Error(ValueError):
@@ -310,7 +314,40 @@ def _covers(scope, hosts, cache):
     return bool(set(hosts) & cache[key])
 
 
+def _journal(c, event, data, hosts, now):
+    body = json.dumps(data, separators=(',', ':'), default=str)
+    if len(body) > MAX_BODY:
+        return
+    seq = c.execute('INSERT INTO journal(event, created, hosts, data) VALUES(?,?,?,?)', (event, now, json.dumps(hosts[:50]), body)).lastrowid
+    if seq % 200 == 0:
+        c.execute('DELETE FROM journal WHERE created < ? OR seq <= ?', (now - JOURNAL_DAYS * 86400, seq - JOURNAL_MAX))
+
+
+def journal(after=0, limit=500):
+    """Events queued after sequence number 'after', oldest first: [{seq, event, created, hosts, data}]. For automation
+    workflows (hxautomation), which read every event whether or not a receiver wants it."""
+    if not DB.exists():
+        return []
+    with db() as c:
+        rows = c.execute('SELECT seq, event, created, hosts, data FROM journal WHERE seq > ? ORDER BY seq LIMIT ?', (int(after), int(limit))).fetchall()
+    out = []
+    for r in rows:
+        try:
+            out.append(dict(seq=r['seq'], event=r['event'], created=r['created'], hosts=json.loads(r['hosts']), data=json.loads(r['data'])))
+        except ValueError:
+            continue
+    return out
+
+
+def journal_head():
+    """The newest sequence number (0 when there is none yet). Makes the database when it is missing, so that services
+    journal their events from then on even before a receiver is added (automation calls it, as root)."""
+    with db() as c:
+        return c.execute('SELECT coalesce(max(seq), 0) FROM journal').fetchone()[0]
+
+
 def _queue(c, event, data, hosts, now):
+    _journal(c, event, data, hosts, now)
     n, cache = 0, {}
     for r in c.execute('SELECT id, events, scope FROM hooks WHERE enabled=1').fetchall():
         if event not in json.loads(r['events']) or not _covers(json.loads(r['scope']), hosts, cache):

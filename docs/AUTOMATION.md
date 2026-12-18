@@ -17,9 +17,10 @@ turned on for the server.
 | Device joins a group | A device becomes a member of a static or rule-based [device group](GROUPS.md) |
 | Schedule | Hourly at a minute, or daily at a time on chosen weekdays, in the workflow's time zone. Optionally once for each device of a group |
 | New vulnerability finding | A new [vulnerability finding](VULNERABILITIES.md) on a device at or above a risk level, optionally known exploited only. Accepted risks are ignored |
+| Something happens on the server | A device goes offline, a new device enrolls, a patch run finishes (by default only failed, partial or timed-out runs), a user asks for help, a certificate is about to expire, a certificate renewal or install fails, or HyperX Anti-Virus finds a threat. These are the same events [webhooks](API.md#webhooks) send; a workflow sees them whether or not a webhook receiver is set up |
 
 When a workflow is turned on (or its trigger changes) the first run only takes note of what already exists: old
-incidents, findings and group members do not fire. A schedule fires at most 30 minutes late, for example after a
+incidents, findings, group members and server events do not fire. A schedule fires at most 30 minutes late, for example after a
 restart, never for older times.
 
 ## Conditions
@@ -41,6 +42,7 @@ the device is false when the event has no device (a cluster or certificate incid
 | Run a read-only check | Device health from Sentinel (status, CPU, memory, fullest disk, open incidents), or an [uptime probe](UPTIME-PROBES.md) run now |
 | Ask for approval | An approval request to run a Script Library script, install the approved pending updates (Patch management) or take a Proxmox snapshot of the device |
 | Run an auto-fix playbook | Restart a service, run a script or clean up temporary files on the device, then check that the problem is gone and escalate if not. Asks for approval unless the playbook is automatic and auto-fix is on. See [Smart alerting](SMART-ALERTING.md#auto-fix-playbooks) |
+| Open a ticket | A [ticket](PSA.md) for the device's client, with a priority and an optional subject (by default, what happened). While a ticket with the same device and subject is still open, no second one is opened |
 
 Actions run in order. The result of a check, an incident or an approval request is added to a later notification in
 the same workflow, so "check device health, then notify" sends the health with the notice.
@@ -49,7 +51,7 @@ A quiet period (minutes, per device, default 60) stops one workflow from acting 
 workflow acts on at most 20 events per run; more matches are noted in its run history.
 
 **Test now** in the editor shows what the workflow would act on with the current data. It changes nothing and sends
-nothing.
+nothing. Server events have nothing to show here: they start a workflow as they happen.
 
 ## Approvals
 
@@ -81,4 +83,6 @@ deleting workflows, approving, rejecting and closing incidents are recorded with
   `hxops-automation` group. Runs, decided requests and closed incidents are kept for 90 days.
 - `hxautomation list` lists workflows and their last run; `hxautomation approvals` lists waiting requests;
   `hxautomation playbooks` lists auto-fix playbooks and their runs.
+- Server events: every event is kept for seven days in the webhook store (`/var/lib/hyperx-rmm/webhooks`, root only),
+  and each workflow remembers the last one it read.
 - Auto-fix steps: `hyperx-rmm-autofix.timer` runs `hxautomation.py fixes` every minute as root.

@@ -239,7 +239,8 @@ class Approvals(Base):
         src = (ROOT / 'src/common/hxautomation.py').read_text()
         for word in ('scripts/api/start', 'patches/api/install', 'proxmox_request', 'subprocess', 'urllib.request'):
             self.assertNotIn(word, src)
-        self.assertEqual(A.ACTIONS, ('notify', 'incident', 'tag', 'group', 'check', 'approval', 'playbook'))
+        # A ticket (HX AUTOMATION 1.1) is HyperX RMM data, like a tag or an incident: it never reaches the device.
+        self.assertEqual(A.ACTIONS, ('notify', 'incident', 'tag', 'group', 'check', 'approval', 'playbook', 'ticket'))
         run = src[src.index('def run(now=None'):src.index('def log_run(')]
         self.assertNotIn('run_fixes', run); self.assertNotIn('broker', run)
 
@@ -256,6 +257,84 @@ class Incidents(Base):
         A.apply('incident_close', {'id': iid}, ME, now=NOW + 120)
         self.assertEqual(A.sentinel_observations(NOW + 130)[0][2], 'healthy')     # Sentinel resolves its copy
         self.assertEqual(A.sentinel_observations(NOW + 90000), [])
+
+
+def jrow(seq, event, data, hosts=()):
+    return {'seq': seq, 'event': event, 'created': NOW, 'hosts': list(hosts), 'data': data}
+
+
+class ServerEvents(Base):
+    """HX AUTOMATION 1.1: the 'event' trigger (webhook journal) and the 'ticket' action."""
+
+    def test_validation(self):
+        self.assertEqual(A.clean_trigger({'type': 'event', 'event': 'device.offline'}, {}), {'type': 'event', 'event': 'device.offline'})
+        self.assertEqual(A.clean_trigger({'type': 'event', 'event': 'patch_run.finished'}, {}),
+                         {'type': 'event', 'event': 'patch_run.finished', 'failed_only': True})
+        for bad in ({'type': 'event'}, {'type': 'event', 'event': 'incident.opened'}, {'type': 'event', 'event': 'patch_run.finished', 'failed_only': 'yes'}):
+            with self.assertRaises(A.Error):
+                A.clean_trigger(bad, {})
+        self.assertEqual(A.clean_action({'type': 'ticket'}, {}), {'type': 'ticket', 'priority': 'normal', 'subject': ''})
+        with self.assertRaises(A.Error):
+            A.clean_action({'type': 'ticket', 'priority': 'asap'}, {})
+
+    def test_baseline_then_new_events_only(self):
+        self.save(trigger={'type': 'event', 'event': 'device.offline'})
+        old = [jrow(1, 'device.offline', {'device': 'DC01', 'status': 'Agent offline'}, ['DC01'])]
+        self.assertEqual(self.tick(events=old), 0)            # what is already in the journal is the baseline
+        new = old + [jrow(2, 'device.online', {'device': 'DC01'}, ['DC01']),
+                     jrow(3, 'device.offline', {'device': 'FS01', 'status': 'Agent offline'}, ['FS01'])]
+        self.assertEqual(self.tick(NOW + 60, events=new), 1)
+        self.assertIn('FS01 went offline', self.sent[0][1])
+        self.assertEqual(self.tick(NOW + 120, events=new), 0)  # once per event
+
+    def test_patch_runs_failed_only_and_severities(self):
+        self.save(trigger={'type': 'event', 'event': 'patch_run.finished'})
+        self.tick(events=[])
+        rows = [jrow(1, 'patch_run.finished', {'host': 'WEB01', 'state': 'done'}, ['WEB01']),
+                jrow(2, 'patch_run.finished', {'host': 'FS01', 'state': 'failed', 'message': 'dpkg lock'}, ['FS01'])]
+        self.assertEqual(self.tick(NOW + 60, events=rows), 1)
+        self.assertIn('Patch run on FS01 failed (failed)', self.sent[0][1])
+        self.assertEqual(A.event_item('certificate.expiring', {'name': 'www', 'days': 3, 'level': 'cert.expiring'}, [])[0], 'critical')
+        self.assertEqual(A.event_item('certificate.expiring', {'name': 'www', 'days': 20, 'level': 'cert.expiring'}, [])[0], 'warning')
+        self.assertEqual(A.event_item('av.detection', {'host': 'FS01', 'severity': 'critical', 'name': 'EICAR'}, ['FS01'])[:2],
+                         ('critical', 'Threat on FS01: EICAR'))
+        self.assertIsNone(A.event_item('device.offline', {}, []))
+
+    def test_reads_the_webhook_journal(self):
+        import hxwebhooks
+        with mock.patch.object(hxwebhooks, 'DB', self.dir / 'webhooks' / 'webhooks.sqlite3'):
+            self.assertEqual(hxwebhooks.emit('device.enrolled', {'device': 'WEB02'}, ['WEB02']), 0)   # no store yet: nothing kept
+            self.save(trigger={'type': 'event', 'event': 'device.enrolled'})
+            self.tick()                                                                             # makes the store
+            hxwebhooks.emit('device.enrolled', {'device': 'WEB01', 'platform': 'linux'}, ['WEB01'])
+            self.assertEqual(self.tick(NOW + 60), 1)
+            self.assertIn('WEB01 enrolled', self.sent[0][1])
+            self.assertEqual(self.tick(NOW + 120), 0)
+
+    def test_ticket_action(self):
+        import hxpsa
+        with mock.patch.object(hxpsa, 'DB', self.dir / 'psa' / 'psa.sqlite3'), mock.patch.object(hxpsa, '_client_of_device', lambda h: 1), \
+                mock.patch.object(hxpsa, '_clients', lambda: ({1: {'id': 1, 'name': 'Default', 'sites': []}}, {})):
+            self.save(trigger={'type': 'event', 'event': 'help.requested'}, actions=[{'type': 'ticket', 'priority': 'high'}])
+            self.tick(events=[])
+            rows = [jrow(1, 'help.requested', {'host': 'FS01', 'user': 'ann', 'subject': 'Printer jammed', 'urgency': 'normal'}, ['FS01']),
+                    jrow(2, 'help.requested', {'user': 'bob', 'subject': 'No device'}, [])]
+            self.tick(NOW + 60, events=rows)
+            runs = {r['device']: r for r in A.snapshot(NOW + 60)['runs']}
+            self.assertIn('Opened ticket 1 for FS01', json.dumps(runs['FS01']))
+            self.assertIn('No device for a ticket', json.dumps(runs[None]))
+            again = rows + [jrow(3, 'help.requested', {'host': 'FS01', 'user': 'ann', 'subject': 'Printer jammed', 'urgency': 'normal'}, ['FS01'])]
+            self.tick(NOW + 120, events=again)
+            self.assertIn('is still open', json.dumps(A.snapshot(NOW + 120)['runs'][0]))
+            with hxpsa.db() as c:
+                t = c.execute('SELECT * FROM tickets').fetchall()
+            self.assertEqual(len(t), 1)
+            self.assertEqual((t[0]['device'], t[0]['priority'], t[0]['created_by']), ('FS01', 'high', 'Automation: Test'))
+
+    def test_simulate_explains(self):
+        r = A.apply('simulate', {'workflow': {'name': 'X', 'trigger': {'type': 'event', 'event': 'av.detection'}, 'actions': [{'type': 'notify'}]}}, ME, now=NOW)
+        self.assertEqual(r['matches'], 0)
+        self.assertIn('as they happen', r['note'])
 
 
 class Simulate(Base):

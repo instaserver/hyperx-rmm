@@ -25,9 +25,13 @@ function h(tag, attrs, ...kids) {
  return e;
 }
 const TRIGGERS = {incident: 'A Sentinel incident opens', metric: 'A metric crosses a threshold', device_joined: 'A device joins a group',
- schedule: 'On a schedule', vulnerability: 'A new vulnerability finding'};
+ schedule: 'On a schedule', vulnerability: 'A new vulnerability finding', event: 'Something happens on the server'};
+// HX AUTOMATION 1.1: server events (the same ones webhooks send) that can start a workflow
+const EVENTS = {'device.offline': 'A device goes offline', 'device.enrolled': 'A new device enrolls', 'patch_run.finished': 'A patch run finishes',
+ 'help.requested': 'A user asks for help', 'certificate.expiring': 'A certificate is about to expire', 'certificate.failed': 'A certificate renewal or install fails',
+ 'av.detection': 'HyperX Anti-Virus finds a threat'};
 const ACTIONS = {notify: 'Send a notification', incident: 'Open an incident', tag: 'Tag the device', group: 'Add the device to a static group',
- check: 'Run a read-only check', approval: 'Ask an administrator to approve…', playbook: 'Run an auto-fix playbook'};
+ check: 'Run a read-only check', approval: 'Ask an administrator to approve…', playbook: 'Run an auto-fix playbook', ticket: 'Open a ticket'};
 const CONDS = {group: 'Device group', tag: 'Device tag', platform: 'Platform', name: 'Device name', severity: 'Severity', time: 'Time of day', weekday: 'Weekday', policy: 'Policy'};
 const COND_OPS = {group: [['in', 'is in'], ['not_in', 'is not in']], tag: [['has', 'has'], ['lacks', 'does not have']], platform: [['is', 'is'], ['is_not', 'is not']],
  name: [['matches', 'matches'], ['not_matches', 'does not match']], severity: [['at_least', 'is at least']], time: [['between', 'is between']], weekday: [['in', 'is one of']], policy: [['in', 'covers the device'], ['not_in', 'does not cover the device']]};
@@ -88,6 +92,7 @@ function triggerText(t, tz) {
  if (t.type === 'metric') return `${{cpu: 'CPU', memory: 'Memory', disk: 'Fullest disk'}[t.metric]} ${t.op} ${t.value}%` + (t.minutes ? ` for ${t.minutes} min` : '');
  if (t.type === 'device_joined') return `A device joins ${groupName(t.group)}`;
  if (t.type === 'schedule') return (t.every === 'hourly' ? `Hourly at :${t.time.slice(3)}` : `Daily at ${t.time}`) + (t.days.length < 7 ? ' on ' + t.days.map(d => DAYS[d]).join(', ') : '') + ` (${tz})` + (t.group ? `, for each device in ${groupName(t.group)}` : '');
+ if (t.type === 'event') return t.event === 'patch_run.finished' ? (t.failed_only === false ? 'A patch run finishes' : 'A patch run fails') : (EVENTS[t.event] || t.event);
  if (t.type === 'vulnerability') return `New ${t.min_level}${t.min_level === 'critical' ? '' : ' or higher'} finding` + (t.kev_only ? ', known exploited only' : '');
  return t.type;
 }
@@ -104,6 +109,7 @@ function actionText(a) {
  if (a.type === 'group') return `Add to ${groupName(a.group)}`;
  if (a.type === 'check') return a.check === 'probe' ? `Run probe ${probeName(a.probe)}` : 'Check device health';
  if (a.type === 'playbook') return `Auto-fix: ${bookName(a.playbook)}`;
+ if (a.type === 'ticket') return `Open a ${a.priority} ticket` + (a.subject ? ` “${a.subject}”` : '');
  return 'Approval: ' + ({script: `script ${a.script_name || a.script}`, patch: 'install updates', snapshot: 'snapshot'}[a.kind]);
 }
 function approvalText(a) {
@@ -311,6 +317,13 @@ function triggerForm(t) {
     g = sel([['', 'Once (no device)'], ...groupOpts(false)], c.group || '');
    parts.replaceChildren(field('Every', every), field('At', at), field('On', days), field('For', g));
    get = () => ({type: k, every: every.value, time: at.value, days: readDays(days), group: g.value ? Number(g.value) : null});
+  } else if (k === 'event') {
+   const ev = sel(Object.entries(EVENTS), c.event || 'device.offline'), failed = h('input', {type: 'checkbox', checked: c.failed_only === false ? null : true}),
+    only = h('label', {class: 'au-check'}, failed, 'Only failed runs');
+   const show = () => { only.hidden = ev.value !== 'patch_run.finished'; };
+   ev.addEventListener('change', show); show();
+   parts.replaceChildren(field('Event', ev), only);
+   get = () => ev.value === 'patch_run.finished' ? {type: k, event: ev.value, failed_only: failed.checked} : {type: k, event: ev.value};
   } else {
    const lvl = sel([['critical', 'critical'], ['high', 'high or critical'], ['medium', 'medium or higher'], ['low', 'any level']], c.min_level || 'high'),
     kev = h('input', {type: 'checkbox', checked: c.kev_only || null});
@@ -360,6 +373,10 @@ function actionRow(a, list) {
    const t = h('input', {maxlength: 32, placeholder: 'Tag', value: c.tag || ''}); parts.replaceChildren(field('Tag', t)); row.get = () => ({type: k, tag: t.value});
   } else if (k === 'group') {
    const g = sel(groupOpts(true), c.group); parts.replaceChildren(groupOpts(true).length ? field('Group', g) : h('span', {class: 'au-msg au-err', text: 'No static group yet.'})); row.get = () => ({type: k, group: Number(g.value)});
+  } else if (k === 'ticket') {
+   const p = sel([['low', 'low'], ['normal', 'normal'], ['high', 'high'], ['urgent', 'urgent']], c.priority || 'normal'),
+    subj = h('input', {maxlength: 120, placeholder: 'Subject (default: what happened)', value: c.subject || ''});
+   parts.replaceChildren(field('Priority', p), field('Subject', subj)); row.get = () => ({type: k, priority: p.value, subject: subj.value});
   } else if (k === 'playbook') {
    const books = (S.playbooks || []).map(b => [b.id, `${b.definition.name} (${b.definition.mode === 'automatic' ? 'automatic' : 'asks first'})`]), b = sel(books, c.playbook);
    parts.replaceChildren(books.length ? field('Playbook', b) : h('span', {class: 'au-msg au-err', text: 'No playbook yet: add one under Auto-fix playbooks.'})); row.get = () => ({type: k, playbook: Number(b.value)});
@@ -437,7 +454,7 @@ function edit(w) {
   msg.textContent = 'Testing…'; msg.className = 'au-msg';
   try {
    const r = await post({action: 'simulate', workflow: collect()});
-   msg.textContent = ''; out.replaceChildren(h('b', {text: r.matches ? `Right now this would act on ${r.matches} event${r.matches > 1 ? 's' : ''}:` : 'Nothing matches right now.'}),
+   msg.textContent = ''; out.replaceChildren(h('b', {text: r.note || (r.matches ? `Right now this would act on ${r.matches} event${r.matches > 1 ? 's' : ''}:` : 'Nothing matches right now.')}),
     h('ul', {}, r.events.map(e => h('li', {text: (e.device ? e.device + ': ' : '') + e.title}))), h('div', {class: 'detail', text: 'A test changes nothing and sends nothing.'}));
   } catch (e) { msg.textContent = e.message; msg.className = 'au-msg au-err'; }
  };
