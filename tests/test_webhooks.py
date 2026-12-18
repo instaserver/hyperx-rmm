@@ -138,10 +138,81 @@ class Events(Base):
         self.assertEqual(got, [('finding.opened', 'CVE-2026-0001', ['FS01']), ('finding.resolved', 'CVE-2026-0009', ['DC01'])])
 
     def test_wiring(self):
-        self.assertIn('webhooks(changes,now)', (ROOT / 'src/ops/sentinel/collector.py').read_text())
+        self.assertIn("webhooks(changes,now,registered,result.get('incidents'))", (ROOT / 'src/ops/sentinel/collector.py').read_text())
+        self.assertIn('announce()', (ROOT / 'src/command/api_access.py').read_text())
         pc = (ROOT / 'src/command/patch_center.py').read_text()
         self.assertIn("webhook('patch_run.queued'", pc)
         self.assertIn("webhook('patch_run.finished'", pc)
+
+
+class DeviceAndAlertEvents(Base):
+    """HX API ACCESS 1.1.0: device.*, alert.acknowledged and emit_once."""
+    def outbox(self):
+        with hxwebhooks.db() as c:
+            return [(r['event'], json.loads(r['body'])['data']) for r in c.execute('SELECT event, body FROM outbox ORDER BY rowid')]
+
+    def test_device_event(self):
+        self.assertEqual(hxwebhooks.device_event('agent:FS01', 'Opened: offline / stale'), 'device.offline')
+        self.assertEqual(hxwebhooks.device_event('agent:FS01', 'Resolved: online'), 'device.online')
+        self.assertIsNone(hxwebhooks.device_event('agent:FS01', 'Severity changed: offline / stale'))
+        self.assertIsNone(hxwebhooks.device_event('FS01:cpu', 'Opened: 95%'))
+        self.assertIsNone(hxwebhooks.device_event('agent:fs 01', 'Opened: x'))
+
+    def test_emit_once(self):
+        self.hook(events=['approval.requested'])
+        self.assertEqual(hxwebhooks.emit_once('approval:1', 'approval.requested', {'id': 1}), 1)
+        self.assertEqual(hxwebhooks.emit_once('approval:1', 'approval.requested', {'id': 1}), 0)
+        self.assertEqual(hxwebhooks.emit_once('approval:2', 'approval.requested', {'id': 2}), 1)
+        later = time.time() + (hxwebhooks.SEEN_DAYS + 1) * 86400
+        self.assertEqual(hxwebhooks.emit_once('approval:1', 'approval.requested', {'id': 1}, now=later), 1)   # forgotten after SEEN_DAYS
+
+    def test_emit_once_without_receivers(self):
+        self.assertEqual(hxwebhooks.emit_once('x', 'approval.requested', {}), 0)
+        self.assertFalse(hxwebhooks.DB.exists())
+
+    def test_device_changes(self):
+        self.hook(events=['device.enrolled'])
+        self.assertEqual(hxwebhooks.device_changes(['FS01', 'DC01']), ([], []))           # first look: remembered only
+        self.assertEqual(hxwebhooks.device_changes([]), ([], []))                         # unreadable: nothing removed
+        self.assertEqual(hxwebhooks.device_changes(['FS01', 'DC01', 'WEB01']), (['WEB01'], []))
+        self.assertEqual(hxwebhooks.device_changes(['FS01', 'WEB01', 'bad name']), ([], ['DC01']))
+        self.assertEqual(hxwebhooks.device_changes(['FS01', 'WEB01']), ([], []))
+
+    def collector(self):
+        for d in ('src/ops', 'src/ops/sentinel'):
+            sys.path.insert(0, str(ROOT / d))
+        sys.modules.pop('collector', None)
+        import collector
+        return collector
+
+    def test_collector_events(self):
+        self.hook(events=['device.offline', 'device.online', 'device.enrolled', 'device.removed', 'alert.acknowledged'])
+        C = self.collector()
+        C.webhooks([], 1000.0, {'FS01': 'windows'}, [])                                    # remembers FS01
+        ack = {'by': 'admin @ 192.0.2.10', 'at': 1005.0, 'note': 'Looking'}
+        inc = [{'key': 'FS01:cpu', 'subject': 'FS01 cpu', 'level': 'warning', 'message': '95%', 'first': 900.0, 'ack': ack},
+               {'key': 'DC01:cpu', 'subject': 'DC01 cpu', 'level': 'warning', 'message': '91%', 'first': 900.0, 'ack': None}]
+        C.webhooks([('agent:FS01', 'FS01', 'critical', 'Opened: offline / stale'), ('agent:OLD01', 'OLD01', 'critical', 'Opened: x')],
+                   1010.0, {'FS01': 'windows', 'DC01': 'linux'}, inc)
+        C.webhooks([('agent:FS01', 'FS01', 'healthy', 'Resolved: online')], 1070.0, {'FS01': 'windows', 'DC01': 'linux'}, inc)
+        got = [(e, d.get('device')) for e, d in self.outbox()]
+        self.assertEqual(got, [('device.offline', 'FS01'), ('device.enrolled', 'DC01'), ('alert.acknowledged', 'FS01'), ('device.online', 'FS01')])
+        data = dict(self.outbox())
+        self.assertEqual(data['device.enrolled']['platform'], 'linux')
+        self.assertEqual((data['alert.acknowledged']['by'], data['alert.acknowledged']['note']), ('admin @ 192.0.2.10', 'Looking'))
+        self.assertEqual(data['device.offline']['status'], 'offline / stale')
+
+    def test_approval_requests_are_announced_by_command(self):
+        sys.path.insert(0, str(ROOT / 'src' / 'command'))
+        import api_access
+        hxapi.DB = self.dir / 'api.sqlite3'
+        self.hook(events=['approval.requested'])
+        t, _ = hxapi.create_token({'name': 'Automation', 'role': 'request', 'days': 30, 'scope': {'all': True}}, 'admin', ['192.0.2.0/24'])
+        view = {'hosts': [{'name': 'FS01', 'pending': []}], 'updates': [], 'runs': []}
+        hxapi.create_request(t, {'kind': 'patch.reboot', 'params': {'host': 'FS01'}}, '192.0.2.10', None, view)
+        self.assertEqual(api_access.announce(), 1)
+        self.assertEqual(api_access.announce(), 0)
+        self.assertEqual(self.outbox()[0][0], 'approval.requested')
 
 
 if __name__ == '__main__':
