@@ -157,7 +157,7 @@ function detailBox(can, devRow) {
   h('div', {class: 'av-detail-head'}, h('h2', {text: what(d)}), close),
   h('dl', {class: 'av-dl'}, facts.flatMap(([k, v]) => [h('dt', {text: k}), h('dd', {}, v instanceof Node ? v : String(v))])),
   resp.some(Boolean) ? h('div', {class: 'es-bar'}, h('span', {class: 'es-sub', text: 'On the device:'}), ...resp) : null,
-  resp.some(Boolean) && !ready ? h('p', {class: 'es-note', text: (devRow && devRow.not_ready) || 'The device is not ready for actions now (offline, its command channel is not connected, or its agent is older than 1.7.0).'}) : null,
+  resp.some(Boolean) && !ready ? h('p', {class: 'es-note', text: (devRow && devRow.not_ready) || 'The device is not ready for actions now (offline, its command channel is not connected, or its agent does not have HyperX Anti-Virus yet).'}) : null,
   work.some(Boolean) ? h('div', {class: 'es-bar'}, h('span', {class: 'es-sub', text: 'Work it:'}), ...work) : null,
   h('h3', {class: 'es-h3', text: 'History'}),
   d.history && d.history.length ? h('ul', {class: 'av-history'}, d.history.map(x => h('li', {}, h('span', {class: 'es-sub', text: when(x.at) + ' · ' + x.by + ' · '}), x.text))) : h('p', {class: 'hd-empty muted', text: 'Nothing yet.'}),
@@ -288,7 +288,7 @@ function drawDevices() {
  });
  return [!ok ? h('p', {class: 'es-note', text: 'Command execution is turned off or an update is running, so scans and isolation cannot be sent now (Command Center).'}) : null,
   h('div', {class: 'panel av-list'}, table(['Device', 'Platform', 'Protection', 'Agent', 'Hashes / rules / behaviours', 'Open', 'Last scan', 'Last report', ''], rows, q ? 'No device matches the filter.' : 'No devices yet. Enrolled devices appear here.')),
-  h('p', {class: 'es-sub', text: 'Scans and isolation need the device online with agent 1.7.0 or later. Protected infrastructure hosts (Settings) are never isolated.'})];
+  h('p', {class: 'es-sub', text: 'Scans and isolation need the device online, with an agent that has HyperX Anti-Virus (agents update by themselves). Protected infrastructure hosts (Settings) are never isolated.'})];
 }
 
 // -------------------------------------------------------------------------------------------------------------- policy
@@ -356,7 +356,7 @@ function policyForm() {
   h('label', {}, 'Excluded paths (one per line)', f.exclude_paths), h('label', {}, 'Excluded programs, such as backup.exe (one per line)', f.exclude_processes),
   h('label', {}, 'Also allowed while isolated: addresses or networks (one per line)', f.isolation_allow), h('label', {}, 'Release an isolated device after this many minutes without contact (0 = never)', f.isolation_failsafe_minutes),
   h('label', {}, 'Keep closed detections (days)', f.retention_days), h('label', {}, 'Feed hashes sent to devices (most recent first)', f.feed_max),
-  h('p', {class: 'es-wide es-note', text: 'The engine is in the Windows and Linux agents from 1.7.0. Macs are not covered. Changes reach devices within five minutes; "Fetch signatures now" on a device card sends them at once.'}),
+  h('p', {class: 'es-wide es-note', text: 'The engine is in the Windows and Linux agents. Macs are not covered. Changes reach devices within five minutes; "Fetch signatures now" on a device card sends them at once.'}),
   h('div', {class: 'es-wide es-actions'}, h('button', {type: 'submit', class: 'button es-btn', text: 'Save policy'}), button('Cancel', () => { editing = false; drawPage(); }), err));
  body.replaceChildren(h('div', {class: 'panel av-policy'}, h('div', {class: 'av-detail-head'}, h('h2', {text: 'Policy'})), form));
 }

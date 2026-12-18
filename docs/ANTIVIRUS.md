@@ -138,7 +138,7 @@ Every change is written to the [audit log](AUDIT.md).
 
 ## Limits
 
-- **Macs are not covered.** The engine runs on Windows and Linux agents 1.7.0 and later.
+- **Macs are not covered.** The engine runs in the Windows and Linux agents, from the first release that includes HyperX Anti-Virus; agents update by themselves.
 - **Windows cannot block a program before it starts** without a kernel driver; a known-bad program is ended and
   quarantined as soon as its start is seen. Process events come from WMI about once a second, so a process that
   lives for less than that can be missed by behaviour rules (its file is still checked when it is written).

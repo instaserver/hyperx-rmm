@@ -35,7 +35,7 @@ OP_LABEL = {'quarantine': 'Quarantine the file', 'restore': 'Restore the file fr
             'kill': 'End the process'}
 SERVER_ACTIONS = ('resolve', 'reopen', 'false_positive', 'take', 'note')
 SETTINGS_ACTIONS = ('policy', 'hash_add', 'hash_delete', 'allow_add', 'allow_delete', 'rule_save', 'rule_delete', 'rule_switch', 'feeds')
-MIN_AGENT = (1, 7, 0)
+MIN_AGENT = (1, 7, 0)   # the real check is the agent's av_capable flag: agents without the engine never send it
 _feeds_running = threading.Event()
 
 
