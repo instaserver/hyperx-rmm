@@ -68,6 +68,26 @@ which runs every minute. A summary that fails is tried again five minutes later.
 channel and none longer than seven days; turning a channel off drops what it held. If a notice cannot be held (for
 example the folder is missing), it is sent at once instead of being lost.
 
+## On-call rota
+
+The **On-call rota** card under the channels pages one person directly when something critical happens, even at
+night. Fill in:
+
+- **People**, one per line, as `name, e-mail, RMM account`. Give an e-mail address, an account, or both. They take
+  turns in the order listed.
+- **First shift starts** and **Handover time**: the first person's shift starts then, in the time zone above.
+- **Shift length**: 1 to 28 days; 7 gives weekly turns.
+- **Overrides**: whole days when someone else covers, such as `2026-02-02 to 2026-02-03 Sam`. The name must be on the
+  rota.
+- **Page for**: critical notices only (the default), or warnings and critical.
+
+The person on call gets the notice by e-mail through the E-mail channel's server (it needs a server and a sender
+address, but the channel itself can be off) and by browser push on the devices where their RMM account turned push
+on. Quiet hours and the digest do not apply to paging. When the E-mail channel already sent the notice to the same
+address, it is not sent twice. The card shows who is on call now and the next six shifts.
+
+Alerts that a [policy](POLICIES.md) routes to chosen channels only do not page anyone; every other notice does.
+
 ## Signed webhook
 
 HyperX RMM posts JSON to your address:

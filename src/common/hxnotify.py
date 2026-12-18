@@ -30,6 +30,16 @@ Every channel also takes routing settings, all optional (left out, a channel del
   "critical_in_quiet_hours": true                    critical notices still go out during quiet hours (default)
   "digest": true                                     notices below critical wait for the daily digest
 
+HX NOTIFY 1.3, the on-call rota (optional): critical notices (or warning and up) also go straight to the person on
+call, by e-mail through the SMTP settings and by browser push to their RMM account, whatever the quiet hours say:
+
+  "oncall": {"enabled": true, "min_severity": "critical", "start": "2026-01-05", "handover": "09:00", "days": 7,
+             "people": [{"name": "Alex", "email": "alex@example.com", "account": "alex"}, {"name": "Sam", ...}],
+             "overrides": [{"from": "2026-02-02", "to": "2026-02-04", "name": "Sam"}]}
+
+Shifts start at "handover" on "start" and last "days" days; people take turns in the listed order. An override puts
+someone on call for whole days, from and to inclusive.
+
 Times are in "timezone" (an IANA name), or the server's own time zone when it is not set. Held notices are kept in
 /var/lib/hyperx-rmm/notify/ (root only) and sent by hyperx-rmm-notify.timer, which runs "hxnotify.py flush" every
 minute. If a notice cannot be held, it is sent at once.
@@ -225,6 +235,7 @@ def validate(cfg):
     tz = cfg.get('timezone') or ''
     _need(isinstance(tz, str) and (tz == '' or _zone(tz) is not None), 'Unknown time zone')
     out['timezone'] = tz
+    if 'oncall' in cfg: out['oncall'] = validate_oncall(cfg['oncall'])
     return out
 
 
@@ -246,7 +257,7 @@ def merge(current, incoming):
             elif new.get(k + '_clear') is True or (moved and k not in BOUND.get(name, ())): c.pop(k, None)
         if 'quiet_hours' in new and not new['quiet_hours']: c.pop('quiet_hours', None)
         out[name] = c
-    for k in ('digest_time', 'timezone'):
+    for k in ('digest_time', 'timezone', 'oncall'):
         if k in incoming: out[k] = incoming[k]
     return validate(out)
 
@@ -268,6 +279,11 @@ def public(cfg):
             p[k + '_set'] = bool(c.get(k))
             if k == 'url' and c.get(k): p['url_hint'] = _hint(c[k])
         out['channels'][name] = p
+    out['oncall'] = dict(cfg.get('oncall') or {'enabled': False})
+    if out['oncall'].get('enabled'):
+        now = time.time(); who, why = on_call(cfg, now)
+        out['oncall']['shifts'] = shifts(cfg, now)
+        out['oncall']['now'] = {'name': who['name'], 'override': why == 'override'} if who else None
     return out
 
 
@@ -455,6 +471,137 @@ def _message(subject, body, severity, event='notification', now=None, count=1):
             'event': event, 'time': time.time() if now is None else now, 'id': secrets.token_hex(8), 'count': count}
 
 
+# ---------------------------------------------------------------------------------------------- on-call rota (HX NOTIFY 1.3)
+
+DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+ACCOUNT = re.compile(r'^[A-Za-z0-9._@-]{1,64}$')
+ONCALL_PEOPLE = 50
+ONCALL_OVERRIDES = 100
+
+
+def _date(v, what):
+    _need(isinstance(v, str) and DATE.match(v), what + ' must be a date such as 2026-01-05')
+    try:
+        return datetime.date.fromisoformat(v)
+    except ValueError:
+        raise Invalid(what + ' is not a real date') from None
+
+
+def validate_oncall(o):
+    """Clean the on-call rota. An enabled rota needs a start, a handover time and at least one person."""
+    _need(isinstance(o, dict), 'On call: expected settings')
+    out = {'enabled': o.get('enabled') is True}
+    sev = o.get('min_severity', 'critical')
+    _need(sev in ('warning', 'critical'), 'On call: page for critical notices, or for warning and up')
+    out['min_severity'] = sev
+    out['handover'] = o.get('handover') or '09:00'
+    _need(_minutes(out['handover']) is not None, 'On call: the handover time must look like 09:00')
+    try:
+        out['days'] = int(o.get('days', 7))
+    except (TypeError, ValueError):
+        raise Invalid('On call: a shift length must be a number of days') from None
+    _need(1 <= out['days'] <= 28, 'On call: a shift lasts 1 to 28 days')
+    if o.get('start') or out['enabled']:
+        out['start'] = _date(o.get('start'), 'On call: the first shift'); out['start'] = out['start'].isoformat()
+    people = o.get('people') or []
+    _need(isinstance(people, list) and len(people) <= ONCALL_PEOPLE, f'On call: at most {ONCALL_PEOPLE} people')
+    out['people'] = []; names = set()
+    for p in people:
+        _need(isinstance(p, dict), 'On call: expected a person')
+        name = str(p.get('name') or '').strip()
+        _need(0 < len(name) <= 64 and not any(ch in name for ch in '<>\r\n'), 'On call: every person needs a name of up to 64 characters')
+        _need(name.lower() not in names, f'On call: {name} is listed twice')
+        names.add(name.lower())
+        q = {'name': name}
+        email = str(p.get('email') or '').strip()
+        if email: _need(EMAIL.match(email), f'On call: the e-mail address of {name} is not valid'); q['email'] = email
+        acc = str(p.get('account') or '').strip()
+        if acc: _need(ACCOUNT.match(acc), f'On call: the account of {name} is not valid'); q['account'] = acc
+        _need(email or acc, f'On call: {name} needs an e-mail address or an RMM account for browser push')
+        out['people'].append(q)
+    if out['enabled']: _need(out['people'], 'On call: add at least one person')
+    ov = o.get('overrides') or []
+    _need(isinstance(ov, list) and len(ov) <= ONCALL_OVERRIDES, f'On call: at most {ONCALL_OVERRIDES} overrides')
+    out['overrides'] = []
+    for v in ov:
+        _need(isinstance(v, dict), 'On call: expected an override')
+        a, b = _date(v.get('from'), 'On call: an override start'), _date(v.get('to'), 'On call: an override end')
+        _need(a <= b, 'On call: an override ends before it starts')
+        _need(str(v.get('name') or '').strip().lower() in names, 'On call: an override names someone who is not on the rota')
+        out['overrides'].append({'from': a.isoformat(), 'to': b.isoformat(), 'name': str(v['name']).strip()})
+    out['overrides'].sort(key=lambda v: v['from'])
+    return out
+
+
+def _person(o, name):
+    return next((p for p in o.get('people') or [] if p['name'].lower() == name.lower()), None)
+
+
+def _shift_start(o, when):
+    """The local datetime at which the regular shift holding datetime when began, and its index."""
+    h, m = divmod(_minutes(o.get('handover') or '09:00'), 60)
+    first = datetime.datetime.combine(datetime.date.fromisoformat(o['start']), datetime.time(h, m), when.tzinfo)
+    span = datetime.timedelta(days=int(o.get('days', 7)))
+    n = (when - first) // span
+    return first + n * span, n
+
+
+def on_call(cfg, now):
+    """Who is on call at time now: (person, reason) where reason is 'rota' or 'override'; (None, '') when nobody."""
+    o = cfg.get('oncall') or {}
+    if not o.get('enabled') or not o.get('people') or not o.get('start'): return None, ''
+    when = local(now, cfg); day = when.date().isoformat()
+    for v in o.get('overrides') or []:
+        if v['from'] <= day <= v['to']:
+            p = _person(o, v['name'])
+            if p: return p, 'override'
+    _, n = _shift_start(o, when)
+    if n < 0: return None, ''
+    return o['people'][n % len(o['people'])], 'rota'
+
+
+def shifts(cfg, now, count=6):
+    """The current and next regular shifts, for the settings page: [{'name', 'from', 'to'}] in local time."""
+    o = cfg.get('oncall') or {}
+    if not o.get('people') or not o.get('start'): return []
+    when = local(now, cfg); start, n = _shift_start(o, when); span = datetime.timedelta(days=int(o.get('days', 7)))
+    if n < 0: start, n = _shift_start(o, start - n * span)
+    out = []
+    for i in range(count):
+        a = start + i * span
+        out.append({'name': o['people'][(n + i) % len(o['people'])]['name'],
+                    'from': a.strftime('%Y-%m-%d %H:%M'), 'to': (a + span).strftime('%Y-%m-%d %H:%M')})
+    return out
+
+
+def page(cfg, m, opener=None, mailed=()):
+    """Send a notice to whoever is on call. Quiet hours and digests do not apply. Returns an outcome or ''."""
+    o = cfg.get('oncall') or {}
+    if not o.get('enabled') or rank(m['severity']) < rank(o.get('min_severity', 'critical')): return ''
+    p, why = on_call(cfg, m['time'])
+    if not p: return ''
+    done = []
+    if p.get('email'):
+        if p['email'].lower() in mailed: done.append('e-mail already sent')
+        else:
+            smtp = channel(cfg, 'smtp')
+            try:
+                c = validate_channel('smtp', dict(smtp, to=[p['email']], enabled=True), True)
+                ok, _ = deliver('smtp', c, m, opener)
+            except Invalid:
+                ok = False
+            done.append('e-mail sent' if ok else 'e-mail failed')
+    if p.get('account'):
+        try:
+            import hxwebpush
+            sent, _, _ = hxwebpush.send('alert', m['subject'], m['body'], m['severity'], '/#events', 'hx-oncall-' + m['id'],
+                                        who=p['account'], opener=opener)
+            done.append('push accepted' if sent else 'push failed')
+        except Exception:
+            done.append('push failed')
+    return f'On call ({p["name"]}{", override" if why == "override" else ""}): ' + ', '.join(done)
+
+
 # ---------------------------------------------------------------------------------------------- held notices
 
 class Held:
@@ -560,8 +707,9 @@ def send(subject, body, cfg=None, opener=None, severity='warning', now=None, sta
     only: limit it to these channels (the alert routing of a policy, hxpolicies); None means every channel."""
     try:
         cfg = load() if cfg is None else cfg; names = [n for n in enabled(cfg) if only is None or n in only]
-        if not names: return 'No notification channels configured' if only is None else 'None of the policy\'s channels is on'
-        m = _message(subject, body, severity, now=now); when = local(m['time'], cfg); outcomes = []; hold = []
+        paging = only is None and (cfg.get('oncall') or {}).get('enabled') is True
+        if not names and not paging: return 'No notification channels configured' if only is None else 'None of the policy\'s channels is on'
+        m = _message(subject, body, severity, now=now); when = local(m['time'], cfg); outcomes = []; hold = []; mailed = set()
         for name in names:
             c = channel(cfg, name); what = decide(c, m['severity'], when)
             if what == 'skip': outcomes.append(f'{LABEL[name]} skipped ({m["severity"]} is below its minimum)')
@@ -569,6 +717,7 @@ def send(subject, body, cfg=None, opener=None, severity='warning', now=None, sta
             else:
                 ok, _ = deliver(name, c, m, opener)
                 outcomes.append(f'{LABEL[name]} {DONE.get(name, "accepted")}' if ok else f'{LABEL[name]} failed')
+                if ok and name == 'smtp': mailed = {str(a).lower() for a in c.get('to') or ()}
         if hold:
             try:
                 with Held(state) as h:
@@ -580,7 +729,10 @@ def send(subject, body, cfg=None, opener=None, severity='warning', now=None, sta
                 for name, _ in hold:
                     ok, _ = deliver(name, channel(cfg, name), m, opener)
                     outcomes.append(f'{LABEL[name]} {DONE.get(name, "accepted")} (could not hold)' if ok else f'{LABEL[name]} failed')
-        return '; '.join(outcomes)
+        if paging:
+            paged = page(cfg, m, opener, mailed)
+            if paged: outcomes.append(paged)
+        return '; '.join(outcomes) or 'No channel took this notice'
     except Exception as e:
         return 'Notification error: ' + type(e).__name__
 

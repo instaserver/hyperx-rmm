@@ -9,6 +9,7 @@ const SETTINGS=[
  ['Data kept on this server','settings','disk space, free space, retention, how long, cleanup, size'],
  ['Notification channels','notifications','e-mail, smtp, teams, slack, ntfy, gotify, discord, pushover, matrix, webhook, push, channel'],
  ['Severity routing and quiet hours','notifications','info, warning, critical, quiet hours, time zone, test each severity'],
+ ['On-call rota','notifications','on call, pager, rota, rotation, shift, handover, override, page'],
  ['Alert rules and thresholds','alerts','cpu, memory, disk, offline, threshold, rule, learned baselines'],
  ['Disk full forecast','alerts','forecast, disk full, days, growth'],
  ['Patch rings and approval','patches','ring, pilot, broad, auto-approve, deferral, patch policy'],
