@@ -64,7 +64,8 @@ EXCLUDE = ('etc/hyperx-rmm/backup/backup.key',          # never inside the archi
            'var/lib/hyperx-rmm/update-inhibit',
            'var/lib/hyperx-rmm/npm/data/logs',
            'var/lib/hyperx-rmm/vuln/feeds',               # public vulnerability feeds, downloaded again
-           'var/lib/hyperx-rmm/vuln/osv.db')
+           'var/lib/hyperx-rmm/vuln/osv.db',
+           'var/lib/hyperx-rmm/shared-recordings')       # portal copies of recordings kept in remote/recordings
 EXCLUDE_NAMES = ('*-wal', '*-shm', '*-journal')        # SQLite side files: the online backup copy is complete
 # A restore writes only below these (and refuses links that leave them).
 RESTORE_TOPS = ('etc/hyperx-rmm', 'var/lib/hyperx-rmm', 'var/lib/hxsentinel')
@@ -779,6 +780,13 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
             problems.append(why + ' (certificates cannot be renewed or installed; see docs/SSL-AUTOMATION.md)')
     except Exception as e:
         problems.append('Certificates: could not be checked (%s)' % type(e).__name__)
+    try:   # HX LOCAL ADMIN PASSWORDS 1.0.0: local administrator passwords use the same key
+        import hxlaps
+        why = hxlaps.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/laps.sqlite3')
+        if why:
+            problems.append(why + ' (stored local administrator passwords cannot be shown; see docs/LOCAL-ADMIN-PASSWORDS.md)')
+    except Exception as e:
+        problems.append('Local admin passwords: could not be checked (%s)' % type(e).__name__)
     try:   # HX IT DOCS 1.0: the IT documentation passwords need their own key the same way
         import hxitdocs
         why = hxitdocs.pair_problem(root / 'etc/hyperx-rmm/itdocs/itdocs.key', root / 'var/lib/hyperx-rmm/itdocs/itdocs.sqlite3')

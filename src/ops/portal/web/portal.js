@@ -162,6 +162,25 @@ async function devices() {
  filter.addEventListener('input', draw); draw();
  return [h('h1', {text: 'Devices'}), h('p', {class: 'pt-muted', text: d.devices.length + ' devices that your IT team looks after.'}), filter, list];
 }
+// HX SESSION RECORDINGS 1.0: remote sessions on this client's devices that the IT team shared, played in player.html
+const KIND = {desktop: 'Remote desktop', terminal: 'Terminal'};
+const length = s => { if (s === null || s === undefined) return '—'; s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m ? m + ' min ' + (s % 60) + ' s' : s + ' s'; };
+async function recordings() {
+ const d = await call('recordings');
+ const filter = h('input', {type: 'search', placeholder: 'Find a device or technician', 'aria-label': 'Find a recording'});
+ const list = h('ul', {class: 'pt-list'});
+ const row = r => h('li', {class: 'pt-rec'},
+  h('div', {class: 'pt-dev-head'}, h('b', {text: r.host}), h('span', {class: 'pt-chip', text: KIND[r.kind] || r.kind}),
+   h('a', {class: 'pt-button secondary pt-play', href: '/portal/player.html?id=' + encodeURIComponent(r.id), target: '_blank', rel: 'noopener', text: 'Play'})),
+  h('p', {class: 'pt-muted', text: when(r.start) + ' · ' + length(r.duration) + (r.operator ? ' · technician ' + r.operator : '') + (r.truncated ? ' · stops early' : '') + ' · available until ' + when(r.expires)}),
+  r.note ? h('p', {class: 'pt-note', text: r.note}) : null);
+ const draw = () => { const q = filter.value.trim().toLowerCase(); const rows = d.recordings.filter(x => !q || (x.host + ' ' + (x.operator || '') + ' ' + (x.note || '')).toLowerCase().includes(q));
+  list.replaceChildren(...(rows.length ? rows.map(row) : [h('li', {class: 'pt-muted', text: d.recordings.length ? 'No recording matches.' : 'Your IT team has not shared any session recordings with you.'})])); };
+ filter.addEventListener('input', draw); draw();
+ return [h('h1', {text: 'Session recordings'}),
+  h('p', {class: 'pt-muted', text: 'Recordings of remote sessions on your devices that your IT team shared with you. They show what the technician saw; keystrokes and file contents are never recorded.'}),
+  filter, list];
+}
 function ticketRow(t) {
  return h('li', {class: 'pt-ticket'}, h('a', {href: '#ticket/' + t.id},
   h('div', {class: 'pt-dev-head'}, h('b', {text: '#' + t.id + ' ' + t.subject}), statusChip(t.status)),
@@ -233,10 +252,10 @@ async function account() {
 async function render() {
  const hash = location.hash.slice(1);
  const m = /^ticket\/(\d{1,9})$/.exec(hash);
- view = m ? 'tickets' : (['overview', 'devices', 'tickets', 'account'].includes(hash) ? hash : 'overview');
+ view = m ? 'tickets' : (['overview', 'devices', 'tickets', 'recordings', 'account'].includes(hash) ? hash : 'overview');
  shell(true);
  try {
-  const kids = m ? await ticket(m[1]) : await ({overview, devices, tickets, account})[view]();
+  const kids = m ? await ticket(m[1]) : await ({overview, devices, tickets, recordings, account})[view]();
   main.replaceChildren(...kids);
  } catch (x) {
   if (x.status === 401) { me = null; signIn('Your session ended. Sign in again.'); return; }

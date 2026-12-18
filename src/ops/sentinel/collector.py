@@ -266,6 +266,15 @@ def run_netdev(con,now):
         row['interval']=d['interval'];rows.append(row)
     out=dict(schema=1,sampled=now,devices=rows,error=cfg.get('error'))
     p.atomic(ROOT/'network-devices.json',json.dumps(out,allow_nan=False),0o644)
+    # HX NETWORK MAP 1.0: switches and routers that answered are also read for the network map, every 15 minutes.
+    try:
+        topo=hxnetdev.load_topology();ids={d['id'] for d in cfg['devices']};topo={k:v for k,v in topo.items() if k in ids and isinstance(v,dict)}
+        tdue=[d for d in cfg['devices'] if (state.get(d['id']) or {}).get('up') and hxnetdev.topology_due(d,topo.get(d['id']),now)][:16]
+        if tdue:
+            with cf.ThreadPoolExecutor(max_workers=8) as pool:got=list(pool.map(lambda d:hxnetdev.poll_topology(d,(state.get(d['id']) or {}).get('interfaces')),tdue))
+            topo.update({t['id']:t for t in got})
+        if tdue or len(topo)!=len(hxnetdev.load_topology()):p.atomic(hxnetdev.TOPOLOGY,json.dumps(topo,allow_nan=False))
+    except Exception as e:print('Network map read failed:',type(e).__name__,flush=True)
     return dict(items=[dict(device=d,result=state.get(d['id']),fresh=d['id'] in fresh) for d in cfg['devices']],error=cfg.get('error'))
 
 def record_netdev(con,netdev,add):

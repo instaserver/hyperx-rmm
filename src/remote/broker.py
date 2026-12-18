@@ -20,8 +20,10 @@ import script_library
 import device_tools # HX DEVICE TOOLS 1.0.0: files, services, processes, event logs, registry and tasks without a session
 import endpoint_security # HX ENDPOINT SECURITY 1.0.0: antivirus actions and disk encryption recovery keys
 import certificates # HX SSL AUTOMATION 1.0.0: Certificate Management (issue, renew, install, discover, scan)
+import local_admin # HX LOCAL ADMIN PASSWORDS 1.0.0: local administrator password rotation (LAPS-style)
 # HX REMOTE EXTRAS 1.0.0: opt-in recording, end-user consent
 import session_policy, session_record
+import hxrecshare # HX SESSION RECORDINGS 1.0: keep for audits, share with a client's portal
 # HX REMOTE WINDOWS 2.3.0
 # HX REMOTE WINDOWS 2.2.2
 from identity_session import identity as ops_identity, token as ops_token, read_only as ops_read_only
@@ -38,6 +40,7 @@ def client_denied(view,path,query):
  if sub.startswith('scripts/api/'):ok=sub[len('scripts/api/'):] in CLIENT_SCRIPT_OPS
  elif sub.startswith('tools/api/'):ok=True # HX DEVICE TOOLS 1.0.0: hxrbac.gate checks the device of every request against the role's clients
  elif sub.startswith('security/api/'):ok=True # HX ENDPOINT SECURITY 1.0.0: the gate checks each device; keys/list leaves out the others
+ elif sub.startswith('laps/api/'):ok=True # HX LOCAL ADMIN PASSWORDS 1.0.0: the gate checks each device; list leaves out the others
  else:ok=sub in ('','status','ws','desktop/ws') or ('/' not in sub and sub.rsplit('.',1)[-1] in ('html','js','css'))
  host=query.get('host')
  return not ok or bool(host) and not view.sees(host)
@@ -300,6 +303,16 @@ async def stop(proc):
    except ProcessLookupError:pass
    await asyncio.to_thread(proc.wait)
 
+def recording_rows():
+ """HX SESSION RECORDINGS 1.0: every recording with its device's client and portal share."""
+ rows=session_record.listing();shares={e['id']:e for e in hxrecshare.entries()}
+ try:m=hxclients.mapping();names=hxclients.names()
+ except Exception:m,names={},{}
+ now=time.time()
+ for x in rows:
+  c=hxclients.client_of(x.get('host',''),m);x['client']=c;x['client_name']=names.get(c,'')
+  e=shares.get(x['id']);x['shared']=e if e and (e.get('expires') or 0)>now else None
+ return rows
 class Broker:
  def __init__(self):self.sessions={};self.desktops=set();self.active=0;self.fail_until=0;self.login_lock=asyncio.Lock()
  def session(self,r):
@@ -614,7 +627,7 @@ class Broker:
  async def session_settings(self,r):
   return web.json_response(await asyncio.to_thread(session_policy.summary))
  async def recordings(self,r):
-  self.admin_only(r);return web.json_response({'recordings':await asyncio.to_thread(session_record.listing)})
+  self.admin_only(r);return web.json_response({'recordings':await asyncio.to_thread(recording_rows)})
  async def recording(self,r):
   self.admin_only(r);sid=r.match_info.get('sid','');p=session_record.path(sid);meta=session_record.info(sid)
   if not p or not meta:raise web.HTTPNotFound(text='Recording not found (it may have been deleted by the retention setting)')
@@ -624,21 +637,53 @@ class Broker:
  async def recording_meta(self,r):
   self.admin_only(r);meta=session_record.info(r.match_info.get('sid',''))
   if not meta:raise web.HTTPNotFound(text='Recording not found (it may have been deleted by the retention setting)')
-  return web.json_response(meta)
+  meta['shared']=hxrecshare.get(meta['id']);return web.json_response(meta)
  async def recording_delete(self,r):
   self.admin_only(r);sid=r.match_info.get('sid','')
+  if session_record.kept(sid) is not None:return web.json_response({'error':'This recording is kept for an audit. Release it first.'},status=409)
   if not await asyncio.to_thread(session_record.delete,sid):raise web.HTTPNotFound(text='Recording not found or still being recorded')
+  await asyncio.to_thread(hxrecshare.unshare,sid)
   return web.json_response({'deleted':sid})
+ # HX SESSION RECORDINGS 1.0: keep a recording for an audit (retention skips it), share it with the device's client
+ async def recording_body(self,r):
+  self.admin_only(r);sid=r.match_info.get('sid','');meta=session_record.info(sid)
+  if not meta:raise web.HTTPNotFound(text='Recording not found (it may have been deleted by the retention setting)')
+  try:d=await r.json()
+  except Exception:d=None
+  if not isinstance(d,dict):return None,meta,None
+  return d,meta,(ops_identity(r.headers) or {}).get('user','')
+ async def recording_keep(self,r):
+  d,meta,actor=await self.recording_body(r)
+  if d is None or type(d.get('keep')) is not bool:return web.json_response({'error':'Send {"keep": true} or {"keep": false}'},status=400)
+  if d['keep']:
+   reason=d.get('reason','')
+   if not isinstance(reason,str) or len(reason)>300:return web.json_response({'error':'Keep the reason under 300 characters'},status=400)
+   k=await asyncio.to_thread(session_record.keep,meta['id'],actor,reason)
+  else:k=None;await asyncio.to_thread(session_record.release,meta['id'])
+  return web.json_response({'id':meta['id'],'kept':k})
+ async def recording_share(self,r):
+  d,meta,actor=await self.recording_body(r)
+  if d is None:return web.json_response({'error':'Send a JSON object'},status=400)
+  if d.get('share') is False:
+   await asyncio.to_thread(hxrecshare.unshare,meta['id']);return web.json_response({'id':meta['id'],'shared':None})
+  client=hxclients.client_of(meta.get('host',''))
+  try:
+   e=await asyncio.to_thread(hxrecshare.share,meta,session_record.path(meta['id']),client,hxclients.names().get(client,''),actor,d.get('days',hxrecshare.DEFAULT_DAYS),d.get('note',''))
+  except hxrecshare.Error as x:return web.json_response({'error':str(x)},status=400)
+  except OSError as x:LOG.error('Recording share failed id=%s: %s',meta['id'],x);return web.json_response({'error':'The server could not copy the recording for the portal (disk full?)'},status=507)
+  return web.json_response({'id':meta['id'],'shared':e})
  async def retention(self,app):
   async def loop():
    while True:
     try:
      gone=await asyncio.to_thread(session_record.prune,session_policy.safe())
      if gone:LOG.info('Recording retention deleted %s recording(s)',len(gone));hxaudit.record('remote','recording.retention','system','','','ok',{'deleted':len(gone)})
+     ended=await asyncio.to_thread(hxrecshare.prune,lambda sid:session_record.path(sid) is not None)
+     if ended:LOG.info('Ended %s recording share(s) (expired or deleted)',len(ended))
     except Exception as e:LOG.error('Recording retention failed: %s',e)
     await asyncio.sleep(3600)
   self.retention_task=asyncio.create_task(loop())
  def app(self):
-  a=web.Application(middlewares=[self.guard],client_max_size=4096);a.router.add_get(PREFIX,self.asset);a.router.add_get(PREFIX+'status',self.status);a.router.add_get(PREFIX+'ws',self.ws);a.router.add_get(PREFIX+'desktop/ws',self.desktop_ws);a.router.add_get(PREFIX+'audit/sessions',self.audit_sessions);a.router.add_get(PREFIX+'sessions/policy',self.session_settings);a.router.add_get(PREFIX+'recordings',self.recordings);a.router.add_get(PREFIX+'recordings/{sid}/meta',self.recording_meta);a.router.add_get(PREFIX+'recordings/{sid}',self.recording);a.router.add_post(PREFIX+'recordings/{sid}/delete',self.recording_delete);a.on_startup.append(self.retention);lib=script_library.routes(a,PREFIX,self,globals());device_tools.routes(a,PREFIX,self,globals(),lib);endpoint_security.routes(a,PREFIX,self,globals(),lib);certificates.routes(a,PREFIX,self,globals(),lib);a.router.add_get(PREFIX+'{name}',self.asset);return a
+  a=web.Application(middlewares=[self.guard],client_max_size=4096);a.router.add_get(PREFIX,self.asset);a.router.add_get(PREFIX+'status',self.status);a.router.add_get(PREFIX+'ws',self.ws);a.router.add_get(PREFIX+'desktop/ws',self.desktop_ws);a.router.add_get(PREFIX+'audit/sessions',self.audit_sessions);a.router.add_get(PREFIX+'sessions/policy',self.session_settings);a.router.add_get(PREFIX+'recordings',self.recordings);a.router.add_get(PREFIX+'recordings/{sid}/meta',self.recording_meta);a.router.add_get(PREFIX+'recordings/{sid}',self.recording);a.router.add_post(PREFIX+'recordings/{sid}/delete',self.recording_delete);a.router.add_post(PREFIX+'recordings/{sid}/keep',self.recording_keep);a.router.add_post(PREFIX+'recordings/{sid}/share',self.recording_share);a.on_startup.append(self.retention);lib=script_library.routes(a,PREFIX,self,globals());device_tools.routes(a,PREFIX,self,globals(),lib);endpoint_security.routes(a,PREFIX,self,globals(),lib);certificates.routes(a,PREFIX,self,globals(),lib);local_admin.routes(a,PREFIX,self,globals(),lib);a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':
  logging.basicConfig(level=logging.INFO,format='%(message)s');web.run_app(Broker().app(),host=BIND,port=PORT,access_log=None)

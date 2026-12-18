@@ -88,7 +88,7 @@ def verify_proxy(enabled):
     expected=json.loads((ROOT/'current/release.json').read_text())
     observed=json.loads(proxy_probe('/agents/stable/release.json'))
     if observed!=expected:raise ValueError('Proxy did not return current release metadata')
-    for path in ('/deploy/debian','/deploy/debain','/deploy/ubuntu','/deploy/windows','/deploy/macos'):
+    for path in ('/deploy/linux','/deploy/debian','/deploy/debain','/deploy/ubuntu','/deploy/windows','/deploy/macos'):
         if proxy_probe(path,head=True)!=(b'200' if enabled else b'403'):raise ValueError('Unexpected proxy status for '+path)
         if proxy_probe(path,edge=True,head=True)!=b'403':raise ValueError('Cloudflare header guard failed for '+path)
     if proxy_probe('/agents/stable/release.json',edge=True,head=True)!=b'403':raise ValueError('Cloudflare update path guard failed')

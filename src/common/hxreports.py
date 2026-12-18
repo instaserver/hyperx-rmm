@@ -2,10 +2,13 @@
 """HyperX RMM scheduled reports: weekly or monthly PDF and CSV reports, e-mailed through the notification settings.
 
 Reports
+  health           Health summary: a health score, availability, alerts raised in the period and open now, and the
+                   devices that need attention (HX CLIENT REPORTS 1.0)
   patch            Patch compliance: pending updates and restarts per device (agent patch scans)
   vulnerabilities  Open, overdue and accepted findings, and the mean time to fix (Vulnerability Intelligence)
   inventory        Operating system and hardware per device, and how much software each one reports
   backups          VM and container backups (Proxmox Backup Server), failed backup tasks, and the server's own backup
+  tickets          Tickets opened, resolved and open, SLA results, time to resolve and time worked (Tickets, hxpsa)
   posture          Security posture per device: antivirus, firewall, encryption, Secure Boot, administrators, updates
   uptime           Device availability (share of minutes with an agent heartbeat) and uptime probe availability
   lifecycle        Warranties and software licenses: expired, ending soon, seats in use (src/common/hxlifecycle.py)
@@ -14,7 +17,10 @@ Reports
                    client field values (HX CUSTOM FIELDS 1.1)
 
 Each schedule picks reports, PDF and/or CSV, weekly (a weekday) or monthly (a day 1-28) at a time, optionally one
-device group (use a group per site), and up to 20 recipients (none: the E-mail channel's own recipients). A weekly
+device group (use a group per site) or one client, and up to 20 recipients (none: the E-mail channel's own recipients).
+A client report schedule ("each client") sends every client with devices its own report, to that client's report
+contacts and the schedule's recipients. Report branding (company name, logo, accent colour, cover note and footer)
+gives every PDF a cover page in your own name (HX CLIENT REPORTS 1.0). A weekly
 report covers the seven days before it is sent; a monthly report covers the previous calendar month. Figures that
 describe the current state (pending updates, open findings) are as of the moment the report is made.
 
@@ -29,7 +35,7 @@ Command line (run as root on the server):
     hxreports.py run                       send the reports that are due (the timer does this)
     hxreports.py list                      schedules with their next send time
     hxreports.py send ID                   send one schedule now
-    hxreports.py build KIND[,KIND] pdf|csv FILE [--group G] [--monthly]   write a report to a file
+    hxreports.py build KIND[,KIND] pdf|csv FILE [--group G | --client ID] [--monthly]   write a report to a file
 """
 from contextlib import contextmanager
 import calendar, csv, datetime, io, json, os, pathlib, re, sqlite3, sys, time, zipfile
@@ -38,12 +44,17 @@ import hxshared
 DB = pathlib.Path(os.environ.get('HX_REPORTS_DB', '/var/lib/hyperx-rmm/reports/reports.sqlite3'))
 OPS = pathlib.Path(os.environ.get('HX_REPORTS_OPS', '/var/lib/hyperx-rmm/ops'))
 VULN_DB = pathlib.Path(os.environ.get('HX_REPORTS_VULN_DB', '/var/lib/hyperx-rmm/vuln/vuln.db'))
+# Sentinel's incident history (root only): the timer counts the alerts of the whole period from it; the dashboard falls
+# back to the most recent events in sentinel.json.
+SENTINEL_DB = pathlib.Path(os.environ.get('HX_REPORTS_SENTINEL_DB', '/var/lib/hyperx-rmm/sentinel-state/history.sqlite3'))
 
 KINDS = {
+    'health': 'Health summary',
     'patch': 'Patch compliance',
     'vulnerabilities': 'Vulnerabilities',
     'inventory': 'Hardware & software inventory',
     'backups': 'Backups',
+    'tickets': 'Tickets',
     'posture': 'Security posture',
     'uptime': 'Uptime',
     'lifecycle': 'Warranties & licenses',
@@ -61,6 +72,11 @@ ATTEMPTS = 3                   # ... up to three times, then the schedule waits 
 HHMM = re.compile(r'([01]\d|2[0-3]):([0-5]\d)\Z')
 EMAIL = re.compile(r'[^@\s<>,;"]{1,64}@[A-Za-z0-9.-]{1,253}\Z')
 DAY = 86400
+EACH_CLIENT = 'each_client'    # a schedule that sends every client its own report (HX CLIENT REPORTS 1.0)
+MAX_CONTACTS = 10              # report contacts per client; with a client schedule's own recipients at most 20
+MAX_LOGO = 300 * 1024          # the logo is a JPEG the browser makes from the uploaded picture
+CLIENT_KINDS = ['health', 'patch', 'backups', 'tickets']   # the suggested client report
+COLOR = re.compile(r'#[0-9a-fA-F]{6}\Z')
 
 
 class Error(ValueError):
@@ -84,6 +100,9 @@ CREATE TABLE IF NOT EXISTS schedules(id INTEGER PRIMARY KEY, name TEXT NOT NULL 
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, schedule_id INTEGER, name TEXT, ts REAL NOT NULL, ok INTEGER,
   message TEXT, trigger TEXT, period TEXT);
 CREATE TABLE IF NOT EXISTS changes(id INTEGER PRIMARY KEY, ts REAL NOT NULL, actor TEXT NOT NULL, summary TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS branding(id INTEGER PRIMARY KEY CHECK(id = 1), company TEXT NOT NULL DEFAULT '', accent TEXT NOT NULL DEFAULT '',
+  footer TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', logo BLOB, updated REAL, actor TEXT);
+CREATE TABLE IF NOT EXISTS client_contacts(client INTEGER PRIMARY KEY, recipients TEXT NOT NULL, updated REAL, actor TEXT);
 '''
 
 
@@ -102,11 +121,15 @@ def db(write=False):
     c.row_factory = sqlite3.Row
     try:
         c.executescript(SCHEMA)
-        if 'client_id' not in {r[1] for r in c.execute('PRAGMA table_info(schedules)')}:   # HX CLIENTS 1.0
-            try:
-                c.execute('ALTER TABLE schedules ADD COLUMN client_id INTEGER')
-            except sqlite3.OperationalError:
-                pass   # a reader without write access: schedules from before clients cover a group or every device
+        have = {r[1] for r in c.execute('PRAGMA table_info(schedules)')}
+        for col, decl in (('client_id', 'INTEGER'),                              # HX CLIENTS 1.0
+                          ('per_client', 'INTEGER NOT NULL DEFAULT 0'),          # HX CLIENT REPORTS 1.0
+                          ('retry_clients', 'TEXT')):
+            if col not in have:
+                try:
+                    c.execute('ALTER TABLE schedules ADD COLUMN %s %s' % (col, decl))
+                except sqlite3.OperationalError:
+                    pass   # a reader without write access: _row fills in the default
         if write:
             c.execute('BEGIN IMMEDIATE')
             try:
@@ -133,7 +156,32 @@ def _row(r):
     d['enabled'] = bool(d['enabled'])
     d['last_ok'] = None if d['last_ok'] is None else bool(d['last_ok'])
     d['send_now'] = bool(d['send_now'])
+    d['per_client'] = bool(d.get('per_client'))
+    d['retry_clients'] = json.loads(d['retry_clients']) if d.get('retry_clients') else None
     return d
+
+
+def branding(c=None, logo=False):
+    """The report branding: company, accent, footer, note, has_logo (and logo, the JPEG bytes, when asked)."""
+    if c is None:
+        with db() as c:
+            return branding(c, logo)
+    r = c.execute('SELECT * FROM branding WHERE id=1').fetchone()
+    out = {'company': '', 'accent': '', 'footer': '', 'note': '', 'has_logo': False, 'updated': None, 'actor': None}
+    if r:
+        out.update({k: r[k] for k in ('company', 'accent', 'footer', 'note', 'updated', 'actor')})
+        out['has_logo'] = bool(r['logo'])
+        if logo:
+            out['logo'] = bytes(r['logo']) if r['logo'] else None
+    return out
+
+
+def contacts(c=None):
+    """{client id: [addresses]}: who receives each client's report."""
+    if c is None:
+        with db() as c:
+            return contacts(c)
+    return {r['client']: json.loads(r['recipients']) for r in c.execute('SELECT client, recipients FROM client_contacts')}
 
 
 def schedules():
@@ -159,7 +207,11 @@ def snapshot():
         clients = [{'id': c['id'], 'name': c['name'], 'count': c['devices']} for c in hxclients.snapshot()['clients']]
     except Exception:
         pass
+    with db() as c:   # HX CLIENT REPORTS 1.0
+        brand, who = branding(c), contacts(c)
     return {'schema': 1, 'schedules': rows, 'runs': runs, 'changes': changes, 'groups': groups, 'clients': clients if len(clients) > 1 else [],
+            'client_list': [dict(cl, contacts=who.get(cl['id'], [])) for cl in clients], 'branding': brand,
+            'client_kinds': CLIENT_KINDS, 'max_contacts': MAX_CONTACTS,
             'kinds': [{'key': k, 'title': v} for k, v in KINDS.items()], 'weekdays': list(WEEKDAYS)}
 
 
@@ -208,20 +260,59 @@ def clean(d):
     need(type(monthday) is int and 1 <= monthday <= 28, 'Choose a day of the month from 1 to 28')
     at = d.get('at', '07:00')
     need(isinstance(at, str) and HHMM.match(at), 'The time must look like 07:00')
-    to = d.get('recipients', [])
-    if isinstance(to, str):
-        to = [t for t in re.split(r'[\s,;]+', to) if t]
-    need(isinstance(to, list) and len(to) <= MAX_RECIPIENTS and all(isinstance(t, str) and EMAIL.match(t) for t in to),
-         f'Enter up to {MAX_RECIPIENTS} e-mail addresses, or none to use the E-mail channel\'s recipients')
+    to = addresses(d.get('recipients', []), MAX_RECIPIENTS,
+                   f'Enter up to {MAX_RECIPIENTS} e-mail addresses, or none to use the E-mail channel\'s recipients')
     g = d.get('group')
-    cid = None
-    if isinstance(g, str) and g.startswith('client:'):   # HX CLIENTS 1.0: one client's devices
+    cid, each = None, g == EACH_CLIENT
+    if each:   # HX CLIENT REPORTS 1.0: every client gets its own report
+        gid = gname = None
+        need(len(to) <= MAX_RECIPIENTS - MAX_CONTACTS, f'A client report schedule has up to {MAX_RECIPIENTS - MAX_CONTACTS} recipients of its own '
+             f'(each client adds up to {MAX_CONTACTS} report contacts)')
+    elif isinstance(g, str) and g.startswith('client:'):   # HX CLIENTS 1.0: one client's devices
         cid, gname = _client(g); gid = None
     else:
         gid, gname = _group(g)
     return dict(name=name, kinds=json.dumps(kinds), formats=json.dumps(formats), frequency=freq, weekday=weekday,
-                monthday=monthday, at=at, group_id=gid, group_name=gname, client_id=cid, recipients=json.dumps(list(dict.fromkeys(to))),
-                enabled=1 if d.get('enabled', True) is not False else 0)
+                monthday=monthday, at=at, group_id=gid, group_name=gname, client_id=cid, per_client=int(each),
+                recipients=json.dumps(to), enabled=1 if d.get('enabled', True) is not False else 0)
+
+
+def addresses(to, limit, message):
+    """A list of e-mail addresses from a list or a comma, semicolon or space separated string, without repeats."""
+    if isinstance(to, str):
+        to = [t for t in re.split(r'[\s,;]+', to) if t]
+    need(isinstance(to, list) and len(to) <= limit and all(isinstance(t, str) and EMAIL.match(t) for t in to), message)
+    return list(dict.fromkeys(to))
+
+
+def _text(d, key, limit, what):
+    v = d.get(key, '')
+    need(isinstance(v, str), f'{what} must be text')
+    v = ' '.join(v.split())
+    need(len(v) <= limit and v.isprintable(), f'{what} is too long (up to {limit} characters) or has unprintable characters')
+    return v
+
+
+def clean_branding(d, old_logo=None):
+    """Validate report branding from the browser. logo: 'keep', None (remove) or a data:image/jpeg;base64 URL."""
+    import base64, hxpdf
+    need(isinstance(d, dict), 'Expected branding')
+    accent = d.get('accent') or ''
+    need(accent == '' or (isinstance(accent, str) and COLOR.match(accent)), 'The accent colour must look like #0A5273')
+    logo = d.get('logo', 'keep')
+    if logo == 'keep':
+        logo = old_logo
+    elif logo is not None:
+        need(isinstance(logo, str) and logo.startswith('data:image/jpeg;base64,'), 'The logo could not be read; choose a PNG or JPEG picture')
+        try:
+            logo = base64.b64decode(logo.split(',', 1)[1], validate=True)
+        except ValueError:
+            raise Error('The logo could not be read; choose a PNG or JPEG picture')
+        need(len(logo) <= MAX_LOGO, 'The logo is too large; choose a smaller picture')
+        info = hxpdf.jpeg_info(logo)
+        need(info and info[0] <= 2000 and info[1] <= 2000, 'The logo could not be read; choose a PNG or JPEG picture')
+    return dict(company=_text(d, 'company', 80, 'The company name'), accent=accent.lower(), footer=_text(d, 'footer', 160, 'The footer'),
+                note=_text(d, 'note', 400, 'The cover note'), logo=logo)
 
 
 def apply(action, d, actor):
@@ -243,10 +334,27 @@ def apply(action, d, actor):
                 need(type(sid) is int and c.execute('SELECT 1 FROM schedules WHERE id=?', (sid,)).fetchone(), 'Unknown schedule')
                 need(not c.execute('SELECT 1 FROM schedules WHERE name=? AND id<>?', (cols['name'], sid)).fetchone(), 'A schedule with that name exists')
                 # The timer works out the next send time again from the new settings.
-                c.execute('UPDATE schedules SET %s, updated=?, actor=?, next_run=NULL, attempts=0 WHERE id=?' % ', '.join(k + '=?' for k in cols),
+                c.execute('UPDATE schedules SET %s, updated=?, actor=?, next_run=NULL, attempts=0, retry_clients=NULL WHERE id=?' % ', '.join(k + '=?' for k in cols),
                           (*cols.values(), now, actor, sid))
                 _log(c, actor, f'Changed report schedule "{cols["name"]}"')
             return {'ok': True, 'id': sid}
+        if action == 'branding_save':   # HX CLIENT REPORTS 1.0
+            old = c.execute('SELECT logo FROM branding WHERE id=1').fetchone()
+            b = clean_branding(d.get('branding'), old['logo'] if old else None)
+            c.execute('INSERT OR REPLACE INTO branding(id, company, accent, footer, note, logo, updated, actor) VALUES(1,?,?,?,?,?,?,?)',
+                      (b['company'], b['accent'], b['footer'], b['note'], b['logo'], now, actor))
+            _log(c, actor, 'Changed the report branding' + (' (logo removed)' if old and old['logo'] and not b['logo'] else ''))
+            return {'ok': True}
+        if action == 'contacts_save':
+            cid, cname = _client(d.get('client'))
+            need(cid is not None, 'Unknown client')
+            to = addresses(d.get('recipients', []), MAX_CONTACTS, f'Enter up to {MAX_CONTACTS} e-mail addresses for this client')
+            if to:
+                c.execute('INSERT OR REPLACE INTO client_contacts(client, recipients, updated, actor) VALUES(?,?,?,?)', (cid, json.dumps(to), now, actor))
+            else:
+                c.execute('DELETE FROM client_contacts WHERE client=?', (cid,))
+            _log(c, actor, f'Changed the report contacts of client "{cname}"')
+            return {'ok': True}
         sid = d.get('id')
         need(type(sid) is int, 'Unknown schedule')
         r = c.execute('SELECT name, enabled FROM schedules WHERE id=?', (sid,)).fetchone()
@@ -256,7 +364,7 @@ def apply(action, d, actor):
             _log(c, actor, f'Deleted report schedule "{r["name"]}"')
         elif action == 'enable':
             on = d.get('enabled') is True
-            c.execute('UPDATE schedules SET enabled=?, next_run=NULL, attempts=0, updated=?, actor=? WHERE id=?', (int(on), now, actor, sid))
+            c.execute('UPDATE schedules SET enabled=?, next_run=NULL, attempts=0, retry_clients=NULL, updated=?, actor=? WHERE id=?', (int(on), now, actor, sid))
             _log(c, actor, ('Resumed' if on else 'Paused') + f' report schedule "{r["name"]}"')
         elif action == 'send_now':
             c.execute('UPDATE schedules SET send_now=? WHERE id=?', (actor[:200] or 'dashboard', sid))
@@ -726,7 +834,217 @@ def fields_report(scope, start, end, tz, now):
     return s
 
 
-BUILDERS = {'patch': patch_report, 'vulnerabilities': vulnerabilities_report, 'inventory': inventory_report,
+# ---------------------------------------------------------------------------------------------- HX CLIENT REPORTS 1.0
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def alerts_opened(start, end):
+    """([(ts, subject, level, message)] of the alerts opened in [start, end), note). Sentinel's own history is root
+    only: the dashboard counts from the 100 most recent events in sentinel.json instead, and says so."""
+    try:
+        con = sqlite3.connect('file:%s?mode=ro' % SENTINEL_DB, uri=True, timeout=5)
+        try:
+            rows = con.execute("SELECT ts, subject, level, message FROM events WHERE ts>=? AND ts<? AND message LIKE 'Opened:%' "
+                               "ORDER BY ts", (start, end)).fetchall()
+        finally:
+            con.close()
+        return [tuple(r) for r in rows], ''
+    except sqlite3.Error:
+        ev = (_read('sentinel.json') or {}).get('events') or []
+        rows = [(e['ts'], e.get('subject'), e.get('level'), e.get('message')) for e in ev
+                if isinstance(e, dict) and _num(e.get('ts')) and start <= e['ts'] < end and str(e.get('message', '')).startswith('Opened:')]
+        return sorted(rows), 'Alerts are counted from the 100 most recent monitoring events.'
+
+
+def _grade(score):
+    return None if score is None else 'healthy' if score >= 90 else 'warning' if score >= 75 else 'critical'
+
+
+def health_report(scope, start, end, tz, now):
+    """A summary for a client or a manager: one health score, the state of each area and the devices that need
+    attention. The score is the average of the areas that apply: availability, patch compliance, backup coverage and
+    security posture (each 0-100)."""
+    s = _section('health')
+    sentinel = _read('sentinel.json') or {}
+    fleet = _read('agent-fleet.json') or {}
+    comp = _read('compliance.json') or {}
+    posture = _read('posture.json') or {}
+    vulns = _read('vulnerabilities.json') or {}
+    hosts = {h['name']: h for h in sentinel.get('hosts') or [] if isinstance(h, dict) and isinstance(h.get('name'), str)}
+    agents = {a['name']: a for a in fleet.get('agents') or [] if isinstance(a, dict) and isinstance(a.get('name'), str) and a.get('enrolled')}
+    names = sorted(n for n in set(hosts) | set(agents) if scope.has(n))
+    status = {n: (hosts.get(n) or {}).get('status') or (agents.get(n) or {}).get('status') or 'unknown' for n in names}
+    online = sum(v == 'online' for v in status.values())
+    dev = {n: [] for n in names}
+
+    avail = availability(start, end, set(names))
+    measured = [avail[n][0] for n in names if n in avail]
+    a_score = round(sum(measured) / len(measured), 2) if measured else None
+
+    patch = [r for r in comp.get('updates') or [] if isinstance(r, dict) and scope.has(r.get('name'))]
+    good = sum(r.get('level') == 'healthy' for r in patch)
+    p_score = round(100.0 * good / len(patch)) if patch else None
+    for r in patch:
+        if r.get('name') in dev:
+            if (r.get('pending') or 0) > 0:
+                dev[r['name']].append(f"{r['pending']} update{'s' if r['pending'] != 1 else ''} pending")
+            if r.get('reboot'):
+                dev[r['name']].append('Restart required')
+
+    b = comp.get('backups') if isinstance(comp.get('backups'), dict) else {}
+    brows = [r for r in b.get('rows') or [] if isinstance(r, dict) and scope.has(r.get('name')) and r.get('level') != 'disabled']
+    current = sum(r.get('level') == 'healthy' for r in brows)
+    b_score = round(100.0 * current / len(brows)) if brows else None
+    for r in brows:
+        if r.get('level') in ('warning', 'critical') and r.get('name') in dev:
+            dev[r['name']].append('Backup: ' + str(r.get('status') or r['level']))
+
+    prows = [h for h in posture.get('hosts') or [] if isinstance(h, dict) and scope.has(h.get('name')) and h.get('state') == 'current']
+    crit = sum(h.get('level') == 'critical' for h in prows)
+    s_score = round(100.0 * (len(prows) - crit) / len(prows)) if prows else None
+    for h in prows:
+        if h.get('level') in ('warning', 'critical') and h.get('name') in dev:
+            dev[h['name']].append('Security posture ' + h['level'])
+
+    open_v, overdue = {'critical': 0, 'high': 0}, 0
+    if vulns.get('enabled') is True:
+        for c in vulns.get('cves') or []:
+            for h in c.get('hosts') or []:
+                if not scope.has(h.get('host')) or h.get('accepted'):
+                    continue
+                if c.get('level') in open_v:
+                    open_v[c['level']] += 1
+                if h.get('overdue'):
+                    overdue += 1
+                    if h.get('host') in dev:
+                        dev[h['host']].append('Overdue fix: ' + str(c.get('cve')))
+
+    events, note = alerts_opened(start, end)
+    events = [e for e in events if scope.names is None or scope.has(e[1])]
+    raised = {}
+    for e in events:
+        raised[e[1]] = raised.get(e[1], 0) + 1
+    for n, k in raised.items():
+        if n in dev:
+            dev[n].append(f"{k} alert{'s' if k != 1 else ''} in the period")
+    live = [i for i in sentinel.get('incidents') or [] if isinstance(i, dict) and (scope.names is None or scope.has(i.get('subject')))]
+    for n in names:
+        if status[n] != 'online':
+            dev[n].insert(0, 'Offline now' if status[n] == 'offline' else 'Status ' + str(status[n]))
+
+    parts = [x for x in (a_score, p_score, b_score, s_score) if x is not None]
+    score = round(sum(parts) / len(parts)) if parts else None
+    s['score'] = score
+    s['tiles'] = [('Health score', '-' if score is None else f'{score}/100', _grade(score)),
+                  ('Devices', str(len(names))), ('Online now', str(online), 'healthy' if names and online == len(names) else 'warning' if names else None),
+                  ('Availability', '-' if a_score is None else f'{a_score:.2f}%', _grade(a_score)),
+                  ('Alerts in period', str(len(events)), 'warning' if events else 'healthy'),
+                  ('Open alerts now', str(len(live)), 'critical' if any(i.get('level') == 'critical' for i in live) else 'warning' if live else None)]
+    area = lambda label, value, sc, text: [label, value, _grade(sc) or 'unknown', text]
+    s['tables'].append(_table('Areas', ['Area', 'Result', 'Status', 'What it means'], [
+        area('Availability', '-' if a_score is None else f'{a_score:.2f}% average', a_score,
+             'Share of minutes each device was reachable in the period.' if measured else 'No heartbeat history yet.'),
+        area('Patching', f'{good} of {len(patch)} devices up to date' if patch else '-', p_score,
+             'Devices with no pending updates in their last patch scan.' if patch else 'No patch scans yet.'),
+        area('Backups', f'{current} of {len(brows)} current' if brows else '-', b_score,
+             'VMs and containers with a recent backup.' if brows else 'No backups to report (needs Proxmox Backup Server).'),
+        area('Security posture', f'{len(prows) - crit} of {len(prows)} without critical findings' if prows else '-', s_score,
+             'Antivirus, firewall, encryption and the other posture checks.' if prows else 'No posture reports yet.'),
+        ['Vulnerabilities', f"{open_v['critical']} critical, {open_v['high']} high open" if vulns.get('enabled') is True else '-',
+         'critical' if overdue or open_v['critical'] else 'warning' if open_v['high'] else 'healthy' if vulns.get('enabled') is True else 'unknown',
+         f'{overdue} fix{"es" if overdue != 1 else ""} past the due date.' if vulns.get('enabled') is True else 'Vulnerability Intelligence is off.'],
+        ['Alerts', f'{len(events)} raised, {len(live)} open now', 'critical' if any(i.get('level') == 'critical' for i in live) else 'warning' if live else 'healthy',
+         'Monitoring alerts opened in the period, and those still open.']], [1.3, 2.2, 0.9, 4.2], levels=2))
+    if score is not None:
+        s['notes'].append('The health score is the average of availability, patch compliance, backup coverage and security posture, '
+                          'counting only the areas with data. 90 or more is good, 75 to 89 needs a look, below 75 needs attention.')
+    if note:
+        s['notes'].append(note)
+    need_rows = sorted(((n, v) for n, v in dev.items() if v), key=lambda x: (-len(x[1]), x[0]))
+    s['tables'].append(_table('Devices that need attention', ['Device', 'Status now', 'Availability', 'What needs attention'],
+                              [[n, status[n], '-' if n not in avail else f'{avail[n][0]:.2f}%', '; '.join(dict.fromkeys(v))] for n, v in need_rows],
+                              [1.3, 0.9, 0.9, 6], empty='Every device is in good shape.'))
+    s['tables'].append(_table('Alerts in the period', ['Opened', 'Device or service', 'Level', 'Alert'],
+                              [[_date(e[0], tz, True), e[1], e[2], str(e[3] or '')[len('Opened: '):] if str(e[3] or '').startswith('Opened: ') else e[3]]
+                               for e in reversed(events)], [1.2, 1.6, 0.8, 5.5], levels=2, empty='No alerts were raised in this period.'))
+    s['csv'] = (['device', 'status_now', 'availability_percent', 'needs_attention'],
+                [[n, status[n], avail[n][0] if n in avail else '', '; '.join(dict.fromkeys(dev[n]))] for n in names])
+    return s
+
+
+SLA_TEXT = {'met': 'Met', 'breached': 'Breached', 'running': 'Running', 'at_risk': 'At risk', 'paused': 'Paused'}
+
+
+def tickets_report(scope, start, end, tz, now):
+    """Tickets (HX PSA 1.0) for the scope: a client's tickets, the tickets about a group's devices, or every ticket.
+    Opened and resolved in the period, open now, SLA results and the time worked in the period."""
+    import hxpsa
+    s = _section('tickets')
+    con = None
+    try:
+        con = sqlite3.connect('file:%s?mode=ro' % hxpsa.DB, uri=True, timeout=5)
+        con.row_factory = sqlite3.Row
+        con.execute('SELECT 1 FROM tickets LIMIT 1')
+    except sqlite3.Error:
+        if con is not None:
+            con.close()
+        s['notes'].append('No tickets yet. Tickets are opened under Tickets, from alerts or by clients in the client portal.')
+        s['tiles'] = [('Opened', '0'), ('Resolved', '0'), ('Open now', '0')]
+        s['csv'] = (['ticket'], [])
+        return s
+    try:
+        by_plan = {r['id']: hxpsa._plan_row(r) for r in con.execute('SELECT * FROM plans')}
+        rows = [dict(r) for r in con.execute("SELECT * FROM tickets WHERE created < ? AND (status NOT IN ('resolved', 'closed') OR coalesce(resolved, updated) >= ?) "
+                                             "ORDER BY created", (end, start))]
+        if scope.client_id is not None:
+            rows = [t for t in rows if t['client'] == scope.client_id]
+        elif scope.names is not None:
+            rows = [t for t in rows if t['device'] and scope.has(t['device'])]
+        for t in rows:
+            p = by_plan.get(t['plan']) or by_plan.get(hxpsa.STANDARD)
+            ev = [dict(r) for r in con.execute('SELECT at, actor, what, status FROM events WHERE ticket=? ORDER BY at, id', (t['id'],))]
+            t['sla'] = hxpsa.sla(t, p, ev, now) if p else {'response': {'state': 'running'}, 'resolve': {'state': 'running'}}
+        ids = {t['id'] for t in rows}
+        a, b = _local(start, tz).strftime('%Y-%m-%d'), _local(end - 1, tz).strftime('%Y-%m-%d')
+        work = [dict(r) for r in con.execute('SELECT ticket, minutes, billable FROM entries WHERE minutes > 0 AND work_date BETWEEN ? AND ?', (a, b))]
+    finally:
+        con.close()
+    if scope.client_id is not None or scope.names is not None:
+        work = [w for w in work if w['ticket'] in ids]
+    done = lambda t: t['status'] in hxpsa.DONE
+    opened = [t for t in rows if start <= t['created'] < end]
+    resolved = [t for t in rows if done(t) and t['resolved'] and start <= t['resolved'] < end]
+    still = [t for t in rows if not done(t)]
+    state = lambda t: 'breached' if 'breached' in (t['sla']['response']['state'], t['sla']['resolve']['state']) else (
+        'at_risk' if 'at_risk' in (t['sla']['response']['state'], t['sla']['resolve']['state']) else t['sla']['resolve']['state'])
+    met = sum(state(t) == 'met' for t in resolved)
+    breached = sum(state(t) == 'breached' for t in opened + [t for t in still if t not in opened])
+    took = [(t['resolved'] - t['created']) / 3600 for t in resolved if t['resolved'] >= t['created']]
+    hours = lambda m: f'{m / 60:.1f} h'
+    s['tiles'] = [('Opened', str(len(opened))), ('Resolved', str(len(resolved)), 'healthy' if resolved else None),
+                  ('Open now', str(len(still)), 'warning' if still else None),
+                  ('Resolved within SLA', _pct(met, len(resolved)), _grade(100.0 * met / len(resolved)) if resolved else None),
+                  ('SLA breached', str(breached), 'critical' if breached else None),
+                  ('Average time to resolve', f'{sum(took) / len(took):.1f} h' if took else '-'),
+                  ('Time worked', hours(sum(w['minutes'] for w in work))),
+                  ('Billable time', hours(sum(w['minutes'] for w in work if w['billable'])))]
+    s['tables'].append(_table('By priority', ['Priority', 'Opened', 'Resolved', 'Open now'],
+                              [[p.capitalize(), sum(t['priority'] == p for t in opened), sum(t['priority'] == p for t in resolved),
+                                sum(t['priority'] == p for t in still)] for p in hxpsa.PRIORITIES], [2, 1, 1, 1]))
+    listed = sorted(rows, key=lambda t: (done(t), -t['created']))
+    s['tables'].append(_table('Tickets', ['#', 'Subject', 'Device', 'Priority', 'Status', 'Opened', 'Resolved', 'SLA'],
+                              [[t['id'], t['subject'], t['device'], t['priority'].capitalize(), t['status'].capitalize(), _date(t['created'], tz, True),
+                                _date(t['resolved'], tz, True) if done(t) else '', SLA_TEXT.get(state(t), state(t))] for t in listed],
+                              [0.5, 3.6, 1.1, 0.8, 0.8, 1.2, 1.2, 0.8], empty='No tickets in this period.'))
+    s['csv'] = (['ticket', 'subject', 'device', 'priority', 'status', 'opened', 'first_response', 'resolved', 'response_sla', 'resolution_sla'],
+                [[t['id'], t['subject'], t['device'], t['priority'], t['status'], _date(t['created'], tz, True), _date(t['first_response'], tz, True),
+                  _date(t['resolved'], tz, True), t['sla']['response']['state'], t['sla']['resolve']['state']] for t in listed])
+    return s
+
+
+BUILDERS = {'health': health_report, 'tickets': tickets_report, 'patch': patch_report, 'vulnerabilities': vulnerabilities_report, 'inventory': inventory_report,
             'backups': backups_report, 'posture': posture_report, 'uptime': uptime_report,
             'lifecycle': lifecycle_report, 'refresh': refresh_report, 'fields': fields_report}
 
@@ -745,14 +1063,35 @@ def build(kinds, group=None, frequency='weekly', now=None, tz=None, scheduled=Fa
 
 # ---------------------------------------------------------------------------------------------- output
 
-def pdf(report):
+def pdf(report, brand=None):
+    """The PDF of a report. With report branding (a company name or a logo) it opens with a cover page in that name."""
     import hxpdf
+    if brand is None:
+        try:
+            brand = branding(logo=True)
+        except sqlite3.Error:
+            brand = {}
+    company, logo = brand.get('company') or '', brand.get('logo')
     period = ('Month: ' if report['frequency'] == 'monthly' and 'to' not in report['period'] else 'Period: ') + report['period']
-    doc = hxpdf.Document(report['title'], subtitle=f"{report['scope']}  ·  {period}  ·  made {_date(report['generated'], report['tz'], True)}")
-    if len(report['sections']) > 1:
-        doc.paragraph('Contents: ' + ', '.join(s['title'] for s in report['sections']), size=10, color=hxpdf.INK)
+    made = _date(report['generated'], report['tz'], True)
+    many = len(report['sections']) > 1
+    if company or logo:   # HX CLIENT REPORTS 1.0
+        who = report['group'] or 'All devices'
+        kind = ('Monthly' if report['frequency'] == 'monthly' else 'Weekly') + ' IT report'
+        doc = hxpdf.Document(f'{who} · {kind}', author=company, brand=hxpdf.hex_color(brand.get('accent')), logo=logo, cover=True,
+                             footer=' · '.join(x for x in (brand.get('footer') or company, who, report['period']) if x))
+        first = next((s for s in report['sections'] if s['kind'] == 'health'), report['sections'][0] if report['sections'] else None)
+        doc.cover(kind, who, [period, 'Covers ' + report['scope'][0].lower() + report['scope'][1:], 'Made ' + made,
+                              'Contents: ' + ', '.join(s['title'] for s in report['sections'])],
+                  figures=(first['tiles'][:6] if first else ()),
+                  note=brand.get('note') or (f'Prepared by {company} from the monitoring of your devices. ' if company else '') +
+                  'Figures that describe the current state, such as pending updates, are as of the moment the report was made.')
+    else:
+        doc = hxpdf.Document(report['title'], subtitle=f"{report['scope']}  ·  {period}  ·  made {made}")
+        if many:
+            doc.paragraph('Contents: ' + ', '.join(s['title'] for s in report['sections']), size=10, color=hxpdf.INK)
     for s in report['sections']:
-        if len(report['sections']) > 1:
+        if many or company or logo:
             doc.heading(s['title'], 16)
         if s['tiles']:
             doc.tiles(s['tiles'])
@@ -774,21 +1113,21 @@ def _csv_bytes(header, rows):
     for r in rows:
         # A cell that starts with = + - @ could run as a formula in a spreadsheet: prefix it with an apostrophe.
         w.writerow(["'" + c if isinstance(c, str) and c[:1] in ('=', '+', '-', '@', '\t', '\r') else ('' if c is None else c) for c in r])
-    return ('﻿' + buf.getvalue()).encode('utf-8')
+    return ('\ufeff' + buf.getvalue()).encode('utf-8')
 
 
 def slug(text):
     return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')[:60] or 'report'
 
 
-def files(report, formats, base=None):
+def files(report, formats, base=None, brand=None):
     """[(file name, MIME type, bytes)] for the formats asked for: one PDF with every section and one CSV per section."""
     day = _local(report['generated'], report['tz']).strftime('%Y-%m-%d')
     base = base or 'hyperx-' + slug(report['title'] if len(report['sections']) == 1 else 'report') + (
         '-' + slug(report['group']) if report['group'] else '')
     out = []
     if 'pdf' in formats:
-        out.append((f'{base}-{day}.pdf', 'application/pdf', pdf(report)))
+        out.append((f'{base}-{day}.pdf', 'application/pdf', pdf(report, brand)))
     if 'csv' in formats:
         for s in report['sections']:
             if s['csv']:
@@ -805,12 +1144,22 @@ def bundle(items, name):
     return name, 'application/zip', buf.getvalue()
 
 
-def summary_text(report):
-    lines = [f"{report['title']}", f"{report['scope']} · {report['period']}", '']
+def summary_text(report, brand=None):
+    """The e-mail text. brand set: a client report, in the company's name and without links into HyperX RMM."""
+    if brand is not None:
+        company = brand.get('company') or 'Your IT team'
+        lines = [f"{company}: IT report for {report['group'] or 'all devices'}", report['period'], '',
+                 'Your report is attached as a PDF. The headline figures:', '']
+    else:
+        lines = [f"{report['title']}", f"{report['scope']} · {report['period']}", '']
     for s in report['sections']:
         lines.append(s['title'])
         lines.append('  ' + ' · '.join(f'{t[0]}: {t[1]}' for t in s['tiles']))
         lines.append('')
+    if brand is not None:
+        if brand.get('footer'):
+            lines.append(brand['footer'])
+        return '\n'.join(lines)
     try:
         import hxsettings
         lines.append('Open HyperX RMM: ' + hxsettings.OPS_URL + '/#reports')
@@ -822,20 +1171,59 @@ def summary_text(report):
 
 # ---------------------------------------------------------------------------------------------- sending
 
-def send(s, now=None, tz=None, scheduled=True, sender=None):
-    """Build and e-mail one schedule. Returns (ok, message)."""
+def _clients_with_devices():
+    import hxclients
+    return [c for c in hxclients.snapshot()['clients'] if c['devices'] > 0]
+
+
+def deliver(s, now=None, tz=None, scheduled=True, sender=None, only=None):
+    """Build and e-mail one schedule. Returns (ok, message, period label, ids of the clients whose report failed).
+    A client report schedule sends each client with devices its own report (only: just these client ids)."""
     import hxnotify
     now = time.time() if now is None else now
+    send_mail = sender or hxnotify.send_mail
+    if not s.get('per_client'):
+        try:
+            report = build(s['kinds'], s.get('group_id'), s['frequency'], now, tz, scheduled, client=s.get('client_id'))
+        except Error as e:
+            return False, str(e), '', []
+        except Exception as e:
+            return False, 'The report could not be built (' + type(e).__name__ + ')', '', []
+        attach = files(report, s['formats'], 'hyperx-' + slug(s['name']))
+        subject = f"HyperX RMM report: {s['name']} ({report['period']})"
+        ok, why = send_mail(subject, summary_text(report), attach, s.get('recipients') or None)
+        return ok, ('Sent to ' + (', '.join(s['recipients']) if s.get('recipients') else 'the E-mail channel recipients')) if ok else why, report['period'], []
+    # HX CLIENT REPORTS 1.0: one report per client, to its report contacts and the schedule's own recipients
+    label = period(s['frequency'], now, tz, scheduled)[2]
     try:
-        report = build(s['kinds'], s.get('group_id'), s['frequency'], now, tz, scheduled, client=s.get('client_id'))
-    except Error as e:
-        return False, str(e), ''
+        targets = [c for c in _clients_with_devices() if only is None or c['id'] in only]
+        brand, who = branding(logo=True), contacts()
     except Exception as e:
-        return False, 'The report could not be built (' + type(e).__name__ + ')', ''
-    attach = files(report, s['formats'], 'hyperx-' + slug(s['name']))
-    subject = f"HyperX RMM report: {s['name']} ({report['period']})"
-    ok, why = (sender or hxnotify.send_mail)(subject, summary_text(report), attach, s.get('recipients') or None)
-    return ok, ('Sent to ' + (', '.join(s['recipients']) if s.get('recipients') else 'the E-mail channel recipients')) if ok else why, report['period']
+        return False, 'The clients could not be read (' + type(e).__name__ + ')', label, list(only or [])
+    if not targets:
+        return False, 'No client has devices yet', label, []
+    company = brand.get('company') or 'HyperX RMM'
+    sent, failed = [], []
+    for cl in targets:
+        try:
+            report = build(s['kinds'], None, s['frequency'], now, tz, scheduled, client=cl['id'])
+            attach = files(report, s['formats'], slug(brand.get('company') or 'hyperx') + '-it-report-' + slug(cl['name']), brand=brand)
+            to = list(dict.fromkeys(who.get(cl['id'], []) + s.get('recipients', [])))
+            ok, why = send_mail(f"{company} IT report for {cl['name']} ({report['period']})", summary_text(report, brand), attach, to or None)
+        except Error as e:
+            ok, why = False, str(e)
+        except Exception as e:
+            ok, why = False, 'The report could not be built (' + type(e).__name__ + ')'
+        (sent if ok else failed).append((cl, why))
+    if not failed:
+        return True, f"Sent {len(sent)} client report{'s' if len(sent) != 1 else ''}", label, []
+    why = '; '.join(f"{cl['name']}: {w}" for cl, w in failed[:5]) + (f' and {len(failed) - 5} more' if len(failed) > 5 else '')
+    return False, f'Sent {len(sent)} of {len(targets)} client reports. Failed: {why}', label, [cl['id'] for cl, _ in failed]
+
+
+def send(s, now=None, tz=None, scheduled=True, sender=None):
+    """Build and e-mail one schedule. Returns (ok, message, period label)."""
+    return deliver(s, now, tz, scheduled, sender)[:3]
 
 
 def run(now=None, sender=None, tz=None):
@@ -857,7 +1245,9 @@ def run(now=None, sender=None, tz=None):
             elif s['next_run'] <= now:
                 due.append((s, 'schedule', ''))
     for s, trigger, by in due:
-        ok, msg, label = send(s, now, tz, scheduled=trigger == 'schedule', sender=sender)
+        # A retry of a client report schedule sends only the clients whose report failed.
+        only = set(s['retry_clients']) if trigger == 'schedule' and s['retry_clients'] else None
+        ok, msg, label, failed = deliver(s, now, tz, scheduled=trigger == 'schedule', sender=sender, only=only)
         with db(write=True) as c:
             if not c.execute('SELECT 1 FROM schedules WHERE id=?', (s['id'],)).fetchone():
                 continue
@@ -868,9 +1258,10 @@ def run(now=None, sender=None, tz=None):
                 c.execute('UPDATE schedules SET send_now=NULL, last_run=?, last_ok=?, last_message=? WHERE id=?', (now, int(ok), msg[:500], s['id']))
             else:
                 attempts = 0 if ok else s['attempts'] + 1
-                nxt = now + RETRY if not ok and attempts < ATTEMPTS else next_run(s, now, tz)
-                c.execute('UPDATE schedules SET last_run=?, last_ok=?, last_message=?, next_run=?, attempts=? WHERE id=?',
-                          (now, int(ok), msg[:500], nxt, 0 if ok or attempts >= ATTEMPTS else attempts, s['id']))
+                retry = not ok and attempts < ATTEMPTS
+                nxt = now + RETRY if retry else next_run(s, now, tz)
+                c.execute('UPDATE schedules SET last_run=?, last_ok=?, last_message=?, next_run=?, attempts=?, retry_clients=? WHERE id=?',
+                          (now, int(ok), msg[:500], nxt, attempts if retry else 0, json.dumps(failed) if retry and failed else None, s['id']))
         out.append(f"{s['name']}: {'sent' if ok else 'failed'} ({msg})")
     return out
 
@@ -900,8 +1291,10 @@ def main(argv):
     elif len(argv) >= 3 and argv[0] == 'build' and argv[2] in FORMATS:
         rest = argv[3:]
         need(rest, 'Give a file name')
-        group = rest[rest.index('--group') + 1] if '--group' in rest else None
-        report = build(argv[1].split(','), group, 'monthly' if '--monthly' in rest else 'weekly', tz=zone())
+        group = rest[rest.index('--group') + 1] if '--group' in rest and rest.index('--group') + 1 < len(rest) else None
+        client = rest[rest.index('--client') + 1] if '--client' in rest and rest.index('--client') + 1 < len(rest) else None
+        need(client is None or client.isdigit(), 'The client is its number (hyperx-rmm-clients list)')
+        report = build(argv[1].split(','), group, 'monthly' if '--monthly' in rest else 'weekly', tz=zone(), client=int(client) if client else None)
         items = files(report, [argv[2]])
         data = items[0][2] if len(items) == 1 else bundle(items, 'x.zip')[2]
         pathlib.Path(rest[0]).write_bytes(data)

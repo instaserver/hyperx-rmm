@@ -512,8 +512,8 @@ FILES['/pxmanage.js']=('pxmanage.js','application/javascript; charset=utf-8') # 
 FILES['/pxmanage.css']=('pxmanage.css','text/css; charset=utf-8')
 FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
-for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
-for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
+for _f in ('hx-brand.js','hx-icons.js','hx-os.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
+for _f in ('hx-brand.css','appdir.css','enroll.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
 FILES['/layout.js']=('layout.js','application/javascript; charset=utf-8'); FILES['/devicehub.js']=('devicehub.js','application/javascript; charset=utf-8'); FILES['/dashboard.js']=('dashboard.js','application/javascript; charset=utf-8'); FILES['/alertcenter.js']=('alertcenter.js','application/javascript; charset=utf-8'); FILES['/layout.css']=('layout.css','text/css; charset=utf-8')  # HX RMM LAYOUT 2.0
 # HX DEVICE GROUPS 1.0.0: tags, static and dynamic device groups, custom fields (src/common/hxgroups.py).
 FILES['/groups.js']=('groups.js','application/javascript; charset=utf-8')
@@ -530,6 +530,11 @@ FILES['/endsec.css']=('endsec.css','text/css; charset=utf-8')
 # HX SSL AUTOMATION 1.0.0: Certificate Management (data from the Remote broker, /updates/remote/certs/api/).
 FILES['/certs.js']=('certs.js','application/javascript; charset=utf-8')
 FILES['/certs.css']=('certs.css','text/css; charset=utf-8')
+# HX LOCAL ADMIN PASSWORDS 1.0.0: Security > Local admin passwords and the device card (data from the Remote broker, /updates/remote/laps/api/).
+FILES['/laps.js']=('laps.js','application/javascript; charset=utf-8')
+FILES['/laps.css']=('laps.css','text/css; charset=utf-8')
+FILES['/recordings.js']=('recordings.js','application/javascript; charset=utf-8') # HX SESSION RECORDINGS 1.0
+FILES['/recordings.css']=('recordings.css','text/css; charset=utf-8')
 # HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).
 FILES['/filebackup.js']=('filebackup.js','application/javascript; charset=utf-8')
 FILES['/filebackup.css']=('filebackup.css','text/css; charset=utf-8')
@@ -726,9 +731,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         host=HXS.OPS_HOST.lower()
         if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Reports')!='1': self.send_error(403); return
         try:
-            length=int(self.headers.get('Content-Length','0')); assert 0<length<=16384
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=524288 # HX CLIENT REPORTS 1.0: the branding carries a logo (up to 300 KB)
             data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
-            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the reports action
+            assert length<=16384 or data['action']=='branding_save'
+            self.hx_body={k:v for k,v in data.items() if k!='branding'} if data['action']=='branding_save' else data # HX RMM AUDIT 1.0.0: the audit record names the reports action, never the logo
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxreports.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxreports.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
@@ -1035,6 +1041,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path=='/api/reports': # HX REPORTS 1.0: schedules (everyone sees them; changes need the Settings permission)
                 import hxreports
                 raw=json.dumps({**hxreports.snapshot(),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'settings')},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/reports/logo': # HX CLIENT REPORTS 1.0: the report logo (a JPEG the browser made), for the Reports page
+                import hxreports
+                raw=hxreports.branding(logo=True).get('logo')
+                if not raw: self.send_error(404); return
+                self.send_response(200); self.send_header('Content-Type','image/jpeg'); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Security-Policy',"default-src 'none'; sandbox"); self.end_headers(); self.wfile.write(raw); return
             elif u.path=='/api/reports/download': # HX REPORTS 1.0: a report built now, for everyone who can see the dashboard
                 import hxreports
                 try: name,mime,raw=report_download(urllib.parse.parse_qs(u.query))

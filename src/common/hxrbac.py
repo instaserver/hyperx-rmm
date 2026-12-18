@@ -52,6 +52,10 @@ PERMISSIONS = {
     'certs.manage': ('Manage certificates', 'server', 'Request, renew, import, revoke certificates; ACME accounts, DNS providers, the internal CA, SSL scans and settings'),
     'certs.deploy': ('Install certificates', 'device', 'Install certificates on devices (web servers, IIS, Remote Desktop, certificate stores), discover certificates on them and trust the internal CA there'),
     'certs.keys': ('Export private keys', 'server', 'Download certificates with their private keys (PEM or PFX); each export is written to the audit log first'),
+    # HX LOCAL ADMIN PASSWORDS 1.0.0: local administrator password rotation (src/remote/local_admin.py, hxlaps)
+    'laps': ('Local admin passwords', 'device', 'See which devices have a managed local administrator password, for which account, and when it changes'),
+    'laps.rotate': ('Change local admin passwords', 'device', 'Give a device a new local administrator password now'),
+    'laps.reveal': ('Show local admin passwords', 'device', 'Reveal a stored local administrator password (each one is written to the audit log first)'),
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
@@ -75,7 +79,7 @@ PERMISSIONS = {
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
 APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change',
-              'security.manage', 'security.keys', 'passwords', 'certs.manage', 'certs.deploy', 'certs.keys')
+              'security.manage', 'security.keys', 'passwords', 'certs.manage', 'certs.deploy', 'certs.keys', 'laps.rotate', 'laps.reveal')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -369,6 +373,9 @@ CERTS = {'certs/create': 'certs.manage', 'certs/update': 'certs.manage', 'certs/
          'inventory/delete': 'certs.manage', 'accounts/add': 'certs.manage', 'accounts/delete': 'certs.manage', 'dns/add': 'certs.manage',
          'dns/test': 'certs.manage', 'dns/delete': 'certs.manage', 'ca/create': 'certs.manage', 'settings': 'certs.manage',
          **{k: 'certs.deploy' for k in CERTS_DEVICE}}
+# HX LOCAL ADMIN PASSWORDS 1.0.0 (src/remote/local_admin.py). list names no device: the route itself leaves out the
+# devices the role may not see. The policy and deleting an earlier password are Administrator-only.
+LAPS = {'status': 'laps', 'list': 'laps', 'rotate': 'laps.rotate', 'reveal': 'laps.reveal'}
 # HX SOFTWARE 1.0: the Software page. A policy with automatic enforcement removes and installs software by itself:
 # Administrators only, like other things that act on devices alone.
 SOFTWARE = {'package': 'software.edit', 'package_delete': 'software.edit', 'policy': 'software.edit', 'policy_delete': 'software.edit',
@@ -459,6 +466,12 @@ def classify(service, path, body=None, query=None):
             if perm == 'admin':
                 return 'admin', []
             return perm, (_hosts(body, 'host', 'hosts') if perm == 'certs.deploy' else [])
+        if '/laps/api/' in path:   # HX LOCAL ADMIN PASSWORDS 1.0.0
+            op = path.split('/laps/api/', 1)[1]
+            perm = LAPS.get(op, 'admin')
+            if perm == 'admin':
+                return 'admin', []
+            return perm, (STOP if op == 'list' else _hosts(body, 'host'))
         if '/scripts/api/' in path:
             op = path.split('/scripts/api/', 1)[1]
             if op in ('vault', 'vault/delete'):   # the secrets vault is Administrator-only
