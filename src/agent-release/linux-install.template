@@ -4,8 +4,22 @@ hx_install() {
 set -Eeuo pipefail
 umask 077
 [[ $EUID == 0 ]] || { echo 'Run as root'; exit 1; }
-[[ $(hostname -s | tr '[:lower:]' '[:upper:]') =~ ^[A-Z0-9][A-Z0-9-]{0,62}$ ]] || { echo "This computer's name must use only letters, digits and dashes"; exit 1; }
-for cmd in python3 ssh ssh-keygen systemctl base64 openssl; do command -v "$cmd" >/dev/null; done
+# Minimal Arch and Gentoo systems have no hostname command: the kernel's name is the same one the agent reports.
+HX_NAME=$(hostname -s 2>/dev/null || cut -d. -f1 /proc/sys/kernel/hostname)
+[[ $(printf '%s' "$HX_NAME" | tr '[:lower:]' '[:upper:]') =~ ^[A-Z0-9][A-Z0-9-]{0,62}$ ]] || { echo "This computer's name must use only letters, digits and dashes"; exit 1; }
+[[ -d /run/systemd/system ]] || { echo 'The agent needs systemd as the init system (on Gentoo, a systemd profile; OpenRC is not supported).'; exit 1; }
+HX_MISSING=()
+for cmd in python3 ssh ssh-keygen systemctl base64 openssl; do command -v "$cmd" >/dev/null || HX_MISSING+=("$cmd"); done
+if (( ${#HX_MISSING[@]} )); then
+  echo "Missing: ${HX_MISSING[*]}. Install the prerequisites first:"
+  echo '  Debian, Ubuntu, Mint, Proxmox:   apt-get install -y python3 openssh-client curl openssl'
+  echo '  RHEL, CentOS, Alma, Rocky, Fedora: dnf install -y python3 openssh-clients openssl'
+  echo '  openSUSE and SUSE:               zypper --non-interactive install python3 openssh-clients curl openssl'
+  echo '  Arch Linux and Manjaro:           pacman -S --needed --noconfirm python openssh curl openssl'
+  echo '  Gentoo:                           emerge --noreplace dev-lang/python net-misc/openssh net-misc/curl dev-libs/openssl'
+  exit 1
+fi
+[[ -x /usr/bin/python3 ]] && /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' || { echo 'The agent needs Python 3.8 or later at /usr/bin/python3.'; exit 1; }
 [[ ! -e /etc/hxsentinel-agent && ! -e /etc/systemd/system/hxsentinel-agent-heartbeat.service && ! -e /etc/systemd/system/hxsentinel-agent-patch.service ]] || { echo "Sentinel endpoint already installed; do not create a second identity. Migration required."; exit 1; }
 B=/opt/hyperx-agent
 [[ ! -e $B/id_ed25519 || -e $B/bootstrap ]] || { echo "Agent identity already exists; use its update mechanism, not this installer."; exit 1; }

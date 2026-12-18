@@ -4,7 +4,8 @@ After=network-online.target hxaudit.service
 Wants=network-online.target
 [Service]
 # Reads what the dashboard reads for its devices (no agent, Command or Remote access); writes only the portal database
-# and the tickets database (tickets and replies from the portal).
+# and the tickets database (tickets and replies from the portal). Reads session recordings an administrator shared
+# with a client (/var/lib/hyperx-rmm/shared-recordings, group hxops-portal), never the Remote recordings folder.
 SupplementaryGroups=hxops-portal hxops-psa hxops-groups hxaudit
 ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/ops/portal/hxportal_server.py
 DynamicUser=yes

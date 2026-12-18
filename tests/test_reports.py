@@ -1,7 +1,7 @@
 """Scheduled reports (src/common/hxreports.py), the PDF writer (hxpdf) and their dashboard wiring."""
 import csv, datetime, io, json, pathlib, re, sqlite3, tempfile, time, unittest, zipfile, zlib
 from helpers import ROOT
-import hxgroups, hxnotify, hxpdf, hxreports
+import hxclients, hxgroups, hxnotify, hxpdf, hxpsa, hxreports
 
 ME = 'admin @ 192.0.2.10'
 NOW = datetime.datetime(2026, 12, 16, 12, 0, tzinfo=datetime.timezone.utc).timestamp()
@@ -56,6 +56,8 @@ class Base(unittest.TestCase):
         hxreports.VULN_DB = self.dir / 'missing.db'
         hxgroups.DB = self.dir / 'groups.sqlite3'
         hxgroups.FLEET = self.dir / 'ops' / 'agent-fleet.json'
+        hxpsa.DB = self.dir / 'psa.sqlite3'
+        hxreports.SENTINEL_DB = self.dir / 'sentinel-history.sqlite3'
 
     def schedule(self, **kw):
         s = dict(name='Weekly patch', kinds=['patch'], formats=['pdf', 'csv'], frequency='weekly', weekday=0, at='07:00', recipients='ops@example.com')
@@ -334,6 +336,230 @@ class Wiring(unittest.TestCase):
         self.assertIn('hyperx-rmm-reports.timer', provision.SERVICES)
         self.assertTrue((ROOT / 'packaging/systemd/hyperx-rmm-reports.service').exists())
         self.assertTrue((ROOT / 'packaging/bin/hyperx-rmm-reports').exists())
+
+
+# ---------------------------------------------------------------------------------------------- HX CLIENT REPORTS 1.0
+
+def jpeg(w=120, h=40):
+    """The header of a baseline RGB JPEG: enough for hxpdf.jpeg_info and the PDF image object."""
+    sof = b'\xff\xc0' + (17).to_bytes(2, 'big') + b'\x08' + h.to_bytes(2, 'big') + w.to_bytes(2, 'big') + b'\x03' + b'\x01\x22\x00\x02\x11\x01\x03\x11\x01'
+    return b'\xff\xd8' + b'\xff\xe0' + (16).to_bytes(2, 'big') + b'JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00' + sof + b'\xff\xd9'
+
+
+def data_url(b):
+    import base64
+    return 'data:image/jpeg;base64,' + base64.b64encode(b).decode()
+
+
+class ClientBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.acme = hxclients.apply('client_save', {'name': 'Acme'}, ME)['id']
+        self.beta = hxclients.apply('client_save', {'name': 'Beta'}, ME)['id']
+        hxclients.apply('assign', {'hosts': ['FS01'], 'client': self.acme}, ME)
+        hxclients.apply('assign', {'hosts': ['WEB01'], 'client': self.beta}, ME)
+
+
+class Health(ClientBase):
+    def test_score_areas_and_devices(self):
+        con = sqlite3.connect(hxreports.SENTINEL_DB)
+        con.execute('CREATE TABLE events(id INTEGER PRIMARY KEY, ts REAL, key TEXT, subject TEXT, level TEXT, message TEXT)')
+        con.executemany('INSERT INTO events(ts, key, subject, level, message) VALUES(?,?,?,?,?)', [
+            (NOW - 3600, 'agent:FS01', 'FS01', 'critical', 'Opened: Disk C: 97% full'),
+            (NOW - 1800, 'agent:FS01', 'FS01', 'healthy', 'Resolved: Disk C: 80% full'),
+            (NOW - 7200, 'agent:WEB01', 'WEB01', 'warning', 'Opened: Agent offline'),
+            (NOW - 20 * 86400, 'agent:FS01', 'FS01', 'critical', 'Opened: too old')])
+        con.commit(); con.close()
+        r = hxreports.build(['health'], now=NOW, tz=UTC)
+        s = r['sections'][0]
+        t = {x[0]: x[1] for x in s['tiles']}
+        # availability 75 (FS01 only), patching 50, backups 50 (FS01 current, APP02 none), posture 100 -> 69
+        self.assertEqual(t['Health score'], '69/100')
+        self.assertEqual((t['Devices'], t['Online now'], t['Alerts in period']), ('2', '1', '2'))
+        areas = {row[0]: row for row in s['tables'][0]['rows']}
+        self.assertEqual(areas['Patching'][1], '1 of 2 devices up to date')
+        self.assertEqual(areas['Vulnerabilities'][2], 'critical')          # an overdue fix
+        attention = {row[0]: row[3] for row in s['tables'][1]['rows']}
+        self.assertIn('2 updates pending', attention['FS01'])
+        self.assertIn('Overdue fix: CVE-2026-0001', attention['FS01'])
+        self.assertIn('Offline now', attention['WEB01'])
+        self.assertEqual([row[3] for row in s['tables'][2]['rows']], ['Disk C: 97% full', 'Agent offline'])
+
+    def test_client_scope_and_dashboard_fallback(self):
+        (hxreports.OPS / 'sentinel.json').write_text(json.dumps({'hosts': [], 'events': [
+            {'ts': NOW - 60, 'subject': 'FS01', 'level': 'critical', 'message': 'Opened: Service stopped'},
+            {'ts': NOW - 60, 'subject': 'WEB01', 'level': 'critical', 'message': 'Opened: Service stopped'}],
+            'incidents': [{'subject': 'WEB01', 'level': 'warning'}]}))
+        s = hxreports.build(['health'], now=NOW, tz=UTC, client=self.acme)['sections'][0]
+        t = {x[0]: x[1] for x in s['tiles']}
+        self.assertEqual((t['Devices'], t['Alerts in period'], t['Open alerts now']), ('1', '1', '0'))
+        self.assertTrue(any('100 most recent' in n for n in s['notes']))
+
+    def test_no_data(self):
+        for f in hxreports.OPS.iterdir():
+            f.unlink()
+        s = hxreports.build(['health'], now=NOW)['sections'][0]
+        self.assertEqual(s['tiles'][0][1], '-')
+
+
+class Tickets(ClientBase):
+    def ticket(self, client, subject, created, status='open', resolved=None, device='', priority='normal'):
+        with hxpsa.db(write=True) as c:
+            return c.execute('INSERT INTO tickets(client, device, subject, priority, status, plan, response_min, resolve_min, created, created_by, updated, '
+                             'first_response, resolved) VALUES(?,?,?,?,?,1,60,240,?,?,?,?,?)',
+                             (client, device, subject, priority, status, created, 'ann', created, created + 600, resolved)).lastrowid
+
+    def test_counts_sla_and_scope(self):
+        self.ticket(self.acme, 'Printer offline', NOW - 2 * 86400, 'resolved', NOW - 2 * 86400 + 3600, 'FS01')     # within 4 h: met
+        self.ticket(self.acme, 'New laptop', NOW - 3 * 86400, 'closed', NOW - 86400, priority='low')                # 48 h: breached
+        self.ticket(self.acme, 'VPN slow', NOW - 3600)                                                              # open
+        self.ticket(self.acme, 'Old one', NOW - 30 * 86400, 'closed', NOW - 29 * 86400)                            # outside the week
+        self.ticket(self.beta, 'Beta issue', NOW - 3600, device='WEB01')
+        with hxpsa.db(write=True) as c:
+            c.execute("INSERT INTO entries(ticket, at, author, work_date, minutes, billable) VALUES(1, ?, 'ann', '2026-12-14', 90, 1)", (NOW,))
+        s = hxreports.build(['tickets'], now=NOW, tz=UTC, client=self.acme)['sections'][0]
+        t = {x[0]: x[1] for x in s['tiles']}
+        self.assertEqual((t['Opened'], t['Resolved'], t['Open now'], t['Resolved within SLA']), ('3', '2', '1', '50%'))
+        self.assertEqual((t['SLA breached'], t['Time worked'], t['Billable time']), ('1', '1.5 h', '1.5 h'))
+        self.assertEqual([r[1] for r in s['tables'][1]['rows']], ['VPN slow', 'Printer offline', 'New laptop'])
+        everyone = hxreports.build(['tickets'], now=NOW, tz=UTC)['sections'][0]
+        self.assertEqual(len(everyone['tables'][1]['rows']), 4)
+        gid = hxgroups.apply('group_save', {'name': 'Web', 'kind': 'static', 'members': ['WEB01']}, ME)['id']
+        group = hxreports.build(['tickets'], gid, now=NOW, tz=UTC)['sections'][0]
+        self.assertEqual([r[1] for r in group['tables'][1]['rows']], ['Beta issue'])
+
+    def test_no_ticket_store(self):
+        s = hxreports.build(['tickets'], now=NOW)['sections'][0]
+        self.assertIn('No tickets yet', s['notes'][0])
+
+
+class Branding(ClientBase):
+    def test_save_validate_and_keep_the_logo(self):
+        save = lambda **b: hxreports.apply('branding_save', {'branding': b}, ME)
+        with self.assertRaises(hxreports.Error):
+            save(company='Example IT', accent='red')
+        with self.assertRaises(hxreports.Error):
+            save(company='Example IT', logo='data:image/png;base64,AAAA')
+        with self.assertRaises(hxreports.Error):
+            save(company='Example IT', logo=data_url(b'not a jpeg'))
+        save(company='Example  IT', accent='#AA3300', footer='support@example.com', logo=data_url(jpeg()))
+        b = hxreports.branding(logo=True)
+        self.assertEqual((b['company'], b['accent'], b['has_logo']), ('Example IT', '#aa3300', True))
+        save(company='Example IT Services', logo='keep')
+        self.assertTrue(hxreports.branding()['has_logo'])
+        snap = hxreports.snapshot()
+        self.assertNotIn('logo', snap['branding'])                   # the page loads the logo from its own URL
+        save(company='Example IT Services', logo=None)
+        self.assertFalse(hxreports.branding()['has_logo'])
+        self.assertIn('logo removed', snap['changes'][0]['summary'] + hxreports.snapshot()['changes'][0]['summary'])
+
+    def test_branded_pdf_has_a_cover_with_the_logo(self):
+        hxreports.apply('branding_save', {'branding': {'company': 'Example IT', 'accent': '#aa3300', 'logo': data_url(jpeg()), 'footer': 'Call 555 0100'}}, ME)
+        r = hxreports.build(['health', 'patch'], frequency='monthly', now=NOW, tz=UTC, client=self.acme)
+        data = hxreports.pdf(r)
+        self.assertIn(b'/Subtype /Image /Width 120 /Height 40 /ColorSpace /DeviceRGB', data)
+        self.assertIn(b'/XObject << /Im1', data)
+        pages = [zlib.decompress(m) for m in re.findall(rb'stream\n(.*?)\nendstream', data, re.S) if not m.startswith(b'\xff\xd8')]
+        self.assertIn(b'(Example IT)', pages[0])
+        self.assertIn(b'(MONTHLY IT REPORT)', pages[0])
+        self.assertIn(b'(Acme)', pages[0])
+        self.assertIn(b'(Health score)', pages[0])
+        self.assertIn(b'0.667 0.200 0.000 rg', pages[0])             # the accent colour
+        self.assertIn(b'Call 555 0100', pages[1])
+        plain = hxreports.pdf(r, brand={})
+        self.assertNotIn(b'/XObject', plain)
+
+    def test_jpeg_info(self):
+        self.assertEqual(hxpdf.jpeg_info(jpeg(300, 90)), (300, 90, 3))
+        self.assertIsNone(hxpdf.jpeg_info(b'\x89PNG'))
+        self.assertIsNone(hxpdf.jpeg_info(b'\xff\xd8\xff\xda\x00\x02'))
+        self.assertEqual(hxpdf.hex_color('#ff0000'), (1.0, 0.0, 0.0))
+        self.assertEqual(hxpdf.hex_color('nope'), hxpdf.BRAND)
+
+
+class ClientSchedules(ClientBase):
+    def sender(self, fail=()):
+        self.sent = []
+        def send(subject, body, attachments, to):
+            self.sent.append((subject, body, [a[0] for a in attachments], to))
+            return (False, 'Mailbox full') if any(f in subject for f in fail) else (True, '')
+        return send
+
+    def client_schedule(self, **kw):
+        return self.schedule(name='Monthly client report', kinds=['health', 'patch', 'tickets'], formats=['pdf'], frequency='monthly',
+                             monthday=1, at='08:00', group='each_client', recipients='', **kw)
+
+    def test_contacts(self):
+        hxreports.apply('contacts_save', {'client': 'client:%d' % self.acme, 'recipients': 'it@example.com; boss@example.com'}, ME)
+        self.assertEqual(hxreports.contacts(), {self.acme: ['it@example.com', 'boss@example.com']})
+        lst = {c['name']: c for c in hxreports.snapshot()['client_list']}
+        self.assertEqual(lst['Acme']['contacts'], ['it@example.com', 'boss@example.com'])
+        with self.assertRaises(hxreports.Error):
+            hxreports.apply('contacts_save', {'client': 'client:%d' % self.acme, 'recipients': ['x%d@example.com' % i for i in range(11)]}, ME)
+        with self.assertRaises(hxreports.Error):
+            hxreports.apply('contacts_save', {'client': 'client:999', 'recipients': ''}, ME)
+        hxreports.apply('contacts_save', {'client': 'client:%d' % self.acme, 'recipients': ''}, ME)
+        self.assertEqual(hxreports.contacts(), {})
+
+    def test_each_client_schedule_is_stored(self):
+        self.client_schedule()
+        s = hxreports.schedules()[0]
+        self.assertTrue(s['per_client'])
+        self.assertIsNone(s['client_id'])
+        with self.assertRaises(hxreports.Error):   # leaves room for each client's own contacts
+            self.schedule(name='Too many', group='each_client', recipients=['a%d@example.com' % i for i in range(11)])
+
+    def test_each_client_gets_its_own_branded_report(self):
+        hxreports.apply('branding_save', {'branding': {'company': 'Example IT', 'footer': 'support@example.com'}}, ME)
+        hxreports.apply('contacts_save', {'client': 'client:%d' % self.acme, 'recipients': 'it@example.com'}, ME)
+        self.client_schedule()
+        with hxreports.db(write=True) as c:
+            c.execute('UPDATE schedules SET recipients=?', (json.dumps(['ops@example.com']),))
+        ok, msg, label = hxreports.send(hxreports.schedules()[0], NOW, UTC, sender=self.sender())
+        self.assertTrue(ok, msg)
+        self.assertEqual(msg, 'Sent 2 client reports')
+        self.assertEqual(label, 'November 2026')
+        got = {x[0]: x for x in self.sent}
+        acme = got['Example IT IT report for Acme (November 2026)']
+        self.assertEqual(acme[3], ['it@example.com', 'ops@example.com'])
+        self.assertEqual(acme[2], ['example-it-it-report-acme-2026-12-16.pdf'])
+        self.assertNotIn('HyperX RMM', acme[1])                        # a client e-mail does not link into the RMM
+        self.assertIn('support@example.com', acme[1])
+        self.assertEqual(got['Example IT IT report for Beta (November 2026)'][3], ['ops@example.com'])
+
+    def test_a_retry_sends_only_the_clients_that_failed(self):
+        self.client_schedule()
+        hxreports.run(NOW, sender=self.sender(), tz=UTC)
+        due = hxreports.schedules()[0]['next_run']
+        hxreports.run(due, sender=self.sender(fail=('Beta',)), tz=UTC)
+        s = hxreports.schedules()[0]
+        self.assertFalse(s['last_ok'])
+        self.assertIn('Sent 1 of 2 client reports. Failed: Beta: Mailbox full', s['last_message'])
+        self.assertEqual(s['retry_clients'], [self.beta])
+        hxreports.run(s['next_run'], sender=self.sender(), tz=UTC)
+        self.assertEqual([x[0] for x in self.sent], ['HyperX RMM IT report for Beta (December 2026)'])
+        s = hxreports.schedules()[0]
+        self.assertTrue(s['last_ok'])
+        self.assertIsNone(s['retry_clients'])
+
+    def test_send_now_sends_every_client(self):
+        sid = self.client_schedule()
+        hxreports.apply('send_now', {'id': sid}, ME)
+        hxreports.run(NOW, sender=self.sender(), tz=UTC)
+        self.assertEqual(len(self.sent), 2)
+        self.assertTrue(hxreports.schedules()[0]['last_ok'])
+
+
+class ClientWiring(unittest.TestCase):
+    def test_dashboard(self):
+        ops = (ROOT / 'src/ops/ops4.py').read_text()
+        self.assertIn("u.path=='/api/reports/logo'", ops)
+        self.assertIn("data['action']=='branding_save'", ops)
+        js = (ROOT / 'src/ops/web/reports.js').read_text()
+        for needle in ("'branding_save'", "'contacts_save'", "'each_client'", 'New client report', 'createImageBitmap'):
+            self.assertIn(needle, js)
+        import hxrbac
+        self.assertEqual(hxrbac.classify('ops', '/api/reports', {'action': 'branding_save'}), ('settings', []))
 
 
 if __name__ == '__main__':

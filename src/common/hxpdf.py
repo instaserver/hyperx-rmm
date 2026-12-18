@@ -11,6 +11,9 @@ long tables continue on the next page with their header row repeated. Characters
     doc.paragraph('Every device that reported a patch scan.')
     doc.table(['Device', 'Status'], [['FS01', 'Up to date']], widths=[2, 3])
     data = doc.render()          # bytes of the PDF file
+
+Branded reports (HX CLIENT REPORTS 1.0) pass brand (an accent colour) and logo (a baseline JPEG, see jpeg_info) and
+start with doc.cover(...), a title page with the logo, the company name, who the report is for and the period.
 """
 import time, zlib
 
@@ -80,21 +83,63 @@ def wrap(text, size, room, bold=False):
     return lines
 
 
+def jpeg_info(data):
+    """(width, height, components) of a baseline or progressive JPEG, or None when data is not one we can embed
+    (greyscale or RGB only)."""
+    if not isinstance(data, (bytes, bytearray)) or data[:2] != b'\xff\xd8':
+        return None
+    i, n = 2, len(data)
+    while i + 4 <= n:
+        if data[i] != 0xFF:
+            return None
+        marker = data[i + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            i += 2; continue
+        size = int.from_bytes(data[i + 2:i + 4], 'big')
+        if size < 2:
+            return None
+        if marker in (0xC0, 0xC1, 0xC2) and i + 10 <= n:
+            h = int.from_bytes(data[i + 5:i + 7], 'big'); w = int.from_bytes(data[i + 7:i + 9], 'big'); comp = data[i + 9]
+            return (w, h, comp) if w and h and comp in (1, 3) else None
+        if marker == 0xDA:
+            return None
+        i += 2 + size
+    return None
+
+
+def hex_color(value, default=BRAND):
+    """'#RRGGBB' as an RGB tuple (0-1), or default."""
+    if isinstance(value, str) and len(value) == 7 and value[0] == '#':
+        try:
+            return tuple(int(value[k:k + 2], 16) / 255.0 for k in (1, 3, 5))
+        except ValueError:
+            pass
+    return default
+
+
 def _esc(s):
     return s.encode('cp1252', 'replace').replace(b'\\', b'\\\\').replace(b'(', b'\\(').replace(b')', b'\\)')
 
 
 class Document:
-    def __init__(self, title, subtitle='', author='HyperX RMM'):
+    def __init__(self, title, subtitle='', author='HyperX RMM', brand=None, logo=None, cover=False, footer=''):
+        """brand: accent colour (RGB 0-1) for bars, tiles and table headers. logo: JPEG bytes (see jpeg_info).
+        cover: leave the first page empty for cover()."""
         self.title, self.subtitle, self.author = _clean(title), _clean(subtitle), _clean(author)
+        self.brand = brand or BRAND
+        self.footer = _clean(footer)
+        self.logo = (logo, jpeg_info(logo)) if logo and jpeg_info(logo) else None
         self.pages = []
-        self._new_page(first=True)
+        if cover:
+            self.ops = []; self.pages.append(self.ops); self.y = TOP
+        else:
+            self._new_page(first=True)
 
     # ------------------------------------------------------------------ drawing primitives
     def _new_page(self, first=False):
         self.ops = []; self.pages.append(self.ops); self.y = TOP
         if first:
-            self.rect(MARGIN, TOP - 4, WIDTH, 4, BRAND)
+            self.rect(MARGIN, TOP - 4, WIDTH, 4, self.brand)
             self.y = TOP - 30
             self.text(MARGIN, self.y, self.title, 20, bold=True)
             self.y -= 18
@@ -146,7 +191,7 @@ class Document:
                 label, value = it[0], it[1]; lvl = it[2] if len(it) > 2 else None
                 x = MARGIN + j * (w + gap); y = self.y - h
                 self.rect(x, y, w, h, BAND)
-                self.rect(x, y, 3, h, LEVEL.get(lvl, BRAND))
+                self.rect(x, y, 3, h, LEVEL.get(lvl, self.brand))
                 self.text(x + 10, y + h - 22, fit(value, 17, w - 16, True), 17, bold=True, color=LEVEL.get(lvl, INK))
                 self.text(x + 10, y + 9, fit(label, 8, w - 16), 8, color=MUTED)
             self.y -= h + gap
@@ -163,7 +208,7 @@ class Document:
 
         def head():
             self.need(row_h * 2)
-            self.rect(MARGIN, self.y - row_h, WIDTH, row_h, BRAND)
+            self.rect(MARGIN, self.y - row_h, WIDTH, row_h, self.brand)
             x = MARGIN
             for c, w in zip(header, cols):
                 self.text(x + 4, self.y - row_h + 4.5, fit(c, size, w - 8, True), size, bold=True, color=(1, 1, 1))
@@ -188,6 +233,44 @@ class Document:
     def space(self, h=8):
         self.y -= h
 
+    def image(self, x, y, w, h):
+        """Draw the logo in the box (x, y, w, h), keeping its proportions, centred vertically and left-aligned."""
+        if not self.logo:
+            return 0
+        iw, ih, _ = self.logo[1]
+        k = min(w / iw, h / ih)
+        dw, dh = iw * k, ih * k
+        self.ops.append(b'q %.2f 0 0 %.2f %.2f %.2f cm /Im1 Do Q' % (dw, dh, x, y + (h - dh) / 2))
+        return dw
+
+    def cover(self, kicker, title, lines=(), prepared_for='', figures=(), note=''):
+        """The title page: logo and company at the top, the report title, who it is for, the period lines, headline
+        figures and a closing note. Then a new page starts for the content."""
+        self.ops = self.pages[0]
+        self.rect(0, PAGE_H - 10, PAGE_W, 10, self.brand)
+        top = PAGE_H - 46
+        drawn = self.image(MARGIN, top - 58, 220, 58)
+        if self.author:
+            x = MARGIN + (drawn + 18 if drawn else 0)
+            self.text(x, top - 36, fit(self.author, 18, WIDTH - x + MARGIN, True), 18, bold=True)
+        y = top - 150
+        self.text(MARGIN, y, fit(kicker.upper(), 10.5, WIDTH, True), 10.5, bold=True, color=self.brand)
+        y -= 34
+        for ln in wrap(title, 30, WIDTH, True)[:2]:
+            self.text(MARGIN, y, ln, 30, bold=True); y -= 36
+        if prepared_for:
+            y -= 4
+            self.text(MARGIN, y, fit('Prepared for ' + prepared_for, 15, WIDTH), 15); y -= 24
+        for ln in lines:
+            self.text(MARGIN, y, fit(ln, 11, WIDTH), 11, color=MUTED); y -= 16
+        self.y = y - 18
+        if figures:
+            self.tiles(figures)
+        self.rect(MARGIN, BOTTOM + 30, 60, 3, self.brand)
+        for i, ln in enumerate(wrap(note, 9, WIDTH)[:3]):
+            self.text(MARGIN, BOTTOM + 16 - i * 12, ln, 9, color=MUTED)
+        self._new_page(first=False)
+
     # ------------------------------------------------------------------ output
     def render(self, now=None):
         now = time.time() if now is None else now
@@ -200,18 +283,25 @@ class Document:
         catalog = add(b''); pages_id = add(b'')
         f1 = add(b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
         f2 = add(b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>')
+        xobj = b''
+        if self.logo:
+            data, (iw, ih, comp) = self.logo
+            img = add(b'<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n'
+                      % (iw, ih, b'DeviceRGB' if comp == 3 else b'DeviceGray', len(data)) + bytes(data) + b'\nendstream')
+            xobj = b' /XObject << /Im1 %d 0 R >>' % img
         kids = []
         for i, ops in enumerate(self.pages):
             foot = []
             self.ops = foot
             self.line(MARGIN, MARGIN + 8, MARGIN + WIDTH, MARGIN + 8)
-            self.text(MARGIN, MARGIN - 4, (self.title if self.title.startswith(self.author) else f'{self.author} · {self.title}') + f' · generated {stamp}', 7.5, color=MUTED)
             label = f'Page {i + 1} of {total}'
+            left = self.footer or (self.title if self.title.startswith(self.author) else f'{self.author} · {self.title}') + f' · generated {stamp}'
+            self.text(MARGIN, MARGIN - 4, fit(left, 7.5, WIDTH - width(label, 7.5) - 20), 7.5, color=MUTED)
             self.text(MARGIN + WIDTH - width(label, 7.5), MARGIN - 4, label, 7.5, color=MUTED)
             content = zlib.compress(b'\n'.join(ops + foot))
             stream = add(b'<< /Length %d /Filter /FlateDecode >>\nstream\n' % len(content) + content + b'\nendstream')
-            kids.append(add(b'<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %d %d] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R >>'
-                            % (pages_id, PAGE_W, PAGE_H, f1, f2, stream)))
+            kids.append(add(b'<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %d %d] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> /Contents %d 0 R >>'
+                            % (pages_id, PAGE_W, PAGE_H, f1, f2, xobj, stream)))
         objs[catalog - 1] = b'<< /Type /Catalog /Pages %d 0 R >>' % pages_id
         objs[pages_id - 1] = b'<< /Type /Pages /Kids [%s] /Count %d >>' % (b' '.join(b'%d 0 R' % k for k in kids), len(kids))
         info = add(b'<< /Title (%s) /Producer (HyperX RMM) /CreationDate (D:%s) >>' % (

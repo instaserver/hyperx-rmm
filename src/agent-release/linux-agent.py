@@ -461,6 +461,12 @@ def heartbeat():
 
 def patch():
     r=dict(mode='patch',ok=False)
+    import shutil
+    if not shutil.which('apt-get',path=ENV.get('PATH')):
+        # RHEL, SUSE, Arch and Gentoo agents report health, inventory and run scripts; OS updates are APT-only for now.
+        try:patch_record([],False,'Operating system updates are managed for APT distributions (Debian, Ubuntu, Mint, Proxmox); this device has no APT')
+        except Exception:pass
+        return r
     try:
         subprocess.run(['apt-get','-o','APT::Update::Error-Mode=any','-o','Acquire::Retries=1','update'],env=ENV,timeout=900,check=True,stdout=subprocess.DEVNULL)
         lines=[x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x]

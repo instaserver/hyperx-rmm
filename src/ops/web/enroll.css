@@ -1,0 +1,61 @@
+/* HX ADD AGENT 2.0: platform cards, the Linux distribution picker and the install step. */
+.hx-os-families{grid-template-columns:repeat(3,minmax(0,1fr));margin:22px 0 0}
+.hx-os-families .hx-os{min-height:96px;transition:border-color .18s var(--hx-ease,ease),background .18s,transform .18s var(--hx-ease,ease),box-shadow .18s}
+.hx-os-families .hx-os:hover{border-color:#4f7894;transform:translateY(-1px)}
+.hx-os-families .hx-os[aria-pressed=true]:hover{border-color:#6be1f4}
+.hx-os-tile{--os:#91a8bb;display:inline-grid;place-items:center;flex:none;width:52px;height:52px;border-radius:13px;
+ background:color-mix(in srgb,var(--os) 13%,#0b1a2b);border:1px solid color-mix(in srgb,var(--os) 34%,transparent);
+ box-shadow:inset 0 1px #ffffff0d,0 4px 14px color-mix(in srgb,var(--os) 10%,transparent)}
+.hx-os-tile .hx-os-logo{width:28px;height:28px;display:block}
+.hx-os-tile-sm{width:34px;height:34px;border-radius:9px}
+.hx-os-tile-sm .hx-os-logo{width:19px;height:19px}
+
+/* The step panel animates in (a transform, so a stacking context): lift it above the footer for the open list. */
+.hx-wizard [data-wizard-step="1"]{position:relative;z-index:2}
+.hx-distro{position:relative;z-index:20;margin:18px 0 0;padding:18px;border:1px solid #2c4a61;border-radius:12px;background:#0a1b2acc;animation:hx-distro-in .22s var(--hx-ease,ease)}
+@keyframes hx-distro-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.hx-distro-label{display:block;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:9px}
+.hx-combo{position:relative;max-width:560px}
+.hx-combo-button{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:9px 14px 9px 10px;text-align:left;cursor:pointer;
+ color:var(--text);background:linear-gradient(140deg,#16304a,#0e2134);border:1px solid #3a5a74;border-radius:10px;transition:border-color .15s,box-shadow .15s}
+.hx-combo-button:hover{border-color:#5b8aa8}
+.hx-combo .hx-combo-button:focus-visible,.hx-combo .hx-combo-search input:focus-visible{outline:none}
+.hx-combo.hx-open .hx-combo-button,.hx-combo-button:focus-visible{border-color:#6be1f4;box-shadow:0 0 0 3px #6be1f426;outline:none}
+.hx-combo-button>.hx-icon{margin-left:auto;width:18px;height:18px;color:var(--muted);transition:transform .18s var(--hx-ease,ease)}
+.hx-combo.hx-open .hx-combo-button>.hx-icon{transform:rotate(180deg)}
+.hx-combo-value{display:flex;align-items:center;gap:12px;min-width:0}
+.hx-combo-placeholder{color:var(--muted);padding-left:6px}
+.hx-combo-text{display:flex;flex-direction:column;min-width:0}
+.hx-combo-text strong{font-size:14px;font-weight:650;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hx-combo-text small{font-size:12px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hx-combo-pop{position:absolute;z-index:30;top:calc(100% + 6px);left:0;right:0;border:1px solid #3a5a74;border-radius:12px;overflow:hidden;
+ background:linear-gradient(160deg,#122a3f,#0a1a29);box-shadow:0 22px 48px #000a,0 0 0 1px #ffffff06 inset;animation:hx-distro-in .14s var(--hx-ease,ease)}
+.hx-combo-search{display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid #26445a;background:#0b1d2c}
+.hx-combo-search:focus-within .hx-icon{color:var(--accent)}
+.hx-combo-search .hx-icon{width:17px;height:17px;color:var(--muted);flex:none}
+.hx-combo-search input{flex:1;min-height:34px;border:0;background:transparent;padding:4px 2px;color:var(--text);outline:none}
+.hx-combo-list{max-height:min(390px,52vh);overflow-y:auto;padding:6px;scrollbar-width:thin;overscroll-behavior:contain}
+.hx-combo-glabel{padding:10px 10px 5px;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#7f9bb1}
+.hx-combo-option{display:flex;align-items:center;gap:12px;padding:7px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.hx-combo-option.hx-active{background:#18415a;border-color:#2b6280}
+.hx-combo-option>.hx-icon{width:17px;height:17px;color:#6be1f4;visibility:hidden;flex:none}
+.hx-combo-option[aria-selected=true]>.hx-icon{visibility:visible}
+.hx-combo-option[aria-selected=true] .hx-combo-text strong{color:#c9f5ff}
+.hx-combo-badge{margin-left:auto;font-size:10px;font-weight:700;letter-spacing:.06em;color:#a6c4d4;border:1px solid #2f4d62;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.hx-combo-empty{padding:18px 12px;color:var(--muted);font-size:13px}
+.hx-distro-caps{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0}
+.hx-distro-caps li{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 10px 5px 8px;border-radius:999px;border:1px solid #2b4a5f;background:#0d2232}
+.hx-distro-caps .hx-icon{width:14px;height:14px}
+.hx-distro-caps .hx-cap-on{color:#c8f3dc;border-color:#2f6b52;background:#0f2a23}
+.hx-distro-caps .hx-cap-on .hx-icon{color:var(--healthy)}
+.hx-distro-caps .hx-cap-off{color:var(--muted)}
+
+.hx-install-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:4px}
+.hx-install-head h2{margin-top:3px}
+.hx-install-head p{margin-top:6px}
+.hx-prereq{margin-bottom:12px}
+.hx-cmd-num{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:6px;border-radius:50%;font-size:11px;font-weight:750;color:#07121f;background:var(--accent);vertical-align:1px}
+
+@media(max-width:860px){.hx-os-families{grid-template-columns:1fr}.hx-os-families .hx-os{min-height:78px}}
+@media(max-width:520px){.hx-distro{padding:14px}.hx-combo-badge{display:none}.hx-install-head .hx-os-tile{display:none}}
+@media(prefers-reduced-motion:reduce){.hx-distro,.hx-combo-pop{animation:none}.hx-os-families .hx-os:hover{transform:none}}
