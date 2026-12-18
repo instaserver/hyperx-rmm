@@ -68,3 +68,10 @@ hyperx-rmm-networks set --admin "172.16.10.0/24 172.16.20.0/24"
 ```
 
 `--agents` changes the agent networks the same way.
+
+## How much disk space HyperX RMM uses
+
+**Administration › Settings › Data kept on this server** lists what takes space (session recordings, server backups,
+performance history, the audit log, script runs, Anti-Virus, help requests, vulnerability feeds, webhooks, builds and
+everything else), how long each kind is kept, a link to the page that sets it, and the free space of the file system.
+It is counted from the disk at most every 10 minutes (**Count again** counts now) and never deletes anything.

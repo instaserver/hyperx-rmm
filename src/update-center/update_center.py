@@ -20,6 +20,7 @@ import hxclients  # HX CLIENTS 1.0
 import backup_api as BK
 import hxnotify
 import hxprobes, hxhistory
+import hxdatastore  # HX DATA 1.0
 import hxalerts
 import hxwebpush  # HX RMM PUSH 1.0.0: browser push devices
 
@@ -167,6 +168,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.push(post, path, actor); return
             if path == '/updates/api/alerts':
                 self.alerts(post, actor); return
+            if path == '/updates/api/storage' and not post:   # HX DATA 1.0: Settings › Data kept on this server
+                need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+                self.reply(200, hxdatastore.cached(fresh=urllib.parse.parse_qs(u.query).get('fresh') == ['1'])); return
             if RL.route(self, post, path, u, actor):
                 return
             self.reply(404, {'error': 'Unknown route'})

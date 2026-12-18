@@ -1,0 +1,5 @@
+/* HX DATA 1.0 */
+.hx-data-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hx-data-disks{display:flex;flex-wrap:wrap;gap:6px 18px}
+.hx-data-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hx-data-warn{color:var(--warning,#e0a800)}.hx-data-bad{color:var(--critical,#e5484d)}
