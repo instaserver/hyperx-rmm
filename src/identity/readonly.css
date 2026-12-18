@@ -73,3 +73,16 @@ html.hx-readonly[data-hx-app="remote-session"] body::before {
   display: block; margin: 15vh auto 0; max-width: 32em; padding: 0 16px; text-align: center;
   font: 600 16px/1.5 system-ui, sans-serif; color: #d6ecff;
 }
+
+/* ---- One page heading (HX RMM LAYOUT 2.1) ----
+   Inside the dashboard, the dashboard's own page heading already names the page and says what it is for, so a console
+   shown in its frame hides its title and description. Its status chips and buttons stay, as a plain row without a card.
+   A console opened on its own (html.hx-top) keeps its full heading. */
+html:not(.hx-top):is([data-hx-app="ha"],[data-hx-app="maintenance"],[data-hx-app="network"],[data-hx-app="patches"],
+ [data-hx-app="software"],[data-hx-app="scripts"],[data-hx-app="audit"],[data-hx-app="users"]) body>main>header>div:first-child { display: none !important; }
+html:not(.hx-top):is([data-hx-app="ha"],[data-hx-app="maintenance"],[data-hx-app="network"],[data-hx-app="patches"],
+ [data-hx-app="software"],[data-hx-app="scripts"],[data-hx-app="audit"],[data-hx-app="users"]) body>main>header {
+  background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; justify-content: flex-end !important; min-height: 0 !important;
+}
+html:not(.hx-top)[data-hx-app="command"] body>main>header,
+html:not(.hx-top)[data-hx-app="updates"] body>header { display: none !important; }
