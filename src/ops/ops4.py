@@ -894,7 +894,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxonboarding.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxonboarding.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Checklist store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Checklist store unavailable'); return
         self.lifecycle_reply(r)
     def help_screenshot(self,u):
         # HX HELP 1.0.0: a JPEG or PNG the agent checked by its first bytes; never sniffed, never framed.
