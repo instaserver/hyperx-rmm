@@ -3,6 +3,13 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.6.1-Build008 — 2026-12-18
+
+- Alerts: Acknowledge works again. It failed with "Incident store unavailable" because the automation database was
+  created read-only for the dashboard (SQLite makes new files 0640). Every store shared by two services is now kept
+  group-writable, and installing this release repairs the databases already on the server.
+- A "... store unavailable; see the hyperx-rmm-ops journal" message now writes the reason to that journal.
+
 ## 1.6.0-Build007 — 2026-12-18
 
 - Client portal: client accounts (password and authenticator app, one-time invitations) see their own devices and
