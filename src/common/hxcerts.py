@@ -58,7 +58,7 @@ DIRECTORIES = {
     'custom': ('Other ACME server (step-ca, Smallstep, an internal ACME CA)', '', False),
 }
 DNS_KINDS = {'cloudflare': 'Cloudflare', 'route53': 'Amazon Route 53', 'digitalocean': 'DigitalOcean', 'hetzner': 'Hetzner (Console DNS)',
-             'desec': 'deSEC', 'acmedns': 'acme-dns (any DNS host, by CNAME)',
+             'desec': 'deSEC', 'azure': 'Azure DNS', 'rfc2136': 'RFC 2136 (BIND, Knot, PowerDNS and others, with a TSIG key)', 'acmedns': 'acme-dns (any DNS host, by CNAME)',
              'manual': 'Manual (you add the TXT record)'}
 # Where a certificate can be installed. kind -> (label, platform)
 TARGETS = {

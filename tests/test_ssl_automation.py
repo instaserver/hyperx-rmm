@@ -465,6 +465,91 @@ class Dns(Base):
         with self.assertRaisesRegex(hxcerts.Error, 'no domain'):
             p.set('_acme-challenge.example.org', ['x'])
 
+    def test_rfc2136_signed_update(self):
+        import base64, hmac as _hmac, hashlib as _hashlib, struct
+        key = base64.b64encode(b'k' * 32).decode()
+        cfg, secret = hxdns.check_config('rfc2136', {'server': 'ns1.example.com', 'zone': 'Example.com.', 'key_name': 'acme-update', 'secret': key})
+        self.assertEqual(cfg, {'server': 'ns1.example.com', 'port': 53, 'zone': 'example.com', 'key_name': 'acme-update', 'algorithm': 'hmac-sha256'})
+        self.assertEqual(secret, {'secret': key})
+        seen, answer = [], {'rcode': 0, 'tsig_error': 0}
+
+        def dns(server, port, msg):
+            seen.append(msg)
+            qid, flags, zo, pr, up, ad = struct.unpack('>HHHHHH', msg[:12])
+            self.assertEqual((server, port, flags >> 11, zo, pr, ad), ('ns1.example.com', 53, 5, 1, 0, 1))
+            # check the TSIG MAC (RFC 8945): the message without the TSIG record, then the TSIG variables
+            kw = hxdns._qname('acme-update'); i = msg.rindex(kw + struct.pack('>HHI', 250, 255, 0))
+            rd = msg[i + len(kw) + 10:]; alg = hxdns._qname('hmac-sha256')
+            self.assertTrue(rd.startswith(alg)); t = rd[len(alg):]
+            mlen = struct.unpack('>H', t[8:10])[0]; mac = t[10:10 + mlen]
+            var = kw + struct.pack('>HI', 255, 0) + alg + t[:8] + struct.pack('>HH', 0, 0)
+            plain = msg[:10] + struct.pack('>H', 0) + msg[12:i]
+            self.assertEqual(mac, _hmac.new(b'k' * 32, plain + var, _hashlib.sha256).digest())
+            out = struct.pack('>HHHHHH', qid, 0x8000 | (5 << 11) | answer['rcode'], 0, 0, 0, 1 if answer['tsig_error'] else 0)
+            if answer['tsig_error']:
+                tr = alg + struct.pack('>HIHH', 0, 0, 300, 0) + struct.pack('>HHH', qid, answer['tsig_error'], 0)
+                out += kw + struct.pack('>HHIH', 250, 255, 0, len(tr)) + tr
+            return out
+        p = hxdns.Provider({'kind': 'rfc2136', 'config': cfg, 'secret': secret}, dns=dns)
+        h = p.set('_acme-challenge.www.example.com', ['v1', 'v2'])
+        self.assertEqual(struct.unpack('>H', seen[-1][8:10])[0], 2)
+        self.assertIn(b'\x02v1', seen[-1])
+        self.assertTrue(p.clear('_acme-challenge.www.example.com', h))
+        self.assertIn(struct.pack('>HHI', 16, 254, 0), seen[-1])          # delete that value: class NONE
+        self.assertIn('accepted the TSIG key', p.test())
+        answer.update(rcode=9, tsig_error=16)
+        with self.assertRaisesRegex(hxcerts.Error, 'BADSIG'):
+            p.test()
+        answer.update(rcode=5, tsig_error=0)
+        with self.assertRaisesRegex(hxcerts.Error, 'REFUSED'):
+            p.set('_acme-challenge.example.com', ['x'])
+        with self.assertRaisesRegex(hxcerts.Error, 'not in the zone'):
+            p.set('_acme-challenge.example.org', ['x'])
+        for bad in ({'secret': 'not base64!!!!!!!!'}, {'algorithm': 'hmac-md5'}, {'zone': ''}, {'server': 'bad server'}, {'port': 70000}):
+            with self.assertRaises(hxcerts.Error):
+                hxdns.check_config('rfc2136', dict({'server': 'ns1.example.com', 'zone': 'example.com', 'key_name': 'k', 'secret': key}, **bad))
+
+    def test_azure_dns(self):
+        world, seen = {}, []
+        g = '00000000-0000-4000-8000-00000000000%d'
+        base = hxdns.AZ + '/subscriptions/%s/resourceGroups/dns-rg/providers/Microsoft.Network/dnsZones/' % (g % 3)
+
+        def http(method, url, body=None, headers=None):
+            seen.append((method, url, headers))
+            if url.startswith(hxdns.AZ_LOGIN):
+                self.assertIn(b'client_secret=az-secret-123', body)
+                return 200, json.dumps({'access_token': 'tok'}).encode()
+            self.assertEqual(headers['Authorization'], 'Bearer tok')
+            path = url[len(base):].split('?')[0]
+            if path == 'example.com':
+                return 200, b'{}'
+            if path.startswith('example.com/TXT/'):
+                rel = urllib.parse.unquote(path.split('/TXT/')[1])
+                if method == 'GET':
+                    return (200, json.dumps({'etag': 'e1', 'properties': {'TTL': 60, 'TXTRecords': [{'value': [v]} for v in world[rel]]}}).encode()) if rel in world else (404, b'')
+                if method == 'PUT':
+                    self.assertIn('If-Match' if rel in world else 'If-None-Match', headers)
+                    world[rel] = [r['value'][0] for r in json.loads(body)['properties']['TXTRecords']]; return 200, b'{}'
+                if method == 'DELETE':
+                    world.pop(rel); return 200, b''
+            return 404, b''
+        d = {'tenant': g % 1, 'client_id': g % 2, 'subscription': g % 3, 'resource_group': 'dns-rg', 'client_secret': 'az-secret-123'}
+        cfg, secret = hxdns.check_config('azure', d)
+        self.assertNotIn('client_secret', cfg)
+        p = hxdns.Provider({'kind': 'azure', 'config': cfg, 'secret': secret}, http=http)
+        h1 = p.set('_acme-challenge.example.com', ['v1'])
+        p.set('_acme-challenge.example.com', ['v2'])
+        self.assertEqual(world['_acme-challenge'], ['v1', 'v2'])
+        self.assertTrue(p.clear('_acme-challenge.example.com', h1))
+        self.assertEqual(world['_acme-challenge'], ['v2'])
+        self.assertTrue(p.clear('_acme-challenge.example.com', {'zone': 'example.com', 'rel': '_acme-challenge', 'values': ['v2']}))
+        self.assertNotIn('_acme-challenge', world)
+        self.assertEqual(sum(1 for m, u, _ in seen if u.startswith(hxdns.AZ_LOGIN)), 1)   # one token per provider object
+        with self.assertRaisesRegex(hxcerts.Error, 'no zone'):
+            p.set('_acme-challenge.example.org', ['x'])
+        with self.assertRaisesRegex(hxcerts.Error, 'tenant'):
+            hxdns.check_config('azure', dict(d, tenant='contoso'))
+
     def test_config_checks_and_secrets(self):
         with self.assertRaisesRegex(hxcerts.Error, 'token'):
             hxdns.check_config('cloudflare', {})

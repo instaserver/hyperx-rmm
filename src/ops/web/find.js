@@ -17,7 +17,7 @@ const SETTINGS=[
  ['Device policies','policies','policy, assignment, group, client, inheritance'],
  ['Automatic app updates','software','catalog, app updates, third-party, chrome, firefox, 7-zip'],
  ['Package mirror','repositories','apt, mirror, repository, proxy, cache'],
- ['ACME and DNS provider','cert-setup','acme, lets encrypt, dns provider, cloudflare, route 53, token, account'],
+ ['ACME and DNS provider','cert-setup','acme, lets encrypt, dns provider, cloudflare, route 53, azure, hetzner, desec, rfc 2136, bind, tsig, token, account'],
  ['SSL scan targets','cert-scans','tls scan, ports, targets, weak ciphers'],
  ['Users, two-factor and roles','users','user, password, two-factor, 2fa, totp, role, permission, rbac'],
  ['OpenID Connect sign-in','users','oidc, openid, single sign-on, sso, entra, directory'],
