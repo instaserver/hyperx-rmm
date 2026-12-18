@@ -61,5 +61,19 @@ class Inventory(unittest.TestCase):
             self.assertEqual(d['manager'], manager)
 
 
+class DevicePage(unittest.TestCase):
+    def test_not_checked_is_not_shown_as_zero(self):
+        js = (pathlib.Path(__file__).resolve().parent.parent / 'src/ops/web/devicehub.js').read_text()
+        self.assertIn("note('Not checked: '", js)
+        self.assertIn('does not mean the device is safe', js)
+        self.assertIn("/^(OSV|MSRC|Synology advisories:) /", js)    # the same rule as the Vulnerabilities page
+        vjs = (pathlib.Path(__file__).resolve().parent.parent / 'src/ops/web/vuln.js').read_text()
+        self.assertIn("/^(OSV|MSRC|Synology advisories:) /", vjs)
+        h = dict(host='GT01', kind='linux', manager='portage', os=dict(id='gentoo', version_id='2.17', name='Gentoo Linux'), packages=[])
+        eco, note = H.ecosystem(h)
+        self.assertIsNone(eco)
+        self.assertIn('not covered', note)
+
+
 if __name__ == '__main__':
     unittest.main()

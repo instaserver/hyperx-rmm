@@ -80,6 +80,10 @@ async function security(name,box){
  // Vulnerabilities
  if(V.status==='rejected')out.push(card('Vulnerabilities',null,note(V.reason.message)));
  else if(!V.value.enabled||V.value.waiting)out.push(card('Vulnerabilities',null,note(V.value.waiting?'Waiting for the first vulnerability check.':'Vulnerability Intelligence is off. Turn it on under Integrations › Vulnerability feeds.'),link('Vulnerability feeds','#int-vuln')));
+ else if((cv=>!cv||!/^(OSV|MSRC|Synology advisories:) /.test(cv[1]))(Object.entries(V.value.coverage||{}).find(([k])=>same(k)))){
+  // Not checked is not the same as safe: say why instead of showing zero CVEs.
+  const cv=Object.entries(V.value.coverage||{}).find(([k])=>same(k));
+  out.push(card('Vulnerabilities',null,note('Not checked: '+(cv?cv[1]:'no software inventory from this device yet')+'. Zero findings here does not mean the device is safe.'),link('Open Vulnerabilities','#vulnerabilities')));}
  else{const rank={critical:0,high:1,medium:2,low:3};
   const mine=(V.value.cves||[]).filter(c=>(c.hosts||[]).some(h=>same(h.host)&&!h.accepted)).sort((a,b)=>((b.kev||b.exploited)?1:0)-((a.kev||a.exploited)?1:0)||(rank[a.level]??9)-(rank[b.level]??9));
   const kev=mine.filter(c=>c.kev||c.exploited).length,fix=mine.filter(c=>!c.no_fix).length;
