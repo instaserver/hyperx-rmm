@@ -1,6 +1,6 @@
 /* HX BULK ACTIONS 1.0: Devices › All devices. Select devices in the list (a box per row, one in the header for every
- * shown row), then tag them, add them to a static group, open the Script Library with them selected, or export the
- * list as CSV. Saved views keep a search, a status filter and the operating system chips under a name, in this browser.
+ * shown row), then tag them, add them to a static group, open the Script Library or Patch management with them
+ * selected, or export the list as CSV. Saved views keep a search, a status filter and the operating system chips under a name, in this browser.
  * Nothing here changes a device: tags and groups go through POST /api/groups (the same checks as the device page),
  * and a script still runs only after it is chosen and confirmed in the Script Library. */
 (()=>{'use strict';
@@ -63,6 +63,12 @@ function runScript(){
  location.hash='#scripts';
  const f=document.querySelector('#scripts iframe');
  try{if(f&&f.contentWindow&&f.contentWindow.location.href!=='about:blank')f.contentWindow.location.reload();}catch{}}
+/* ---- Patch management hand-over (HX BULK ACTIONS 1.1): scan, install approved updates or restart there ---- */
+function patchDevices(){
+ try{sessionStorage.setItem('hx-bulk-patch',JSON.stringify({hosts:[...sel].slice(0,500),at:Date.now()}));}catch{note('Could not hand the selection over (browser storage is off).',true);return;}
+ location.hash='#patches';
+ const f=document.querySelector('#patches iframe');
+ try{if(f&&f.contentWindow&&f.contentWindow.location.href!=='about:blank')f.contentWindow.location.reload();}catch{}}
 /* ---- CSV ---- */
 function csvCell(v){v=String(v??'').replace(/\s+/g,' ').trim();if(/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function exportCsv(){
@@ -104,6 +110,7 @@ function build(){
   btn('Add tag…',tagDialog,{'data-needs-sel':true,'data-hx-change':true}),
   btn('Add to group…',groupDialog,{'data-needs-sel':true,'data-hx-change':true}),
   btn('Run a script…',runScript,{'data-needs-sel':true,'data-hx-change':true}),
+  btn('Patch…',patchDevices,{'data-needs-sel':true,'data-hx-change':true,title:'Open Patch management with these devices selected: scan now or install approved updates'}),
   btn('Copy names',copyNames,{'data-needs-sel':true}),
   btn('Export CSV',exportCsv),views,h('span',{id:'hx-bulk-note',class:'hx-bulk-note','aria-live':'polite'}));
  table.closest('.af-table-wrap').before(bar);

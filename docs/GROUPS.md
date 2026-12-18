@@ -32,6 +32,7 @@ custom fields in the Summary tab.
 | Add tag… | Adds a tag (created if it is new) to every selected device |
 | Add to group… | Adds them to a static group |
 | Run a script… | Opens the Script Library with them selected (up to 100). Pick a script and press **Run**; nothing runs before that |
+| Patch… | Opens Patch management with them selected. Press **Scan now** or **Install approved…** there; nothing happens before that |
 | Copy names | Copies the device names, one per line |
 | Export CSV | Saves the selected devices, or every device shown when none is selected, with the columns of the list |
 

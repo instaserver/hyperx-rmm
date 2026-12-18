@@ -36,5 +36,18 @@ class Wiring(unittest.TestCase):
         self.assertEqual(json.loads(out.stdout), ['FS01', "'=cmd|x", '"a,b"', '"say ""hi"""', "'+1", 'two words'], out.stderr)
 
 
+    def test_patch_handover(self):
+        bulk = (WEB / 'bulk.js').read_text()
+        patches = (WEB.parent.parent / 'command' / 'patches.js').read_text()
+        self.assertIn("sessionStorage.setItem('hx-bulk-patch'", bulk)
+        self.assertIn("location.hash='#patches'", bulk)
+        self.assertIn("sessionStorage.getItem('hx-bulk-patch'", patches)
+        self.assertIn("sessionStorage.removeItem('hx-bulk-patch')", patches)   # taken once
+        self.assertIn('Date.now()-d.at<600000', patches)                        # and only for ten minutes
+        # It only selects: scanning or installing still needs the buttons (and the install dialog) in Patch management.
+        hand = patches[patches.index('function handoff()'):patches.index('async function load()')]
+        self.assertNotIn('act(', hand)
+
+
 if __name__ == '__main__':
     unittest.main()
