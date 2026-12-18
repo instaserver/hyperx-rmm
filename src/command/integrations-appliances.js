@@ -93,3 +93,5 @@ function openAppliance(kind,x){if(!S)return;awKind=kind;awEditing=x||null;awPin=
  $('aw-alerts').checked=x?x.alerts:true;$('aw-result').replaceChildren();$('aw-cert').hidden=true;AW.open();}
 for(const b of document.querySelectorAll('[data-appliance-open]'))b.addEventListener('click',()=>openAppliance(b.dataset.applianceOpen,null));
 if(S)window.hxAppliancesRender();
+// HX RMM LAYOUT 2.1: Virtualization › Hosts › Add host opens this wizard straight away (?only=vmware&add=vmware).
+(()=>{const k=new URLSearchParams(location.search).get('add');if(!k||!AK[k])return;let n=0;(function wait(){if(S){openAppliance(k,null);return;}if(++n<150)setTimeout(wait,100);})();})();

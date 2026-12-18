@@ -618,6 +618,13 @@ def parse_vmware(version, hosts, vms_by_host, datastores, guests, agent_names=()
     if s['without_agent']: problems.append(problem('info', f'{len(s["without_agent"])} running VM{"" if len(s["without_agent"]) == 1 else "s"} without a HyperX agent'))
     out = result('VMware vCenter', vtext, ', '.join(sorted(names.values())[:3]), facts, problems, hxhypervisors.ROW_HEAD, hxhypervisors.rows(inv, agent_names))
     out['hypervisor'] = s
+    # HX RMM LAYOUT 2.1: one row per ESXi host for Virtualization › Hosts (every platform's hosts in one list).
+    per = {}
+    for v in inv: c = per.setdefault(v['host'], [0, 0]); c[0] += 1; c[1] += v['state'] == 'running'
+    out['hosts'] = [dict(name=names.get(text(h.get('host'), 40)) or text(h.get('name'), 120), state=str(h.get('connection_state') or '').lower()[:20],
+                         power=str(h.get('power_state') or '').lower()[:20], vms=per.get(names.get(text(h.get('host'), 40)), [0, 0])[0],
+                         running=per.get(names.get(text(h.get('host'), 40)), [0, 0])[1])
+                    for h in hosts if isinstance(h, dict)][:500]
     return out
 
 

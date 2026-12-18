@@ -2,7 +2,7 @@
 
 Optional. Added on Administration -> Integrations (wizard) or with `hxmirror add` on the RMM server. HyperX RMM reads
 one JSON status document from the mirror host, for example the status service HyperX Ops reads from its Proxmox
-Offline Mirror, and shows it on Package mirror and Storage & backup. Nothing is installed or changed on the mirror.
+Offline Mirror, and shows it on Package mirror and Storage capacity. Nothing is installed or changed on the mirror.
 
 Settings: /etc/hyperx-rmm/integrations/mirror.json (root only, 0600)
     {"name": "MIRROR01", "url": "http://mirror01.example.com:61209/api/v1/status", "pin": null, "added": ..., "added_by": ...,
@@ -181,7 +181,7 @@ def main(argv=None):
             print(f"\nThe mirror's certificate is not publicly trusted.\n  Subject: {cert.get('subject', '?')}\n  Issuer:  {cert.get('issuer', '?')}\n  SHA-256: {hxhttp.pretty(cert['sha256'])}")
             if input('Trust this certificate? Type yes: ').strip().lower() != 'yes': raise SystemExit('Not saved.')
             d['pin'] = cert['sha256']
-    print('Saved. Package mirror and Storage & backup show it within five minutes.')
+    print('Saved. Package mirror and Storage capacity show it within five minutes.')
 
 
 STATUS_SRC = pathlib.Path(__file__).resolve().parent.parent / 'mirror-status'

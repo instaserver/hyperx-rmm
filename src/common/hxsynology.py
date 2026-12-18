@@ -11,7 +11,7 @@ Settings: /etc/hyperx-rmm/integrations/synology.json (root only, 0600)
 The password and device token never leave this file.
 
 The Ops collector (ops4.py collect, every five minutes) reads each NAS: model, DSM version, every volume (status,
-used and total bytes) and every drive (status, temperature). Volumes become rows on Storage & backup; a degraded or
+used and total bytes) and every drive (status, temperature). Volumes become rows on Storage capacity; a degraded or
 crashed volume or a failing drive raises the overall health like any other storage row.
 """
 import concurrent.futures, contextlib, json, os, pathlib, re, time, urllib.parse
@@ -356,7 +356,7 @@ def main(argv=None):
                              capacity_alerts=old.get('capacity_alerts', True), added=old.get('added') or time.time(),
                              added_by=old.get('added_by') or 'root (hxsynology)', info=r['info'])
         _write(s); i = r['info']
-        print(f"Saved {name}: {i['model']} DSM {i['firmware'].replace('DSM ', '')}, {len(i['volumes'])} volume(s), {len(i['disks'])} drive(s). Storage & backup shows it within five minutes.")
+        print(f"Saved {name}: {i['model']} DSM {i['firmware'].replace('DSM ', '')}, {len(i['volumes'])} volume(s), {len(i['disks'])} drive(s). Storage capacity shows it within five minutes.")
         return
     systems = settings()['systems']; name = o.name.upper()
     if name not in systems: raise SystemExit(f'No Synology system named {name}. See: hxsynology list')

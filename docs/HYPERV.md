@@ -3,6 +3,8 @@
 An optional, **read-only** view of every Hyper-V host that runs the HyperX Windows agent. There is nothing to set up
 and no credential to store: the agent on a Hyper-V host (Windows Server, or Windows 10 or 11 with Hyper-V) reports
 its VMs itself. It has a card on **Integrations** and its own page in the Integrations menu (**Hyper-V**).
+Each Hyper-V host is also listed on **Virtualization → Hosts**; **Add host** there, then **Microsoft Hyper-V**,
+explains how to add one.
 
 ## What the agent reports
 
