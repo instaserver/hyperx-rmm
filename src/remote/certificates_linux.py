@@ -17,7 +17,19 @@ ENV = {'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', '
 CERT = re.compile(r'-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+?-----END CERTIFICATE-----')
 KEYBLOCK = re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----')
 MAX_FILE = 512 * 1024
-FORBIDDEN = ('/proc/', '/sys/', '/dev/', '/run/', '/boot/', '/bin/', '/sbin/', '/lib', '/usr/bin/', '/usr/sbin/')
+FORBIDDEN = ('/proc/', '/sys/', '/dev/', '/run/', '/boot/', '/bin/', '/sbin/', '/lib', '/usr/bin/', '/usr/sbin/',
+             # HX SECURITY REVIEW 1.7.0: places where a file decides who signs in, what runs or how the system starts
+             '/usr/lib', '/usr/libexec/', '/usr/local/bin/', '/usr/local/sbin/', '/usr/local/lib', '/etc/passwd', '/etc/shadow',
+             '/etc/group', '/etc/gshadow', '/etc/sudoers', '/etc/pam.d/', '/etc/security/', '/etc/ssh/', '/etc/systemd/',
+             '/etc/init.d/', '/etc/rc', '/etc/cron', '/etc/anacrontab', '/var/spool/cron/', '/etc/profile', '/etc/bash',
+             '/etc/environment', '/etc/ld.so', '/etc/modprobe.d/', '/etc/modules', '/etc/udev/', '/etc/apt/', '/etc/yum',
+             '/etc/dnf/', '/etc/hyperx', '/opt/hyperx', '/var/lib/hyperx', '/root/.ssh/', '/etc/polkit-1/', '/etc/fstab',
+             '/etc/hosts', '/etc/resolv.conf', '/etc/nsswitch.conf', '/etc/login.defs', '/etc/default/')
+# A file that is already there is replaced only when it holds a certificate, a key or a PFX (or is empty), so a place
+# in the list can never overwrite a configuration file, a program or a user's keys.
+DER = (b'\x30\x82', b'\x30\x83', b'\x30\x84')
+NOT_SERVICES = ('.target', '.socket', '.mount', '.automount', '.swap', '.timer', '.path', '.slice', '.scope', '.device')
+UNIT = re.compile(r'[A-Za-z0-9@_:-][A-Za-z0-9@_.:-]{0,71}\Z')
 # Fixed places for servers that have one.
 FIXED = {'proxmox': {'cert_path': '/etc/pve/local/pveproxy-ssl.pem', 'key_path': '/etc/pve/local/pveproxy-ssl.key'},
          'cockpit': {'cert_path': '/etc/cockpit/ws-certs.d/50-hyperx.cert', 'key_path': '/etc/cockpit/ws-certs.d/50-hyperx.key'}}
@@ -271,8 +283,20 @@ def check_path(p, what='Path'):
     need('..' not in p.split('/'), what + ' must not contain ..')
     need(not p.startswith(FORBIDDEN), what + ' is in a system folder')
     real = os.path.realpath(os.path.dirname(p))
-    need(not (real + '/').startswith(FORBIDDEN), what + ' is in a system folder')
+    need(not (real + '/').startswith(FORBIDDEN) and not os.path.join(real, os.path.basename(p)).startswith(FORBIDDEN), what + ' is in a system folder')
+    need(os.path.basename(p) not in ('authorized_keys', 'authorized_keys2', '.bashrc', '.profile', '.bash_profile'), what + ' is a sign-in file')
     return p
+
+
+def replaceable(path):
+    """True when there is no file at path yet, or the file there holds only certificate material."""
+    if not os.path.lexists(path):
+        return True
+    if os.path.islink(path) or not os.path.isfile(path):
+        return False
+    with open(path, 'rb') as f:
+        head = f.read(65536)
+    return not head.strip() or b'-----BEGIN ' in head or head.startswith(DER)
 
 
 class Files:
@@ -282,6 +306,7 @@ class Files:
 
     def write(self, path, data, mode, group=None):
         check_path(path)
+        need(replaceable(path), '%s already exists and is not a certificate, key or PFX file; choose another path' % path)
         d = os.path.dirname(path)
         if not os.path.isdir(d):
             os.makedirs(d, 0o755 if mode != 0o600 else 0o750)
@@ -349,6 +374,9 @@ def deploy(a):
     full = cert.rstrip('\n') + '\n' + chain
     paths = dict(FIXED.get(kind) or {}, **{k: v for k, v in opts.items() if k.endswith('_path') and v})
     need(paths, 'No file paths for this place')
+    if opts.get('reload'):   # only a service: never a target (reboot.target, poweroff.target), a socket or a mount
+        unit = opts['reload']
+        need(isinstance(unit, str) and UNIT.match(unit) and not unit.startswith('-') and not unit.endswith(NOT_SERVICES), 'Invalid service name')
     group = opts.get('group')
     files = Files()
     steps = []
@@ -424,9 +452,12 @@ def http01_put(a):
     content = a.get('content') or ''
     need(re.fullmatch(r'[A-Za-z0-9_.-]{20,600}', content), 'Invalid content')
     os.makedirs(d, 0o755, exist_ok=True)
-    with open(os.path.join(d, tok), 'w') as f:
+    # The web root may belong to the web server's user: never follow a link it put there (HX SECURITY REVIEW 1.7.0)
+    need(not os.path.islink(d) and not (os.path.realpath(d) + '/').startswith(FORBIDDEN), 'The challenge folder is a link; remove it')
+    fd = os.open(os.path.join(d, tok), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    with os.fdopen(fd, 'w') as f:
+        os.fchmod(f.fileno(), 0o644)
         f.write(content)
-    os.chmod(os.path.join(d, tok), 0o644)
     return {'ok': True, 'message': 'Challenge file written'}
 
 
