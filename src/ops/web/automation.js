@@ -32,6 +32,25 @@ const EVENTS = {'device.offline': 'A device goes offline', 'device.enrolled': 'A
  'av.detection': 'HyperX Anti-Virus finds a threat'};
 const ACTIONS = {notify: 'Send a notification', incident: 'Open an incident', tag: 'Tag the device', group: 'Add the device to a static group',
  check: 'Run a read-only check', approval: 'Ask an administrator to approve…', playbook: 'Run an auto-fix playbook', ticket: 'Open a ticket'};
+// HX AUTOMATION 1.1: ready-made workflows. Choosing one fills in the editor; nothing is saved until Save workflow.
+const TEMPLATES = [
+ {name: 'Device offline: ticket and notice', description: 'Open a ticket and tell the team when a device goes offline.',
+  trigger: {type: 'event', event: 'device.offline'}, actions: [{type: 'ticket', priority: 'high', subject: ''}, {type: 'notify', severity: 'warning', message: ''}], cooldown: 240},
+ {name: 'Patch run failed', description: 'Tell the team when a patch run fails, with the device health.',
+  trigger: {type: 'event', event: 'patch_run.finished', failed_only: true}, actions: [{type: 'check', check: 'device_health'}, {type: 'notify', severity: 'warning', message: ''}], cooldown: 60},
+ {name: 'Certificate about to expire', description: 'A critical notice when a certificate is close to its end date.',
+  trigger: {type: 'event', event: 'certificate.expiring'}, actions: [{type: 'notify', severity: 'critical', message: 'Renew or replace this certificate.'}], cooldown: 1440},
+ {name: 'Threat found by Anti-Virus', description: 'A critical incident and a ticket for every HyperX Anti-Virus detection.',
+  trigger: {type: 'event', event: 'av.detection'}, actions: [{type: 'incident', level: 'critical'}, {type: 'ticket', priority: 'urgent', subject: ''}, {type: 'notify', severity: 'critical', message: ''}], cooldown: 60},
+ {name: 'Help request becomes a ticket', description: 'Every help request from the HyperX Help app opens a ticket.',
+  trigger: {type: 'event', event: 'help.requested'}, actions: [{type: 'ticket', priority: 'normal', subject: ''}], cooldown: 0},
+ {name: 'New device enrolled', description: 'Tag new devices so someone reviews them, and tell the team.',
+  trigger: {type: 'event', event: 'device.enrolled'}, actions: [{type: 'tag', tag: 'new'}, {type: 'notify', severity: 'info', message: ''}], cooldown: 0},
+ {name: 'Disk almost full', description: 'The fullest disk stays above 90% for 30 minutes.',
+  trigger: {type: 'metric', metric: 'disk', op: 'above', value: 90, minutes: 30}, actions: [{type: 'check', check: 'device_health'}, {type: 'notify', severity: 'warning', message: ''}], cooldown: 720},
+ {name: 'Known exploited vulnerability', description: 'Ask to install updates when a known exploited vulnerability shows up on a device.',
+  trigger: {type: 'vulnerability', min_level: 'high', kev_only: true}, actions: [{type: 'approval', kind: 'patch', reboot: 'never', expires_hours: 48}, {type: 'notify', severity: 'critical', message: ''}], cooldown: 1440},
+];
 const CONDS = {group: 'Device group', tag: 'Device tag', platform: 'Platform', name: 'Device name', severity: 'Severity', time: 'Time of day', weekday: 'Weekday', policy: 'Policy'};
 const COND_OPS = {group: [['in', 'is in'], ['not_in', 'is not in']], tag: [['has', 'has'], ['lacks', 'does not have']], platform: [['is', 'is'], ['is_not', 'is not']],
  name: [['matches', 'matches'], ['not_matches', 'does not match']], severity: [['at_least', 'is at least']], time: [['between', 'is between']], weekday: [['in', 'is one of']], policy: [['in', 'covers the device'], ['not_in', 'does not cover the device']]};
@@ -195,7 +214,7 @@ function render() {
   h('p', {class: 'muted', text: 'Workflows notify, open incidents, tag devices, run read-only checks, ask for approval and start auto-fix playbooks. A script, patch install or snapshot runs only when an administrator approves it here. A playbook runs by itself only when it is automatic and auto-fix is turned on below.'}),
   h('div', {class: 'sectionhead'}, h('h2', {text: 'Waiting for approval'}), h('span', {text: 'Approving starts it with your account, exactly as on its own page'})),
   h('div', {id: 'au-approvals'}),
-  h('div', {class: 'sectionhead'}, h('h2', {text: 'Workflows'}), admin ? h('button', {type: 'button', class: 'button', 'data-hx-change': true, text: 'New workflow', onclick: () => edit(null)}) : h('span', {text: ''})),
+  h('div', {class: 'sectionhead'}, h('h2', {text: 'Workflows'}), admin ? h('span', {class: 'au-inline'}, templatePicker(), h('button', {type: 'button', class: 'button', 'data-hx-change': true, text: 'New workflow', onclick: () => edit(null)})) : h('span', {text: ''})),
   h('div', {id: 'au-editor-slot'}),
   h('div', {id: 'au-workflows', class: 'panel'}),
   h('div', {class: 'sectionhead'}, h('h2', {text: 'Auto-fix playbooks'}), admin ? h('button', {type: 'button', class: 'button', 'data-hx-change': true, text: 'New playbook', onclick: () => editBook(null)}) : h('span', {text: ''})),
@@ -433,10 +452,16 @@ function actionRow(a, list) {
  row.append(field('Action', type), parts, h('button', {type: 'button', class: 'au-x', 'aria-label': 'Remove action', text: '✕', onclick: () => { row.remove(); list.dispatchEvent(new Event('change')); }}));
  return row;
 }
-function edit(w) {
+function templatePicker() {
+ const pick = sel([['', 'Start from a template…'], ...TEMPLATES.map((t, i) => [String(i), t.name])], '', {'aria-label': 'Workflow template'});
+ pick.addEventListener('change', () => { const t = TEMPLATES[Number(pick.value)]; if (pick.value !== '' && t) edit(null, t); pick.value = ''; });
+ return pick;
+}
+function edit(w, template) {
  if (ro()) return;
  editing = w ? w.id : 'new';
- const d = w ? w.definition : {name: '', description: '', enabled: true, tz: localZone(), trigger: {type: 'incident', min_level: 'warning'}, conditions: [], match: 'all', actions: [{type: 'notify', severity: 'warning'}], cooldown: 60};
+ const blank = {name: '', description: '', enabled: true, tz: localZone(), trigger: {type: 'incident', min_level: 'warning'}, conditions: [], match: 'all', actions: [{type: 'notify', severity: 'warning'}], cooldown: 60};
+ const d = w ? w.definition : template ? JSON.parse(JSON.stringify({...blank, ...template})) : blank;
  const name = h('input', {maxlength: 60, value: d.name, placeholder: 'For example Disk almost full'}), desc = h('input', {maxlength: 300, value: d.description, placeholder: 'What it is for (optional)'});
  const enabled = h('input', {type: 'checkbox', checked: d.enabled || null}), tz = h('input', {maxlength: 64, value: d.tz || 'UTC'}), cool = num(d.cooldown, 0, 10080);
  const trig = triggerForm(d.trigger);

@@ -8,6 +8,13 @@ turned on for the server.
 
 ![The Automation page with a workflow waiting for approval and the run history](assets/screenshot-automation.png)
 
+## Templates
+
+**Start from a template…** next to **New workflow** fills in the editor with a ready-made workflow: device offline
+(ticket and notice), patch run failed, certificate about to expire, threat found by Anti-Virus, help request becomes a
+ticket, new device enrolled, disk almost full, and known exploited vulnerability (asks to install updates). Change
+what you like; nothing is saved until **Save workflow**.
+
 ## Triggers
 
 | Trigger | Fires when |

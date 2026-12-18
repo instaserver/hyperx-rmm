@@ -331,6 +331,20 @@ class ServerEvents(Base):
             self.assertEqual(len(t), 1)
             self.assertEqual((t[0]['device'], t[0]['priority'], t[0]['created_by']), ('FS01', 'high', 'Automation: Test'))
 
+    def test_templates_are_valid_workflows(self):
+        import shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('node not installed')
+        js = (ROOT / 'src/ops/web/automation.js').read_text()
+        block = js[js.index('const TEMPLATES = ['):js.index('];', js.index('const TEMPLATES = [')) + 2]
+        out = subprocess.run(['node', '-e', block + 'console.log(JSON.stringify(TEMPLATES))'], capture_output=True, text=True, timeout=30)
+        templates = json.loads(out.stdout)
+        self.assertGreaterEqual(len(templates), 6)
+        for t in templates:
+            wf = A.clean(dict(t, enabled=True, tz='UTC', conditions=[], match='all'), {}, {})
+            self.assertEqual(wf['name'], t['name'])
+        self.assertEqual({t['trigger'].get('event') for t in templates if t['trigger']['type'] == 'event'} - set(A.EVENT_TRIGGERS), set())
+
     def test_simulate_explains(self):
         r = A.apply('simulate', {'workflow': {'name': 'X', 'trigger': {'type': 'event', 'event': 'av.detection'}, 'actions': [{'type': 'notify'}]}}, ME, now=NOW)
         self.assertEqual(r['matches'], 0)
