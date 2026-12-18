@@ -154,5 +154,10 @@ $('intune-open').addEventListener('click',()=>{const I=S.intune||{};if(I.configu
 $('intune-sync').addEventListener('click',()=>guard($('intune-sync'),async()=>{await api('intune/sync',{});msg('Intune and Entra ID synced.');await load();}));
 $('intune-remove').addEventListener('click',()=>{if(confirm('Disconnect Intune? The stored IDs, secret and report are deleted. Nothing changes in Intune or Entra ID; delete the app registration there if you no longer need it.'))guard($('intune-remove'),async()=>{await api('intune/remove',{});msg('Intune disconnected.');await load();});});
 
-window.hxEnterpriseRender=function(){renderSiem();renderTickets();renderIntune();};
+// ?only=tickets&setup=jira (the Tickets page's getting-started wizard): open the ticketing wizard once, on that system's
+// credential step, unless ticketing is already connected.
+const SETUP=new URLSearchParams(location.search).get('setup');let setupDone=false;
+function ticketsSetup(){if(setupDone||!SETUP||!PROV[SETUP]||!S)return;setupDone=true;if((S.tickets||{}).configured)return;
+ $('tw-provider').value=SETUP;$('tw-secret').value='';TW.open();TW.show(2);}
+window.hxEnterpriseRender=function(){renderSiem();renderTickets();renderIntune();ticketsSetup();};
 if(S)window.hxEnterpriseRender();
