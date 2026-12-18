@@ -555,7 +555,7 @@ const PAGES={
  },
  compute(p){
   const s=p.get('show'),att=p.get('status')==='attention',key=['replication','ha'].includes(s)?s:null;
-  groups({replication:['replication'],ha:['ha']},key);
+  groups({replication:['replication'],ha:['ha-resources']},key);
   const c=rows(get('replication'),att&&key==='replication'?r=>!['healthy','replicating'].includes(LEVEL(r)):null,'Every replication job is current.');
   return key?{label:key==='ha'?'High availability resources':att?'Replication jobs that need attention':'VM replication jobs',count:att&&key==='replication'?c:null,all:att?link('compute',{show:key}):null}:null;
  },

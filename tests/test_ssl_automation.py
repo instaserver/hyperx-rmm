@@ -6,7 +6,7 @@ Cloudflare API and a TXT lookup against a local DNS answer (hxdns), SSL scans of
 permissions, the broker routes end to end (issuing with DNS-01 and HTTP-01, installing, discovering: the Linux device
 program really runs, as in test_device_tools), and the navigation.
 """
-import asyncio, base64, hashlib, json, os, pathlib, secrets, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time, unittest
+import asyncio, base64, hashlib, json, os, pathlib, re, secrets, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time, unittest
 from unittest import mock
 import helpers
 from helpers import ROOT
@@ -773,7 +773,10 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('Protection &amp; patch compliance', html)
         self.assertIn("FILES['/certs.js']", (ROOT / 'src/ops/ops4.py').read_text())
         app = (ROOT / 'src/ops/web/app.js').read_text()
-        self.assertIn("fill('cert-kpis',[tlsCard()])", app)
+        self.assertIn("fill('cert-kpis',[cards().find(isTls)])", app)
+        self.assertIn("ha:['ha-resources']", app)   # the High availability page must not show under every page
+        order = re.findall(r'data-group="([a-z-]+)"', html)
+        self.assertEqual(order[order.index('patching') + 1:order.index('patching') + 3], ['certificates', 'protection'])
         self.assertIn("'cert-expiry'(p)", app)
         self.assertTrue(os.access(ROOT / 'packaging/bin/hxcerts', os.X_OK))
         self.assertIn('hxcerts.pair_problem', (ROOT / 'src/common/hxbackup.py').read_text())
