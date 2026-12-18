@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""HyperX RMM notifications: e-mail, Microsoft Teams, ntfy, Gotify, Discord, Slack, a signed JSON webhook and browser push.
+"""HyperX RMM notifications: e-mail, Microsoft Teams, ntfy, Gotify, Discord, Slack, Pushover, Matrix, a signed JSON webhook
+and browser push.
 
 One settings file for every sender, /etc/hyperx-rmm/notify.json (root-only, 0600). Administration → Notifications
 edits it (through Update Center); it can also be written by hand:
@@ -12,6 +13,8 @@ edits it (through Update Center); it can also be written by hand:
   "gotify":  {"enabled": true, "url": "https://gotify.example.com", "token": "..."},
   "discord": {"enabled": true, "url": "https://discord.com/api/webhooks/..."},
   "slack":   {"enabled": true, "url": "https://hooks.slack.com/services/..."},
+  "pushover": {"enabled": true, "token": "...", "user": "..."},
+  "matrix":  {"enabled": true, "url": "https://matrix.example.com", "room": "!AbCdEf:example.com", "token": "..."},
   "webhook": {"enabled": true, "url": "https://hooks.example.com/hyperx", "secret": "..."},
   "webpush": {"enabled": true},
   "digest_time": "08:00", "timezone": "Europe/London"
@@ -48,19 +51,22 @@ import datetime, fcntl, hashlib, hmac, json, os, pathlib, re, secrets, ssl, sys,
 FILE = pathlib.Path('/etc/hyperx-rmm/notify.json')
 STATE = pathlib.Path('/var/lib/hyperx-rmm/notify')
 SEVERITIES = ('info', 'warning', 'critical')
-CHANNELS = ('smtp', 'teams', 'ntfy', 'gotify', 'discord', 'slack', 'webhook', 'webpush')
+CHANNELS = ('smtp', 'teams', 'ntfy', 'gotify', 'discord', 'slack', 'pushover', 'matrix', 'webhook', 'webpush')
 LABEL = {'smtp': 'SMTP', 'teams': 'Teams', 'ntfy': 'ntfy', 'gotify': 'Gotify', 'discord': 'Discord', 'slack': 'Slack',
-         'webhook': 'Webhook', 'webpush': 'Browser push'}
+         'pushover': 'Pushover', 'matrix': 'Matrix', 'webhook': 'Webhook', 'webpush': 'Browser push'}
 DONE = {'smtp': 'sent'}  # outcome word per channel; the rest say "accepted" (the service took it)
 # Fields that are secret: never sent back to the browser, kept when the browser leaves them blank.
 SECRET = {'smtp': ('password',), 'teams': ('url',), 'ntfy': ('token',), 'gotify': ('token',), 'discord': ('url',),
-          'slack': ('url',), 'webhook': ('url', 'secret'), 'webpush': ()}
+          'slack': ('url',), 'pushover': ('token', 'user'), 'matrix': ('token',), 'webhook': ('url', 'secret'), 'webpush': ()}
 # The fields a secret is bound to: change one and the stored secret is dropped (it must be typed again).
-BOUND = {'smtp': ('host', 'username'), 'ntfy': ('url',), 'gotify': ('url',)}
+BOUND = {'smtp': ('host', 'username'), 'ntfy': ('url',), 'gotify': ('url',), 'matrix': ('url',)}
 ROUTING = ('enabled', 'min_severity', 'quiet_hours', 'critical_in_quiet_hours', 'digest')
 FIELDS = {'smtp': ('host', 'port', 'security', 'username', 'password', 'from', 'to'), 'teams': ('url',),
           'ntfy': ('url', 'topic', 'token'), 'gotify': ('url', 'token'), 'discord': ('url',), 'slack': ('url',),
-          'webhook': ('url', 'secret'), 'webpush': ()}
+          'pushover': ('token', 'user'), 'matrix': ('url', 'room', 'token'), 'webhook': ('url', 'secret'), 'webpush': ()}
+PUSHOVER = 'https://api.pushover.net/1/messages.json'
+PUSHOVER_KEY = re.compile(r'^[A-Za-z0-9]{30}$')
+MATRIX_ROOM = re.compile(r'^![A-Za-z0-9._=/+-]{1,200}:[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$')
 HELD_LIMIT = 500          # per channel; the oldest go first
 HELD_DAYS = 7             # a notice not delivered within a week is dropped
 RETRY = 300               # seconds before a failed summary is tried again
@@ -181,6 +187,16 @@ def validate_channel(name, c, complete):
     elif name == 'gotify':
         if complete or have('url'): out['url'] = _url(c.get('url'), 'Gotify server')
         if complete: _need(have('token'), 'Gotify: enter the application token')
+    elif name == 'pushover':   # HX NOTIFY 1.3: Pushover (api.pushover.net); both keys are secret
+        if complete:
+            _need(have('token') and PUSHOVER_KEY.match(c['token'].strip()), 'Pushover: enter the application API token (30 letters and digits)')
+            _need(have('user') and PUSHOVER_KEY.match(c['user'].strip()), 'Pushover: enter the user or group key (30 letters and digits)')
+    elif name == 'matrix':     # HX NOTIFY 1.3: a Matrix room, through the homeserver's client API
+        if complete or have('url'): out['url'] = _url(c.get('url'), 'Matrix homeserver')
+        if complete or have('room'):
+            _need(have('room') and MATRIX_ROOM.match(c['room'].strip()), 'Matrix: enter the room ID, such as !AbCdEf:example.com (Room settings › Advanced)')
+            out['room'] = c['room'].strip()
+        if complete: _need(have('token'), 'Matrix: enter the access token of the account that posts')
     elif name == 'webpush':
         pass  # nothing to set here: devices subscribe themselves
     elif name == 'webhook':
@@ -295,10 +311,10 @@ def _clip(text, n):
     return text if len(text) <= n else text[:n - 1] + '…'
 
 
-def _post(url, payload, opener, headers=None, data=None):
+def _post(url, payload, opener, headers=None, data=None, method='POST'):
     _url(url, 'Address')
     h = {'Content-Type': 'application/json', 'User-Agent': USER_AGENT}; h.update(headers or {})
-    req = urllib.request.Request(url, data=data if data is not None else json.dumps(payload).encode(), headers=h, method='POST')
+    req = urllib.request.Request(url, data=data if data is not None else json.dumps(payload).encode(), headers=h, method=method)
     with (opener or OPENER).open(req, timeout=TIMEOUT) as response:
         _need(200 <= response.status < 300, f'HTTP {response.status}')
 
@@ -354,6 +370,26 @@ def _slack(c, m, opener):
     _post(c['url'], {'text': f"{icon} *{_slack_escape(m['subject'])}*\n{_slack_escape(_clip(m['body'], 3500))}"}, opener)
 
 
+def _pushover(c, m, opener):
+    form = urllib.parse.urlencode({'token': c['token'], 'user': c['user'], 'title': _clip(m['subject'], 250),
+                                   'message': _clip(m['body'], 1024), 'priority': {'info': -1, 'warning': 0, 'critical': 1}[m['severity']]})
+    _post(PUSHOVER, None, opener, {'Content-Type': 'application/x-www-form-urlencoded'}, data=form.encode())
+
+
+def _html(t):
+    return t.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def _matrix(c, m, opener):
+    icon = {'info': 'ℹ️', 'warning': '⚠️', 'critical': '🚨'}[m['severity']]
+    body = _clip(m['body'], 20000)
+    url = '%s/_matrix/client/v3/rooms/%s/send/m.room.message/hx%s' % (c['url'].rstrip('/'), urllib.parse.quote(c['room'], safe=''),
+                                                                       secrets.token_hex(12))
+    _post(url, {'msgtype': 'm.text', 'body': '%s %s\n%s' % (icon, m['subject'], body), 'format': 'org.matrix.custom.html',
+                'formatted_body': '%s <b>%s</b><br>%s' % (icon, _html(m['subject']), _html(body).replace('\n', '<br>'))},
+          opener, {'Authorization': 'Bearer ' + c['token']}, method='PUT')
+
+
 def sign(secret, timestamp, body):
     """The webhook signature: hex HMAC-SHA256 of "<timestamp>.<raw body>" with the shared secret."""
     return 'sha256=' + hmac.new(secret.encode(), str(timestamp).encode() + b'.' + body, hashlib.sha256).hexdigest()
@@ -379,7 +415,7 @@ def _webpush(c, m, opener):
 
 
 SENDERS = {'smtp': _smtp, 'teams': _teams, 'ntfy': _ntfy, 'gotify': _gotify, 'discord': _discord, 'slack': _slack,
-           'webhook': _webhook, 'webpush': _webpush}
+           'pushover': _pushover, 'matrix': _matrix, 'webhook': _webhook, 'webpush': _webpush}
 
 
 def reason(e):

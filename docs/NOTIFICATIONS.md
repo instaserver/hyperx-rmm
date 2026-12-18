@@ -27,6 +27,8 @@ hours or added to the digest. Use it after changing the routing to see where a r
 | Gotify | Server and an application token | Severity sets the Gotify priority: info 2, warning 5, critical 8 |
 | Discord | A channel webhook address | Mentions such as @everyone in a notice never ping anyone |
 | Slack | An incoming webhook address | |
+| Pushover | An application API token (create an application at pushover.net) and your user or group key | Severity sets the Pushover priority: info -1 (quiet), warning 0, critical 1 (high). Both keys are kept secret |
+| Matrix | Homeserver address, room ID (`!…:example.com`, under Room settings › Advanced) and the access token of an account in the room | Formatted message; the token is needed again when the homeserver changes |
 | Signed webhook | Your own HTTPS address and a signing secret (16–256 characters; **Generate** makes one) | JSON, signed with HMAC-SHA256; see below |
 | Browser push | Nothing here: each person turns push on in their own browser or phone | Encrypted for each device; see [Browser push and approvals](#browser-push-and-approvals) |
 
@@ -112,6 +114,8 @@ unchanged: a channel without routing settings sends everything at once.
   "gotify":  {"enabled": false, "url": "https://gotify.example.com", "token": "..."},
   "discord": {"enabled": true, "url": "https://discord.com/api/webhooks/...", "digest": true},
   "slack":   {"enabled": false, "url": "https://hooks.slack.com/services/..."},
+  "pushover": {"enabled": false, "token": "...", "user": "..."},
+  "matrix":  {"enabled": false, "url": "https://matrix.example.com", "room": "!AbCdEf:example.com", "token": "..."},
   "webhook": {"enabled": true, "url": "https://hooks.example.com/hyperx", "secret": "..."},
   "webpush": {"enabled": true, "min_severity": "warning"},
   "digest_time": "08:00",

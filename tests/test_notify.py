@@ -111,6 +111,53 @@ class Senders(unittest.TestCase):
         self.assertIn("{routing:true}", (helpers.ROOT / 'src/ops/web/notify.js').read_text())
 
 
+class PushoverAndMatrix(unittest.TestCase):
+    """HX NOTIFY 1.3: Pushover and Matrix channels."""
+    class Raw(Opener):
+        def open(self, req, timeout):
+            self.seen.append(types.SimpleNamespace(url=req.full_url, method=req.get_method(), data=req.data,
+                                                   headers={k.lower(): v for k, v in req.header_items()}))
+            class R:
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+            r = R(); r.status = 200; return r
+
+    CFG = {'pushover': {'enabled': True, 'token': 'a' * 30, 'user': 'u' * 30},
+           'matrix': {'enabled': True, 'url': 'https://matrix.example.com/', 'room': '!AbCdEf:example.com', 'token': 'syt_secret'}}
+
+    def test_send(self):
+        import urllib.parse
+        o = self.Raw()
+        out = N.send('Disk <full> on FS01', 'C: is at 99%', cfg=self.CFG, opener=o, severity='critical', state=tempfile.mkdtemp())
+        self.assertEqual(out, 'Pushover accepted; Matrix accepted')
+        p, m = o.seen
+        self.assertEqual((p.url, p.method), (N.PUSHOVER, 'POST'))
+        form = urllib.parse.parse_qs(p.data.decode())
+        self.assertEqual((form['token'], form['user'], form['priority']), (['a' * 30], ['u' * 30], ['1']))
+        self.assertEqual(p.headers['content-type'], 'application/x-www-form-urlencoded')
+        self.assertEqual(m.method, 'PUT')
+        self.assertTrue(m.url.startswith('https://matrix.example.com/_matrix/client/v3/rooms/%21AbCdEf%3Aexample.com/send/m.room.message/hx'))
+        self.assertEqual(m.headers['authorization'], 'Bearer syt_secret')
+        msg = json.loads(m.data)
+        self.assertIn('&lt;full&gt;', msg['formatted_body'])
+        self.assertIn('Disk <full> on FS01', msg['body'])
+
+    def test_validation_and_secrets(self):
+        for bad in ({'pushover': {'enabled': True, 'token': 'short', 'user': 'u' * 30}},
+                    {'matrix': {'enabled': True, 'url': 'https://matrix.example.com', 'room': '#alias:example.com', 'token': 't'}},
+                    {'matrix': {'enabled': True, 'url': 'http://matrix.example.com', 'room': '!a:example.com', 'token': 't'}},
+                    {'matrix': {'enabled': True, 'url': 'https://matrix.example.com', 'room': '!a:example.com'}}):
+            with self.assertRaises(N.Invalid, msg=bad):
+                N.validate(bad)
+        pub = N.public(N.validate(self.CFG))['channels']
+        self.assertNotIn('token', pub['pushover']); self.assertNotIn('user', pub['pushover']); self.assertTrue(pub['pushover']['user_set'])
+        self.assertNotIn('token', pub['matrix']); self.assertEqual(pub['matrix']['room'], '!AbCdEf:example.com')
+        moved = N.merge(N.validate(self.CFG), {'matrix': {'enabled': False, 'url': 'https://other.example.com', 'room': '!AbCdEf:example.com'}})
+        self.assertNotIn('token', moved['matrix'])          # a new homeserver needs the token again
+        kept = N.merge(N.validate(self.CFG), {'matrix': {'enabled': True, 'url': 'https://matrix.example.com/', 'room': '!Other:example.com'}})
+        self.assertEqual(kept['matrix']['token'], 'syt_secret')
+
+
 class Routing(unittest.TestCase):
     def setUp(self):
         self.state = tempfile.mkdtemp()
