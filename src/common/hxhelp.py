@@ -28,6 +28,7 @@ Command line (root):
 """
 from contextlib import contextmanager
 import base64, json, os, pathlib, re, sqlite3, sys, time
+import hxshared
 
 DB = pathlib.Path(os.environ.get('HX_HELP_DB', '/var/lib/hyperx-rmm/help/help.sqlite3'))
 SENTINEL = pathlib.Path(os.environ.get('HX_HELP_SENTINEL', '/var/lib/hxsentinel'))
@@ -124,6 +125,7 @@ def db(write=False):
         try:
             DB.parent.mkdir(parents=True, exist_ok=True)
             c = sqlite3.connect(DB, timeout=10, isolation_level=None)
+            hxshared.group_writable(DB)   # SQLite makes it 0640: the other service of the group must write too
         finally:
             os.umask(old)
     c.row_factory = sqlite3.Row

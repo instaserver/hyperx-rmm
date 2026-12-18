@@ -32,6 +32,7 @@ Command line (run as root on the server):
 """
 from contextlib import contextmanager
 import datetime, json, os, pathlib, re, sqlite3, sys, time
+import hxshared
 
 DB = pathlib.Path(os.environ.get('HX_LIFECYCLE_DB', '/var/lib/hyperx-rmm/docs/lifecycle.sqlite3'))
 OPS = pathlib.Path(os.environ.get('HX_LIFECYCLE_OPS', '/var/lib/hyperx-rmm/ops'))
@@ -158,6 +159,7 @@ def db(write=False):
         try:
             DB.parent.mkdir(parents=True, exist_ok=True)
             c = sqlite3.connect(DB, timeout=10, isolation_level=None)
+            hxshared.group_writable(DB)   # SQLite makes it 0640: the other service of the group must write too
         finally:
             os.umask(old)
     c.row_factory = sqlite3.Row
