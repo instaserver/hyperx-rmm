@@ -7,7 +7,7 @@ renewed or restarted from this page.
 | --- | --- | --- |
 | TLS certificates | Every certificate in this server's Nginx Proxy Manager (the HyperX RMM URL's own included), plus the servers you add under **Watch more certificates** | Every 5 minutes |
 | Windows Update | Each Windows agent's own Windows Update scan | Every 6 hours per agent, shown within a minute |
-| Linux patches | Each Linux agent's APT scan | Every 6 hours per agent, shown within a minute |
+| Linux patches | Each Linux agent's patch scan (APT, DNF, Zypper or pacman) | Every 6 hours per agent, shown within a minute |
 
 Certificate levels: more than 30 days left is healthy, 30 days or fewer is a warning (orange from 14), 7 days or fewer,
 expired or unreachable is critical.

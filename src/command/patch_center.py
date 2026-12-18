@@ -1,7 +1,8 @@
 """HyperX Patch Center 1.7.0: Windows, Linux and macOS patch management inside HyperX Command.
 
 Approve updates, group hosts into rings with maintenance windows, install through the unified agent (Windows: native
-Windows Update Agent, agent 1.7.0+; Linux: APT with exact package versions, agent 1.8.0+; macOS: softwareupdate by
+Windows Update Agent, agent 1.7.0+; Linux: APT, DNF, Zypper and
+pacman with exact package versions (pacman: one whole-system upgrade), agent 1.8.0+; macOS: softwareupdate by
 label, HX MACOS MANAGEMENT 1.0, once the Mac's agent has its command channel) and follow results and restarts.
 Proxmox VE nodes are not patched here (the agent refuses): their clusters and HA need a rolling, evacuating sequence.
 

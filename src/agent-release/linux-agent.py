@@ -461,21 +461,21 @@ def heartbeat():
 
 def patch():
     r=dict(mode='patch',ok=False)
-    import shutil
-    if not shutil.which('apt-get',path=ENV.get('PATH')):
-        # RHEL, SUSE, Arch and Gentoo agents report health, inventory and run scripts; OS updates are APT-only for now.
-        try:patch_record([],False,'Operating system updates are managed for APT distributions (Debian, Ubuntu, Mint, Proxmox); this device has no APT')
+    pm=patch_manager()
+    if not pm:
+        # Gentoo (Portage) and other distributions: health, inventory and scripts only.
+        try:patch_record([],False,'Operating system updates are managed for APT, DNF, Zypper and pacman distributions; this device has none of them')
         except Exception:pass
         return r
     try:
-        subprocess.run(['apt-get','-o','APT::Update::Error-Mode=any','-o','Acquire::Retries=1','update'],env=ENV,timeout=900,check=True,stdout=subprocess.DEVNULL)
-        lines=[x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x]
-        r.update(ok=True,pending=len(lines),items=lines[:300],reboot=pathlib.Path('/run/reboot-required').exists())
-        try:patch_record(lines,True)
+        rows=patch_scan(pm,True)
+        lines=patch_lines(rows);r.update(ok=True,pending=len(lines),items=lines[:300],reboot=patch_reboot_pending())
+        try:patch_record([],True,'',rows)
         except Exception:print('Patch inventory not recorded',file=sys.stderr)
-    except Exception:
-        print('APT scan unsuccessful',file=sys.stderr)
-        try:patch_record([],False,'APT scan unsuccessful')
+    except Exception as e:
+        msg=PATCH_TOOL[pm]+' scan unsuccessful'
+        print(msg+':',type(e).__name__,str(e)[:200],file=sys.stderr)
+        try:patch_record([],False,(msg+': '+str(e))[:300] if pm!='apt' else msg)
         except Exception:pass
     return r
 # HX INVENTORY 1.0: installed packages, running kernel and hardware, sent after each patch scan (every 6 hours).
@@ -954,13 +954,15 @@ def atomic_json(path,obj):
         json.dump(obj,f,allow_nan=False);f.flush();os.fsync(f.fileno());tmp=f.name
     os.replace(tmp,path)
 
-# HX PATCH CENTER 1.8.0: Linux patch management (APT, exact package versions, signed tickets only)
+# HX PATCH CENTER 1.8.0: Linux patch management (APT, DNF, Zypper and pacman: exact package versions, signed tickets only)
 PATCH_LIST_MAX=120; PATCH_INSTALL_MAX=100
 PATCH_INSTALL_RE=r'patch_install:([0-9a-f]{32}):r([01]):([0-9a-f]{32}(?:,[0-9a-f]{32}){0,99})'
 PATCH_REBOOT_RE=r'patch_reboot:([0-9a-f]{32})'
 # Proxmox VE nodes are never patched through Patch Center (cluster and HA need a rolling, evacuating sequence).
 PATCH_LIFECYCLE_HOST=r'(?!)'
-PATCH_REBOOT_PKG=r'^(?:linux-(?:image|modules)|proxmox-kernel|pve-kernel|libc6$|systemd$|dbus$|libssl|openssl$|intel-microcode|amd64-microcode)'
+PATCH_REBOOT_PKG=(r'^(?:linux-(?:image|modules)|proxmox-kernel|pve-kernel|libc6$|systemd$|dbus$|libssl|openssl$|intel-microcode|amd64-microcode|'
+                  r'kernel(?:-core|-default|-modules(?:-core)?)?$|glibc$|openssl-libs$|libopenssl|dbus-1$|dbus-broker$|microcode_ctl$|ucode-(?:intel|amd)$|'
+                  r'linux(?:-lts|-zen|-hardened)?$|(?:intel|amd)-ucode$|linux-firmware$)')
 PATCH_LINE=r'([a-z0-9][a-z0-9+.-]*)/(\S+) (\S+) (\S+) \[upgradable from: (\S+)\]'
 def patch_id(name,version):
     import hashlib
@@ -969,7 +971,16 @@ def patch_boot_epoch():
     for line in pathlib.Path('/proc/stat').read_text().splitlines():
         if line.startswith('btime '):return int(line.split()[1])
     return None
-def patch_reboot_pending():return pathlib.Path('/run/reboot-required').exists()
+def patch_reboot_pending():
+    # APT writes /run/reboot-required and libzypp /run/reboot-needed; DNF, Zypper and pacman installs leave a mark for the
+    # current boot (patch_mark_reboot); on Arch an upgraded kernel removes the running kernel's modules.
+    if pathlib.Path('/run/reboot-required').exists() or pathlib.Path('/run/reboot-needed').exists():return True
+    try:
+        if json.loads((BASE/'patch-reboot.json').read_text()).get('boot')==patch_boot_epoch():return True
+    except (OSError,ValueError,AttributeError):pass
+    if not pathlib.Path('/usr/bin/pacman').is_file():return False
+    mods=pathlib.Path('/usr/lib/modules')   # containers have no kernel of their own: no modules, nothing to compare
+    return bool(safe(lambda:mods.is_dir() and any(mods.iterdir()) and not (mods/os.uname().release).exists(),False))
 def patch_disabled():return (BASE/'patches.disabled').exists()
 def patch_rows(lines):
     import re
@@ -979,11 +990,11 @@ def patch_rows(lines):
         if not m:continue
         name,archives,new,arch,old=m.groups();sec='security' in archives.lower()
         rows.append(dict(i=patch_id(name,new),k='',t=(name+' '+old+' -> '+new)[:100],c='Security Updates' if sec else 'Updates',s='Security' if sec else '',m=0,
-                         r=1 if re.match(PATCH_REBOOT_PKG,name) else 0,d=0,p=0,name=name,version=new,current=old,archive=archives[:80]))
+                         r=1 if re.match(PATCH_REBOOT_PKG,name) else 0,d=0,p=0,name=name,version=new,current=old,archive=archives[:80],arch=arch,pm='apt'))
     rows.sort(key=lambda x:(x['c']!='Security Updates',x['name']))
     return rows
-def patch_record(lines,ok,error=''):
-    rows=patch_rows(lines) if ok else []
+def patch_record(lines,ok,error='',rows=None):
+    rows=(patch_rows(lines) if rows is None else rows) if ok else []
     atomic_json(BASE/'patch-inventory.json',dict(available=True,ok=ok,scanned=int(time.time()),total=len(rows),error=error[:300],rows=rows))
     apps_record()
 def patch_locked():
@@ -1021,7 +1032,7 @@ def patch_install(action):
     try:rows={x['i']:x for x in json.loads((BASE/'patch-inventory.json').read_text()).get('rows') or []}
     except (OSError,ValueError):rows={}
     apps={x['i']:x for x in apps_rows()}
-    items=[dict(id=i,name=rows[i]['name'],version=rows[i]['version'],title=rows[i]['t']) if i in rows else dict(apps[i],id=i,title=apps[i]['t']) if i in apps else dict(id=i) for i in ids]
+    items=[dict(id=i,name=rows[i]['name'],version=rows[i]['version'],title=rows[i]['t'],pm=rows[i].get('pm') or 'apt',arch=rows[i].get('arch') or '',**({'pkgs':rows[i]['pkgs']} if rows[i].get('pkgs') else {})) if i in rows else dict(apps[i],id=i,title=apps[i]['t']) if i in apps else dict(id=i) for i in ids]
     atomic_json(BASE/'patch-plan.json',dict(deployment=dep,reboot='if_required' if reboot=='1' else 'never',items=items))
     atomic_json(BASE/'patch-install.json',dict(deployment=dep,state='starting',phase='starting',started=int(time.time()),reboot_policy='if_required' if reboot=='1' else 'never',requested=len(ids),results=[],agent_version=VERSION))
     subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-patch-install-'+dep[:12],'--description=HyperX Patch Center install '+dep[:8],
@@ -1043,6 +1054,295 @@ def patch_installed(name):
     status,_,version=p.stdout.partition('\t')
     return version if status.endswith(' installed') else None
 def patch_ge(a,b):return subprocess.run(['/usr/bin/dpkg','--compare-versions',a,'ge',b],timeout=10).returncode==0
+# HX OS PATCHING 2.0: operating system updates beyond APT. The same scan, approvals, rings and signed install tickets
+# drive every package manager the agent supports: APT (Debian, Ubuntu, Mint, Pop!_OS), DNF (RHEL, CentOS Stream,
+# AlmaLinux, Rocky Linux, Fedora; dnf 4 and dnf5), Zypper (openSUSE, SLES) and pacman (Arch Linux, Manjaro). The scan
+# only reads; an install names exact versions, is simulated first, and is refused when it would remove a package.
+# pacman: Arch does not support partial upgrades, so the scan uses its own copy of the sync databases (as checkupdates
+# does) and an install must cover every pending update of that scan; it then upgrades to exactly those versions.
+PATCH_TOOL={'apt':'APT','dnf':'DNF','zypper':'Zypper','pacman':'pacman'}
+PATCH_PKG=r'[A-Za-z0-9_+][A-Za-z0-9._+-]{0,127}'
+PATCH_EVR=r'(?:[0-9]{1,10}:)?[A-Za-z0-9._+~^]{1,64}(?:-[A-Za-z0-9._+~^]{1,64})?'
+PATCH_ARCH=r'(?:x86_64|aarch64|noarch|i[3-6]86|ppc64le|s390x|armv7hl|armv7h|riscv64|any)'
+PATCH_SEC_CMDS=(('updateinfo','list','--updates','--security'),('advisory','list','--updates','--security'))
+def pacman_db():return BASE/'pacman-db'
+def patch_manager():
+    for pm,tool in (('apt','apt-get'),('dnf','dnf'),('zypper','zypper'),('pacman','pacman')):
+        if ptool(tool):return pm
+    return None
+def patch_tool_run(args,timeout,ok=(0,)):
+    p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=ENV,stdin=subprocess.DEVNULL)
+    if p.returncode not in ok:raise RuntimeError(((p.stderr or p.stdout).strip().splitlines() or ['exit '+str(p.returncode)])[-1][:200])
+    return p.stdout
+def rpm_vercmp(a,b):
+    """rpm's rpmvercmp (with ~ and ^), also right for pacman's versions."""
+    import re
+    if a==b:return 0
+    i=j=0;al=lambda c:c.isascii() and c.isalnum()
+    while i<len(a) or j<len(b):
+        while i<len(a) and not al(a[i]) and a[i] not in '~^':i+=1
+        while j<len(b) and not al(b[j]) and b[j] not in '~^':j+=1
+        x=a[i] if i<len(a) else '';y=b[j] if j<len(b) else ''
+        if x=='~' or y=='~':
+            if x!='~':return 1
+            if y!='~':return -1
+            i+=1;j+=1;continue
+        if x=='^' or y=='^':
+            if not x:return -1
+            if not y:return 1
+            if x!='^':return 1
+            if y!='^':return -1
+            i+=1;j+=1;continue
+        if not (x and y):break
+        pat=r'[0-9]+' if x.isdigit() else r'[A-Za-z]+'
+        m=re.match(pat,a[i:]);n=re.match(pat,b[j:])
+        if not n:return 1 if x.isdigit() else -1
+        s,t=m.group(),n.group();i+=len(s);j+=len(t)
+        if x.isdigit():
+            s,t=s.lstrip('0'),t.lstrip('0')
+            if len(s)!=len(t):return 1 if len(s)>len(t) else -1
+        if s!=t:return 1 if s>t else -1
+    if i>=len(a) and j>=len(b):return 0
+    return -1 if i>=len(a) else 1
+def evr_cmp(a,b):
+    """Compare [epoch:]version[-release] the way rpm and pacman do."""
+    def split(v):
+        e,sep,rest=v.partition(':')
+        if not sep or not e.isdigit():e,rest='0',v
+        ver,_,rel=rest.rpartition('-') if '-' in rest else (rest,'','')
+        return int(e),ver,rel
+    (e1,v1,r1),(e2,v2,r2)=split(a),split(b)
+    if e1!=e2:return 1 if e1>e2 else -1
+    c=rpm_vercmp(v1,v2)
+    if c or not r1 or not r2:return c
+    return rpm_vercmp(r1,r2)
+def patch_row(pm,name,new,old,arch='',archive='',sec=False):
+    import re
+    key=name+'.'+arch if pm=='dnf' else name
+    return dict(i=patch_id(key,new),k='',t=(name+' '+old+' -> '+new)[:100],c='Security Updates' if sec else 'Updates',s='Security' if sec else '',m=0,
+                r=1 if re.match(PATCH_REBOOT_PKG,name) else 0,d=0,p=0,name=name,version=new,current=old,archive=archive[:80],arch=arch,pm=pm)
+def patch_lines(rows):
+    """The compliance list lines, in APT's format for every package manager (a pacman system upgrade: one per package)."""
+    out=[]
+    for x in rows:
+        for n,old,new in x.get('pkgs') or [[x['name'],x.get('current') or '',x['version']]]:
+            out.append((n+'/'+(x.get('archive') or x.get('pm') or 'updates')+' '+new+' '+(x.get('arch') or 'all')+' [upgradable from: '+old+']')[:400])
+    return out
+def rpm_installed():
+    """name.arch -> newest installed [epoch:]version-release."""
+    out={}
+    for line in patch_tool_run(['/usr/bin/rpm','-qa','--qf','%{NAME}\t%{ARCH}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n'],120).splitlines():
+        f=line.split('\t')
+        if len(f)!=3 or f[0]=='gpg-pubkey':continue
+        v=f[2][2:] if f[2].startswith('0:') else f[2];k=f[0]+'.'+f[1]
+        if k not in out or evr_cmp(v,out[k])>0:out[k]=v
+    return out
+def dnf_upgrades(text,installed,security):
+    import re
+    rows=[];seen=set()
+    for line in text.splitlines():
+        f=line.strip().split('\t')
+        if len(f)!=6:continue
+        name,epoch,ver,rel,arch,repo=f
+        new=('' if epoch in ('','0','(none)') else epoch+':')+ver+'-'+rel
+        if not re.fullmatch(PATCH_PKG,name) or not re.fullmatch(PATCH_ARCH,arch) or not re.fullmatch(PATCH_EVR,new) or (name,arch) in seen:continue
+        cur=installed.get(name+'.'+arch)
+        if cur is None or evr_cmp(new,cur)<=0:continue
+        seen.add((name,arch));rows.append(patch_row('dnf',name,new,cur,arch,app_text(repo,60),name+'.'+arch in security))
+    return rows
+def dnf_security(text):
+    """name.arch of every package an applicable security advisory updates (dnf updateinfo / dnf5 advisory list)."""
+    import re
+    out=set()
+    for tok in text.split():
+        m=re.fullmatch(r'('+PATCH_PKG+r')-(?:[0-9]+:)?[^-:\s]+-[^-\s]+\.('+PATCH_ARCH+r')',tok)
+        if m:out.add(m[1]+'.'+m[2])
+    return out
+def dnf_scan(refresh):
+    dnf=ptool('dnf')
+    if refresh:patch_tool_run([dnf,'-q','-y','makecache'],900)
+    # Real tab and newline characters: dnf5 does not expand "\\t". dnf5 knows %{repoid} too; %{repo_id} is the fallback.
+    qf='%{name}\t%{epoch}\t%{version}\t%{release}\t%{arch}\t%{REPO}\n'
+    for tag in ('repoid','repo_id'):
+        p=subprocess.run([dnf,'-q','repoquery','--upgrades','--latest-limit','1','--qf',qf.replace('REPO',tag)],capture_output=True,text=True,timeout=600,env=ENV,stdin=subprocess.DEVNULL)
+        if p.returncode==0 and '%{' not in p.stdout:break
+    if p.returncode!=0:raise RuntimeError(((p.stderr or p.stdout).strip().splitlines() or ['exit '+str(p.returncode)])[-1][:200])
+    sec=set()
+    for args in PATCH_SEC_CMDS:
+        s=subprocess.run([dnf,'-q',*args],capture_output=True,text=True,timeout=300,env=ENV,stdin=subprocess.DEVNULL)
+        if s.returncode==0:sec=dnf_security(s.stdout);break
+    return dnf_upgrades(p.stdout,rpm_installed(),sec)
+def zypper_upgrades(xml,installed,security):
+    import re,xml.etree.ElementTree as ET
+    rows=[];seen=set()
+    for u in ET.fromstring(xml).iter('update'):
+        if u.get('kind','package')!='package':continue
+        name,new,arch=u.get('name') or '',u.get('edition') or '',u.get('arch') or ''
+        if not re.fullmatch(PATCH_PKG,name) or not re.fullmatch(PATCH_ARCH,arch) or not re.fullmatch(PATCH_EVR,new) or name in seen:continue
+        cur=installed.get(name+'.'+arch) or u.get('edition-old') or ''
+        src=u.find('source');repo=(src.get('alias') if src is not None else '') or ''
+        seen.add(name);rows.append(patch_row('zypper',name,new,cur,arch,app_text(repo,60),name in security))
+    return rows
+def zypper_block(text,what):
+    """Package names zypper lists under "The following N packages are going to be <what>:"."""
+    import re
+    m=re.search(r'The following (?:[0-9]+ )?(?:NEW )?packages? (?:is|are) going to be '+what+r':\n(.*?)(?:\n\s*\n|\Z)',text,re.S)
+    return m[1].split() if m else []
+def zypper_scan(refresh):
+    z=ptool('zypper');base=[z,'--non-interactive','--no-color']
+    if refresh:patch_tool_run(base+['--quiet','refresh'],900)
+    xml=patch_tool_run(base+['--no-refresh','--xmlout','list-updates','--type','package'],600,(0,100,101,102,103))
+    sec=set()
+    # The packages the needed security patches would upgrade (a dry run changes nothing).
+    try:sec=set(zypper_block(patch_tool_run(base+['--no-refresh','patch','--category','security','--dry-run'],300,(0,100,101,102,103)),'upgraded'))
+    except Exception:pass
+    return zypper_upgrades(xml,rpm_installed(),sec)
+def pacman_dbpath():
+    p=subprocess.run(['/usr/bin/pacman-conf','DBPath'],capture_output=True,text=True,timeout=20,env=ENV) if pathlib.Path('/usr/bin/pacman-conf').is_file() else None
+    d=(p.stdout.strip() if p and p.returncode==0 else '') or '/var/lib/pacman/'
+    return pathlib.Path(d)
+def pacman_upgrades(text,security):
+    """Arch does not support partial upgrades, so pacman's pending updates are one row: the whole system upgrade, with
+    the exact package versions in it. Approving it approves exactly that set; a later scan with other versions is a new row."""
+    import hashlib,re
+    pkgs=[]
+    for line in text.splitlines():
+        m=re.fullmatch(r'('+PATCH_PKG+r') (\S+) -> (\S+)',line.strip())   # "[ignored]" lines (IgnorePkg) do not match
+        if m and re.fullmatch(PATCH_EVR,m[3]):pkgs.append([m[1],app_text(m[2],64),m[3]])
+    if not pkgs:return []
+    pkgs.sort();digest=hashlib.sha256('\n'.join(n+'='+v for n,_,v in pkgs).encode()).hexdigest()[:16]
+    sec=[n for n,_,_ in pkgs if n in security];boot=[n for n,_,_ in pkgs if re.match(PATCH_REBOOT_PKG,n)]
+    lead=sec+[n for n in boot if n not in sec]+[n for n,_,_ in pkgs if n not in sec and n not in boot]
+    t='System upgrade, %d package%s: %s'%(len(pkgs),'' if len(pkgs)==1 else 's',', '.join(lead[:6])+(', ...' if len(lead)>6 else ''))
+    row=patch_row('pacman','system-upgrade',digest,'','','',bool(sec))
+    row.update(t=t[:100],r=1 if boot else 0,current='',pkgs=pkgs[:4000])
+    return [row]
+def pacman_pending(refresh):
+    """'name old -> new' lines from a private copy of the sync databases; the system's own databases are untouched."""
+    pacman=ptool('pacman');db=pacman_db();real=pacman_dbpath()
+    db.mkdir(mode=0o700,exist_ok=True)
+    local=db/'local'
+    if not local.is_symlink() or os.readlink(local)!=str(real/'local'):
+        local.unlink(missing_ok=True);local.symlink_to(real/'local')
+    if refresh:patch_tool_run([pacman,'-Sy','--dbpath',str(db),'--logfile','/dev/null','--noconfirm'],900)
+    return patch_tool_run([pacman,'-Qu','--dbpath',str(db)],120,(0,1))   # exit 1: nothing to upgrade
+def pacman_scan(refresh):
+    text=pacman_pending(refresh);sec=set()
+    if pathlib.Path('/usr/bin/arch-audit').is_file():
+        try:sec=set(patch_tool_run(['/usr/bin/arch-audit','--upgradable','--format','%n'],120,(0,1)).split())
+        except Exception:pass
+    return pacman_upgrades(text,sec)
+def apt_scan(refresh):
+    if refresh:subprocess.run(['apt-get','-o','APT::Update::Error-Mode=any','-o','Acquire::Retries=1','update'],env=ENV,timeout=900,check=True,stdout=subprocess.DEVNULL)
+    return patch_rows([x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x])
+def patch_scan(pm,refresh=False):
+    rows={'apt':apt_scan,'dnf':dnf_scan,'zypper':zypper_scan,'pacman':pacman_scan}[pm](refresh)
+    rows.sort(key=lambda x:(x['c']!='Security Updates',x['name'],x.get('arch') or ''))
+    return rows
+def patch_have(x):
+    """True when the approved version (or a newer one) of the package is installed; None when it is not installed at all."""
+    pm=x.get('pm') or 'apt'
+    if pm=='apt':
+        cur=patch_installed(x['name'])
+        return None if cur is None else patch_ge(cur,x['version'])
+    if pm in ('dnf','zypper'):
+        p=subprocess.run(['/usr/bin/rpm','-q','--qf','%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n',x['name']+('.'+x['arch'] if x.get('arch') else '')],capture_output=True,text=True,timeout=20,env=ENV)
+        have=[v[2:] if v.startswith('0:') else v for v in p.stdout.split()] if p.returncode==0 else []
+    else:
+        pkgs=x.get('pkgs') or []
+        if not pkgs:return None
+        p=subprocess.run([ptool('pacman') or '/usr/bin/pacman','-Q'],capture_output=True,text=True,timeout=60,env=ENV)
+        q=dict(l.split()[:2] for l in p.stdout.splitlines() if len(l.split())==2)
+        return all(n in q and evr_cmp(q[n],v)>=0 for n,_,v in pkgs)
+    if not have:return None
+    return any(evr_cmp(v,x['version'])>=0 for v in have)
+def patch_mark_reboot():
+    try:atomic_json(BASE/'patch-reboot.json',dict(boot=patch_boot_epoch(),at=int(time.time())))
+    except Exception:pass
+def dnf_removals(text):
+    """Packages a dnf transaction (printed by --assumeno) would remove; old kernels that installonly_limit retires are fine."""
+    import re
+    out=[];inside=False
+    for line in text.splitlines():
+        if re.match(r'^Removing[^:]*:\s*$',line):inside=True;continue
+        if inside and line.startswith(' ') and line.strip():
+            n=line.split()[0]
+            if not re.match(r'kernel(?:-[a-z-]+)?$',n):out.append(n)
+            continue
+        if not line.startswith(' ') or not line.strip():inside=False
+    return out
+def patch_os_install(pm,todo,st):
+    """Install the approved operating system updates; failures go to st['error']. Results are read back afterwards."""
+    import re
+    last=lambda p:((p.stderr or p.stdout).strip().splitlines() or [''])[-1][:200]
+    if pm=='apt':
+        spec=[x['name']+'='+x['version'] for x in todo]
+        opts=['-o','Dpkg::Options::=--force-confdef','-o','Dpkg::Options::=--force-confold','-o','APT::Get::Upgrade-Allow-New=false']
+        env={**ENV,'NEEDRESTART_MODE':'a','APT_LISTCHANGES_FRONTEND':'none'}
+        sim=subprocess.run(['/usr/bin/apt-get','-s','install','--only-upgrade','--no-install-recommends',*spec],capture_output=True,text=True,timeout=600,env=env)
+        removes=[l.split()[1] for l in sim.stdout.splitlines() if l.startswith('Remv ')]
+        if sim.returncode!=0:st['error']='APT could not plan the upgrade (a version may no longer be available; scan again): '+last(sim)
+        elif removes:st['error']='Refused: the upgrade would remove '+', '.join(removes[:8])
+        else:
+            st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
+            p=subprocess.run(['/usr/bin/apt-get','-y','-q','install','--only-upgrade','--no-install-recommends',*opts,*spec],capture_output=True,text=True,timeout=5400,env=env)
+            if p.returncode!=0:st['error']='apt-get exit '+str(p.returncode)+': '+last(p)
+        return
+    for x in todo:
+        if not re.fullmatch(PATCH_PKG,x.get('name') or '') or not re.fullmatch(PATCH_EVR,x.get('version') or '') or (x.get('arch') and not re.fullmatch(PATCH_ARCH,x['arch'])) or \
+           not all(isinstance(k,list) and len(k)==3 and re.fullmatch(PATCH_PKG,str(k[0])) and re.fullmatch(PATCH_EVR,str(k[2])) for k in x.get('pkgs') or []):
+            st['error']='Refused: invalid inventory row';return
+    if pm=='dnf':
+        dnf=ptool('dnf');spec=[x['name']+'-'+x['version']+('.'+x['arch'] if x.get('arch') else '') for x in todo]
+        opts=['--setopt=install_weak_deps=False','--setopt=clean_requirements_on_remove=False']
+        sim=subprocess.run([dnf,'upgrade','--assumeno',*opts,*spec],capture_output=True,text=True,timeout=900,env=ENV,stdin=subprocess.DEVNULL)
+        out=sim.stdout+'\n'+sim.stderr;removes=dnf_removals(sim.stdout)
+        if re.search(r'(?m)^(?:No match for argument|Error:|Problem|Failed to resolve)',out) or 'Nothing to do' in out:
+            st['error']='DNF could not plan the upgrade (a version may no longer be available; scan again): '+last(sim)
+        elif removes:st['error']='Refused: the upgrade would remove '+', '.join(removes[:8])
+        else:
+            p=subprocess.run([dnf,'-y','upgrade',*opts,*spec],capture_output=True,text=True,timeout=5400,env=ENV,stdin=subprocess.DEVNULL)
+            if p.returncode!=0:st['error']='dnf exit '+str(p.returncode)+': '+last(p)
+            nr=subprocess.run([dnf,'-q','-C','needs-restarting','-r'],capture_output=True,text=True,timeout=120,env=ENV,stdin=subprocess.DEVNULL)
+            if nr.returncode==1 and 'eboot is required' in nr.stdout:patch_mark_reboot()   # anything else (no plugin, an error) says nothing
+        return
+    if pm=='zypper':
+        z=ptool('zypper');spec=[x['name']+'='+x['version'] for x in todo]
+        base=[z,'--non-interactive','--no-color','install','--no-recommends','--auto-agree-with-licenses']
+        sim=subprocess.run(base+['--dry-run',*spec],capture_output=True,text=True,timeout=900,env=ENV,stdin=subprocess.DEVNULL)
+        if sim.returncode not in (0,100,101,102,103):st['error']='Zypper could not plan the upgrade (a version may no longer be available; scan again): '+last(sim)
+        elif zypper_block(sim.stdout,'REMOVED'):st['error']='Refused: the upgrade would remove '+', '.join(zypper_block(sim.stdout,'REMOVED')[:8])
+        else:
+            p=subprocess.run(base+[*spec],capture_output=True,text=True,timeout=5400,env=ENV,stdin=subprocess.DEVNULL)
+            if p.returncode not in (0,100,101,102,103):st['error']='zypper exit '+str(p.returncode)+': '+last(p)
+            if p.returncode==102:patch_mark_reboot()   # ZYPPER_EXIT_INF_REBOOT_NEEDED
+        return
+    if pm=='pacman':
+        pacman=ptool('pacman')
+        if len(todo)!=1 or not todo[0].get('pkgs'):st['error']='Refused: invalid inventory row';return
+        want={n:v for n,_,v in todo[0]['pkgs']}
+        now=pacman_upgrades(pacman_pending(False),set())
+        if not now or now[0]['version']!=todo[0]['version']:st['error']='The pending updates changed since the approval; scan again and approve the new system upgrade';return
+        # Make the scan's sync databases the system's (what "pacman -Sy" does), so -Su installs exactly what was approved.
+        import shutil
+        real=pacman_dbpath()/'sync';real.mkdir(parents=True,exist_ok=True)
+        for f in (pacman_db()/'sync').iterdir():
+            if f.is_file() and re.fullmatch(r'[A-Za-z0-9._-]+\.db(?:\.sig)?',f.name):
+                tmp=real/('.hx-'+f.name);shutil.copyfile(f,tmp);os.chmod(tmp,0o644);os.replace(tmp,real/f.name)
+        plan=subprocess.run([pacman,'-Su','--print','--print-format','%n %v','--noconfirm'],capture_output=True,text=True,timeout=600,env=ENV,stdin=subprocess.DEVNULL)
+        if plan.returncode!=0:st['error']='pacman could not plan the upgrade: '+last(plan);return
+        inst={x.split()[0] for x in patch_tool_run([pacman,'-Qq'],120).splitlines() if x.strip()}
+        other=[l for l in plan.stdout.splitlines() if len(l.split())==2 and l.split()[0] in inst and want.get(l.split()[0])!=l.split()[1]]
+        if other:st['error']='Refused: the upgrade would also change '+', '.join(l.split()[0] for l in other[:8])+'; scan again';return
+        p=subprocess.run([pacman,'-Su','--noconfirm','--noprogressbar'],capture_output=True,text=True,timeout=5400,env=ENV,stdin=subprocess.DEVNULL)
+        if p.returncode!=0:st['error']='pacman exit '+str(p.returncode)+': '+last(p)
+        return
+def patch_refresh():
+    """A fresh inventory after an install, from the metadata the scan already fetched."""
+    pm=patch_manager()
+    if pm=='apt':
+        lines=[x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x];patch_record(lines,True)
+    elif pm:patch_record([],True,'',patch_scan(pm,False))
 # HX THIRD-PARTY APPS 1.0: Flatpak and Snap updates in Patch Center (classification "Applications").
 # The patch scan only lists them (read-only). An upgrade runs only from a signed patch_install ticket that names the
 # update IDs an administrator approved in Patch Center; the agent installs exactly the approved commit or revision.
@@ -1148,7 +1448,7 @@ def app_install(x):
         return 'failed','snap exit '+str(p.returncode)+': '+app_text(((p.stderr or p.stdout).strip().splitlines() or [''])[-1],150)
     return 'failed','unknown source'
 def patch_install_run(dep):
-    import fcntl
+    import fcntl,re
     with (BASE/'patch-install.lock').open('a+b') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         plan=json.loads((BASE/'patch-plan.json').read_text())
@@ -1158,26 +1458,23 @@ def patch_install_run(dep):
         atomic_json(BASE/'patch-install.json',st)
         results={};todo=[]
         for x in plan['items']:
-            if x.get('src'):continue  # Flatpak and Snap: after APT, below
-            cur=patch_installed(x['name']) if x.get('name') else None
-            if not x.get('name') or cur is None or patch_ge(cur,x['version']):
+            if x.get('src'):continue  # Flatpak and Snap: after the operating system updates, below
+            have=patch_have(x) if x.get('name') else None
+            if have is not False:
                 results[x['id']]=dict(id=x['id'],kb='',title=x.get('title') or '',result='not_applicable',hresult=0,reboot=False)
             else:todo.append(x)
         if todo:
-            spec=[x['name']+'='+x['version'] for x in todo]
-            opts=['-o','Dpkg::Options::=--force-confdef','-o','Dpkg::Options::=--force-confold','-o','APT::Get::Upgrade-Allow-New=false']
-            env={**ENV,'NEEDRESTART_MODE':'a','APT_LISTCHANGES_FRONTEND':'none'}
-            sim=subprocess.run(['/usr/bin/apt-get','-s','install','--only-upgrade','--no-install-recommends',*spec],capture_output=True,text=True,timeout=600,env=env)
-            removes=[l.split()[1] for l in sim.stdout.splitlines() if l.startswith('Remv ')]
-            if sim.returncode!=0:st['error']='APT could not plan the upgrade (a version may no longer be available; scan again): '+((sim.stderr or sim.stdout).strip().splitlines() or [''])[-1][:200]
-            elif removes:st['error']='Refused: the upgrade would remove '+', '.join(removes[:8])
+            pm=todo[0].get('pm') or 'apt'
+            if pm!=patch_manager() or any((x.get('pm') or 'apt')!=pm for x in todo):st['error']='Refused: the approved updates belong to another package manager; scan again'
             else:
                 st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
-                p=subprocess.run(['/usr/bin/apt-get','-y','-q','install','--only-upgrade','--no-install-recommends',*opts,*spec],capture_output=True,text=True,timeout=5400,env=env)
-                if p.returncode!=0:st['error']='apt-get exit '+str(p.returncode)+': '+((p.stderr or p.stdout).strip().splitlines() or [''])[-1][:200]
+                try:patch_os_install(pm,todo,st)
+                except Exception as e:st['error']=PATCH_TOOL.get(pm,pm)+' install failed: '+(str(e) or type(e).__name__)[:200]
+            installed=[]
             for x in todo:
-                cur=patch_installed(x['name']);ok=cur is not None and patch_ge(cur,x['version'])
+                ok=patch_have(x) is True;installed+=[x] if ok else []
                 results[x['id']]=dict(id=x['id'],kb='',title=x.get('title') or '',result='succeeded' if ok else 'failed',hresult=0,reboot=False)
+            if pm!='apt' and any(re.match(PATCH_REBOOT_PKG,x['name']) for x in installed):patch_mark_reboot()
         for x in plan['items']:
             if not x.get('src'):continue
             st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
@@ -1195,8 +1492,7 @@ def patch_install_run(dep):
         elif st['reboot_required']:st['reboot']='required'
         atomic_json(BASE/'patch-install.json',st)
         # A fresh inventory so Patch Center sees what is left.
-        try:
-            lines=[x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x];patch_record(lines,True)
+        try:patch_refresh()
         except Exception:pass
 
 NEXT_UPDATE_SIGNAL=0.0
