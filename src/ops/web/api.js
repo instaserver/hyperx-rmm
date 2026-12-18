@@ -165,6 +165,7 @@ function hooksPanel() {
   h('td', {text: x.last_status ? x.last_status + ' · ' + when(x.last_at) : '—'}),
   h('td', {class: 'ax-row', 'data-hx-change': ''},
    h('button', {type: 'button', class: 'button secondary', text: 'Test', onclick: () => act('webhook_test', {id: x.id}, r => say('Test: ' + r.status, r.ok ? 'good' : 'bad'))}),
+   x.failed ? h('button', {type: 'button', class: 'button secondary', text: 'Retry ' + x.failed + ' failed', onclick: () => act('webhook_retry', {hook: x.id}, r => say(r.queued + ' sent again on the next run', 'good'))}) : null,
    h('button', {type: 'button', class: 'button secondary', text: 'Change', onclick: () => { editing = x.id; render(); }}),
    h('button', {type: 'button', class: 'button secondary', text: 'Delete', onclick: () => { if (confirm('Delete the receiver ' + x.name + '? Events waiting for it are dropped.')) act('webhook_delete', {id: x.id}); }}))));
  const deliveries = (S.deliveries || []).slice(0, 20);
@@ -173,9 +174,10 @@ function hooksPanel() {
    : h('p', {class: 'muted', text: 'No receivers yet.'})),
   h('div', {class: 'panel'}, hookForm(editing ? (S.hooks || []).find(x => x.id === editing) : null)),
   deliveries.length ? h('details', {class: 'panel ax-history'}, h('summary', {text: 'Recent deliveries'}),
-   h('table', {}, h('thead', {}, h('tr', {}, ['Queued', 'Event', 'Receiver', 'State', 'Attempts', 'Answer'].map(t => h('th', {text: t})))),
+   h('table', {}, h('thead', {}, h('tr', {}, ['Queued', 'Event', 'Receiver', 'State', 'Attempts', 'Answer', ''].map(t => h('th', {text: t})))),
     h('tbody', {}, deliveries.map(d => h('tr', {}, h('td', {text: when(d.created)}), h('td', {text: d.event}),
-     h('td', {text: ((S.hooks || []).find(x => x.id === d.hook) || {}).name || '—'}), h('td', {text: d.state}), h('td', {text: d.attempts}), h('td', {text: d.last_status || '—'})))))) : null];
+     h('td', {text: ((S.hooks || []).find(x => x.id === d.hook) || {}).name || '—'}), h('td', {text: d.state}), h('td', {text: d.attempts}), h('td', {text: d.last_status || '—'}),
+     h('td', {'data-hx-change': ''}, d.state === 'failed' ? h('button', {type: 'button', class: 'button secondary', text: 'Retry', onclick: () => act('webhook_retry', {delivery: d.id}, () => say('Sent again on the next run', 'good'))}) : null)))))) : null];
 }
 function render() {
  if (!S) return;

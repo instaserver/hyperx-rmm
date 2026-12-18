@@ -271,8 +271,10 @@ def hooks():
     with db() as c:
         out = [public_hook(r) for r in c.execute('SELECT * FROM hooks ORDER BY name COLLATE NOCASE')]
         waiting = {r['hook']: r['n'] for r in c.execute("SELECT hook, count(*) AS n FROM outbox WHERE state='pending' GROUP BY hook")}
+        failed = {r['hook']: r['n'] for r in c.execute("SELECT hook, count(*) AS n FROM outbox WHERE state='failed' GROUP BY hook")}
     for h in out:
         h['waiting'] = waiting.get(h['id'], 0)
+        h['failed'] = failed.get(h['id'], 0)
     return out
 
 
@@ -463,6 +465,20 @@ def recent(limit=50):
                  'state': r['state'], 'last_status': r['last_status'], 'next_at': r['next_at']}
                 for r in c.execute('SELECT id,hook,event,created,attempts,state,last_status,next_at FROM outbox ORDER BY created DESC LIMIT ?', (limit,))]
 
+
+
+def retry(did=None, hook=None, now=None):
+    """HX WEBHOOKS 1.2: send failed deliveries again (one delivery, or every failed one of a receiver). The retry starts
+    a fresh attempt budget, so the clock for giving up starts now. Returns how many were queued again."""
+    now = time.time() if now is None else now
+    need(did is None or (isinstance(did, str) and re.fullmatch(r'[0-9a-f]{32}', did)), 'Invalid delivery')
+    need(hook is None or (isinstance(hook, str) and ID.fullmatch(hook)), 'Invalid receiver')
+    need((did is None) != (hook is None), 'Name one delivery or one receiver')
+    with db(True) as c:
+        n = c.execute("UPDATE outbox SET state='pending', attempts=0, next_at=?, created=? WHERE state='failed' AND " +
+                      ('id=?' if did else 'hook=?'), (now, now, did or hook)).rowcount
+    need(n or hook, 'That delivery is not a failed one')
+    return n
 
 # ---------------------------------------------------------------------------------------------- event helpers
 

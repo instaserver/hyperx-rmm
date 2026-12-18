@@ -137,6 +137,11 @@ loopback, link-local, multicast, unspecified or cloud metadata address; this is 
 connection goes to the address that was checked. Only the status code of the answer is kept, never its body.
 `hyperx-rmm-webhooks status` shows the receivers and what is waiting.
 
+A delivery that gave up stays in **Recent deliveries** for 7 days with its last answer. **Retry** next to it sends it
+again on the next run, and **Retry N failed** next to a receiver does that for all of its failed deliveries (for
+example after the receiver was down for a day). A retry starts a fresh 24-hour budget and keeps the same
+`X-HyperX-Delivery` id.
+
 ## How it is built
 
 | Part | Where |
