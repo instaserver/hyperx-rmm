@@ -64,7 +64,8 @@ EXCLUDE = ('etc/hyperx-rmm/backup/backup.key',          # never inside the archi
            'var/lib/hyperx-rmm/update-inhibit',
            'var/lib/hyperx-rmm/npm/data/logs',
            'var/lib/hyperx-rmm/vuln/feeds',               # public vulnerability feeds, downloaded again
-           'var/lib/hyperx-rmm/vuln/osv.db')
+           'var/lib/hyperx-rmm/vuln/osv.db',
+           'var/lib/hyperx-rmm/shared-recordings')       # portal copies of recordings kept in remote/recordings
 EXCLUDE_NAMES = ('*-wal', '*-shm', '*-journal')        # SQLite side files: the online backup copy is complete
 # A restore writes only below these (and refuses links that leave them).
 RESTORE_TOPS = ('etc/hyperx-rmm', 'var/lib/hyperx-rmm', 'var/lib/hxsentinel')

@@ -512,8 +512,8 @@ FILES['/pxmanage.js']=('pxmanage.js','application/javascript; charset=utf-8') # 
 FILES['/pxmanage.css']=('pxmanage.css','text/css; charset=utf-8')
 FILES['/pxsetup.css']=('pxsetup.css','text/css; charset=utf-8')
 # RMM 1.0: product logos, the Application directory and its icon library (Simple Icons, CC0).
-for _f in ('hx-brand.js','hx-icons.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
-for _f in ('hx-brand.css','appdir.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
+for _f in ('hx-brand.js','hx-icons.js','hx-os.js','appdir.js'): FILES['/'+_f]=(_f,'application/javascript; charset=utf-8')
+for _f in ('hx-brand.css','appdir.css','enroll.css'): FILES['/'+_f]=(_f,'text/css; charset=utf-8')
 FILES['/layout.js']=('layout.js','application/javascript; charset=utf-8'); FILES['/devicehub.js']=('devicehub.js','application/javascript; charset=utf-8'); FILES['/dashboard.js']=('dashboard.js','application/javascript; charset=utf-8'); FILES['/alertcenter.js']=('alertcenter.js','application/javascript; charset=utf-8'); FILES['/layout.css']=('layout.css','text/css; charset=utf-8')  # HX RMM LAYOUT 2.0
 # HX DEVICE GROUPS 1.0.0: tags, static and dynamic device groups, custom fields (src/common/hxgroups.py).
 FILES['/groups.js']=('groups.js','application/javascript; charset=utf-8')
@@ -527,6 +527,8 @@ FILES['/tools.css']=('tools.css','text/css; charset=utf-8')
 # HX ENDPOINT SECURITY 1.0.0: Antivirus & encryption card and Protection > Recovery keys (data from the Remote broker, /updates/remote/security/api/).
 FILES['/endsec.js']=('endsec.js','application/javascript; charset=utf-8')
 FILES['/endsec.css']=('endsec.css','text/css; charset=utf-8')
+FILES['/recordings.js']=('recordings.js','application/javascript; charset=utf-8') # HX SESSION RECORDINGS 1.0
+FILES['/recordings.css']=('recordings.css','text/css; charset=utf-8')
 # HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).
 FILES['/filebackup.js']=('filebackup.js','application/javascript; charset=utf-8')
 FILES['/filebackup.css']=('filebackup.css','text/css; charset=utf-8')
