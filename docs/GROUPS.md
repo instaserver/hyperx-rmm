@@ -23,6 +23,22 @@ custom fields in the Summary tab.
 
 ![Tags, groups and custom fields on a device page](assets/groups-device.png)
 
+## Many devices at once
+
+**Devices › All devices** has a box on every row and one in the header for every row shown. With devices selected:
+
+| Button | What it does |
+| --- | --- |
+| Add tag… | Adds a tag (created if it is new) to every selected device |
+| Add to group… | Adds them to a static group |
+| Run a script… | Opens the Script Library with them selected (up to 100). Pick a script and press **Run**; nothing runs before that |
+| Copy names | Copies the device names, one per line |
+| Export CSV | Saves the selected devices, or every device shown when none is selected, with the columns of the list |
+
+**Saved views** keep a search, a status filter and the operating system chosen at the top under a name, in this
+browser. Selections stay while the list refreshes. Read-only users see Copy names, Export CSV and the views only; the
+server checks every change exactly as it does on the device page.
+
 ## Rule conditions
 
 | Compare | Conditions | Example |
