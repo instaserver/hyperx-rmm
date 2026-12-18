@@ -1,28 +1,45 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Network devices</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="network.css?v=1.0.0"><script defer src="network.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="network"></script></head>
-<body><!-- HX NETWORK DISCOVERY 1.0 --><main>
-<header><div><div class="eyebrow">HYPERX RMM / MONITORING</div><h1>Network devices <small>1.0</small></h1><p>Switches, printers, UPS and other devices without an agent. HyperX RMM reads them over SNMP (v2c or v3) or pings them, and raises Sentinel incidents and notifications by the rules in Settings › Warnings &amp; thresholds. Find devices with a read-only scan from one of your Linux agents.</p></div>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Network devices</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="network.css?v=1.1.0"><script defer src="netmap.js?v=1.0.0"></script><script defer src="network.js?v=1.1.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="network"></script></head>
+<body><!-- HX NETWORK DISCOVERY 1.0, HX NETWORK MAP 1.0 --><main>
+<header data-view="devices"><div><div class="eyebrow">HYPERX RMM / DEVICES</div><h1>Network devices <small>1.1</small></h1><p>Switches, routers, printers, UPS and other devices without an agent. HyperX RMM reads them over SNMP (v2c or v3) or pings them, and raises Sentinel incidents and notifications by the rules in Settings › Warnings &amp; thresholds. <a href="?view=discovery">Network discovery</a> finds them.</p></div>
 <div class="head-right"><span id="chip-devices" class="chip">Loading…</span><span id="chip-poll" class="chip">Sentinel</span></div></header>
+<header data-view="discovery"><div><div class="eyebrow">HYPERX RMM / DEVICES</div><h1>Network discovery <small>1.0</small></h1><p>Scan each site's subnets from one of its Linux agents, find the devices that have no agent and are not monitored, and see how everything is connected. Read-only. <a href="./">Network devices</a> holds what you monitor.</p></div>
+<div class="head-right"><span id="chip-unmanaged" class="chip">Loading…</span></div></header>
 <p id="message" role="status"></p>
 <div id="kpis" class="kpis"></div>
 
-<section class="panel">
+<section class="panel" data-view="devices">
 <div class="nd-head"><h2>Monitored devices</h2><button type="button" id="add" data-hx-change hidden>Add a device</button></div>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Status</th><th>Name</th><th>Type</th><th>Address</th><th>Read by</th><th>Detail</th><th>Checked</th><th></th></tr></thead><tbody id="devices"></tbody></table></div>
 <p class="muted small" id="devices-note"></p>
 </section>
 
-<section class="panel" id="scan-panel">
-<h2>Scan a network</h2>
+<section class="panel" data-view="discovery" id="map-panel">
+<div class="nd-head"><h2>Network map</h2><div class="row nm-tools"><label>Show<select id="map-site" aria-label="Site to show"></select></label><input type="search" id="map-find" placeholder="Find a name, address or MAC" aria-label="Find on the map"><button type="button" class="secondary" id="map-fit">Fit</button><button type="button" class="secondary" id="map-in" aria-label="Zoom in">+</button><button type="button" class="secondary" id="map-out" aria-label="Zoom out">−</button></div></div>
+<div class="nm-wrap"><div id="map" class="nm-canvas" role="img" aria-label="Network map"></div><aside id="map-detail" class="nm-detail" hidden></aside></div>
+<div class="nm-legend" id="map-legend"></div>
+<p class="muted small" id="map-note"></p>
+</section>
+
+<section class="panel" data-view="discovery">
+<div class="nd-head"><h2>Discovery sites</h2><button type="button" id="site-add" data-hx-change hidden>Add a discovery site</button></div>
+<p class="muted small">A discovery site lists the subnets of one location and the Linux agent there that scans them, one block of 256 addresses after the other. Scans run when you press Scan now, or every day or week at the hour you choose (server time).</p>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Site</th><th>Subnets</th><th>Scanned by</th><th>Schedule</th><th>Last scan</th><th>Hosts</th><th>Unmanaged</th><th></th></tr></thead><tbody id="sites"></tbody></table></div>
+<p class="muted small" id="sites-note"></p>
+</section>
+
+<section class="panel" id="scan-panel" data-view="discovery">
+<h2>Scan one network now</h2>
 <p class="muted small">The agent you choose pings every address of the network once or twice, tries a TCP connection to each listed port and closes it at once, reads its own ARP table for MAC addresses, and looks up the DNS names. It sends nothing else and tries no passwords. Choose an agent that is on the network you scan, so that MAC addresses are found too. Private networks only, at most 256 addresses (/24).</p>
 <div class="row" data-hx-change id="scan-form"><label>Linux agent<select id="scan-agent"></select></label><label>Network<input id="scan-net" placeholder="172.16.10.0/24" size="18" spellcheck="false"></label><label>TCP ports<input id="scan-ports" size="30" spellcheck="false"></label><button type="button" id="scan-go">Scan</button><button type="button" class="link" id="ports-save">Save these ports as the default</button></div>
 <p class="muted small" id="scan-note"></p>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Started</th><th>Agent</th><th>Network</th><th>Result</th><th>Hosts</th><th>By</th></tr></thead><tbody id="scans"></tbody></table></div>
 </section>
 
-<section class="panel">
-<div class="nd-head"><h2>Discovered hosts</h2><input type="search" id="host-filter" placeholder="Filter by address, name, MAC or port" aria-label="Filter discovered hosts"></div>
-<div class="table-wrap"><table class="grid"><thead><tr><th><input type="checkbox" id="host-all" aria-label="Select all shown hosts" data-hx-change></th><th>Address</th><th>Name</th><th>MAC address</th><th>Open ports</th><th>Ping</th><th>Last seen</th><th>Found by</th><th></th></tr></thead><tbody id="hosts"></tbody></table></div>
-<div class="row" data-hx-change><button type="button" class="secondary" id="forget">Forget selected</button><span class="muted small" id="hosts-note"></span></div>
+<section class="panel" data-view="discovery" id="hosts-panel">
+<div class="nd-head"><h2>Discovered hosts</h2><div class="row nm-tools"><select id="host-status" aria-label="Show hosts"><option value="">All hosts</option><option value="unmanaged" selected>Unmanaged</option><option value="agent">With an agent</option><option value="monitored">Monitored</option><option value="known">Marked as known</option></select><input type="search" id="host-filter" placeholder="Filter by address, name, MAC or port" aria-label="Filter discovered hosts"></div></div>
+<p class="muted small">Unmanaged: no enrolled agent has this MAC address, IPv4 address or name, and it is not a monitored network device. Install an agent, monitor it, or mark it as known (phones, TVs, guests) to take it off the list.</p>
+<div class="table-wrap"><table class="grid"><thead><tr><th><input type="checkbox" id="host-all" aria-label="Select all shown hosts" data-hx-change></th><th>Status</th><th>Address</th><th>Name</th><th>MAC address</th><th>Open ports</th><th>Site</th><th>Last seen</th><th></th></tr></thead><tbody id="hosts"></tbody></table></div>
+<div class="row" data-hx-change><button type="button" class="secondary" id="known">Mark as known</button><button type="button" class="secondary" id="unknown">Not known any more</button><button type="button" class="secondary" id="forget">Forget selected</button><span class="muted small" id="hosts-note"></span></div>
 </section>
 
 <dialog id="dlg"><form id="dev-form" method="dialog" class="form nd-form">
@@ -47,5 +64,20 @@
 <p class="muted small">Use a read-only community or user: HyperX RMM only reads. DES privacy is not supported; use AES. UPS are read through the standard UPS-MIB (RFC 1628), which most UPS network cards can turn on.</p>
 <div id="f-result" class="nd-test" hidden></div>
 <div class="row end"><button type="button" class="secondary" id="f-cancel">Cancel</button><button type="button" class="secondary" id="f-test">Test now</button><button type="button" id="f-save">Save</button></div>
+</form></dialog>
+<dialog id="site-dlg"><form method="dialog" class="form nd-form">
+<h2 id="site-title">Add a discovery site</h2>
+<div class="nd-grid">
+<label>Name<input id="s-name" maxlength="64" placeholder="Head office" required></label>
+<label>Clients &amp; sites<select id="s-client-site"></select></label>
+<label>Scanned by (Linux agent)<select id="s-agent"></select></label>
+<label>Schedule<select id="s-schedule"><option value="off">Only when I press Scan now</option><option value="daily">Every day</option><option value="weekly">Every week</option></select></label>
+<label class="s-when">At<select id="s-hour"></select></label>
+<label class="s-week">On<select id="s-weekday"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
+</div>
+<label>Subnets (one per line, private, /22 or smaller, up to 16 blocks of 256 addresses)<textarea id="s-networks" rows="4" spellcheck="false" placeholder="172.16.10.0/24&#10;172.16.20.0/23"></textarea><small class="muted" id="s-suggest"></small></label>
+<label>TCP ports to try (empty: the default list)<input id="s-ports" spellcheck="false" placeholder="22, 80, 443, 445, 3389, 9100"></label>
+<p class="muted small">Choose an agent that is on these subnets, or routed to them: MAC addresses, and so the switch ports on the map, are only known for hosts on the agent's own subnets. Each block takes up to a minute, and the agent runs no other command meanwhile.</p>
+<div class="row end"><button type="button" class="secondary" id="s-cancel">Cancel</button><button type="button" id="s-save">Save</button></div>
 </form></dialog>
 </main></body></html>
