@@ -49,9 +49,9 @@ carries the security review fixes for Certificate Management and a Reports save 
 
 ## New in 1.7.0-Build009
 
-Eight new features, all in one cumulative update from 1.6.1-Build008: certificates that renew and install
+Seven new features, all in one cumulative update from 1.6.1-Build008: certificates that renew and install
 themselves, a unique local admin password on every device, the whole network on a map, session recordings you can
-keep and share, branded client reports, billing export, a first-run checklist and Linux agents for every major
+keep and share, branded client reports, a first-run checklist and Linux agents for every major
 distribution.
 
 <table>
@@ -88,10 +88,6 @@ the client in the portal for as many days as you choose.
 A branded monthly PDF for each client, with your logo and colours: a health score, patching, backups and tickets,
 sent to each client's own contacts on a schedule.
 
-**🧾 [Accounting export](docs/ACCOUNTING.md)** · *Accounting export*<br>
-Billable time and contracts become invoices for QuickBooks Online, QuickBooks Desktop (IIF) or Xero, one file a
-month, with the customer mapping and the export history kept.
-
 **✅ [Getting started](docs/ONBOARDING.md)** · *Getting started*<br>
 A first-run checklist (clients, agents, alerts and backups) that ticks itself off as HyperX RMM sees each step
 done, with a reminder on the dashboard until you finish or hide it.
@@ -118,11 +114,8 @@ and more, each with the right install command.
 <td width="50%" align="center"><img src="docs/assets/screenshot-client-reports.png" alt="Reports: a monthly client report schedule and the report branding settings"><br><sub><b>Client reports.</b> Branded monthly PDFs, sent to each client.</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><img src="docs/assets/screenshot-accounting-export.png" alt="Accounting export: billable time for two example clients ready to export to QuickBooks Online"><br><sub><b>Accounting export.</b> QuickBooks Online, QuickBooks Desktop and Xero.</sub></td>
 <td width="50%" align="center"><img src="docs/assets/screenshot-onboarding.png" alt="Getting started: five of ten first-run steps done for clients, agents, alerts and backups"><br><sub><b>Getting started.</b> A checklist that ticks itself off.</sub></td>
-</tr>
-<tr>
-<td colspan="2" align="center"><img src="docs/assets/screenshot-add-agent-linux.png" alt="Add agent: the Linux distribution picker with OS logos" width="60%"><br><sub><b>Add agent.</b> Pick the distribution and get its install command.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-add-agent-linux.png" alt="Add agent: the Linux distribution picker with OS logos" width="60%"><br><sub><b>Add agent.</b> Pick the distribution and get its install command.</sub></td>
 </tr>
 </table>
 
@@ -397,7 +390,6 @@ for web remote desktop with an RDP session open.
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
 | 📚 **IT documentation** | A shared knowledge base, documents per client, checklists that save every tick, and a password vault per client: encrypted passwords shown only on request, every reveal audited first, rotation reminders ([details](docs/IT-DOCS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
-| 🧮 **Accounting export** | Billable time per client as invoices for QuickBooks Online and Xero, or time activities for QuickBooks Desktop, with customer names, invoice numbers and a record of what was exported ([details](docs/ACCOUNTING.md)) |
 | 🪟 **Client portal** | The people at each client sign in (password and authenticator app) to see their own devices and tickets, open tickets and reply; you share notes with them from the ticket ([details](docs/PORTAL.md)) |
 | 📱 **Mobile app** | HyperX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hyperx-rmm-mobile)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
@@ -811,7 +803,6 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Configuration checks and compliance view](docs/CONFIG-CHECKS.md)
 - [Clients and sites (multi-tenancy)](docs/CLIENTS.md)
 - [Tickets, time and SLAs](docs/PSA.md)
-- [Accounting export: QuickBooks and Xero](docs/ACCOUNTING.md)
 - [Client portal and mobile app](docs/PORTAL.md)
 - [IT documentation: knowledge base, client documents, checklists and passwords](docs/IT-DOCS.md)
 - [High availability: warm standby, fallback servers and agent relays](docs/HIGH-AVAILABILITY.md)

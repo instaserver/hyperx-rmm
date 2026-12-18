@@ -231,8 +231,8 @@ function billingPanel() {
    h('td', {}, h('b', {text: money(bill.total.amount, bill.currency)}))))));
  return h('article', {class: 'panel tk-panel'},
   h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Billing summary'}),
-   h('p', {text: `Time worked per client in a month. Billable entries are rounded up to ${bill && bill.rounding ? bill.rounding : 15} minutes; contract hours are included first, the rest is charged at the client's rate. To invoice it, make a file for QuickBooks or Xero under Accounting export.`})),
-   h('div', {class: 'tk-actions'}, month, csv, h('a', {class: 'button secondary', href: '#accounting', text: 'Export to QuickBooks or Xero'}))),
+   h('p', {text: `Time worked per client in a month. Billable entries are rounded up to ${bill && bill.rounding ? bill.rounding : 15} minutes; contract hours are included first, the rest is charged at the client's rate. Informational only: HyperX RMM does not issue invoices.`})),
+   h('div', {class: 'tk-actions'}, month, csv)),
   content);
 }
 
