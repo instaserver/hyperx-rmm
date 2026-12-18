@@ -3,6 +3,22 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.9.0-Build011 — 2026-12-18
+
+- HyperX Anti-Virus, a new page under Security: malware protection built into the Windows and Linux agents, off
+  until an Administrator turns it on. Real-time file checks against known-bad SHA-256 hashes (custom and HTTPS hash
+  feeds) and content rules, exec blocking of known-bad programs on Linux (fanotify), behaviour rules on new processes
+  mapped to MITRE ATT&CK, ransomware canary files, quarantine with restore, quick and full scans on demand or on a
+  schedule, and network isolation of a compromised device (nftables on Linux, Windows Firewall on Windows) with a
+  fail-safe release. Detections have states, a history, notifications and the `av.detection` webhook. Every response
+  is a signed command; new permissions HyperX Anti-Virus, Anti-Virus response and Manage HyperX Anti-Virus (both
+  four-eyes approvable). The engine never blocks, ends or moves system files, the agent or the programs remote access
+  needs, refuses custom rules that match ordinary command lines or files, and moves, deletes and restores files only
+  through handles that a swapped folder link cannot redirect. Details: docs/ANTIVIRUS.md.
+- Windows agent: a consent prompt for a remote PowerShell session asked by a command now works (the HyperX Help
+  functions were defined after the command worker started).
+- Agent update number 1.8.0: HyperX Anti-Virus.
+
 ## 1.8.0-Build010 — 2026-12-18
 
 - Patch Center: operating system updates beyond APT. Linux agents scan, approve and install OS updates on RHEL,

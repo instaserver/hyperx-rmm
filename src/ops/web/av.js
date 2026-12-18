@@ -137,7 +137,7 @@ function detailBox(can, devRow) {
   ['Taken on the device', ACTION[d.action] || d.action], ['Details', d.detail], ['In quarantine', d.quarantined ? 'Yes' : 'No'], ['State', lvl(STATE, d.state)]]
   .filter(([, v]) => v !== '' && v !== null && v !== undefined);
  const resp = can.respond && !ro() ? [
-  !d.quarantined && d.path ? change(button('Quarantine', () => respond(w, d.host, d, 'quarantine'), ready ? 'Move the file into the encrypted quarantine on the device' : 'The device is not ready')) : null,
+  !d.quarantined && d.path ? change(button('Quarantine', () => respond(w, d.host, d, 'quarantine'), ready ? 'Move the file into the quarantine on the device, where it cannot run' : 'The device is not ready')) : null,
   d.quarantined ? change(button('Restore', () => respond(w, d.host, d, 'restore'), 'Put the file back and allow it on that device')) : null,
   d.path || d.quarantined ? change(button('Delete file', () => respond(w, d.host, d, 'delete'), 'Delete the file for good', true)) : null,
   d.pid ? change(button('End process', () => respond(w, d.host, d, 'kill'), 'End the process if it still runs (checked by its start time)', true)) : null] : [];
@@ -354,7 +354,7 @@ function policyForm() {
   h('label', {}, 'Largest file checked (MB)', f.max_file_mb), h('label', {}, 'Notify for', f.notify),
   h('label', {}, 'Folders watched on Linux (one per line)', f.watch_linux), h('label', {}, 'Folders watched on Windows (one per line)', f.watch_windows),
   h('label', {}, 'Excluded paths (one per line)', f.exclude_paths), h('label', {}, 'Excluded programs, such as backup.exe (one per line)', f.exclude_processes),
-  h('label', {}, 'Also allowed while isolated: addresses or networks (one per line)', f.isolation_allow), h('label', {}, 'Release an isolated device after this many minutes without contact (0 = never)', f.isolation_failsafe_minutes),
+  h('label', {}, 'Also allowed while isolated: addresses or networks (one per line)', f.isolation_allow), h('label', {}, 'Release an isolated device after this many minutes without contact to this server (0 = never)', f.isolation_failsafe_minutes),
   h('label', {}, 'Keep closed detections (days)', f.retention_days), h('label', {}, 'Feed hashes sent to devices (most recent first)', f.feed_max),
   h('p', {class: 'es-wide es-note', text: 'The engine is in the Windows and Linux agents. Macs are not covered. Changes reach devices within five minutes; "Fetch signatures now" on a device card sends them at once.'}),
   h('div', {class: 'es-wide es-actions'}, h('button', {type: 'submit', class: 'button es-btn', text: 'Save policy'}), button('Cancel', () => { editing = false; drawPage(); }), err));
@@ -424,7 +424,7 @@ function ruleForm(r) {
  const kill = h('input', {type: 'checkbox', checked: r && r.kill});
  const tech = h('input', {type: 'text', maxlength: 9, value: r && r.technique ? r.technique : '', placeholder: 'T1567.002'});
  const contentPart = h('div', {class: 'es-wide av-sub'}, h('label', {}, 'Strings', strings), h('label', {}, 'Matches needed', min), h('label', {}, 'Only files ending in', ext), h('label', {}, 'Largest file (KB)', maxkb));
- const behaviorPart = h('div', {class: 'es-wide av-sub'}, h('label', {}, 'Regular expression on the command line', pattern), h('label', {}, 'MITRE ATT&CK technique', tech), h('label', {class: 'av-check'}, kill, 'End the process when it matches'));
+ const behaviorPart = h('div', {class: 'es-wide av-sub'}, h('label', {}, 'Regular expression on the command line', pattern), h('label', {}, 'MITRE ATT&CK technique', tech), h('label', {class: 'av-check'}, kill, 'End the process when it matches (Administrators only)'));
  const sync = () => { const b = kind.value === 'behavior'; contentPart.hidden = b; behaviorPart.hidden = !b; };
  kind.addEventListener('change', sync);
  const err = h('p', {class: 'es-msg es-bad', role: 'status'});

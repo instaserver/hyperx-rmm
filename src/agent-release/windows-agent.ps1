@@ -376,7 +376,7 @@ function Get-HxComponentStatus {
         }catch{@{task=$name;observed=$false;error=$_.Exception.GetType().Name}}
     })
     $retry=$null;try{$retry=Get-Content -LiteralPath (Join-Path $base 'update-retry.json') -Raw|ConvertFrom-Json}catch{}
-    return @{agent_version="1.7.0";remote_shell=(Get-HxShellCapability);remote_desktop=(Get-HxDesktopCapability);updates_disabled=(Test-Path (Join-Path $base 'updates.disabled'));components=$rows;retry=$retry}
+    return @{agent_version="1.8.0";remote_shell=(Get-HxShellCapability);remote_desktop=(Get-HxDesktopCapability);updates_disabled=(Test-Path (Join-Path $base 'updates.disabled'));components=$rows;retry=$retry}
 }
 function Request-HxComponent([string]$name){
     if($name -eq 'HyperX Agent Update' -and (Test-Path (Join-Path $base 'updates.disabled'))){throw 'Updates disabled'}
@@ -487,7 +487,7 @@ function Invoke-HxAppUpgrade($x){
 }
 function Get-HxPatchInventory {
     $path=Join-Path $base 'patch-inventory.json'
-    $out=@{available=$false;agent_version='1.7.0';reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'))}
+    $out=@{available=$false;agent_version='1.8.0';reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'))}
     if(-not(Test-Path -LiteralPath $path)){$out.reason='No detailed scan yet';return $out}
     $inv=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
     $out.available=$true;$out.ok=[bool]$inv.ok;$out.scanned=[long]$inv.scanned;$out.total=[int]$inv.total;$out.truncated=[bool]$inv.truncated;$out.error=[string]$inv.error;$out.updates=@($inv.updates|Select-Object -First $script:HxPatchMaxRows)
@@ -496,7 +496,7 @@ function Get-HxPatchInventory {
     return $out
 }
 function Get-HxPatchStatus {
-    $s=@{agent_version='1.7.0';running=(Test-HxPatchRunning);reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'));last=$null}
+    $s=@{agent_version='1.8.0';running=(Test-HxPatchRunning);reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'));last=$null}
     $p=Join-Path $base 'patch-install.json'
     if(Test-Path -LiteralPath $p){try{$s.last=Get-Content -LiteralPath $p -Raw|ConvertFrom-Json}catch{$s.last_error='Unreadable install status'}}
     if($s.last -and [string]$s.last.state -in @('starting','running') -and -not $s.running -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$s.last.started) -gt 120){$s.last.state='interrupted'}
@@ -510,7 +510,7 @@ function Start-HxPatchInstall([string]$action,[string]$jobId){
     if(Test-HxPatchRunning){throw 'Another patch installation is running'}
     $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     Write-HxCommandJson (Join-Path $base 'patch-plan.json') @{deployment=$dep;job=$jobId;reboot=$reboot;updates=$ids;issued=$now}
-    Write-HxCommandJson (Join-Path $base 'patch-install.json') @{deployment=$dep;state='starting';phase='starting';started=$now;reboot_policy=$reboot;requested=$ids.Count;results=@();agent_version='1.7.0'}
+    Write-HxCommandJson (Join-Path $base 'patch-install.json') @{deployment=$dep;state='starting';phase='starting';started=$now;reboot_policy=$reboot;requested=$ids.Count;results=@();agent_version='1.8.0'}
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode patchinstall'
     $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
@@ -535,7 +535,7 @@ function Invoke-HxPatchInstall {
         $want=@{};foreach($i in @($plan.updates)){if([string]$i -cmatch '^[0-9a-f]{32}$'){$want[[string]$i]=$true}}
         if($want.Count -lt 1 -or $want.Count -gt 40){throw 'Invalid patch plan'}
         $rows=@{}
-        $st=@{deployment=$dep;state='running';phase='searching';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();ended=$null;reboot_policy=[string]$plan.reboot;requested=$want.Count;results=@();reboot_required=$false;reboot='none';error=$null;agent_version='1.7.0'}
+        $st=@{deployment=$dep;state='running';phase='searching';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();ended=$null;reboot_policy=[string]$plan.reboot;requested=$want.Count;results=@();reboot_required=$false;reboot='none';error=$null;agent_version='1.8.0'}
         $path=Join-Path $base 'patch-install.json'
         # Approved winget upgrades (IDs from app-inventory.json) are installed by WinGet; the rest by Windows Update.
         $apps=[ordered]@{};foreach($a in @(Get-HxAppSaved)){$k=[string]$a.i;if($want.ContainsKey($k) -and -not $apps.Contains($k)){$apps[$k]=$a;$want.Remove($k)}}
@@ -633,7 +633,7 @@ function Start-HxSoftware([string]$action){
     if(Test-Path -LiteralPath $path){return @{started=$true;deployment=$w.dep;note='already started'}}
     if((Test-HxPatchRunning) -or (Test-HxSoftwareRunning)){return (& $refuse 'Another installation is running on this device; deploy again later')}
     Get-ChildItem -LiteralPath $base -Filter 'software-*.json' -File -ErrorAction SilentlyContinue|Where-Object{$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-14)}|Remove-Item -Force -ErrorAction SilentlyContinue
-    Write-HxCommandJson $path @{deployment=$w.dep;operation=$w.op;source=$w.src;package=$w.pkg;version=$w.ver;action=$action;state='running';message='Starting';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();agent_version='1.7.0'}
+    Write-HxCommandJson $path @{deployment=$w.dep;operation=$w.op;source=$w.src;package=$w.pkg;version=$w.ver;action=$action;state='running';message='Starting';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();agent_version='1.8.0'}
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode software -Run '+$w.dep
     $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
@@ -839,7 +839,7 @@ function Invoke-HxReleaseHint($response,[string]$expected){
     if($response.release_watch -ne $true -or (Get-FileHash -LiteralPath (Join-Path $base 'agent.ps1')).Hash -cne $expected -or (Test-Path (Join-Path $base 'updates.disabled'))){return}
     $target=$response.update_available
     $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();$tick=[Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency
-    if($target -is [string] -and $target -cmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -and [version]$target -gt [version]'1.7.0' -and $tick -ge $script:HxUpdateAfter){
+    if($target -is [string] -and $target -cmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -and [version]$target -gt [version]'1.8.0' -and $tick -ge $script:HxUpdateAfter){
         $script:HxUpdateAfter=$tick+20
         try{$result=Request-HxComponent 'HyperX Agent Update';$result.target=$target;$result.attempt_epoch=$now;Write-HxCommandJson (Join-Path $base 'update-retry.json') $result}catch{Write-HxCommandJson (Join-Path $base 'update-retry.json') @{target=$target;attempt_epoch=$now;request='failed';error=$_.Exception.GetType().Name};throw}
         Write-Host ('Stable release notification: '+$target)
@@ -854,7 +854,7 @@ function Invoke-HxCommandCycle([string]$expected) {
         $pending=Join-Path $base 'command-result.json';$seen=Join-Path $base 'command-seen';[IO.Directory]::CreateDirectory($seen)|Out-Null
         if(Test-Path $pending){$prior=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json;$body=@{};foreach($p in $prior.PSObject.Properties){$body[$p.Name]=$p.Value};$reply=Invoke-HxCommandTransport $body;if($reply.ok -ne $true){throw 'Prior result not acknowledged'};Remove-Item -LiteralPath $pending -Force}
         Get-ChildItem -LiteralPath $seen -File | Where-Object {$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-1)} | Remove-Item -Force
-        $request=@{mode='command_wait';agent_version='1.7.0';software_capable=$true;av_capable=$true;shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
+        $request=@{mode='command_wait';agent_version='1.8.0';software_capable=$true;av_capable=$true;shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
         $delivery=Invoke-HxCommandTransport $request;Invoke-HxTlsHint $delivery;try{Invoke-HxServersHint $delivery}catch{Write-Warning ('Server list not updated: '+$_.Exception.GetType().Name)};if($null -eq $delivery.job){Invoke-HxReleaseHint $delivery $expected;return}
         $jid=[string]$delivery.id;if($jid -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid delivery ID'}
         $stage='verify';$accepted=$false;$updateLock=$null;$out=@{mode='command_result';id=$jid;state='completed';data=@{}}
@@ -924,7 +924,7 @@ function Invoke-HxCommandCycle([string]$expected) {
                 }
             }
         }catch{
-            $out.state='failed';$out.data=@{stage=$stage;error=$_.Exception.GetType().Name;execution_started=$accepted;agent_version="1.7.0";hresult=[int]$_.Exception.HResult}
+            $out.state='failed';$out.data=@{stage=$stage;error=$_.Exception.GetType().Name;execution_started=$accepted;agent_version="1.8.0";hresult=[int]$_.Exception.HResult}
             if($stage -eq 'verify'){
                 $out.data.verify_check=$script:HxVerifyStep
                 if($null -ne $script:HxVerifyClock){$out.data.clock=$script:HxVerifyClock}
@@ -1157,7 +1157,7 @@ function Invoke-HxAgentShell([string]$token){
     if((Get-HxShellCapability) -cne 'conpty'){throw 'ConPTY unavailable'}
     if(-not ('HyperX.AgentShell' -as [type])){Add-Type -TypeDefinition $script:HxShellSource -Language CSharp -ErrorAction Stop}
     $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-i',$key)+(Get-HxSshTarget (Get-HxEndpoints).list[0])
-    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.7.0'}|ConvertTo-Json -Compress
+    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.8.0'}|ConvertTo-Json -Compress
     $shell="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxShellLog ('attach token='+$token.Substring(0,8))
     $summary=[HyperX.AgentShell]::Run($ssh,$sshArgs,$header,$shell,'-NoLogo',"$env:SystemDrive\",7500)
@@ -2542,7 +2542,7 @@ function Invoke-HxAgentDesktop([string]$token){
     if((Get-HxDesktopCapability) -cne 'gdi'){throw 'Remote desktop unsupported'}
     Import-HxDesktop
     $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-o','Compression=no','-i',$key)+(Get-HxSshTarget (Get-HxEndpoints).list[0])
-    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.7.0'}|ConvertTo-Json -Compress
+    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.8.0'}|ConvertTo-Json -Compress
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxDesktopLog ('attach token='+$token.Substring(0,8))
     $summary=[HyperX.AgentDesktop]::Run($ssh,$sshArgs,$header,$exe,(Join-Path $base 'agent.ps1'),7500,(Get-HxDesktopLog))
@@ -2588,7 +2588,7 @@ function Initialize-HxCommandWorker($report) {
 # Local release of an isolation (console access): powershell -File "C:\ProgramData\HyperXAgent\agent.ps1" -Mode avrelease
 $avRoot=Join-Path $base 'av'
 $avTask='HyperX Anti-Virus'
-$avAgentVersion="1.7.0"   # the same as this agent's version (kept out of the payload version marker)
+$avAgentVersion="1.8.0"   # the same as this agent's version (kept out of the payload version marker)
 $avExt=@('.exe','.dll','.scr','.com','.pif','.cpl','.sys','.msi','.msp','.bat','.cmd','.ps1','.psm1','.vbs','.vbe','.js','.jse','.wsf','.wsh','.hta','.lnk','.jar','.iso','.img','.vhd','.vhdx','.docm','.xlsm','.pptm','.dotm','.xlam','.one','.php','.aspx','.ashx','.asmx','.asp','.jsp','.txt','.html','.htm','.rtf','.url','.zip','.7z','.rar')
 $avSystem=@("$env:WINDIR\".ToLowerInvariant(),"$env:ProgramFiles\".ToLowerInvariant(),"${env:ProgramFiles(x86)}\".ToLowerInvariant())
 $avTemp=@('\appdata\local\temp\','\windows\temp\','\users\public\','\$recycle.bin\','\appdata\roaming\microsoft\windows\start menu\programs\startup\')
@@ -2639,22 +2639,91 @@ public static class AvNative {
         }
         return false;
     }
-    public static string Quarantine(string src, string dst, long limit, string expect) {
-        byte[] data;
-        using (var fs = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
-            if (fs.Length > limit) throw new IOException("Larger than 1 GB");
-            data = new byte[fs.Length]; int off = 0, n;
-            while (off < data.Length && (n = fs.Read(data, off, data.Length - off)) > 0) off += n;
+    // Files are moved, deleted and restored through handles, never by path a second time: a local user who swaps a folder
+    // for a junction or symbolic link between the check and the change gets a refusal, not a delete or a write as SYSTEM.
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr tmpl);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle h, StringBuilder buf, uint len, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, int cls, ref uint info, uint size);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, out BY_HANDLE_FILE_INFORMATION info);
+    [StructLayout(LayoutKind.Sequential)] struct BY_HANDLE_FILE_INFORMATION { public uint Attr; public long C, A, W; public uint Vol, SizeHi, SizeLo, Links, IdxHi, IdxLo; }
+    const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000, DELETE = 0x00010000, FILE_SHARE_READ = 1;
+    const uint OPEN_EXISTING = 3, CREATE_NEW = 1, OPEN_REPARSE_POINT = 0x00200000, ATTR_REPARSE = 0x400, ATTR_DIRECTORY = 0x10;
+    // The plain full path: drive letter, no "\\?\", no "..", no alternate data stream.
+    public static string Plain(string path) {
+        if (string.IsNullOrEmpty(path) || path.Length > 1000 || path.IndexOf('\0') >= 0 || path.IndexOf(':', 2) >= 0) throw new IOException("Not a plain path");
+        if (path.Length < 4 || !char.IsLetter(path[0]) || path[1] != ':' || path[2] != '\\' || path.EndsWith("\\") || path.Contains("\\\\")) throw new IOException("Not a plain path");
+        foreach (var part in path.Substring(3).Split('\\')) if (part == "." || part == ".." || part.Trim() != part || part.EndsWith(".")) throw new IOException("Not a plain path");
+        return path;
+    }
+    // Every folder of the path is a real folder: none is a junction, symbolic link or other reparse point.
+    public static void NoReparse(string full, bool includeLeaf) {
+        string[] parts = full.Split('\\'); string cur = parts[0];
+        int last = includeLeaf ? parts.Length : parts.Length - 1;
+        for (int i = 1; i < last; i++) {
+            cur = cur + "\\" + parts[i];
+            var a = File.GetAttributes(cur);
+            if ((a & FileAttributes.ReparsePoint) != 0) throw new IOException("A folder in the path is a junction or link: refused");
+            if (i < parts.Length - 1 && (a & FileAttributes.Directory) == 0) throw new IOException("Not a folder: " + cur);
         }
-        string sha = BitConverter.ToString(SHA256.Create().ComputeHash(data)).Replace("-", "").ToLowerInvariant();
-        if (!string.IsNullOrEmpty(expect) && sha != expect) throw new IOException("The file changed since it was detected");
-        using (var aes = Aes.Create()) {
-            aes.Key = Key; aes.GenerateIV();
-            using (var outf = new FileStream(dst, FileMode.CreateNew, FileAccess.Write)) {
-                outf.Write(aes.IV, 0, 16);
-                using (var cs = new CryptoStream(outf, aes.CreateEncryptor(), CryptoStreamMode.Write)) cs.Write(data, 0, data.Length);
+    }
+    static string Final(Microsoft.Win32.SafeHandles.SafeFileHandle h) {
+        var sb = new StringBuilder(1100); uint n = GetFinalPathNameByHandleW(h, sb, 1100, 0);
+        if (n == 0 || n >= 1100) throw new IOException("Cannot read where the file is");
+        string f = sb.ToString(); if (f.StartsWith("\\\\?\\")) f = f.Substring(4);
+        return f;
+    }
+    static void Same(Microsoft.Win32.SafeHandles.SafeFileHandle h, string full) {
+        if (!string.Equals(Final(h), full, StringComparison.OrdinalIgnoreCase)) throw new IOException("The file is not where it was detected (a folder was swapped for a link): refused");
+    }
+    static void DeleteByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h) {
+        uint flags = 0x1 | 0x2 | 0x10;   // DELETE | POSIX_SEMANTICS | IGNORE_READONLY_ATTRIBUTE (FileDispositionInfoEx, Windows 10 1809)
+        if (SetFileInformationByHandle(h, 21, ref flags, 4)) return;
+        uint del = 1;                     // older Windows: FileDispositionInfo (a read-only file cannot be deleted this way)
+        if (!SetFileInformationByHandle(h, 4, ref del, 4)) throw new IOException("The file cannot be deleted (in use or read-only): error " + Marshal.GetLastWin32Error());
+    }
+    // Opens the file itself (never a link at its place), checks it is where the path says, reads it and checks its SHA-256.
+    static Microsoft.Win32.SafeHandles.SafeFileHandle OpenChecked(string path, long limit, string expect, out byte[] data, out string sha) {
+        if (string.IsNullOrEmpty(expect)) throw new IOException("The detection has no SHA-256: refused");
+        string full = Plain(path); NoReparse(full, false);
+        var h = CreateFileW(full, GENERIC_READ | DELETE, FILE_SHARE_READ, IntPtr.Zero, OPEN_EXISTING, OPEN_REPARSE_POINT, IntPtr.Zero);
+        if (h.IsInvalid) throw new IOException("The file cannot be opened (gone or in use): error " + Marshal.GetLastWin32Error());
+        try {
+            BY_HANDLE_FILE_INFORMATION fi;
+            if (!GetFileInformationByHandle(h, out fi) || (fi.Attr & (ATTR_REPARSE | ATTR_DIRECTORY)) != 0) throw new IOException("Not a regular file");
+            if (fi.Links != 1) throw new IOException("The file has other names (hard links): refused");
+            Same(h, full);
+            long size = ((long)fi.SizeHi << 32) | fi.SizeLo;
+            if (size > limit) throw new IOException("Larger than 1 GB");
+            data = new byte[size];
+            using (var fs = new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(h.DangerousGetHandle(), false), FileAccess.Read)) {
+                int off = 0, n; while (off < data.Length && (n = fs.Read(data, off, data.Length - off)) > 0) off += n;
             }
+            sha = BitConverter.ToString(SHA256.Create().ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+            if (sha != expect) throw new IOException("The file changed since it was detected");
+            return h;
+        } catch { h.Dispose(); throw; }
+    }
+    public static string Quarantine(string src, string dst, long limit, string expect) {
+        byte[] data; string sha;
+        using (var h = OpenChecked(src, limit, expect, out data, out sha)) {
+            using (var aes = Aes.Create()) {
+                aes.Key = Key; aes.GenerateIV();
+                using (var outf = new FileStream(dst, FileMode.CreateNew, FileAccess.Write)) {
+                    outf.Write(aes.IV, 0, 16);
+                    using (var cs = new CryptoStream(outf, aes.CreateEncryptor(), CryptoStreamMode.Write)) cs.Write(data, 0, data.Length);
+                }
+            }
+            try { DeleteByHandle(h); } catch { File.Delete(dst); throw; }
         }
+        return sha;
+    }
+    public static string DeleteChecked(string path, string expect) {
+        byte[] data; string sha;
+        using (var h = OpenChecked(path, 1L << 30, expect, out data, out sha)) DeleteByHandle(h);
         return sha;
     }
     public static string Restore(string q, string dst) {
@@ -2666,11 +2735,14 @@ public static class AvNative {
                 data = ms.ToArray();
             }
         }
-        using (var f = new FileStream(dst, FileMode.CreateNew, FileAccess.Write)) f.Write(data, 0, data.Length);
+        string full = Plain(dst); NoReparse(full, false);
+        using (var h = CreateFileW(full, GENERIC_WRITE | DELETE, 0, IntPtr.Zero, CREATE_NEW, OPEN_REPARSE_POINT, IntPtr.Zero)) {
+            if (h.IsInvalid) throw new IOException("The file cannot be created there (it exists again, or the folder is gone): error " + Marshal.GetLastWin32Error());
+            try { Same(h, full); } catch { DeleteByHandle(h); throw; }   // nothing is written anywhere else: the new empty file goes
+            using (var fs = new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(h.DangerousGetHandle(), false), FileAccess.Write)) fs.Write(data, 0, data.Length);
+        }
         return BitConverter.ToString(SHA256.Create().ComputeHash(data)).Replace("-", "").ToLowerInvariant();
     }
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool MoveFileEx(string a, string b, int f);
-    public static bool DeleteAtReboot(string p) { return MoveFileEx(p, null, 4); }
     static BigInteger Num(byte[] b) { var r = (byte[])b.Clone(); Array.Reverse(r); var x = new byte[r.Length + 1]; Array.Copy(r, x, r.Length); return new BigInteger(x); }
     static string Addr(BigInteger v, int len) {
         var b = v.ToByteArray(); var o = new byte[len];
@@ -2816,18 +2888,28 @@ function Save-HxAvEvent($e){
     $pub=@{};foreach($k in $e.Keys){if($k -ne 'pstart'){$pub[$k]=$e[$k]}}
     Write-HxCommandJson (Join-Path $avRoot ("spool\"+$e.id+'.json')) $pub
 }
+# Files the engine never quarantines or deletes, even when asked: the agent's own files, PowerShell, OpenSSH and the
+# Windows processes the system cannot run without.
+function Test-HxAvCritical([string]$path,[bool]$process=$false){
+    $lp=$path.ToLowerInvariant()
+    if(-not $lp){return $false}
+    if($lp.StartsWith(($base+'\').ToLowerInvariant())){return $true}
+    # A process of PowerShell or OpenSSH can be ended (a malicious script runs in one); their files are never moved.
+    if(-not $process -and ($lp.StartsWith("$env:WINDIR\System32\WindowsPowerShell\".ToLowerInvariant()) -or $lp.StartsWith("$env:WINDIR\System32\OpenSSH\".ToLowerInvariant()))){return $true}
+    foreach($c in @("$env:WINDIR\System32\svchost.exe","$env:WINDIR\System32\lsass.exe","$env:WINDIR\System32\winlogon.exe","$env:WINDIR\System32\services.exe","$env:WINDIR\System32\csrss.exe","$env:WINDIR\explorer.exe")){if($lp.StartsWith($c.ToLowerInvariant())){return $true}}
+    return $false
+}
 function Get-HxAvOwner([string]$path){try{return [string](Get-Acl -LiteralPath $path -ErrorAction Stop).Owner}catch{return ''}}
 function Invoke-HxAvQuarantine([string]$path,[string]$det,[string]$name,[string]$sha){
-    $full=[IO.Path]::GetFullPath($path)
-    if($full.ToLowerInvariant().StartsWith(($base+'\').ToLowerInvariant())){throw 'This file cannot be quarantined'}
     Initialize-HxAvDirs;Initialize-HxAvNative
+    $full=[HyperX.AvNative]::Plain($path)
+    if(Test-HxAvCritical $full){throw 'This file cannot be quarantined'}
     $q=Join-Path $avRoot ("quarantine\$det.bin")
     if(Test-Path -LiteralPath $q){Remove-Item -LiteralPath $q -Force}
-    $got=[HyperX.AvNative]::Quarantine($full,$q,1GB,$sha)
     $fi=Get-Item -LiteralPath $full -Force
-    $meta=@{id=$det;path=$full;sha256=$got;size=[long]$fi.Length;attributes=[int]$fi.Attributes;mtime=$fi.LastWriteTimeUtc.Ticks;at=(Get-HxAvNow);name=(Get-HxAvText $name 160)}
-    try{[IO.File]::SetAttributes($full,'Normal');[IO.File]::Delete($full)}catch{
-        Remove-Item -LiteralPath $q -Force -ErrorAction SilentlyContinue;throw ('The file is in use and stays where it is: '+$_.Exception.Message)}
+    $meta=@{id=$det;path=$full;sha256=$sha;size=[long]$fi.Length;mtime=$fi.LastWriteTimeUtc.Ticks;at=(Get-HxAvNow);name=(Get-HxAvText $name 160)}
+    # Read, checked against the detection's SHA-256 and deleted through one handle (see AvNative.OpenChecked).
+    try{$meta.sha256=[HyperX.AvNative]::Quarantine($full,$q,1GB,$sha)}catch{$x=$_.Exception;if($x.InnerException){$x=$x.InnerException};throw ('The file stays where it is: '+$x.Message)}
     Write-HxCommandJson (Join-Path $avRoot ("quarantine\$det.json")) $meta
     $script:HxAvCache.Clear();return $meta
 }
@@ -2844,9 +2926,9 @@ function Invoke-HxAvRestore([string]$det){
     $mp=Join-Path $avRoot ("quarantine\$det.json");$q=Join-Path $avRoot ("quarantine\$det.bin")
     $m=ConvertFrom-HxAvJson ([IO.File]::ReadAllText($mp));$path=[string]$m['path']
     if(-not(Test-Path -LiteralPath ([IO.Path]::GetDirectoryName($path)))){throw 'The original folder no longer exists'}
+    # Written as a new file through a handle, only where no folder of the path is a junction or link (AvNative.Restore).
     $got=[HyperX.AvNative]::Restore($q,$path)
-    if($got -ne $m['sha256']){Remove-Item -LiteralPath $path -Force;throw 'Quarantined copy damaged'}
-    try{[IO.File]::SetLastWriteTimeUtc($path,(New-Object DateTime ([long]$m['mtime'],[DateTimeKind]::Utc)))}catch{}
+    if($got -ne $m['sha256']){throw 'Quarantined copy damaged'}
     $local=Get-HxAvJson 'allow-local.json';$lst=@();if($local){$lst=@($local['sha256'])};if($lst -notcontains $got){$lst+=$got}
     Save-HxAvJson 'allow-local.json' @{sha256=@($lst|Select-Object -Last 2000)}
     Remove-Item -LiteralPath $q,$mp -Force;$script:HxAvCache.Clear()
@@ -2856,6 +2938,9 @@ function Stop-HxAvProcess($procId,$pstart){
     if($null -eq $procId -or [int]$procId -le 4 -or [int]$procId -eq $PID){throw 'This process cannot be ended'}
     $p=Get-Process -Id ([int]$procId) -ErrorAction Stop
     if($avNoKill -contains $p.ProcessName.ToLowerInvariant()){throw 'Windows system processes are never ended'}
+    $cl='';try{$cl=[string](Get-CimInstance Win32_Process -Filter ("ProcessId="+[int]$procId) -OperationTimeoutSec 5 -ErrorAction Stop).CommandLine}catch{}
+    if($cl.ToLowerInvariant().Contains($base.ToLowerInvariant())){throw 'HyperX Agent processes are never ended'}
+    if(Test-HxAvCritical ([string]$p.Path) $true){throw 'This Windows program is never ended'}
     if($null -ne $pstart -and [Math]::Abs($p.StartTime.ToUniversalTime().Ticks-[long]$pstart) -gt 20000000){throw 'The process is no longer running'}
     Stop-Process -Id ([int]$procId) -Force -ErrorAction Stop;return $true
 }
@@ -2866,9 +2951,9 @@ function Invoke-HxAvFileAction([string]$det,[string]$op){
     if($op -eq 'delete'){
         if(Test-Path -LiteralPath $mp){Remove-Item -LiteralPath (Join-Path $avRoot ("quarantine\$det.bin")),$mp -Force;return @{deleted='quarantined copy'}}
         if($null -eq $e -or -not $e['path'] -or -not $e['sha256']){throw 'No file for this detection'}
-        Initialize-HxAvNative;$h=$null;$sz=0L;$sha=[HyperX.AvNative]::Hash([string]$e['path'],1GB,0,[ref]$h,[ref]$sz)
-        if($sha -ne $e['sha256']){throw 'The file is gone or has changed'}
-        try{Remove-Item -LiteralPath ([string]$e['path']) -Force -ErrorAction Stop;return @{deleted=$e['path']}}catch{if([HyperX.AvNative]::DeleteAtReboot([string]$e['path'])){return @{deleted=$e['path'];completion='The file is in use: it is deleted when Windows restarts'}};throw}
+        Initialize-HxAvNative
+        if(Test-HxAvCritical ([string]$e['path'])){throw 'This file cannot be deleted'}
+        [void][HyperX.AvNative]::DeleteChecked([string]$e['path'],[string]$e['sha256']);$script:HxAvCache.Clear();return @{deleted=$e['path']}
     }
     if($null -eq $e){throw 'Unknown detection on this computer'}
     $ev=@{};foreach($k in $e.Keys){$ev[$k]=$e[$k]}
@@ -2886,7 +2971,7 @@ function Invoke-HxAvAuto($e,$pol,[string]$path,[bool]$kill){
     $acts=@()
     if($kill -and $e.pid){try{[void](Stop-HxAvProcess $e.pid $e.pstart);$acts+='killed';Start-Sleep -Milliseconds 300}catch{}}
     if($path -and (Get-HxAvSetting $pol 'auto_quarantine' $true) -eq $true){
-        $lp=$path.ToLowerInvariant();$sys=$false;foreach($s in $avSystem){if($s.Length -gt 3 -and $lp.StartsWith($s)){$sys=$true}}
+        $lp=$path.ToLowerInvariant();$sys=(Test-HxAvCritical $path);foreach($s in $avSystem){if($s.Length -gt 3 -and $lp.StartsWith($s)){$sys=$true}}
         if($sys){$e.detail=((''+$e.detail)+' System file: not moved automatically; quarantine it from HyperX RMM if you are sure.').Trim()}
         else{try{[void](Invoke-HxAvQuarantine $path $e.id $e.name ([string]$e.sha256));$acts+='quarantined'}catch{$e.detail=((''+$e.detail)+' Quarantine failed: '+$_.Exception.Message).Trim();if($acts.Count -eq 0){$acts+='failed'}}}
     }
@@ -2986,7 +3071,10 @@ function Test-HxAvProcess($E,$ti){
         if($r -and $r.verdict -and (Test-HxAvRemember $E ('k|'+$procId+'|'+$pstart))){
             $v=$r.verdict;$c=$avChecks['known-bad']
             $e=New-HxAvEvent 'process' $v.severity $v.rule $v.name @{path=$exe;sha256=$r.sha256;size=$r.size;pid=$procId;pstart=$pstart;process=$exe;cmdline=$cmd;user=(Get-HxAvProcUser $procId);technique=$c[2]}
-            [void](Invoke-HxAvAuto $e $E.pol $exe ((Get-HxAvSetting $E.pol 'auto_quarantine' $true) -eq $true))
+            # A Windows program or a critical one is only reported: a bad hash must never end or move it on every computer.
+            $le=$exe.ToLowerInvariant();$sys=(Test-HxAvCritical $exe);foreach($s0 in $avSystem){if($s0.Length -gt 3 -and $le.StartsWith($s0)){$sys=$true}}
+            if($sys){$e.detail='Windows or critical program: not ended or moved automatically; check the signature and act from HyperX RMM';Save-HxAvEvent $e}
+            else{[void](Invoke-HxAvAuto $e $E.pol $exe ((Get-HxAvSetting $E.pol 'auto_quarantine' $true) -eq $true))}
         }
     }
 }
@@ -3241,38 +3329,6 @@ function Invoke-HxAvCommand([string]$action){
     throw 'Unsupported action'
 }
 
-if($Mode -eq 'av'){
-    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
-    try{Invoke-HxAvEngine;exit 0}catch{Write-Warning ('HyperX Anti-Virus stopped: '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
-}
-if($Mode -eq 'avscan'){
-    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
-    try{Invoke-HxAvScan $Run;exit 0}catch{exit 1}
-}
-if($Mode -eq 'avrelease'){Set-HxAvIsolationOff 'Released on the computer (agent.ps1 -Mode avrelease)'|ConvertTo-Json -Compress;exit 0}
-if($Mode -eq 'command'){
-    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
-    Start-HxCommandWorker;exit 0
-}
-if($Mode -eq 'shell'){
-    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
-    try{Invoke-HxAgentShell $ShellToken;exit 0}catch{Write-HxShellLog ('failed token='+([string]$ShellToken).Substring(0,[Math]::Min(8,([string]$ShellToken).Length))+' '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
-}
-if($Mode -eq 'desktop'){
-    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
-    try{Invoke-HxAgentDesktop $ShellToken;exit 0}catch{Write-HxDesktopLog ('failed token='+([string]$ShellToken).Substring(0,[Math]::Min(8,([string]$ShellToken).Length))+' '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
-}
-if($Mode -eq 'desktopcapture'){
-    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
-    try{$code=Invoke-HxDesktopCapture $Pipe;exit ([int]$code)}catch{Write-HxDesktopLog ('capture failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 4}
-}
-
-# HX SOFTWARE 1.0: the helper started by a signed sw_install / sw_remove ticket.
-if($Mode -eq 'software'){
-    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
-    try{Invoke-HxSoftwareRun $Run;exit 0}catch{Write-HxPatchLog ('software failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
-}
-
 # HX HELP 1.0.0: the HyperX Help tray app for the people who sign in to this computer. Installed only while the
 # server says an administrator turned it on (mode help_status, at most every 5 minutes or when the app asks). The app
 # runs as the signed-in person and only drops files in HyperXHelp\outbox, where Users may create files but not list
@@ -3434,6 +3490,38 @@ function Invoke-HxHelpCycle([string]$version){
     Publish-HxHelp $st
 }
 
+if($Mode -eq 'av'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxAvEngine;exit 0}catch{Write-Warning ('HyperX Anti-Virus stopped: '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
+}
+if($Mode -eq 'avscan'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxAvScan $Run;exit 0}catch{exit 1}
+}
+if($Mode -eq 'avrelease'){Set-HxAvIsolationOff 'Released on the computer (agent.ps1 -Mode avrelease)'|ConvertTo-Json -Compress;exit 0}
+if($Mode -eq 'command'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    Start-HxCommandWorker;exit 0
+}
+if($Mode -eq 'shell'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxAgentShell $ShellToken;exit 0}catch{Write-HxShellLog ('failed token='+([string]$ShellToken).Substring(0,[Math]::Min(8,([string]$ShellToken).Length))+' '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
+}
+if($Mode -eq 'desktop'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxAgentDesktop $ShellToken;exit 0}catch{Write-HxDesktopLog ('failed token='+([string]$ShellToken).Substring(0,[Math]::Min(8,([string]$ShellToken).Length))+' '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
+}
+if($Mode -eq 'desktopcapture'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{$code=Invoke-HxDesktopCapture $Pipe;exit ([int]$code)}catch{Write-HxDesktopLog ('capture failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 4}
+}
+
+# HX SOFTWARE 1.0: the helper started by a signed sw_install / sw_remove ticket.
+if($Mode -eq 'software'){
+    if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
+    try{Invoke-HxSoftwareRun $Run;exit 0}catch{Write-HxPatchLog ('software failed '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
+}
+
 # HX PATCH CENTER 1.8.0: the install helper started by a signed patch_install ticket.
 if($Mode -eq 'patchinstall'){
     if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
@@ -3454,7 +3542,7 @@ if ($Mode -eq 'heartbeat') {
         Send-Report $boot @{host=$hostName;kind='windows';public_key=$pub}
         Remove-Item $boot -Force
     }
-    $r=@{mode='heartbeat';version='1.7.0';cpu=$null;memory=$null;uptime=$null;disks=@{};services=@{};checks=@{};network=@{}}
+    $r=@{mode='heartbeat';version='1.8.0';cpu=$null;memory=$null;uptime=$null;disks=@{};services=@{};checks=@{};network=@{}}
     try { $loads=@(Get-CimInstance Win32_Processor | Where-Object {$null -ne $_.LoadPercentage});if($loads.Count){$r.cpu=[double](($loads | Measure-Object LoadPercentage -Average).Average)} } catch {}
     try { $os=Get-CimInstance Win32_OperatingSystem; if($os.TotalVisibleMemorySize -gt 0){$r.memory=100*(1-$os.FreePhysicalMemory/$os.TotalVisibleMemorySize)}; $r.uptime=[math]::Max(0,((Get-Date)-$os.LastBootUpTime).TotalSeconds) } catch {}
     if($os){try { $r.os=@{caption=([string]$os.Caption).Trim();version=[string]$os.Version;build=[string]$os.BuildNumber};$dv=[string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).DisplayVersion;if($dv){$r.os.display_version=$dv} } catch {}}  # HX OS REPORT: operating system for All Devices

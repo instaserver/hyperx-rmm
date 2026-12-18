@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, pathlib, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.7.0'
+BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.8.0'
 IS_PVE=pathlib.Path('/usr/bin/pveversion').is_file()
 ENV={**os.environ,'LC_ALL':'C','DEBIAN_FRONTEND':'noninteractive'}
 def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()
@@ -2328,26 +2328,90 @@ def av_xor(data):
     if not n:return b''
     ks=(AV_KEY*(n//32+1))[:n]
     return (int.from_bytes(data,'little')^int.from_bytes(ks,'little')).to_bytes(n,'little')
+# Files the engine reads, moves or deletes are reached through folder handles opened without following links, so a
+# local user cannot swap a folder for a symlink between the check and the change (and turn a quarantine or a restore
+# into a delete or a write of a root-owned file). A path is taken only in its plain form: absolute, no '.', '..' or '//'.
+AV_NOKILL=('systemd','init','sshd','sshd-session','systemd-journald','systemd-logind','systemd-udevd','dbus-daemon','dbus-broker','agetty','login','cron','crond')
+AV_CRITICAL_NAMES=('/usr/bin/python3','/usr/sbin/sshd','/usr/bin/sshd','/usr/lib/openssh/sshd-session','/bin/bash','/usr/bin/bash','/bin/sh','/usr/bin/sh','/bin/dash',
+                   '/usr/bin/dash','/lib/systemd/systemd','/usr/lib/systemd/systemd','/sbin/init','/usr/sbin/init','/usr/bin/sudo','/usr/bin/su','/usr/bin/ssh',
+                   '/usr/bin/apt-get','/usr/bin/dpkg','/usr/bin/dnf','/usr/bin/rpm','/usr/sbin/nft','/usr/bin/nice','/usr/bin/ionice','/usr/bin/env')
+AV_CRITICAL=None
+def av_critical():
+    """The real paths of the programs the agent, the system and remote access need. The engine never blocks, kills,
+    quarantines or deletes them: a bad hash or rule raises an alert for a person instead."""
+    global AV_CRITICAL
+    if AV_CRITICAL is None:
+        out=set()
+        for p in AV_CRITICAL_NAMES+(sys.executable,):
+            try:out.add(os.path.realpath(p))
+            except (OSError,ValueError):pass
+        AV_CRITICAL=frozenset(out)
+    return AV_CRITICAL
+def av_protected(path):
+    """True for files the engine only reports: system folders, the agent's own files, and critical programs."""
+    p=str(path or '').replace(' (deleted)','')
+    if not p.startswith('/'):return True
+    if p.startswith(AV_SYSTEM) or p.startswith(str(BASE)+'/') or p in av_critical():return True
+    try:return os.path.realpath(p) in av_critical()
+    except (OSError,ValueError):return True
+def av_plain(path):
+    if not isinstance(path,str) or not path.startswith('/') or '\x00' in path or os.path.normpath(path)!=path or path=='/':raise ValueError('Not a plain absolute path')
+    return path
+def av_open_dir(path,create=False):
+    """A handle on folder path, walked from / one name at a time without following any link. Raises if a part is a link."""
+    fl=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC
+    fd=os.open('/',fl)
+    try:
+        for part in [x for x in path.split('/') if x]:
+            try:nfd=os.open(part,fl,dir_fd=fd)
+            except OSError as e:
+                import errno
+                if e.errno in (errno.ELOOP,errno.ENOTDIR):raise ValueError('A folder in the path is a link or not a folder: refused')
+                raise
+            os.close(fd);fd=nfd
+        return fd
+    except BaseException:
+        os.close(fd);raise
+def av_take_file(path,sha=None,limit=1024*1048576):
+    """Open a file through a link-free folder handle: (folder fd, name, file stat, bytes). The bytes must have SHA-256 sha
+    when one is given."""
+    import stat,hashlib
+    path=av_plain(path);dfd=av_open_dir(os.path.dirname(path));name=os.path.basename(path)
+    try:
+        fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC,dir_fd=dfd)
+        try:
+            st=os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):raise ValueError('Not a regular file')
+            if st.st_size>limit:raise ValueError('Larger than 1 GB')
+            data=b''.join(iter(lambda:os.read(fd,4194304),b''))
+        finally:os.close(fd)
+        got=hashlib.sha256(data).hexdigest()
+        if sha and got!=sha:raise ValueError('The file changed since it was detected')
+        if not sha and st.st_nlink!=1:raise ValueError('The file has other names (hard links): refused')
+        return dfd,name,st,data,got
+    except BaseException:
+        os.close(dfd);raise
+def av_unlink_same(dfd,name,st):
+    """Delete name in folder dfd only while it is still the very file that was read."""
+    now=os.stat(name,dir_fd=dfd,follow_symlinks=False)
+    if (now.st_dev,now.st_ino)!=(st.st_dev,st.st_ino):raise ValueError('The file was replaced since it was read: not deleted')
+    os.unlink(name,dir_fd=dfd)
 def av_quarantine(path,det,name,sha=None):
     """Move a file into the quarantine (encoded, so it can neither run nor be found by other scanners). Raises on failure."""
-    import stat,hashlib
-    if not path.startswith('/') or path.startswith((str(BASE)+'/','/proc/','/sys/')):raise ValueError('This file cannot be quarantined')
-    av_dirs();fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    import stat
+    path=av_plain(path)
+    if path.startswith((str(BASE)+'/','/proc/','/sys/','/dev/')) or path in av_critical():raise ValueError('This file cannot be quarantined')
+    av_dirs();dfd,base,st,data,got=av_take_file(path,sha)
     try:
-        st=os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):raise ValueError('Not a regular file')
-        if st.st_size>1024*1048576:raise ValueError('Larger than 1 GB')
-        data=b''.join(iter(lambda:os.read(fd,4194304),b''))
-    finally:os.close(fd)
-    got=hashlib.sha256(data).hexdigest()
-    if sha and got!=sha:raise ValueError('The file changed since it was detected')
-    q=AV/'quarantine'/(det+'.bin');tmp=q.with_suffix('.tmp')
-    with open(tmp,'wb') as f:f.write(av_xor(data));f.flush();os.fsync(f.fileno())
-    os.chmod(tmp,0o600);os.replace(tmp,q)
-    meta=dict(id=det,path=path,sha256=got,size=len(data),mode=stat.S_IMODE(st.st_mode),uid=st.st_uid,gid=st.st_gid,mtime=st.st_mtime,at=int(time.time()),name=av_text(name,160))
-    (AV/'quarantine'/(det+'.json')).write_text(json.dumps(meta))
-    try:os.unlink(path)
-    except OSError:q.unlink(missing_ok=True);(AV/'quarantine'/(det+'.json')).unlink(missing_ok=True);raise
+        if os.path.realpath(path) in av_critical():raise ValueError('This file cannot be quarantined')
+        q=AV/'quarantine'/(det+'.bin');tmp=q.with_suffix('.tmp')
+        with open(tmp,'wb') as f:f.write(av_xor(data));f.flush();os.fsync(f.fileno())
+        os.chmod(tmp,0o600);os.replace(tmp,q)
+        meta=dict(id=det,path=path,sha256=got,size=len(data),mode=stat.S_IMODE(st.st_mode),uid=st.st_uid,gid=st.st_gid,mtime=st.st_mtime,at=int(time.time()),name=av_text(name,160))
+        (AV/'quarantine'/(det+'.json')).write_text(json.dumps(meta))
+        try:av_unlink_same(dfd,base,st)
+        except (OSError,ValueError):q.unlink(missing_ok=True);(AV/'quarantine'/(det+'.json')).unlink(missing_ok=True);raise
+    finally:os.close(dfd)
     AV_CACHE.clear();return meta
 def av_quarantine_list():
     out=[]
@@ -2362,16 +2426,23 @@ def av_restore(det):
     m=json.loads((AV/'quarantine'/(det+'.json')).read_text());q=AV/'quarantine'/(det+'.bin')
     data=av_xor(q.read_bytes())
     if hashlib.sha256(data).hexdigest()!=m['sha256']:raise ValueError('Quarantined copy damaged')
-    path=m['path']
-    if not os.path.isdir(os.path.dirname(path)):raise ValueError('The original folder no longer exists')
-    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    path=av_plain(m['path'])
+    # Written only through a folder handle with no link anywhere in the path, as a new file, so a restore can never be
+    # pointed at a system folder by swapping a parent folder for a link.
+    try:dfd=av_open_dir(os.path.dirname(path))
+    except FileNotFoundError:raise ValueError('The original folder no longer exists')
     try:
-        v=memoryview(data)
-        while v:v=v[os.write(fd,v[:1048576]):]
-        os.fchmod(fd,m.get('mode',0o644)&0o7777)
-    finally:os.close(fd)
-    try:os.chown(path,m.get('uid',0),m.get('gid',0));os.utime(path,(m['mtime'],m['mtime']))
-    except (OSError,KeyError):pass
+        fd=os.open(os.path.basename(path),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_CLOEXEC,0o600,dir_fd=dfd)
+        try:
+            v=memoryview(data)
+            while v:v=v[os.write(fd,v[:1048576]):]
+            try:os.fchown(fd,m.get('uid',0),m.get('gid',0))
+            except (OSError,KeyError):pass
+            os.fchmod(fd,m.get('mode',0o644)&0o0777)   # never set-user-ID, set-group-ID or sticky
+            try:os.utime(fd,(m['mtime'],m['mtime']))
+            except (OSError,KeyError):pass
+        finally:os.close(fd)
+    finally:os.close(dfd)
     allow=av_load('allow-local.json',{}) or {};lst=[x for x in allow.get('sha256',[]) if isinstance(x,str)]
     if m['sha256'] not in lst:lst.append(m['sha256'])
     av_save('allow-local.json',{'sha256':lst[-2000:]})
@@ -2384,7 +2455,15 @@ def av_kill(pid,pstart):
     import signal
     if type(pid) is not int or pid<=1 or pid==os.getpid() or pid==os.getppid():raise ValueError('This process cannot be ended')
     if pstart is None or av_pstart(pid)!=pstart:raise ProcessLookupError('The process is no longer running')
+    if not av_killable(pid):raise ValueError('This is a system or HyperX Agent process: it is never ended automatically or from HyperX RMM')
     os.kill(pid,signal.SIGKILL);return True
+def av_killable(pid):
+    """False for processes the engine never ends: init and system services, the SSH server, and the agent itself."""
+    info=av_proc_info(pid)
+    if not info:return True
+    exe=info['exe'].replace(' (deleted)','')
+    if os.path.basename(exe) in AV_NOKILL or exe in av_critical() and os.path.basename(exe) not in ('bash','sh','dash','python3','env','nice','ionice'):return False
+    return not any(str(BASE) in a for a in info['args'][:3])
 def av_file_action(det,op):
     """Response actions from a signed av_file ticket, on one of this device's own detections."""
     q=AV/'quarantine'/(det+'.json')
@@ -2397,9 +2476,12 @@ def av_file_action(det,op):
         if q.exists():
             (AV/'quarantine'/(det+'.bin')).unlink(missing_ok=True);q.unlink();return {'deleted':'quarantined copy'}
         if not e or not e.get('path') or not e.get('sha256'):raise FileNotFoundError('No file for this detection')
-        r=av_check_file(e['path'],AvSigs({}),{'max_file_mb':1024},False)
-        if not r or r[0]!=e['sha256']:raise FileNotFoundError('The file is gone or has changed')
-        os.unlink(e['path']);return {'deleted':e['path']}
+        if av_plain(e['path']) in av_critical() or e['path'].startswith((str(BASE)+'/','/proc/','/sys/','/dev/')):raise ValueError('This file cannot be deleted')
+        try:dfd,name,st,_,_=av_take_file(e['path'],e['sha256'])
+        except FileNotFoundError:raise FileNotFoundError('The file is gone')
+        try:av_unlink_same(dfd,name,st)
+        finally:os.close(dfd)
+        AV_CACHE.clear();return {'deleted':e['path']}
     if not e:raise FileNotFoundError('Unknown detection on this device')
     if op=='kill':
         av_kill(e.get('pid'),e.get('pstart'));e['action']='killed';av_update_event(e);return {'killed':e.get('pid')}
@@ -2419,7 +2501,7 @@ def av_auto(e,pol,path=None,kill=False):
         try:av_kill(e['pid'],e.get('pstart'));acts.append('killed')
         except (OSError,ValueError):pass
     if path and pol.get('auto_quarantine',True):
-        if path.startswith(AV_SYSTEM):e['detail']=(e.get('detail','')+' System file: not moved automatically; quarantine it from HyperX RMM if you are sure.').strip()
+        if av_protected(path):e['detail']=(e.get('detail','')+' System file: not moved automatically; quarantine it from HyperX RMM if you are sure.').strip()
         else:
             try:av_quarantine(path,e['id'],e['name'],e.get('sha256'));acts.append('quarantined')
             except Exception as x:e['detail']=(e.get('detail','')+' Quarantine failed: '+type(x).__name__+' '+str(x)[:120]).strip();acts.append('failed') if not acts else None
@@ -2606,19 +2688,21 @@ class AvExec:
                 n,ver,_,mlen,mask,efd,pid=struct.unpack_from('=IBBHQii',buf,i);i+=max(n,24)
                 if efd<0:continue
                 verdict=0x01
-                self.busy=time.monotonic();bad=None
+                self.busy=time.monotonic();bad=None;path='';allowed=False
                 try:
                     if pid!=me:bad=self.check(efd)
-                    if bad:verdict=0x02
+                    if bad:
+                        try:path=os.readlink('/proc/self/fd/%d'%efd)
+                        except OSError:path=''
+                        allowed=av_protected(path)   # a system or critical program is never refused: a person decides
+                        if not allowed:verdict=0x02
                 except Exception:verdict=0x01
                 finally:
                     try:os.write(self.fd,struct.pack('=iI',efd,verdict))
                     except OSError:pass
                     self.busy=0.0
                 if bad:
-                    try:path=os.readlink('/proc/self/fd/%d'%efd)
-                    except OSError:path=''
-                    self.eng.blocked(path,pid,bad)
+                    self.eng.blocked(path,pid,bad,allowed)
                 os.close(efd)
     def check(self,efd):
         st=os.fstat(efd);sigs=self.eng.sigs;pol=self.eng.pol
@@ -2669,12 +2753,13 @@ class AvEngine:
         if av_excluded(path,self.pol):return
         res=av_check_file(path,self.sigs,self.pol)
         if res and res[2]:self.file_found(path,res,source)
-    def blocked(self,path,pid,bad):
+    def blocked(self,path,pid,bad,allowed=False):
         sha,size,v=bad
         if not self.remember(('x',path,sha)):return
         info=av_proc_info(pid) or {}
         e=av_event('exec',v['severity'],v['rule'],v['name'],path=path,sha256=sha,size=size,pid=pid,process=info.get('exe') or '',cmdline=' '.join(info.get('args') or [])[:2000],
-                   user=av_user(info.get('uid')),detail='Refused to start')
+                   user=av_user(info.get('uid')),detail='System or critical program: allowed to start; check the signature and act from HyperX RMM' if allowed else 'Refused to start')
+        if allowed:return
         e['action']='blocked';av_update_event(e)
         import threading
         threading.Thread(target=av_auto,args=(e,self.pol,path),daemon=True).start()
@@ -2710,7 +2795,9 @@ class AvEngine:
         except OSError:return
         if v and self.remember(('k',pid,info['pstart'])):
             e=av_event('process',v['severity'],v['rule'],v['name'],path=exe.replace(' (deleted)',''),sha256=sha,size=size,pid=pid,pstart=info['pstart'],process=exe,cmdline=cmd,user=user,technique=PROC_CHECKS['known-bad'][2])
-            av_auto(e,self.pol,None if exe.endswith(' (deleted)') else exe,self.pol.get('auto_quarantine',True))
+            if av_protected(exe):
+                e['detail']='System or critical program: not ended or moved automatically; check the signature and act from HyperX RMM';av_update_event(e)
+            else:av_auto(e,self.pol,None if exe.endswith(' (deleted)') else exe,self.pol.get('auto_quarantine',True))
     def proc_loop(self):
         import select
         s=None

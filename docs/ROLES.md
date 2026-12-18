@@ -44,7 +44,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Certificates | server-wide | See the Certificate Management pages: managed certificates, expiry, discovered certificates and SSL scans |
 | Manage certificates | server-wide | Request, renew, import and revoke certificates; ACME accounts, DNS providers, the internal CA, SSL scans and settings. Can need four-eyes approval |
 | Export private keys | server-wide | Download certificates with their private keys (PEM or PFX); each export is written to the audit log first. Can need four-eyes approval |
-| Manage HyperX Anti-Virus | server-wide | The HyperX Anti-Virus policy, custom rules, blocked hashes and the allow list. Only Administrators change hash feeds (they can carry API keys) |
+| Manage HyperX Anti-Virus | server-wide | The HyperX Anti-Virus policy, custom rules, blocked hashes and the allow list. Can need four-eyes approval. Only Administrators change hash feeds (they can carry API keys) and save behaviour rules that end processes |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
 | Proxmox changes | server-wide | Create and destroy ZFS pools, create and delete VLAN networks (SDN), set up the Proxmox management token. Can need four-eyes approval |

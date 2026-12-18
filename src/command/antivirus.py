@@ -35,7 +35,7 @@ OP_LABEL = {'quarantine': 'Quarantine the file', 'restore': 'Restore the file fr
             'kill': 'End the process'}
 SERVER_ACTIONS = ('resolve', 'reopen', 'false_positive', 'take', 'note')
 SETTINGS_ACTIONS = ('policy', 'hash_add', 'hash_delete', 'allow_add', 'allow_delete', 'rule_save', 'rule_delete', 'rule_switch', 'feeds')
-MIN_AGENT = (1, 7, 0)   # the real check is the agent's av_capable flag: agents without the engine never send it
+MIN_AGENT = (1, 8, 0)   # the real check is the agent's av_capable flag: agents without the engine never send it
 _feeds_running = threading.Event()
 
 
@@ -232,6 +232,9 @@ def request(d, actor, who):
         except hxav.Error as e:
             raise Error(str(e))
     if act in SETTINGS_ACTIONS:
+        rule = d.get('rule') if isinstance(d.get('rule'), dict) else {}
+        need(not (act == 'rule_save' and rule.get('kind') == 'behavior' and rule.get('kill') is not False) or _is_admin(actor),
+             'Only an Administrator can save a behaviour rule that ends processes')
         try:
             out = hxav.apply(act, d, who)
         except hxav.Error as e:
@@ -244,6 +247,14 @@ def request(d, actor, who):
         threading.Thread(target=_refresh, daemon=True).start()
         return {'ok': True, 'started': True}
     raise Error('Unknown action')
+
+
+def _is_admin(actor):
+    import hxrbac
+    try:
+        return hxrbac.role_of(actor)['id'] == 'admin'
+    except Exception:
+        return False
 
 
 def _publish():

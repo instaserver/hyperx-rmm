@@ -13,7 +13,7 @@ scheduled task "HyperX Anti-Virus" on Windows). The engine:
   * watches new processes for attacker behaviour (behaviour rules on the command line: shadow copies deleted, credential
     dumping, reverse shells, download cradles, coin miners, programs started from temporary folders...);
   * plants ransomware canaries (decoy files) and raises a critical detection when one is changed or deleted;
-  * moves detected files to an encrypted quarantine on the device, from where they can be restored or deleted;
+  * moves detected files to an encoded quarantine on the device (they cannot run there), from where they can be restored or deleted;
   * can isolate the device from the network (network containment): only this server, its fallback servers and DNS stay
     reachable, until someone releases it.
 
@@ -93,7 +93,7 @@ DEFAULTS = {
                     '/usr/local/sbin', '/etc/cron.d', '/etc/systemd/system'],
     'watch_windows': ['C:\\Users', 'C:\\ProgramData', 'C:\\Windows\\Temp'],
     'isolation_allow': [],            # extra IPv4/IPv6 addresses or networks reachable while a device is isolated
-    'isolation_failsafe_minutes': 60, # an isolated device that cannot reach this server that long releases itself; 0: never
+    'isolation_failsafe_minutes': 240, # an isolated device that cannot reach this server that long releases itself; 0: never
     'notify': 'medium',               # lowest severity that sends a notice
     'retention_days': 180,            # resolved detections are deleted this long after their last change
     'feed_max': 50000,                # most hashes taken from feeds (every agent downloads the bundle when it changes)
@@ -380,6 +380,43 @@ def device_policy(p):
 
 # ---- signatures ----------------------------------------------------------------------------------------------------
 
+# A behaviour rule runs on every new process of every covered device: it must not match everyday command lines, and a
+# pattern with nested repetition could stall the engine on a long one.
+NESTED = re.compile(r'\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*[+*{]')
+BENIGN = {
+    'linux': ('/usr/bin/python3 -i /opt/hyperx-agent/agent.py heartbeat', '/usr/sbin/sshd -d', 'sshd: admin [priv]', '/sbin/init', '/lib/systemd/systemd --user',
+              '-bash', 'bash', '/bin/sh -c run-parts --report /etc/cron.daily', 'ls -la /home', 'cat /etc/hostname', 'systemctl status nginx',
+              'apt-get update', 'dpkg --configure -a', '/usr/sbin/cron -f', 'sudo -i', 'vim /etc/hosts', 'ps aux', 'top', 'ssh admin@fs01.example.com',
+              'nginx: worker process', 'python3 manage.py runserver', 'node server.js', 'git pull'),
+    'windows': ('c:\\windows\\system32\\svchost.exe -k netsvcs -p -s schedule', 'c:\\windows\\explorer.exe', '"c:\\windows\\system32\\cmd.exe"',
+                'powershell.exe -noprofile -noninteractive -executionpolicy remotesigned -file "c:\\programdata\\hyperxagent\\agent.ps1" -mode heartbeat',
+                'c:\\windows\\system32\\conhost.exe 0xffffffff -forcev1', 'c:\\windows\\system32\\taskhostw.exe', 'notepad.exe c:\\users\\alice\\notes.txt',
+                '"c:\\program files\\google\\chrome\\application\\chrome.exe" --type=renderer', 'c:\\windows\\system32\\wbem\\wmiprvse.exe -embedding',
+                'msiexec.exe /i c:\\temp\\setup.msi /qn', 'c:\\windows\\system32\\sc.exe query', 'ipconfig /all', 'whoami', 'tasklist',
+                '"c:\\windows\\system32\\openssh\\sshd.exe"', 'c:\\windows\\system32\\rundll32.exe shell32.dll,control_rundll desk.cpl'),
+}
+# A content rule must not match ordinary files: a Windows program, a shell script, a PHP page, a text file.
+BENIGN_FILES = (b'MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xff\xff\x00\x00' + b'\x00' * 48 + b'This program cannot be run in DOS mode.\r\r\n$' + b'\x00' * 64 + b'PE\x00\x00.text .rdata .data .rsrc kernel32.dll KERNEL32.dll user32.dll',
+                b'\x7fELF\x02\x01\x01\x00' + b'\x00' * 8 + b'/lib64/ld-linux-x86-64.so.2 libc.so.6 GLIBC_2.34 .text .data .bss __libc_start_main',
+                b'#!/bin/sh\nset -e\nif [ -f /etc/default/app ]; then . /etc/default/app; fi\nexec /usr/bin/app "$@"\n',
+                b'<?php\nrequire __DIR__ . "/vendor/autoload.php";\n$app = new App();\necho htmlspecialchars($app->title());\n?>\n<html><head><title>Home</title></head><body></body></html>',
+                b'Meeting notes\r\nThe quick brown fox jumps over the lazy dog.\r\n')
+
+
+def _content_hits(out, data):
+    low = data.lower(); n = 0
+    for x in out['strings']:
+        if 'h' in x:
+            pats = [bytes.fromhex(x['h'])]
+        else:
+            t = x['t'].lower() if x.get('i') else x['t']
+            pats = [t.encode('utf-8')] + ([t.encode('utf-16-le')] if x.get('w') else [])
+        hay = low if x.get('i') else data
+        if any(p in hay for p in pats):
+            n += 1
+    return n >= out['min']
+
+
 def clean_rule(d):
     """A custom content rule (kind 'content') or behaviour rule (kind 'behavior')."""
     need(isinstance(d, dict), 'Invalid rule')
@@ -401,6 +438,10 @@ def clean_rule(d):
         except re.error as e:
             raise Error('Pattern is not a valid regular expression: ' + str(e)[:120])
         need(not re.search(r'\(\?[<P]|\\[pPgk]|\(\?\(', pat), 'Pattern: named groups, conditionals and Unicode classes are not supported (both agents must read it)')
+        need(not NESTED.search(pat), 'Pattern: a repeated group that is itself repeated, such as (a+)+, can take forever on a long command line')
+        rx = re.compile(pat)
+        hit = next((c for c in BENIGN[d['platform']] if rx.search(c.lower())), None)
+        need(hit is None, 'Pattern matches an ordinary command line (%s); make it more specific' % (hit or '')[:80])
         out['pattern'] = pat
         need(type(d.get('kill', False)) is bool, 'Invalid kill setting')
         out['kill'] = d.get('kill', False)
@@ -441,6 +482,7 @@ def clean_rule(d):
     if d.get('max_kb') is not None:
         need(type(d['max_kb']) is int and 1 <= d['max_kb'] <= 1048576, 'Largest file: 1 KB to 1 GB')
         out['max_kb'] = d['max_kb']
+    need(not any(_content_hits(out, f) for f in BENIGN_FILES), 'The rule matches ordinary files (programs, scripts or pages); use more specific strings')
     return kind, out
 
 
@@ -677,16 +719,32 @@ def feeds_save(feeds, actor=''):
     return feeds_public({'feeds': out})
 
 
+FEED_LINE = re.compile(r'\s*"?([0-9a-fA-F]{64})"?\s*(?:[,;\t ]|$)')
+
+
 def parse_feed(text, limit):
+    """The hashes of a plain hash list: one SHA-256 per line, or CSV with the hash in the first column. Only the first
+    column counts, so a page that merely mentions hashes (HTML, JSON, a list of good files with their hashes in another
+    column) gives nothing instead of blocking whatever it happens to list."""
+    head = text.lstrip('\ufeff \t\r\n')[:1]
+    need(head not in ('<', '{', '['), 'The feed is a web page or JSON, not a plain list of SHA-256 hashes')
     out = []
     seen = set()
-    for m in re.finditer(r'(?<![0-9a-fA-F])([0-9a-fA-F]{64})(?![0-9a-fA-F])', text):
+    for line in text.splitlines():
+        if not line or line.lstrip().startswith(('#', '//', ';')):
+            continue
+        m = FEED_LINE.match(line)
+        if not m:
+            continue
         h = m[1].lower()
         if h not in seen:
             seen.add(h); out.append(h)
             if len(out) >= limit:
                 break
     return out
+
+
+FEED_CHANGE_MAX = 0.6   # a refresh may replace at most this share of a feed's hashes (a feed that suddenly lists other files)
 
 
 def refresh_feeds(now=None, fetch=None, force=False):
@@ -708,6 +766,13 @@ def refresh_feeds(now=None, fetch=None, force=False):
             text = (fetch or _fetch)(f)
             hashes = parse_feed(text, max(1, pol['feed_max']))
             need(hashes, 'The feed answered no SHA-256 hashes')
+            with db() as c:
+                old = {r['sha256'] for r in c.execute('SELECT sha256 FROM hashes WHERE source=?', ('feed:' + f['name'],))}
+            if len(old) >= 100:
+                new = set(hashes)
+                gone = len(old - new)
+                need(gone <= FEED_CHANGE_MAX * len(old),
+                     'Refused: this refresh would drop %d of the feed\'s %d hashes. Check the feed; to start it over, remove it and add it again' % (gone, len(old)))
             with db(True) as c:
                 c.execute('DELETE FROM hashes WHERE source=?', ('feed:' + f['name'],))
                 c.executemany('INSERT OR IGNORE INTO hashes(sha256, name, severity, source, note, by, at) VALUES(?,?,?,?,?,?,?)',
@@ -724,10 +789,17 @@ def refresh_feeds(now=None, fetch=None, force=False):
     return res
 
 
+class _NoRedirect(__import__('urllib.request').request.HTTPRedirectHandler):
+    """Feeds are fetched from the exact address saved: a redirect could carry the feed's API key to another host."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise Error('The feed address redirects (to %s); save the final https:// address instead' % str(newurl)[:120])
+
+
 def _fetch(f):
     import urllib.request
+    need(f['url'].startswith('https://'), 'Feed address must start with https://')
     req = urllib.request.Request(f['url'], headers={'User-Agent': 'HyperX-RMM-AV/1.0', **({f['header_name']: f['header_value']} if f.get('header_name') else {})})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.build_opener(_NoRedirect).open(req, timeout=60) as r:
         raw = r.read(FEED_MAX_BYTES + 1)
     need(len(raw) <= FEED_MAX_BYTES, 'The feed is larger than 64 MB')
     if raw[:2] == b'PK':

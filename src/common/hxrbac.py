@@ -84,7 +84,7 @@ PERMISSIONS = {
 }
 APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change',
               'security.manage', 'security.keys', 'passwords', 'certs.manage', 'certs.deploy', 'certs.keys', 'laps.rotate', 'laps.reveal',
-              'av.respond')
+              'av.respond', 'av.manage')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -454,6 +454,9 @@ def classify(service, path, body=None, query=None):
             act = body.get('action')
             if act in AV_ADMIN:
                 return 'admin', []
+            rule = body.get('rule') if isinstance(body.get('rule'), dict) else {}
+            if act == 'rule_save' and rule.get('kind') == 'behavior' and rule.get('kill') is not False:
+                return 'admin', []   # a rule that ends processes on every device: Administrators only
             if act in AV_MANAGE:
                 return 'av.manage', []
             if act in AV_RESPOND:

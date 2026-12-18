@@ -186,12 +186,49 @@ class Store(unittest.TestCase):
         self.assertEqual(av.feeds_load()['feeds'][0]['header_value'], 'k1')   # kept when left empty
         with self.assertRaises(av.Error):
             av.apply('feeds', {'feeds': [{'name': 'x', 'url': 'http://feeds.example.com/a'}]}, ME)
-        text = '# comment\n' + 'e' * 64 + '\n"' + 'f' * 64 + '","x"\nnot a hash\n' + 'E' * 64 + '\n'
-        self.assertEqual(av.parse_feed(text, 100), ['e' * 64, 'f' * 64])
+        text = '# comment\n' + 'e' * 64 + '\n"' + 'f' * 64 + '","x"\nnot a hash\n' + 'E' * 64 + '\nfile.exe,' + '1' * 64 + '\n'
+        self.assertEqual(av.parse_feed(text, 100), ['e' * 64, 'f' * 64])   # only the first column counts
+        for page in ('<html><body>' + 'a' * 64 + '</body></html>', '{"sha256": "' + 'a' * 64 + '"}', '[\n"' + 'a' * 64 + '"]'):
+            with self.assertRaises(av.Error):
+                av.parse_feed(page, 100)
         got = av.refresh_feeds(NOW, fetch=lambda f: text, force=True)
         self.assertTrue(got)
         with av.db() as c:
             self.assertIn('f' * 64, av.bundle(c)['hashes'])
+
+
+    def test_feed_guards(self):
+        av = self.av
+        av.apply('feeds', {'feeds': [{'name': 'bazaar', 'url': 'https://feeds.example.com/sha256.txt', 'hours': 6}]}, ME)
+        first = '\n'.join('%064x' % i for i in range(1, 201))
+        self.assertEqual(av.refresh_feeds(NOW, fetch=lambda f: first, force=True), {'bazaar': 200})
+        other = '\n'.join('%064x' % i for i in range(1000, 1200))   # a feed that suddenly lists other files
+        self.assertIn('Refused', av.refresh_feeds(NOW, fetch=lambda f: other, force=True)['bazaar'])
+        with av.db() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM hashes WHERE source='feed:bazaar' AND sha256=?", ('%064x' % 1,)).fetchone()[0], 1)
+        # Redirects are refused (they could carry the API key to another host).
+        h = av._NoRedirect()
+        with self.assertRaises(av.Error):
+            h.redirect_request(None, None, 302, 'Found', {}, 'http://elsewhere.example.com/')
+
+    def test_rule_safety(self):
+        av = self.av
+        b = {'kind': 'behavior', 'id': 'x1', 'name': 'x', 'severity': 'high', 'platform': 'linux'}
+        for pat in ('.', '.*', 'bash', 'sshd', '(a+)+b', '(\\w+\\s?)*$', 'python3'):
+            with self.assertRaises(av.Error, msg=pat):
+                av.clean_rule(dict(b, pattern=pat))
+        self.assertEqual(av.clean_rule(dict(b, pattern=r'rclone(\.exe)?\s+(copy|sync)\s'))[0], 'behavior')
+        for pat in ('svchost', 'powershell', 'exe'):
+            with self.assertRaises(av.Error, msg=pat):
+                av.clean_rule(dict(b, platform='windows', pattern=pat))
+        c = {'kind': 'content', 'id': 'c1', 'name': 'x', 'severity': 'high'}
+        for strings in ([{'t': 'This program cannot be run'}], [{'t': '<?php'}], [{'h': '4d5a9000'}], [{'t': 'kernel32.dll', 'i': True}]):
+            with self.assertRaises(av.Error, msg=strings):
+                av.clean_rule(dict(c, strings=strings))
+        for r in av.BUILTIN_BEHAVIORS:   # the built-in rules pass the same checks
+            self.assertFalse(av.NESTED.search(r['pattern']), r['id'])
+            self.assertFalse([x for x in av.BENIGN[r['platform']] if re.search(r['pattern'], x.lower())], r['id'])
+        self.assertEqual(av.DEFAULTS['isolation_failsafe_minutes'], 240)
 
 
 class Roles(unittest.TestCase):
@@ -205,6 +242,11 @@ class Roles(unittest.TestCase):
         self.assertEqual(hxrbac.classify('command', path, {'action': 'whatever'}), ('settings', []))
         self.assertEqual(hxrbac.classify('command', path, None), ('settings', []))
         self.assertIn('av.respond', hxrbac.APPROVABLE)
+        self.assertIn('av.manage', hxrbac.APPROVABLE)
+        kill = {'kind': 'behavior', 'id': 'x1', 'kill': True}
+        self.assertEqual(hxrbac.classify('command', path, {'action': 'rule_save', 'rule': kill}), ('admin', []))
+        self.assertEqual(hxrbac.classify('command', path, {'action': 'rule_save', 'rule': dict(kill, kill=False)}), ('av.manage', []))
+        self.assertEqual(hxrbac.classify('command', path, {'action': 'rule_save', 'rule': {'kind': 'content'}}), ('av.manage', []))
         self.assertIn('Anti-Virus response', (ROOT / 'docs/ROLES.md').read_text())
 
 
@@ -225,8 +267,8 @@ class Command(unittest.TestCase):
         with mock.patch('hxsettings.protected', return_value=True):
             self.assertFalse(a.allowed('FS01', 'linux', 'av_isolate:%s:on' % t))
             self.assertTrue(a.allowed('FS01', 'linux', 'av_scan:%s:quick' % t))
-        self.assertTrue(a.version_ok('1.7.0') and a.version_ok('1.10.2'))
-        self.assertFalse(a.version_ok('1.6.9') or a.version_ok(None) or a.version_ok('x'))
+        self.assertTrue(a.version_ok('1.8.0') and a.version_ok('1.10.2'))
+        self.assertFalse(a.version_ok('1.7.0') or a.version_ok(None) or a.version_ok('x'))
 
     def test_redact_and_wiring(self):
         d = self.a.redact({'action': 'feeds', 'feeds': [{'name': 'x', 'header_value': 'secret'}]})
@@ -300,6 +342,58 @@ class LinuxEngine(unittest.TestCase):
         with self.assertRaises(ValueError):
             agent.av_quarantine(str(f), 'c' * 32, 'x', sha)   # the file changed since it was detected
 
+    def test_link_swaps_are_refused(self):
+        # A local user owns /tmp/d, gets a file in it detected, then swaps the folder for a link to somewhere else.
+        import hxav
+        victim = self.d / 'etc'; victim.mkdir()
+        (victim / 'shadow').write_text(hxav.EICAR)   # same bytes, so only the path check can stop it
+        user = self.d / 'tmp'; user.mkdir()
+        (user / 'd').mkdir(); (user / 'd/shadow').write_text(hxav.EICAR)
+        sha = hashlib.sha256(hxav.EICAR.encode()).hexdigest()
+        shutil.rmtree(user / 'd'); os.symlink(victim, user / 'd')
+        with self.assertRaises(ValueError):
+            agent.av_quarantine(str(user / 'd/shadow'), 'a' * 32, 'x', sha)
+        self.assertTrue((victim / 'shadow').exists())
+        with self.assertRaises(ValueError):   # not a plain path
+            agent.av_quarantine(str(user) + '/x/../d/shadow', 'a' * 32, 'x', sha)
+        # Restore into a folder that became a link writes nothing.
+        os.unlink(user / 'd'); (user / 'd').mkdir()
+        f = user / 'd/evil.sh'; f.write_bytes(b'#!/bin/sh\nid\n')
+        sha2 = hashlib.sha256(f.read_bytes()).hexdigest()
+        agent.av_quarantine(str(f), 'b' * 32, 'x', sha2)
+        shutil.rmtree(user / 'd'); os.symlink(victim, user / 'd')
+        with self.assertRaises(ValueError):
+            agent.av_restore('b' * 32)
+        self.assertFalse((victim / 'evil.sh').exists())
+        self.assertEqual([x['id'] for x in agent.av_quarantine_list()], ['b' * 32])   # kept in quarantine
+        # The file is deleted only while it is still the one that was read.
+        os.unlink(user / 'd'); (user / 'd').mkdir(); g = user / 'd/g.sh'; g.write_text('x' * 10)
+        dfd, name, st, _, _ = agent.av_take_file(str(g), hashlib.sha256(b'x' * 10).hexdigest())
+        try:
+            os.rename(g, user / 'd/old.sh'); g.write_text('y' * 10)   # replaced (the old file still exists)
+            with self.assertRaises(ValueError):
+                agent.av_unlink_same(dfd, name, st)
+        finally:
+            os.close(dfd)
+        self.assertTrue(g.exists())
+
+    def test_never_touches_critical_programs(self):
+        self.assertTrue(agent.av_protected(agent.sys.executable))
+        self.assertTrue(agent.av_protected('/usr/bin/python3'))
+        self.assertTrue(agent.av_protected('/etc/passwd'))
+        self.assertTrue(agent.av_protected('/opt/hyperx-agent/agent.py'))
+        self.assertFalse(agent.av_protected(str(self.d / 'x.sh')))
+        with self.assertRaises(ValueError):
+            agent.av_quarantine(os.path.realpath(agent.sys.executable), 'c' * 32, 'x')
+        with self.assertRaises(ValueError):
+            agent.av_kill(os.getpid(), agent.av_pstart(os.getpid()))
+        with mock.patch.object(agent, 'av_proc_info', return_value={'exe': '/usr/sbin/sshd', 'args': ['/usr/sbin/sshd', '-D']}):
+            self.assertFalse(agent.av_killable(12345))
+        with mock.patch.object(agent, 'av_proc_info', return_value={'exe': '/usr/bin/python3', 'args': ['/usr/bin/python3', '/opt/hyperx-agent/agent.py', 'heartbeat']}):
+            self.assertFalse(agent.av_killable(12345))
+        with mock.patch.object(agent, 'av_proc_info', return_value={'exe': '/usr/bin/bash', 'args': ['bash', '-i']}):
+            self.assertTrue(agent.av_killable(12345))   # a reverse shell in bash can still be ended
+
     def test_isolation_rules(self):
         s = agent.av_nft_script(['192.0.2.1'], ['2001:db8::1'], ['192.0.2.53'])
         self.assertIn('policy drop', s)
@@ -307,6 +401,18 @@ class LinuxEngine(unittest.TestCase):
         self.assertIn('elements = { 2001:db8::1 }', s)
         self.assertIn('iif lo accept', s)
         self.assertEqual(s.count('priority -300'), 3)
+
+
+class WindowsAgent(unittest.TestCase):
+    def test_handles_and_order(self):
+        w = (ROOT / 'src/agent-release/windows-agent.ps1').read_text()
+        self.assertNotIn('DeleteAtReboot', w)
+        self.assertIn('static void DeleteByHandle', w)
+        self.assertIn('Same(h, full)', w)
+        self.assertNotIn("[IO.File]::Delete($full)", w)
+        # The consent prompt (HX HELP) is defined before the command worker runs.
+        self.assertLess(w.index('function Invoke-HxConsentAsk'), w.index("if($Mode -eq 'command'){"))
+        self.assertLess(w.index('function Write-HxHelpPrivate'), w.index("if($Mode -eq 'command'){"))
 
 
 class Dashboard(unittest.TestCase):

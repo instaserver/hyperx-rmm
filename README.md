@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.8.0-Build010.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.9.0-Build011.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,11 +25,19 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.8.0-Build010/hyperx-rmm-1.8.0-Build010.tar.gz && tar xzf hyperx-rmm-1.8.0-Build010.tar.gz && ./hyperx-rmm-1.8.0-Build010/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.9.0-Build011/hyperx-rmm-1.9.0-Build011.tar.gz && tar xzf hyperx-rmm-1.9.0-Build011.tar.gz && ./hyperx-rmm-1.9.0-Build011/installer/install.sh
 ```
 <!-- /install-command -->
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
+
+## New in 1.9.0-Build011
+
+**HyperX Anti-Virus.** Malware protection built into the Windows and Linux agents: real-time file checks against
+known-bad hashes, hash feeds and content rules, exec blocking on Linux, behaviour rules mapped to MITRE ATT&CK,
+ransomware canaries, quarantine, scans, and one-click network isolation of a compromised device. Every response is a
+signed command in the audit log. It is off until you turn it on under **Security › HyperX Anti-Virus**. Details:
+[docs/ANTIVIRUS.md](docs/ANTIVIRUS.md).
 
 ## New in 1.8.0-Build010
 
@@ -58,7 +66,7 @@ about.
 
 **🛡️ [HyperX Anti-Virus](docs/ANTIVIRUS.md)** · *Security › HyperX Anti-Virus*<br>
 Malware protection built into the Windows and Linux agents: real-time file checks against hashes and content rules,
-exec blocking on Linux, behaviour rules mapped to MITRE ATT&CK, ransomware canaries, encrypted quarantine and
+exec blocking on Linux, behaviour rules mapped to MITRE ATT&CK, ransomware canaries, quarantine and
 one-click network isolation, with every response a signed command in the audit log.
 
 **🔑 [Local admin passwords](docs/LOCAL-ADMIN-PASSWORDS.md)** · *Security › Local admin passwords*<br>
