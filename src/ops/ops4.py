@@ -524,6 +524,9 @@ FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
 # HX DEVICE TOOLS 1.0.0: the device page's Tools tab (data from the Remote broker, /updates/remote/tools/api/).
 FILES['/tools.js']=('tools.js','application/javascript; charset=utf-8')
 FILES['/tools.css']=('tools.css','text/css; charset=utf-8')
+# HX ENDPOINT SECURITY 1.0.0: Antivirus & encryption card and Protection > Recovery keys (data from the Remote broker, /updates/remote/security/api/).
+FILES['/endsec.js']=('endsec.js','application/javascript; charset=utf-8')
+FILES['/endsec.css']=('endsec.css','text/css; charset=utf-8')
 # HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).
 FILES['/filebackup.js']=('filebackup.js','application/javascript; charset=utf-8')
 FILES['/filebackup.css']=('filebackup.css','text/css; charset=utf-8')

@@ -765,6 +765,13 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
             problems.append(why + ' (scripts that use secrets will fail; see docs/VAULT.md)')
     except Exception as e:
         problems.append('Secrets vault: could not be checked (%s)' % type(e).__name__)
+    try:   # HX ENDPOINT SECURITY 1.0.0: disk encryption recovery keys use the same key
+        import hxrecovery
+        why = hxrecovery.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/recovery.sqlite3')
+        if why:
+            problems.append(why + ' (stored BitLocker, FileVault and LUKS keys cannot be shown; see docs/ENDPOINT-SECURITY.md)')
+    except Exception as e:
+        problems.append('Recovery keys: could not be checked (%s)' % type(e).__name__)
     try:   # HX IT DOCS 1.0: the IT documentation passwords need their own key the same way
         import hxitdocs
         why = hxitdocs.pair_problem(root / 'etc/hyperx-rmm/itdocs/itdocs.key', root / 'var/lib/hyperx-rmm/itdocs/itdocs.sqlite3')
