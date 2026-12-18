@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, pathlib, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.7.0'
+BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.8.0'
 IS_PVE=pathlib.Path('/usr/bin/pveversion').is_file()
 ENV={**os.environ,'LC_ALL':'C','DEBIAN_FRONTEND':'noninteractive'}
 def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()
@@ -550,7 +550,7 @@ def verify_command(env,now):
     j=json.loads(raw)
     if set(j)!={'schema','id','host','kind','action','issued','expires'} or j['schema']!='hx-command-v1' or j['host']!=HOST or j['kind']!='linux' or not isinstance(j['id'],str) or not re.fullmatch('[0-9a-f]{32}',j['id']) or not valid_action(j['action']) or type(j['issued']) is not int or type(j['expires']) is not int or not (j['issued']<=now+30 and now<j['expires']<=j['issued']+120):raise ValueError('Invalid command target, action or lifetime')
     return j
-FIXED_ACTIONS={'diagnostics','services','patch_scan','patch_inventory','patch_status','service_inventory','process_inventory','time_health','agent_status','agent_logs','force_update','heartbeat_now','pve_node_status'}
+FIXED_ACTIONS={'av_status','av_update','diagnostics','services','patch_scan','patch_inventory','patch_status','service_inventory','process_inventory','time_health','agent_status','agent_logs','force_update','heartbeat_now','pve_node_status'}
 # Hosts marked as infrastructure in HyperX RMM Settings (protected_hosts), rendered into the payload when published.
 PROTECTED_HOST=r'__HX_PROTECTED_RE__'
 PROTECTED_SERVICE=r'(?i)(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)'
@@ -568,6 +568,8 @@ def valid_action(action):
     if action.startswith(('patch_install:','patch_reboot:')):return bool((re.fullmatch(PATCH_INSTALL_RE,action) or re.fullmatch(PATCH_REBOOT_RE,action)) and not re.match(PATCH_LIFECYCLE_HOST,HOST) and not IS_PVE)
     if action.startswith('pve_'):return IS_PVE and pve_wire(action) is not None
     if action.startswith('net_scan:'):return net_scan_wire(action) is not None
+    if action.startswith(('av_scan:','av_file:')):return bool(re.fullmatch(AV_SCAN_RE,action) or re.fullmatch(AV_FILE_RE,action))  # HX ANTIVIRUS 1.0
+    if action.startswith('av_isolate:'):return bool(re.fullmatch(AV_ISOLATE_RE,action)) and not IS_PVE and not re.match(PROTECTED_HOST,HOST)
     if action.startswith(('sw_install:','sw_remove:','sw_status:')):return sw_wire(action) is not None  # HX SOFTWARE 1.0
     if action=='relay_off' or action.startswith('relay_on:'):return relay_wire(action) is not None
     if action.startswith('process_stop:'):
@@ -888,6 +890,7 @@ def net_scan(action):
     return net_scan_pack(rows,{'network':str(net),'ports':ports,'scanned':len(targets),'own':own,'gateways':safe(lambda:net_scan_gateways(net),[]),'seconds':round(time.monotonic()-begin,1),'columns':['address','mac','name','ms','ports']})
 
 def command_action(action,r):
+    if action.startswith('av_'):return av_command(action)  # HX ANTIVIRUS 1.0
     if action.startswith('consent_ask:'):return consent_ask(action)
     if action.startswith('wake_on_lan:'):return wake_on_lan(action)
     if action=='pve_node_status' or action.startswith('pve_'):return pve_action(action)
@@ -1839,7 +1842,7 @@ def command_cycle(key,r=None,expected=None):
         now=time.time()
         for p in seen.iterdir():
             if p.is_file() and not p.is_symlink() and now-p.stat().st_mtime>86400:p.unlink()
-        request={'mode':'command_wait','agent_version':VERSION,'software_capable':True,'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
+        request={'mode':'command_wait','agent_version':VERSION,'software_capable':True,'av_capable':True,'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
         response=command_transport(key,request);env=response.get('job');handle_tls(response)
         try:handle_servers(response)
         except Exception as e:print('Server list not updated:',type(e).__name__,file=sys.stderr,flush=True)
@@ -2162,6 +2165,943 @@ def help_cycle(key):
     if help_collect(key,cfg):st=help_status_fetch(key,True)
     help_publish(st)
 
+# HX ANTIVIRUS 1.0: HyperX Anti-Virus, the protection engine built into this agent. It runs only while the server turns
+# it on for this device (mode av_status), as hxagent-av.service ("agent.py av"): real-time file scanning (inotify),
+# known-bad programs refused before they start (fanotify execution permission events), behaviour rules on new
+# processes (proc connector), ransomware canaries, quick and full scans ("agent.py avscan" at low priority), an
+# encrypted quarantine and network isolation (an nftables table that leaves only the HyperX RMM servers and DNS).
+# Detections go to the server as mode "av" reports. Signatures and rules come from the server; nothing is downloaded
+# from anywhere else. Local release of an isolation (console access): python3 /opt/hyperx-agent/agent.py avrelease
+AV=BASE/'av'; AV_UNIT='hxagent-av.service'
+AV_SCAN_RE=r'av_scan:([0-9a-f]{32}):(quick|full)'
+AV_FILE_RE=r'av_file:([0-9a-f]{32}):(quarantine|restore|delete|kill):([0-9a-f]{32})'
+AV_ISOLATE_RE=r'av_isolate:([0-9a-f]{32}):(on|off)'
+AV_LOCAL_FS=('ext2','ext3','ext4','xfs','btrfs','zfs','f2fs','jfs','reiserfs','tmpfs','vfat','exfat','ntfs','ntfs3','bcachefs')
+AV_QUICK=('/tmp','/var/tmp','/dev/shm','/home','/root','/etc/cron.d','/etc/cron.daily','/etc/cron.hourly','/etc/cron.weekly','/var/spool/cron',
+          '/etc/systemd/system','/etc/init.d','/etc/profile.d','/usr/local/bin','/usr/local/sbin','/var/www','/srv','/opt','/etc/ld.so.preload')
+AV_SKIP=('/proc','/sys','/dev','/run','/var/lib/docker/overlay2','/var/lib/containers/storage/overlay','/snap',str(BASE))
+AV_SYSTEM=('/bin/','/sbin/','/usr/bin/','/usr/sbin/','/lib/','/lib64/','/lib32/','/usr/lib/','/usr/lib64/','/usr/lib32/','/usr/libexec/','/boot/','/etc/')
+AV_TEMP=('/tmp/','/var/tmp/','/dev/shm/')
+AV_EXT=('.sh','.py','.pl','.rb','.php','.phtml','.php5','.php7','.phar','.inc','.jsp','.jspx','.asp','.aspx','.ashx','.js','.jar','.war','.so','.elf',
+        '.bin','.run','.exe','.dll','.scr','.ps1','.bat','.cmd','.vbs','.hta','.txt','.html','.htm','.service','.timer','.desktop','.deb','.rpm','.appimage')
+AV_RULE_READ=16*1048576   # content rules look at the first 16 MB of a file
+# Checks the engine makes on every new process besides the server's behaviour rules: (name, severity, ATT&CK technique)
+PROC_CHECKS={'temp-exec':('Program started from a temporary folder','medium','T1204.002'),'deleted-exec':('Program running after its file was deleted','high','T1070.004'),
+             'known-bad':('Known malware running','critical','T1204'),'canary':('Ransomware canary changed','high','T1486'),
+             'canary-burst':('Several ransomware canaries changed (ransomware likely)','critical','T1486')}
+AV_KEY=None
+def av_now():return time.time()
+def av_dirs():
+    for d in (AV,AV/'events',AV/'spool',AV/'quarantine',AV/'requests',AV/'scans'):d.mkdir(mode=0o700,exist_ok=True)
+def av_load(name,default=None):
+    try:return json.loads((AV/name).read_text())
+    except (OSError,ValueError):return default
+def av_save(name,obj):
+    import tempfile
+    AV.mkdir(mode=0o700,exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w',dir=AV,prefix='.av-',delete=False) as f:
+        json.dump(obj,f,allow_nan=False,separators=(',',':'));f.flush();os.fsync(f.fileno());tmp=f.name
+    os.replace(tmp,AV/name)
+def av_contact():
+    try:AV.mkdir(mode=0o700,exist_ok=True);(AV/'contact').write_text(str(int(time.time())))
+    except OSError:pass
+def av_policy():
+    p=av_load('policy.json',{}) or {}
+    return p.get('policy') if p.get('enabled') is True and isinstance(p.get('policy'),dict) else None
+def av_fetch(key):
+    have=(av_load('signatures.json',{}) or {}).get('revision','')
+    raw=ssh_call(key,json.dumps({'mode':'av_status','host':HOST,'kind':'linux','have':have if isinstance(have,str) else ''}).encode(),10,180)
+    d=json.loads(raw.decode('utf-8'));av_contact()
+    if not isinstance(d,dict):raise ValueError('Invalid answer')
+    if d.get('enabled') is True:
+        b=d.pop('bundle',None)
+        if isinstance(b,dict) and isinstance(b.get('hashes'),dict) and isinstance(b.get('revision'),str):av_save('signatures.json',b)
+        av_save('policy.json',{'enabled':True,'policy':d.get('policy') if isinstance(d.get('policy'),dict) else {},'signatures':d.get('signatures'),'fetched':int(time.time())})
+    else:av_save('policy.json',{'enabled':False,'fetched':int(time.time())})
+    return d
+def av_text(v,n):return ''.join(c if c.isprintable() else '?' for c in str(v))[:n]
+def av_user(uid):
+    import pwd
+    try:return pwd.getpwuid(uid).pw_name
+    except (KeyError,TypeError):return '' if uid is None else 'uid '+str(uid)
+def av_excluded(path,pol):
+    return any(path==x or path.startswith(x.rstrip('/')+'/') for x in pol.get('exclude_paths',[]) if isinstance(x,str) and x.startswith('/'))
+
+class AvSigs:
+    """The server's bundle, compiled for this platform, plus this device's own allow list (restored files)."""
+    def __init__(self,b):
+        import re
+        b=b or {};self.rev=str(b.get('revision',''));self.names=[x for x in b.get('names',[]) if isinstance(x,list) and len(x)==2]
+        self.hashes={h:i for h,i in (b.get('hashes') or {}).items() if isinstance(h,str) and len(h)==64 and type(i) is int and 0<=i<len(self.names)}
+        self.allow=set(x for x in b.get('allow',[]) if isinstance(x,str))|set((av_load('allow-local.json',{}) or {}).get('sha256',[]))
+        self.rules=[];self.behaviors=[]
+        for r in b.get('rules',[]):
+            try:
+                if 'linux' not in r.get('platforms',[]):continue
+                alts=[]
+                for s in r['strings']:
+                    if 'h' in s:alts.append(([bytes.fromhex(s['h'])],False))
+                    else:
+                        t=s['t'].lower() if s.get('i') else s['t']
+                        alts.append(([t.encode('utf-8')]+([t.encode('utf-16-le')] if s.get('w') else []),bool(s.get('i'))))
+                self.rules.append(dict(id=r['id'],name=r['name'],severity=r['severity'],min=int(r.get('min',1)),ext=tuple(r.get('ext') or ()),max=int(r['max_kb'])*1024 if r.get('max_kb') else None,alts=alts,
+                                       nocase=any(a[1] for a in alts)))
+            except (KeyError,TypeError,ValueError):continue
+        for r in b.get('behaviors',[]):
+            try:
+                if r.get('platform')!='linux':continue
+                self.behaviors.append(dict(r,rx=re.compile(r['pattern'])))
+            except (KeyError,TypeError,re.error):continue
+    def bad(self,sha):
+        if sha in self.allow or sha not in self.hashes:return None
+        n=self.names[self.hashes[sha]];return {'rule':'hash','name':av_text(n[0],160),'severity':n[1] if n[1] in ('low','medium','high','critical') else 'high'}
+    def content(self,data,path,size):
+        low=None;p=path.lower()
+        for r in self.rules:
+            if r['ext'] and not p.endswith(r['ext']):continue
+            if r['max'] is not None and size>r['max']:continue
+            if r['nocase'] and low is None:low=data.lower()
+            n=0
+            for pats,nc in r['alts']:
+                hay=low if nc else data
+                if any(x in hay for x in pats):
+                    n+=1
+                    if n>=r['min']:return {'rule':r['id'],'name':r['name'],'severity':r['severity']}
+        return None
+
+def av_hash_fd(fd,limit,keep=0):
+    import hashlib
+    h=hashlib.sha256();head=bytearray();off=0
+    while True:
+        b=os.pread(fd,1048576,off)
+        if not b:break
+        h.update(b);off+=len(b)
+        if keep and len(head)<keep:head+=b[:keep-len(head)]
+        if off>limit:return None,None
+    return h.hexdigest(),bytes(head)
+AV_CACHE={}
+def av_check_file(path,sigs,pol,content=True):
+    """None, or (sha256, size, verdict-or-None, uid). Never follows a symlink; regular files only."""
+    import stat
+    try:st=os.lstat(path)
+    except OSError:return None
+    if not stat.S_ISREG(st.st_mode) or st.st_size==0:return None
+    limit=int(pol.get('max_file_mb',64))*1048576
+    if st.st_size>limit or av_excluded(path,pol):return None
+    key=(st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,sigs.rev,content)
+    if key in AV_CACHE:return AV_CACHE[key]
+    try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|getattr(os,'O_NOATIME',0))
+    except PermissionError:
+        try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        except OSError:return None
+    except OSError:return None
+    try:sha,head=av_hash_fd(fd,limit,AV_RULE_READ if content and sigs.rules else 0)
+    finally:os.close(fd)
+    if sha is None:return None
+    v=sigs.bad(sha)
+    if v is None and content and head and sha not in sigs.allow:v=sigs.content(head,path,st.st_size)
+    out=(sha,st.st_size,v,st.st_uid)
+    if len(AV_CACHE)>50000:AV_CACHE.clear()
+    AV_CACHE[key]=out
+    return out
+
+def av_event(type_,severity,rule,name,**kw):
+    import secrets
+    av_dirs();e=dict(id=secrets.token_hex(16),at=round(time.time(),3),type=type_,severity=severity,rule=rule,name=av_text(name,160),action='alerted')
+    for k,v in kw.items():
+        if v is not None:e[k]=v
+    for k,n in (('path',1024),('process',260),('cmdline',2000),('user',120),('detail',500)):
+        if k in e:e[k]=av_text(e[k],n)
+    local={k:e[k] for k in e}
+    pub={k:e[k] for k in e if k not in ('pstart','exe_dev')}
+    (AV/'events'/(e['id']+'.json')).write_text(json.dumps(local));(AV/'spool'/(e['id']+'.json')).write_text(json.dumps(pub))
+    return e
+def av_update_event(e):
+    av_dirs();(AV/'events'/(e['id']+'.json')).write_text(json.dumps(e))
+    sp=AV/'spool'/(e['id']+'.json')
+    if sp.exists():sp.write_text(json.dumps({k:e[k] for k in e if k not in ('pstart','exe_dev')}))
+def av_xor(data):
+    import hashlib
+    global AV_KEY
+    if AV_KEY is None:AV_KEY=hashlib.sha256(b'HyperX Anti-Virus quarantine 1').digest()
+    n=len(data)
+    if not n:return b''
+    ks=(AV_KEY*(n//32+1))[:n]
+    return (int.from_bytes(data,'little')^int.from_bytes(ks,'little')).to_bytes(n,'little')
+# Files the engine reads, moves or deletes are reached through folder handles opened without following links, so a
+# local user cannot swap a folder for a symlink between the check and the change (and turn a quarantine or a restore
+# into a delete or a write of a root-owned file). A path is taken only in its plain form: absolute, no '.', '..' or '//'.
+AV_NOKILL=('systemd','init','sshd','sshd-session','systemd-journald','systemd-logind','systemd-udevd','dbus-daemon','dbus-broker','agetty','login','cron','crond')
+AV_CRITICAL_NAMES=('/usr/bin/python3','/usr/sbin/sshd','/usr/bin/sshd','/usr/lib/openssh/sshd-session','/bin/bash','/usr/bin/bash','/bin/sh','/usr/bin/sh','/bin/dash',
+                   '/usr/bin/dash','/lib/systemd/systemd','/usr/lib/systemd/systemd','/sbin/init','/usr/sbin/init','/usr/bin/sudo','/usr/bin/su','/usr/bin/ssh',
+                   '/usr/bin/apt-get','/usr/bin/dpkg','/usr/bin/dnf','/usr/bin/rpm','/usr/sbin/nft','/usr/bin/nice','/usr/bin/ionice','/usr/bin/env')
+AV_CRITICAL=None
+def av_critical():
+    """The real paths of the programs the agent, the system and remote access need. The engine never blocks, kills,
+    quarantines or deletes them: a bad hash or rule raises an alert for a person instead."""
+    global AV_CRITICAL
+    if AV_CRITICAL is None:
+        out=set()
+        for p in AV_CRITICAL_NAMES+(sys.executable,):
+            try:out.add(os.path.realpath(p))
+            except (OSError,ValueError):pass
+        AV_CRITICAL=frozenset(out)
+    return AV_CRITICAL
+def av_protected(path):
+    """True for files the engine only reports: system folders, the agent's own files, and critical programs."""
+    p=str(path or '').replace(' (deleted)','')
+    if not p.startswith('/'):return True
+    if p.startswith(AV_SYSTEM) or p.startswith(str(BASE)+'/') or p in av_critical():return True
+    try:return os.path.realpath(p) in av_critical()
+    except (OSError,ValueError):return True
+def av_plain(path):
+    if not isinstance(path,str) or not path.startswith('/') or '\x00' in path or os.path.normpath(path)!=path or path=='/':raise ValueError('Not a plain absolute path')
+    return path
+def av_open_dir(path,create=False):
+    """A handle on folder path, walked from / one name at a time without following any link. Raises if a part is a link."""
+    fl=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC
+    fd=os.open('/',fl)
+    try:
+        for part in [x for x in path.split('/') if x]:
+            try:nfd=os.open(part,fl,dir_fd=fd)
+            except OSError as e:
+                import errno
+                if e.errno in (errno.ELOOP,errno.ENOTDIR):raise ValueError('A folder in the path is a link or not a folder: refused')
+                raise
+            os.close(fd);fd=nfd
+        return fd
+    except BaseException:
+        os.close(fd);raise
+def av_take_file(path,sha=None,limit=1024*1048576):
+    """Open a file through a link-free folder handle: (folder fd, name, file stat, bytes). The bytes must have SHA-256 sha
+    when one is given."""
+    import stat,hashlib
+    path=av_plain(path);dfd=av_open_dir(os.path.dirname(path));name=os.path.basename(path)
+    try:
+        fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC,dir_fd=dfd)
+        try:
+            st=os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):raise ValueError('Not a regular file')
+            if st.st_size>limit:raise ValueError('Larger than 1 GB')
+            data=b''.join(iter(lambda:os.read(fd,4194304),b''))
+        finally:os.close(fd)
+        got=hashlib.sha256(data).hexdigest()
+        if sha and got!=sha:raise ValueError('The file changed since it was detected')
+        if not sha and st.st_nlink!=1:raise ValueError('The file has other names (hard links): refused')
+        return dfd,name,st,data,got
+    except BaseException:
+        os.close(dfd);raise
+def av_unlink_same(dfd,name,st):
+    """Delete name in folder dfd only while it is still the very file that was read."""
+    now=os.stat(name,dir_fd=dfd,follow_symlinks=False)
+    if (now.st_dev,now.st_ino)!=(st.st_dev,st.st_ino):raise ValueError('The file was replaced since it was read: not deleted')
+    os.unlink(name,dir_fd=dfd)
+def av_quarantine(path,det,name,sha=None):
+    """Move a file into the quarantine (encoded, so it can neither run nor be found by other scanners). Raises on failure."""
+    import stat
+    path=av_plain(path)
+    if path.startswith((str(BASE)+'/','/proc/','/sys/','/dev/')) or path in av_critical():raise ValueError('This file cannot be quarantined')
+    av_dirs();dfd,base,st,data,got=av_take_file(path,sha)
+    try:
+        if os.path.realpath(path) in av_critical():raise ValueError('This file cannot be quarantined')
+        q=AV/'quarantine'/(det+'.bin');tmp=q.with_suffix('.tmp')
+        with open(tmp,'wb') as f:f.write(av_xor(data));f.flush();os.fsync(f.fileno())
+        os.chmod(tmp,0o600);os.replace(tmp,q)
+        meta=dict(id=det,path=path,sha256=got,size=len(data),mode=stat.S_IMODE(st.st_mode),uid=st.st_uid,gid=st.st_gid,mtime=st.st_mtime,at=int(time.time()),name=av_text(name,160))
+        (AV/'quarantine'/(det+'.json')).write_text(json.dumps(meta))
+        try:av_unlink_same(dfd,base,st)
+        except (OSError,ValueError):q.unlink(missing_ok=True);(AV/'quarantine'/(det+'.json')).unlink(missing_ok=True);raise
+    finally:os.close(dfd)
+    AV_CACHE.clear();return meta
+def av_quarantine_list():
+    out=[]
+    for p in sorted((AV/'quarantine').glob('*.json'))[:500] if (AV/'quarantine').is_dir() else []:
+        try:
+            m=json.loads(p.read_text())
+            if (AV/'quarantine'/(m['id']+'.bin')).exists():out.append({k:m.get(k) for k in ('id','path','sha256','size','at','name')})
+        except (OSError,ValueError,KeyError):continue
+    return out
+def av_restore(det):
+    import hashlib
+    m=json.loads((AV/'quarantine'/(det+'.json')).read_text());q=AV/'quarantine'/(det+'.bin')
+    data=av_xor(q.read_bytes())
+    if hashlib.sha256(data).hexdigest()!=m['sha256']:raise ValueError('Quarantined copy damaged')
+    path=av_plain(m['path'])
+    # Written only through a folder handle with no link anywhere in the path, as a new file, so a restore can never be
+    # pointed at a system folder by swapping a parent folder for a link.
+    try:dfd=av_open_dir(os.path.dirname(path))
+    except FileNotFoundError:raise ValueError('The original folder no longer exists')
+    try:
+        fd=os.open(os.path.basename(path),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_CLOEXEC,0o600,dir_fd=dfd)
+        try:
+            v=memoryview(data)
+            while v:v=v[os.write(fd,v[:1048576]):]
+            try:os.fchown(fd,m.get('uid',0),m.get('gid',0))
+            except (OSError,KeyError):pass
+            os.fchmod(fd,m.get('mode',0o644)&0o0777)   # never set-user-ID, set-group-ID or sticky
+            try:os.utime(fd,(m['mtime'],m['mtime']))
+            except (OSError,KeyError):pass
+        finally:os.close(fd)
+    finally:os.close(dfd)
+    allow=av_load('allow-local.json',{}) or {};lst=[x for x in allow.get('sha256',[]) if isinstance(x,str)]
+    if m['sha256'] not in lst:lst.append(m['sha256'])
+    av_save('allow-local.json',{'sha256':lst[-2000:]})
+    q.unlink();(AV/'quarantine'/(det+'.json')).unlink(missing_ok=True);AV_CACHE.clear()
+    return {'restored':path,'sha256':m['sha256'],'note':'Allowed on this device from now on'}
+def av_pstart(pid):
+    try:return int(pathlib.Path('/proc/%d/stat'%pid).read_text().rsplit(')',1)[1].split()[19])
+    except (OSError,ValueError,IndexError):return None
+def av_kill(pid,pstart):
+    import signal
+    if type(pid) is not int or pid<=1 or pid==os.getpid() or pid==os.getppid():raise ValueError('This process cannot be ended')
+    if pstart is None or av_pstart(pid)!=pstart:raise ProcessLookupError('The process is no longer running')
+    if not av_killable(pid):raise ValueError('This is a system or HyperX Agent process: it is never ended automatically or from HyperX RMM')
+    os.kill(pid,signal.SIGKILL);return True
+def av_killable(pid):
+    """False for processes the engine never ends: init and system services, the SSH server, and the agent itself."""
+    info=av_proc_info(pid)
+    if not info:return True
+    exe=info['exe'].replace(' (deleted)','')
+    if os.path.basename(exe) in AV_NOKILL or exe in av_critical() and os.path.basename(exe) not in ('bash','sh','dash','python3','env','nice','ionice'):return False
+    return not any(str(BASE) in a for a in info['args'][:3])
+def av_file_action(det,op):
+    """Response actions from a signed av_file ticket, on one of this device's own detections."""
+    q=AV/'quarantine'/(det+'.json')
+    if op=='restore':
+        if not q.exists():raise FileNotFoundError('Not in quarantine')
+        return av_restore(det)
+    try:e=json.loads((AV/'events'/(det+'.json')).read_text())
+    except (OSError,ValueError):e=None
+    if op=='delete':
+        if q.exists():
+            (AV/'quarantine'/(det+'.bin')).unlink(missing_ok=True);q.unlink();return {'deleted':'quarantined copy'}
+        if not e or not e.get('path') or not e.get('sha256'):raise FileNotFoundError('No file for this detection')
+        if av_plain(e['path']) in av_critical() or e['path'].startswith((str(BASE)+'/','/proc/','/sys/','/dev/')):raise ValueError('This file cannot be deleted')
+        try:dfd,name,st,_,_=av_take_file(e['path'],e['sha256'])
+        except FileNotFoundError:raise FileNotFoundError('The file is gone')
+        try:av_unlink_same(dfd,name,st)
+        finally:os.close(dfd)
+        AV_CACHE.clear();return {'deleted':e['path']}
+    if not e:raise FileNotFoundError('Unknown detection on this device')
+    if op=='kill':
+        av_kill(e.get('pid'),e.get('pstart'));e['action']='killed';av_update_event(e);return {'killed':e.get('pid')}
+    if op=='quarantine':
+        if q.exists():return {'quarantined':'already'}
+        if not e.get('path'):raise FileNotFoundError('No file for this detection')
+        if e.get('pid') and e.get('pstart'):
+            try:av_kill(e['pid'],e['pstart'])
+            except (ProcessLookupError,ValueError):pass
+        m=av_quarantine(e['path'],det,e.get('name',''),e.get('sha256') or None);e['action']='quarantined';av_update_event(e)
+        return {'quarantined':m['path'],'sha256':m['sha256']}
+    raise ValueError('Unsupported action')
+def av_auto(e,pol,path=None,kill=False):
+    """The policy's automatic answer to a detection: end the process, quarantine the file (never system files)."""
+    acts=[]
+    if kill and e.get('pid'):
+        try:av_kill(e['pid'],e.get('pstart'));acts.append('killed')
+        except (OSError,ValueError):pass
+    if path and pol.get('auto_quarantine',True):
+        if av_protected(path):e['detail']=(e.get('detail','')+' System file: not moved automatically; quarantine it from HyperX RMM if you are sure.').strip()
+        else:
+            try:av_quarantine(path,e['id'],e['name'],e.get('sha256'));acts.append('quarantined')
+            except Exception as x:e['detail']=(e.get('detail','')+' Quarantine failed: '+type(x).__name__+' '+str(x)[:120]).strip();acts.append('failed') if not acts else None
+    if acts:e['action']='quarantined' if 'quarantined' in acts else acts[0];av_update_event(e)
+    return e
+
+# ---- isolation -------------------------------------------------------------------------------------------------------
+def av_resolvers():
+    import ipaddress
+    out=set()
+    for f in ('/etc/resolv.conf','/run/systemd/resolve/resolv.conf'):
+        try:
+            for l in pathlib.Path(f).read_text().splitlines():
+                p=l.split()
+                if len(p)>=2 and p[0]=='nameserver':
+                    try:a=ipaddress.ip_address(p[1].split('%')[0]);out.add(str(a)) if not a.is_loopback else None
+                    except ValueError:pass
+        except OSError:pass
+    return sorted(out)
+def av_server_addresses(extra=()):
+    import ipaddress
+    names=[h for h,_ in endpoints()]+['__HX_SERVER__']
+    v4,v6=set(),set()
+    for n in dict.fromkeys(names):
+        try:
+            for fam,_,_,_,sa in socket.getaddrinfo(n,None):
+                a=ipaddress.ip_address(sa[0].split('%')[0]);(v4 if a.version==4 else v6).add(str(a))
+        except (OSError,ValueError,UnicodeError):pass
+    for x in extra:
+        try:n=ipaddress.ip_network(x,strict=False);(v4 if n.version==4 else v6).add(str(n))
+        except ValueError:pass
+    return sorted(v4),sorted(v6)
+def av_nft_script(v4,v6,dns):
+    import ipaddress
+    d4=[x for x in dns if ipaddress.ip_address(x).version==4];d6=[x for x in dns if ipaddress.ip_address(x).version==6]
+    def st(name,typ,items):return '  set %s { type %s; flags interval; %s}\n'%(name,typ,('elements = { '+', '.join(items)+' } ') if items else '')
+    s='table inet hyperx_isolation\ndelete table inet hyperx_isolation\ntable inet hyperx_isolation {\n'
+    s+=st('srv4','ipv4_addr',v4)+st('srv6','ipv6_addr',v6)+st('dns4','ipv4_addr',d4)+st('dns6','ipv6_addr',d6)
+    nd='icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert }'
+    s+='  chain input { type filter hook input priority -300; policy drop;\n    iif lo accept\n    ip saddr @srv4 accept\n    ip6 saddr @srv6 accept\n'
+    s+='    ip saddr @dns4 udp sport 53 accept\n    ip saddr @dns4 tcp sport 53 ct state established accept\n    ip6 saddr @dns6 udp sport 53 accept\n    ip6 saddr @dns6 tcp sport 53 ct state established accept\n'
+    s+='    udp sport 67 udp dport 68 accept\n    udp sport 547 udp dport 546 accept\n    '+nd+' accept\n  }\n'
+    s+='  chain output { type filter hook output priority -300; policy drop;\n    oif lo accept\n    ip daddr @srv4 accept\n    ip6 daddr @srv6 accept\n'
+    s+='    ip daddr @dns4 udp dport 53 accept\n    ip daddr @dns4 tcp dport 53 accept\n    ip6 daddr @dns6 udp dport 53 accept\n    ip6 daddr @dns6 tcp dport 53 accept\n'
+    s+='    udp sport 68 udp dport 67 accept\n    udp sport 546 udp dport 547 accept\n    '+nd+' accept\n  }\n'
+    s+='  chain forward { type filter hook forward priority -300; policy drop; }\n}\n'
+    return s
+def av_nft():
+    import shutil
+    for p in ('/usr/sbin/nft','/sbin/nft','/usr/bin/nft'):
+        if os.path.isfile(p):return p
+    return shutil.which('nft')
+def av_isolate_on(by='',reason=''):
+    if IS_PVE:raise ValueError('Proxmox VE nodes are never isolated (the cluster would lose this node)')
+    import re
+    if re.match(PROTECTED_HOST,HOST):raise ValueError('Protected infrastructure hosts are never isolated')
+    nft=av_nft()
+    if not nft:raise RuntimeError('Isolation needs nftables (install the nftables package)')
+    pol=av_policy() or {}
+    v4,v6=av_server_addresses(pol.get('isolation_allow',[]))
+    if not v4 and not v6:raise RuntimeError('The HyperX RMM server address does not resolve; not isolating (it could not be released)')
+    subprocess.run([nft,'-f','-'],input=av_nft_script(v4,v6,av_resolvers()).encode(),check=True,capture_output=True,timeout=20)
+    old=av_load('isolation.json',{}) or {}
+    st={'on':True,'at':old.get('at') if old.get('on') else int(time.time()),'by':av_text(by,80),'reason':av_text(reason,200),'v4':v4,'v6':v6,'refreshed':int(time.time())}
+    av_save('isolation.json',st);av_contact();return {'isolated':True,'allowed':v4+v6}
+def av_isolate_off(why=''):
+    nft=av_nft()
+    if nft:subprocess.run([nft,'delete','table','inet','hyperx_isolation'],capture_output=True,timeout=20)
+    st=av_load('isolation.json',{}) or {}
+    av_save('isolation.json',{'on':False,'released':int(time.time()),'why':av_text(why,200),'at':st.get('at')})
+    return {'isolated':False}
+def av_isolation_ensure():
+    """Heartbeat and engine: keep an isolation in place (nftables rules do not survive a restart) and refresh the
+    server addresses; release it when the server has been unreachable longer than the policy's fail-safe."""
+    st=av_load('isolation.json',{}) or {}
+    if not st.get('on'):return
+    pol=av_policy() or {};fs=pol.get('isolation_failsafe_minutes',60)
+    try:contact=int((AV/'contact').read_text())
+    except (OSError,ValueError):contact=0
+    if type(fs) is int and fs>0 and time.time()-max(contact,st.get('refreshed_contact',0),st.get('at') or 0)>fs*60:
+        av_isolate_off('Released by the fail-safe: no contact with HyperX RMM for %d minutes'%fs);return
+    nft=av_nft()
+    present=nft and subprocess.run([nft,'list','table','inet','hyperx_isolation'],capture_output=True,timeout=10).returncode==0
+    if not present or time.time()-st.get('refreshed',0)>600:
+        try:av_isolate_on(st.get('by',''),st.get('reason',''))
+        except Exception as e:st['error']=av_text(str(e),200);av_save('isolation.json',st)
+
+# ---- real-time protection --------------------------------------------------------------------------------------------
+def av_mounts():
+    out=[]
+    try:
+        for l in pathlib.Path('/proc/self/mountinfo').read_text().splitlines():
+            left,right=l.split(' - ',1);t=right.split()[0];path=left.split()[4].replace('\\040',' ')
+            if t in AV_LOCAL_FS and not path.startswith(('/proc','/sys','/run/user','/var/lib/docker','/snap')):out.append((path,t))
+    except (OSError,ValueError,IndexError):pass
+    return out
+def av_libc():
+    import ctypes,ctypes.util
+    return ctypes.CDLL(ctypes.util.find_library('c') or None,use_errno=True)
+class AvWatch:
+    """inotify on the watched folders (recursive, bounded by fs.inotify.max_user_watches)."""
+    MASK=0x8|0x80|0x100|0x4   # CLOSE_WRITE, MOVED_TO, CREATE, ATTRIB
+    def __init__(self,paths,pol):
+        import ctypes
+        self.libc=av_libc();self.fd=self.libc.inotify_init1(os.O_NONBLOCK|os.O_CLOEXEC)
+        if self.fd<0:raise OSError(ctypes.get_errno(),'inotify unavailable')
+        self.wd={};self.pol=pol;self.full=False
+        try:lim=int(pathlib.Path('/proc/sys/fs/inotify/max_user_watches').read_text())
+        except (OSError,ValueError):lim=8192
+        self.limit=max(256,min(200000,lim-2048))
+        for p in paths:self.add_tree(p)
+    def add(self,path):
+        if len(self.wd)>=self.limit:self.full=True;return False
+        w=self.libc.inotify_add_watch(self.fd,os.fsencode(path),self.MASK|0x01000000|0x02000000)  # ONLYDIR|DONT_FOLLOW
+        if w>=0:self.wd[w]=path;return True
+        return False
+    def add_tree(self,top):
+        if not os.path.isdir(top) or os.path.islink(top):return
+        stack=[top]
+        while stack and not self.full:
+            d=stack.pop()
+            if av_excluded(d,self.pol) or d.startswith(('/proc','/sys',str(BASE))):continue
+            if not self.add(d):continue
+            try:
+                with os.scandir(d) as it:
+                    for e in it:
+                        if e.is_dir(follow_symlinks=False):stack.append(e.path)
+            except OSError:pass
+    def read(self):
+        import struct
+        out=[]
+        try:buf=os.read(self.fd,65536)
+        except BlockingIOError:return out
+        i=0
+        while i+16<=len(buf):
+            wd,mask,cookie,n=struct.unpack_from('iIII',buf,i);name=buf[i+16:i+16+n].split(b'\0',1)[0];i+=16+n
+            base=self.wd.get(wd)
+            if mask&0x4000:out.append(('overflow',None));continue
+            if base is None or not name:continue
+            p=os.path.join(base,os.fsdecode(name))
+            if mask&0x40000000:
+                if mask&(0x100|0x80):self.add_tree(p)
+            elif mask&(0x8|0x80|0x4):out.append(('file',p))
+        return out
+def av_interesting(path,size):
+    """Real-time scanning looks at programs, scripts and documents that carry code, not at every cache file."""
+    p=path.lower()
+    if p.endswith(AV_EXT):return True
+    try:
+        with open(path,'rb') as f:head=f.read(4)
+    except OSError:return False
+    return head.startswith((b'\x7fELF',b'#!',b'MZ',b'PK\x03\x04',b'<?ph'))
+class AvExec:
+    """fanotify execution permission events: a program whose hash is known-bad does not start."""
+    def __init__(self,eng):
+        import ctypes
+        self.eng=eng;self.libc=av_libc();self.busy=0.0;self.closed=False
+        self.libc.fanotify_mark.argtypes=[ctypes.c_int,ctypes.c_uint,ctypes.c_uint64,ctypes.c_int,ctypes.c_char_p]
+        self.fd=self.libc.fanotify_init(0x4|0x1,os.O_RDONLY|getattr(os,'O_LARGEFILE',0)|os.O_CLOEXEC)   # CLASS_CONTENT|CLOEXEC
+        if self.fd<0:raise OSError(ctypes.get_errno(),'fanotify unavailable')
+        marked=0
+        for path,t in av_mounts():
+            if self.libc.fanotify_mark(self.fd,0x1|0x10,0x00040000,-100,os.fsencode(path))==0:marked+=1   # ADD|MOUNT, OPEN_EXEC_PERM
+            elif ctypes.get_errno()==22:os.close(self.fd);raise OSError(22,'This kernel cannot hold programs before they start (needs Linux 5.0 with fanotify permission events)')
+        if not marked:os.close(self.fd);raise OSError(1,'No local file system could be watched')
+        self.marked=marked
+    def watchdog(self):
+        while not self.closed:
+            time.sleep(1)
+            if self.busy and time.monotonic()-self.busy>5:
+                self.closed=True
+                try:os.close(self.fd)
+                except OSError:pass
+                self.eng.state['block_exec']=False;self.eng.state['block_error']='Stopped: one check took longer than 5 seconds (programs start unchecked until the engine restarts)'
+    def run(self):
+        import struct,threading
+        threading.Thread(target=self.watchdog,daemon=True).start()
+        me=os.getpid()
+        while not self.closed:
+            try:buf=os.read(self.fd,8192)
+            except OSError:break
+            i=0
+            while i+24<=len(buf):
+                n,ver,_,mlen,mask,efd,pid=struct.unpack_from('=IBBHQii',buf,i);i+=max(n,24)
+                if efd<0:continue
+                verdict=0x01
+                self.busy=time.monotonic();bad=None;path='';allowed=False
+                try:
+                    if pid!=me:bad=self.check(efd)
+                    if bad:
+                        try:path=os.readlink('/proc/self/fd/%d'%efd)
+                        except OSError:path=''
+                        allowed=av_protected(path)   # a system or critical program is never refused: a person decides
+                        if not allowed:verdict=0x02
+                except Exception:verdict=0x01
+                finally:
+                    try:os.write(self.fd,struct.pack('=iI',efd,verdict))
+                    except OSError:pass
+                    self.busy=0.0
+                if bad:
+                    self.eng.blocked(path,pid,bad,allowed)
+                os.close(efd)
+    def check(self,efd):
+        st=os.fstat(efd);sigs=self.eng.sigs;pol=self.eng.pol
+        if st.st_size==0 or st.st_size>int(pol.get('max_file_mb',64))*1048576:return None
+        key=('x',st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,sigs.rev)
+        if key in AV_CACHE:return AV_CACHE[key]
+        sha,_=av_hash_fd(efd,st.st_size+1)
+        v=sigs.bad(sha) if sha else None
+        out=(sha,st.st_size,v) if v else None
+        AV_CACHE[key]=out;return out
+def av_proc_info(pid):
+    p=pathlib.Path('/proc/%d'%pid)
+    try:args=[a.decode('utf-8','replace') for a in (p/'cmdline').read_bytes().split(b'\0') if a]
+    except OSError:return None
+    if not args:return None
+    try:exe=os.readlink(p/'exe')
+    except OSError:exe=''
+    try:uid=int(next(l for l in (p/'status').read_text().splitlines() if l.startswith('Uid:')).split()[1])
+    except (OSError,StopIteration,ValueError,IndexError):uid=None
+    return dict(pid=pid,args=args,exe=exe,uid=uid,pstart=av_pstart(pid))
+def av_proc_events():
+    """The kernel's process connector: one message per exec(), so short-lived commands are seen too. None if unavailable."""
+    import struct
+    s=socket.socket(socket.AF_NETLINK,socket.SOCK_DGRAM,11)   # NETLINK_CONNECTOR
+    s.bind((os.getpid(),1))   # CN_IDX_PROC
+    msg=struct.pack('=IHHII',16+20+4,3,0,0,os.getpid())+struct.pack('=IIIIHH',1,1,0,0,4,0)+struct.pack('=I',1)   # PROC_CN_MCAST_LISTEN
+    s.send(msg);return s
+
+class AvEngine:
+    def __init__(self,key):
+        self.key=key;self.state={'engine':'starting','started':int(time.time())};self.pol=av_policy() or {}
+        self.sigs=AvSigs(av_load('signatures.json',{}));self.seen={};self.alerted={};self.queue={};self.scan=None
+        self.canary_trips=[];self.next_fetch=0;self.next_report=0;self.next_canary=0;self.next_sweep=0
+        import threading
+        self.lock=threading.Lock()
+    def remember(self,key):
+        now=time.time()
+        if now-self.alerted.get(key,0)<600:return False
+        if len(self.alerted)>5000:self.alerted={k:v for k,v in self.alerted.items() if now-v<600}
+        self.alerted[key]=now;return True
+    # files
+    def file_found(self,path,res,source):
+        sha,size,v,uid=res
+        if not self.remember(('f',path,sha)):return
+        e=av_event('file',v['severity'],v['rule'],v['name'],path=path,sha256=sha,size=size,user=av_user(uid),detail=source)
+        av_auto(e,self.pol,path)
+    def scan_path(self,path,source='Real-time protection'):
+        if av_excluded(path,self.pol):return
+        res=av_check_file(path,self.sigs,self.pol)
+        if res and res[2]:self.file_found(path,res,source)
+    def blocked(self,path,pid,bad,allowed=False):
+        sha,size,v=bad
+        if not self.remember(('x',path,sha)):return
+        info=av_proc_info(pid) or {}
+        e=av_event('exec',v['severity'],v['rule'],v['name'],path=path,sha256=sha,size=size,pid=pid,process=info.get('exe') or '',cmdline=' '.join(info.get('args') or [])[:2000],
+                   user=av_user(info.get('uid')),detail='System or critical program: allowed to start; check the signature and act from HyperX RMM' if allowed else 'Refused to start')
+        if allowed:return
+        e['action']='blocked';av_update_event(e)
+        import threading
+        threading.Thread(target=av_auto,args=(e,self.pol,path),daemon=True).start()
+    # processes
+    def process(self,pid):
+        info=av_proc_info(pid)
+        if not info or pid==os.getpid():return
+        self.seen[pid]=info['pstart']
+        exe=info['exe'];name=os.path.basename(exe.replace(' (deleted)','')) if exe else os.path.basename(info['args'][0])
+        if name.lower() in self.pol.get('exclude_processes',[]):return
+        cmd=' '.join(' '.join(info['args']).split())[:4000];low=cmd.lower();user=av_user(info['uid'])
+        if self.pol.get('behavior',True):
+            for r in self.sigs.behaviors:
+                if r['rx'].search(low) and self.remember(('b',r['id'],pid,info['pstart'])):
+                    e=av_event('behavior',r['severity'],r['id'],r['name'],pid=pid,pstart=info['pstart'],process=exe,cmdline=cmd,user=user,technique=r.get('technique',''))
+                    if r.get('kill') and self.pol.get('behavior_kill',True):av_auto(e,self.pol,None,True)
+                    break
+            if exe.endswith(' (deleted)') and self.remember(('d',exe)):
+                n,s,t=PROC_CHECKS['deleted-exec'];av_event('behavior',s,'hx-deleted-exec',n,pid=pid,pstart=info['pstart'],process=exe,cmdline=cmd,user=user,technique=t)
+            elif exe.startswith(AV_TEMP) and self.remember(('t',exe)):
+                n,s,t=PROC_CHECKS['temp-exec'];av_event('behavior',s,'hx-temp-exec',n,pid=pid,pstart=info['pstart'],process=exe,cmdline=cmd,user=user,technique=t)
+        # The running image itself: open it through /proc so a deleted or replaced file is still the one that runs.
+        try:
+            fd=os.open('/proc/%d/exe'%pid,os.O_RDONLY)
+            try:
+                st=os.fstat(fd);key=('p',st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,self.sigs.rev)
+                if key not in AV_CACHE:
+                    sha=None
+                    if 0<st.st_size<=int(self.pol.get('max_file_mb',64))*1048576:sha,_=av_hash_fd(fd,st.st_size+1)
+                    AV_CACHE[key]=(sha,self.sigs.bad(sha) if sha else None,st.st_size)
+                sha,v,size=AV_CACHE[key]
+            finally:os.close(fd)
+        except OSError:return
+        if v and self.remember(('k',pid,info['pstart'])):
+            e=av_event('process',v['severity'],v['rule'],v['name'],path=exe.replace(' (deleted)',''),sha256=sha,size=size,pid=pid,pstart=info['pstart'],process=exe,cmdline=cmd,user=user,technique=PROC_CHECKS['known-bad'][2])
+            if av_protected(exe):
+                e['detail']='System or critical program: not ended or moved automatically; check the signature and act from HyperX RMM';av_update_event(e)
+            else:av_auto(e,self.pol,None if exe.endswith(' (deleted)') else exe,self.pol.get('auto_quarantine',True))
+    def proc_loop(self):
+        import select
+        s=None
+        try:s=av_proc_events();self.state['process_events']='kernel'
+        except OSError:self.state['process_events']='polling'
+        while True:
+            try:
+                if s is not None:
+                    import struct
+                    r,_,_=select.select([s],[],[],2)
+                    if r:
+                        buf=s.recv(4096)
+                        if len(buf)>=60 and struct.unpack_from('=I',buf,36)[0]==0x2:   # PROC_EVENT_EXEC
+                            pid=struct.unpack_from('=I',buf,56)[0]
+                            self.process(pid)
+                if time.monotonic()>=self.next_sweep:
+                    self.next_sweep=time.monotonic()+(10 if s is not None else 1)
+                    pids={int(x) for x in os.listdir('/proc') if x.isdigit()}
+                    for pid in pids:
+                        st=av_pstart(pid)
+                        if self.seen.get(pid)!=st:
+                            self.seen[pid]=st
+                            if st is not None:self.process(pid)
+                    for pid in [p for p in self.seen if p not in pids]:self.seen.pop(pid,None)
+                if s is None:time.sleep(1)
+            except Exception as e:
+                self.state['engine_error']='Process monitor: '+type(e).__name__;time.sleep(2)
+    # real-time
+    def watch_loop(self):
+        while True:
+            try:
+                paths=[p for p in self.pol.get('watch_linux',[]) if isinstance(p,str)]
+                w=AvWatch(paths,self.pol);self.state.update(realtime=True,watched=len(w.wd),realtime_error='' if not w.full else
+                    'Watching %d folders, the most this system allows; raise fs.inotify.max_user_watches to watch the rest'%len(w.wd))
+                import select
+                gen=getattr(self,'gen',0)
+                while self.pol.get('realtime',True) and getattr(self,'gen',0)==gen:
+                    r,_,_=select.select([w.fd],[],[],1)
+                    if r:
+                        for kind,p in w.read():
+                            if kind=='overflow':self.state['realtime_error']='Too many changes at once; some files were not checked when written'
+                            else:
+                                with self.lock:self.queue[p]=time.monotonic()
+                    now=time.monotonic()
+                    with self.lock:due=[p for p,t in self.queue.items() if now-t>=1.0][:200]
+                    for p in due:
+                        with self.lock:self.queue.pop(p,None)
+                        try:
+                            st=os.lstat(p)
+                            if st.st_size and av_interesting(p,st.st_size):self.scan_path(p)
+                        except OSError:pass
+                    self.state['watched']=len(w.wd)
+                os.close(w.fd);self.state['realtime']=False
+                while not self.pol.get('realtime',True):time.sleep(2)
+            except Exception as e:
+                self.state.update(realtime=False,realtime_error='Real-time protection: '+type(e).__name__+' '+str(e)[:120]);time.sleep(30)
+    def exec_loop(self):
+        while True:
+            if not self.pol.get('block_exec',True):self.state['block_exec']=False;time.sleep(5);continue
+            try:
+                x=AvExec(self);self.state.update(block_exec=True,block_error='');x.run()
+            except OSError as e:
+                self.state.update(block_exec=False,block_error=str(e.strerror or e)[:200]);time.sleep(600)
+            except Exception as e:
+                self.state.update(block_exec=False,block_error=type(e).__name__);time.sleep(60)
+            if self.state.get('block_error','').startswith('Stopped'):time.sleep(300)
+    # canaries
+    def canary_places(self):
+        out=[]
+        try:
+            for d in os.scandir('/home'):
+                if d.is_dir(follow_symlinks=False):out.append(d.path)
+        except OSError:pass
+        for d in ('/root','/srv','/var/www'):
+            if os.path.isdir(d):out.append(d)
+        return out[:200]
+    def canaries(self):
+        import hashlib,secrets
+        if not self.pol.get('canaries',True):
+            for p in (av_load('canaries.json',{}) or {}):
+                try:os.unlink(p)
+                except OSError:pass
+            av_save('canaries.json',{});self.state.update(canaries=0,canaries_on=False);return
+        known=av_load('canaries.json',{}) or {};now=time.time();changed=False
+        for d in self.canary_places():
+            p=os.path.join(d,'.hyperx-canary.docx')
+            sha=known.get(p)
+            if sha:
+                try:
+                    with open(p,'rb') as f:got=hashlib.sha256(f.read(65536)).hexdigest()
+                except FileNotFoundError:got='deleted'
+                except OSError:got=sha
+                if got!=sha:
+                    self.canary_trips=[t for t in self.canary_trips if now-t<120]+[now]
+                    n,s,t=PROC_CHECKS['canary'];e=av_event('canary',s,'hx-canary',n,path=p,detail='The decoy file was '+('deleted' if got=='deleted' else 'changed'),technique=t)
+                    if len(self.canary_trips)>=2 and self.remember(('burst',int(now//120))):
+                        n,s,t=PROC_CHECKS['canary-burst'];e=av_event('canary',s,'hx-canary-burst',n,path=p,detail='%d decoy files changed within two minutes'%len(self.canary_trips),technique=t)
+                        if self.pol.get('ransomware_isolate'):
+                            try:av_isolate_on('HyperX Anti-Virus','Ransomware canaries');e['action']='isolated';av_update_event(e)
+                            except Exception as x:e['detail']+='; isolation failed: '+str(x)[:120];av_update_event(e)
+                    sha=None
+            if not sha:
+                try:
+                    data=b'HyperX Anti-Virus decoy file. Changing or deleting it raises a ransomware alert.\n'+secrets.token_hex(256).encode()
+                    if os.path.lexists(p):os.unlink(p)
+                    fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o644)
+                    with os.fdopen(fd,'wb') as f:f.write(data)
+                    st=os.stat(d);os.chown(p,st.st_uid,st.st_gid)
+                    known[p]=hashlib.sha256(data).hexdigest();changed=True
+                except OSError:pass
+        for p in [p for p in known if not os.path.isdir(os.path.dirname(p))]:known.pop(p);changed=True
+        if changed:av_save('canaries.json',known)
+        self.state.update(canaries=len(known),canaries_on=True)
+    # scans
+    def scans(self):
+        import re
+        if self.scan:
+            st=av_load('scans/'+self.scan['id']+'.json',{}) or {}
+            if self.scan['proc'].poll() is not None:
+                if st.get('state')=='running':st.update(state='failed',error='The scan stopped (exit %s)'%self.scan['proc'].returncode,finished=int(time.time()))
+                self.state['last_scan']=st;self.state['scan']=None;self.scan=None;self.next_report=0
+            else:self.state['scan']=st or {'id':self.scan['id'],'type':self.scan['type'],'state':'running','started':self.scan['started']}
+        if self.scan:return
+        reqs=sorted((AV/'requests').glob('*.json'),key=lambda p:p.stat().st_mtime) if (AV/'requests').is_dir() else []
+        req=None
+        for p in reqs:
+            try:req=json.loads(p.read_text())
+            except (OSError,ValueError):req=None
+            p.unlink(missing_ok=True)
+            if req and re.fullmatch('[0-9a-f]{32}',str(req.get('id'))) and req.get('type') in ('quick','full'):break
+            req=None
+        if not req:req=self.scheduled()
+        if req:self.start_scan(req['id'],req['type'],req.get('by',''))
+    def scheduled(self):
+        import secrets
+        pol=self.pol;sch=pol.get('schedule','off')
+        if sch not in ('daily','weekly'):return None
+        t=time.localtime()
+        if t.tm_hour!=pol.get('schedule_hour',2) or (sch=='weekly' and t.tm_wday!=pol.get('schedule_day',6)):return None
+        day=time.strftime('%Y-%m-%d',t);last=av_load('schedule.json',{}) or {}
+        if last.get('day')==day:return None
+        av_save('schedule.json',{'day':day});return {'id':secrets.token_hex(16),'type':pol.get('schedule_type','quick'),'by':'schedule'}
+    def start_scan(self,sid,typ,by):
+        av_dirs();av_save('scans/%s.json'%sid,{'id':sid,'type':typ,'state':'running','started':int(time.time()),'files':0,'detections':0,'by':av_text(by,40)})
+        args=[sys.executable,str(BASE/'agent.py'),'avscan',sid,typ]
+        import shutil
+        io=shutil.which('ionice');ni=shutil.which('nice')
+        if io:args=[io,'-c','3']+args
+        if ni:args=[ni,'-n','15']+args
+        p=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True)
+        self.scan={'id':sid,'type':typ,'proc':p,'started':int(time.time())}
+        for old in sorted((AV/'scans').glob('*.json'),key=lambda x:x.stat().st_mtime)[:-20]:old.unlink(missing_ok=True)
+    # reports
+    def report(self,force=False):
+        spool=sorted((AV/'spool').glob('*.json'),key=lambda p:p.stat().st_mtime)[:200] if (AV/'spool').is_dir() else []
+        if not spool and not force and time.monotonic()<self.next_report:return
+        evs=[]
+        for p in spool:
+            try:evs.append(json.loads(p.read_text()))
+            except (OSError,ValueError):p.unlink(missing_ok=True)
+        iso=av_load('isolation.json',{}) or {}
+        st=dict({k:v for k,v in self.state.items() if k not in ('watch_gen','process_events')},engine='running',signatures=self.sigs.rev,hashes=len(self.sigs.hashes),rules=len(self.sigs.rules),behaviors=len(self.sigs.behaviors),
+                isolated=bool(iso.get('on')),isolated_at=iso.get('at') if iso.get('on') else None,isolation_error=iso.get('error') or (iso.get('why','') if not iso.get('on') else ''),
+                quarantine=av_quarantine_list(),behavior=bool(self.pol.get('behavior',True)))
+        send(self.key,{'mode':'av','host':HOST,'kind':'linux','version':VERSION,'sampled':time.time(),'state':st,'events':evs})
+        av_contact()
+        for p in spool:p.unlink(missing_ok=True)
+        self.next_report=time.monotonic()+300
+    def refresh(self):
+        try:d=av_fetch(self.key)
+        except Exception as e:self.state['engine_error']='Policy not fetched: '+type(e).__name__;return True
+        if d.get('enabled') is not True:return False
+        pol=av_policy() or {};b=av_load('signatures.json',{}) or {}
+        if b.get('revision')!=self.sigs.rev or pol!=self.pol:
+            old=self.pol;self.pol=pol;self.sigs=AvSigs(b);AV_CACHE.clear()
+            if old.get('watch_linux')!=pol.get('watch_linux') or old.get('exclude_paths')!=pol.get('exclude_paths') or old.get('realtime')!=pol.get('realtime'):
+                self.gen=getattr(self,'gen',0)+1
+            self.state['watch_gen']=getattr(self,'gen',0)
+        self.state.pop('engine_error',None);return True
+    def run(self):
+        import hashlib,threading
+        expected=hashlib.sha256((BASE/'agent.py').read_bytes()).digest()
+        av_dirs();os.umask(0o077)
+        if not self.refresh():print('HyperX Anti-Virus is off for this device',flush=True);return
+        self.gen=0;self.state['watch_gen']=0
+        for fn in (self.watch_loop,self.exec_loop,self.proc_loop):threading.Thread(target=fn,daemon=True).start()
+        self.state['engine']='running';self.next_fetch=time.monotonic()+120
+        while hashlib.sha256((BASE/'agent.py').read_bytes()).digest()==expected:
+            try:
+                if time.monotonic()>=self.next_fetch:
+                    self.next_fetch=time.monotonic()+120
+                    if not self.refresh():print('HyperX Anti-Virus turned off for this device',flush=True);return
+                if time.monotonic()>=self.next_canary:self.next_canary=time.monotonic()+5;self.canaries()
+                self.scans();av_isolation_ensure();self.report()
+                av_save('state.json',dict(self.state,at=int(time.time())))
+            except Exception as e:
+                self.state['engine_error']=type(e).__name__+': '+str(e)[:120];print('HyperX Anti-Virus:',self.state['engine_error'],file=sys.stderr,flush=True)
+            time.sleep(2)
+
+def av_scan_roots(typ,pol):
+    if typ=='quick':return [p for p in AV_QUICK if os.path.exists(p)]+[x for x in pol.get('watch_linux',[]) if isinstance(x,str) and os.path.exists(x)]
+    return sorted({m for m,_ in av_mounts()})
+def av_scan_run(sid,typ):
+    """agent.py avscan ID quick|full: walk, hash and check files at low priority; write progress for the engine."""
+    import re,stat
+    if not re.fullmatch('[0-9a-f]{32}',sid) or typ not in ('quick','full'):sys.exit(2)
+    pol=av_policy() or {};sigs=AvSigs(av_load('signatures.json',{}))
+    st=av_load('scans/%s.json'%sid,{}) or {'id':sid,'type':typ,'started':int(time.time())}
+    st.update(state='running',files=0,detections=0);av_save('scans/%s.json'%sid,st)
+    local={os.stat(m).st_dev for m,_ in av_mounts() if os.path.exists(m)}
+    seen=set();last=time.monotonic()
+    stack=list(dict.fromkeys(av_scan_roots(typ,pol)))
+    # Running programs first: their files, even when they live outside the scanned folders.
+    for pid in [int(x) for x in os.listdir('/proc') if x.isdigit()]:
+        try:exe=os.readlink('/proc/%d/exe'%pid)
+        except OSError:continue
+        if exe and not exe.endswith(' (deleted)'):stack.append(exe)
+    while stack:
+        p=stack.pop()
+        if p in seen or p.startswith(AV_SKIP) and not p.startswith('/dev/shm') or av_excluded(p,pol):continue
+        seen.add(p)
+        if len(seen)>2000000:seen.clear()
+        try:s=os.lstat(p)
+        except OSError:continue
+        if stat.S_ISDIR(s.st_mode):
+            if local and s.st_dev not in local:continue
+            try:
+                with os.scandir(p) as it:stack.extend(e.path for e in it)
+            except OSError:pass
+            continue
+        if not stat.S_ISREG(s.st_mode):continue
+        st['files']+=1
+        res=av_check_file(p,sigs,pol)
+        if res and res[2]:
+            sha,size,v,uid=res;st['detections']+=1
+            e=av_event('file',v['severity'],v['rule'],v['name'],path=p,sha256=sha,size=size,user=av_user(uid),detail=('Quick' if typ=='quick' else 'Full')+' scan')
+            av_auto(e,pol,p)
+        if time.monotonic()-last>2:last=time.monotonic();av_save('scans/%s.json'%sid,st)
+    st.update(state='completed',finished=int(time.time()));av_save('scans/%s.json'%sid,st)
+
+AV_UNIT_TEXT="""[Unit]
+Description=HyperX Anti-Virus (HyperX RMM agent protection engine)
+After=network-online.target
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/hyperx-agent/agent.py av
+Restart=always
+RestartSec=5
+UMask=0077
+Nice=5
+[Install]
+WantedBy=multi-user.target
+"""
+def av_service(on):
+    unit=pathlib.Path('/etc/systemd/system/'+AV_UNIT)
+    if on:
+        if not unit.exists() or unit.read_text()!=AV_UNIT_TEXT:
+            unit.write_text(AV_UNIT_TEXT);os.chmod(unit,0o644);subprocess.run(['/usr/bin/systemctl','daemon-reload'],check=True,timeout=20)
+        if subprocess.run(['/usr/bin/systemctl','is-enabled','--quiet',AV_UNIT],timeout=5).returncode!=0:
+            subprocess.run(['/usr/bin/systemctl','enable',AV_UNIT],check=True,timeout=20,capture_output=True)
+        if subprocess.run(['/usr/bin/systemctl','is-active','--quiet',AV_UNIT],timeout=5).returncode!=0:
+            subprocess.run(['/usr/bin/systemctl','start','--no-block',AV_UNIT],check=True,timeout=10,capture_output=True)
+    elif unit.exists():
+        subprocess.run(['/usr/bin/systemctl','disable','--now',AV_UNIT],timeout=30,capture_output=True)
+        unit.unlink(missing_ok=True);subprocess.run(['/usr/bin/systemctl','daemon-reload'],timeout=20)
+        for p in (av_load('canaries.json',{}) or {}):
+            try:os.unlink(p)
+            except OSError:pass
+        av_save('canaries.json',{})
+def av_running():
+    return subprocess.run(['/usr/bin/systemctl','is-active','--quiet',AV_UNIT],timeout=5).returncode==0
+def av_cycle(key):
+    """Heartbeat: fetch whether protection is on (every 5 minutes, or while the engine is not running), start or stop the
+    engine, and keep an isolation in place."""
+    if pathlib.Path(__file__).resolve()!=BASE/'agent.py':return
+    av_contact()
+    p=av_load('policy.json')
+    due=p is None or not 0<=time.time()-p.get('fetched',0)<300 or (p.get('enabled') and not av_running())
+    if due:
+        try:av_fetch(key)
+        except Exception as e:print('HyperX Anti-Virus policy not fetched:',type(e).__name__,file=sys.stderr)
+    av_service(bool((av_load('policy.json',{}) or {}).get('enabled')))
+    av_isolation_ensure()
+def av_command(action):
+    """Signed tickets: av_status, av_update, av_scan, av_file, av_isolate."""
+    import re,secrets
+    if action=='av_status':
+        st=av_load('state.json',{}) or {};iso=av_load('isolation.json',{}) or {}
+        return {'enabled':bool((av_load('policy.json',{}) or {}).get('enabled')),'running':av_running(),'state':{k:v for k,v in st.items() if k!='watch_gen'},
+                'isolation':{k:iso.get(k) for k in ('on','at','by','reason','v4','v6','released','why','error')},'quarantine':av_quarantine_list()[:60]}
+    if action=='av_update':
+        d=av_fetch(BASE/'id_ed25519');return {'enabled':d.get('enabled') is True,'signatures':d.get('signatures')}
+    m=re.fullmatch(AV_SCAN_RE,action)
+    if m:
+        if not av_running():raise RuntimeError('HyperX Anti-Virus is not running on this device')
+        av_dirs();av_save('requests/%s.json'%m[1],{'id':m[1],'type':m[2],'by':'HyperX RMM'})
+        return {'scan':m[1],'type':m[2],'request':'accepted','completion':'The scan starts within seconds; its result shows on the device card'}
+    m=re.fullmatch(AV_FILE_RE,action)
+    if m:
+        r=av_file_action(m[3],m[2]);r['detection']=m[3];return r
+    m=re.fullmatch(AV_ISOLATE_RE,action)
+    if m:return av_isolate_on('HyperX RMM','Isolated from HyperX RMM') if m[2]=='on' else av_isolate_off('Released from HyperX RMM')
+    raise ValueError('Unsupported action')
+
 if __name__=='__main__':
     mode=sys.argv[1]
     if mode=='patchinstall' and len(sys.argv)==3:patch_install_run(sys.argv[2]);sys.exit(0)
@@ -2169,8 +3109,14 @@ if __name__=='__main__':
     if mode=='pveop' and len(sys.argv)==4 and sys.argv[2] in ('plan','upgrade'):pve_op_run(sys.argv[2],sys.argv[3]);sys.exit(0)
     if mode=='command':command_worker();sys.exit(0)
     if mode=='relay':relay_main();sys.exit(0)
+    if mode=='av':AvEngine(BASE/'id_ed25519').run();sys.exit(0)  # HX ANTIVIRUS 1.0
+    if mode=='avscan' and len(sys.argv)==4:av_scan_run(sys.argv[2],sys.argv[3]);sys.exit(0)
+    if mode=='avrelease':print(av_isolate_off('Released on the device (agent.py avrelease)'));sys.exit(0)
     if mode not in ('heartbeat','patch'):sys.exit(2)
     key=ensure() if mode=='heartbeat' else BASE/'id_ed25519'
+    if mode=='heartbeat':
+        try:av_isolation_ensure()   # HX ANTIVIRUS 1.0: also when the server cannot be reached (the fail-safe)
+        except Exception as e:print('HyperX Anti-Virus isolation:',type(e).__name__,file=sys.stderr)
     r=heartbeat() if mode=='heartbeat' else patch();r.update(host=HOST,kind='linux',sampled=time.time());send(key,r)
     if mode=='heartbeat':
         try:ensure_command_worker(r)
@@ -2183,6 +3129,8 @@ if __name__=='__main__':
         except Exception as e:print('Configuration facts not sent:',type(e).__name__,file=sys.stderr)
         try:help_cycle(key)   # HX HELP 1.0.0
         except Exception as e:print('HyperX Help:',type(e).__name__,str(e)[:120],file=sys.stderr)
+        try:av_cycle(key)   # HX ANTIVIRUS 1.0
+        except Exception as e:print('HyperX Anti-Virus:',type(e).__name__,str(e)[:120],file=sys.stderr)
     if mode=='patch':
         try:
             inv=inventory();inv.update(host=HOST,kind='linux',sampled=time.time());send(key,inv)

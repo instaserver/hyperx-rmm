@@ -73,7 +73,9 @@ DIRS = {
     VAR / 'itdocs': ('root', 'hxops-itdocs', 0o2770),  # IT documentation: articles, checklists, encrypted passwords (dashboard)
     ETC / 'itdocs': ('root', 'hxops-itdocs', 0o750),   # IT documentation password vault key (itdocs.key, 0640)
     VAR / 'help': ('root', 'hxops-help', 0o2770),     # help requests from the HyperX Help app (dashboard and the root timer)
-    VAR / 'portal': ('root', 'hxops-portal', 0o2770),  # client portal accounts and sessions (portal service and the dashboard)
+    VAR / 'portal': ('root', 'hxops-portal', 0o2770),
+    VAR / 'av': ('root', 'root', 0o700),              # HyperX Anti-Virus: detections, policy, signatures (hxav.py, Command)
+    ETC / 'av': ('root', 'root', 0o700),              # HyperX Anti-Virus hash feed settings, with any feed API key (feeds.json, 0600)  # client portal accounts and sessions (portal service and the dashboard)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
     VAR / 'approvals': ('root', 'hxapprovals', 0o2770),  # four-eyes approval requests (Command and Remote file, identity decides)
     VAR / 'audit': ('hxaudit', 'hxaudit', 0o700),
@@ -100,6 +102,8 @@ DIRS = {
     pathlib.Path('/var/lib/hxsentinel/inbox'): ('hxsentinel', 'hxsentinel', 0o700),
     pathlib.Path('/var/lib/hxsentinel/inbox/help'): ('hxsentinel', 'hxsentinel', 0o700),  # help requests waiting for hxhelp
     pathlib.Path('/var/lib/hxsentinel/help'): ('hxsentinel', 'hxsentinel', 0o700),        # what each device's Help app shows
+    pathlib.Path('/var/lib/hxsentinel/inbox/av'): ('hxsentinel', 'hxsentinel', 0o700),    # HyperX Anti-Virus reports waiting for hxav
+    pathlib.Path('/var/lib/hxsentinel/av'): ('hxsentinel', 'hxsentinel', 0o700),          # signatures and each device's policy
     LIBEXEC: ('root', 'root', 0o755),
     ETC / 'backup': ('root', 'root', 0o700),                       # self-backup key and settings
     ETC / 'webpush': ('root', 'root', 0o700),                      # browser push (VAPID) key
@@ -119,7 +123,8 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.tim
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
             'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hyperx-rmm-autofix.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
-            'hxrelay.service', 'hyperx-rmm-help.timer', 'hxportal.service', 'hyperx-rmm-certs.timer')
+            'hxrelay.service', 'hyperx-rmm-help.timer', 'hxportal.service', 'hyperx-rmm-certs.timer',
+            'hyperx-rmm-av.timer')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 

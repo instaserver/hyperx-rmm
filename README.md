@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.8.0-Build010.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.9.0-Build011.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,11 +25,19 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.8.0-Build010/hyperx-rmm-1.8.0-Build010.tar.gz && tar xzf hyperx-rmm-1.8.0-Build010.tar.gz && ./hyperx-rmm-1.8.0-Build010/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.9.0-Build011/hyperx-rmm-1.9.0-Build011.tar.gz && tar xzf hyperx-rmm-1.9.0-Build011.tar.gz && ./hyperx-rmm-1.9.0-Build011/installer/install.sh
 ```
 <!-- /install-command -->
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
+
+## New in 1.9.0-Build011
+
+**HyperX Anti-Virus.** Malware protection built into the Windows and Linux agents: real-time file checks against
+known-bad hashes, hash feeds and content rules, exec blocking on Linux, behaviour rules mapped to MITRE ATT&CK,
+ransomware canaries, quarantine, scans, and one-click network isolation of a compromised device. Every response is a
+signed command in the audit log. It is off until you turn it on under **Security › HyperX Anti-Virus**. Details:
+[docs/ANTIVIRUS.md](docs/ANTIVIRUS.md).
 
 ## New in 1.8.0-Build010
 
@@ -55,6 +63,11 @@ Let's Encrypt and any ACME authority (DNS or HTTP validation, wildcards), an int
 Renewed 30 days ahead and installed on nginx, Apache, HAProxy, Postfix, Proxmox, IIS, Remote Desktop and
 certificate stores, rolled back if the test fails. Discovery and SSL scans find the certificates you did not know
 about.
+
+**🛡️ [HyperX Anti-Virus](docs/ANTIVIRUS.md)** · *Security › HyperX Anti-Virus*<br>
+Malware protection built into the Windows and Linux agents: real-time file checks against hashes and content rules,
+exec blocking on Linux, behaviour rules mapped to MITRE ATT&CK, ransomware canaries, quarantine and
+one-click network isolation, with every response a signed command in the audit log.
 
 **🔑 [Local admin passwords](docs/LOCAL-ADMIN-PASSWORDS.md)** · *Security › Local admin passwords*<br>
 A unique, random administrator password for every Windows and Linux device, changed on a schedule and stored
@@ -430,6 +443,7 @@ are proposed, and an administrator approves them in Patch Center.
 | ✈️ **Air-gapped sites** | Signed offline feed bundles (Ed25519) carry the feeds on a USB drive; the server checks every file before it uses one |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux, drift alerts when a passing check starts failing, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🔒 **Security posture** | Antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
+| 🛡️ **HyperX Anti-Virus** | Real-time malware protection in the agent: known-bad hashes and hash feeds, content and behaviour rules, ransomware canaries, quarantine, scans and network isolation of a compromised device ([details](docs/ANTIVIRUS.md)) |
 | 🗝️ **Local admin passwords** | A unique local administrator password on every Windows and Linux device, changed on a schedule and after it was shown, stored encrypted before the device uses it; each one shown is in the audit log first ([details](docs/LOCAL-ADMIN-PASSWORDS.md)) |
 | 🔑 **Recovery keys** | BitLocker recovery passwords read from every encrypted Windows device and kept encrypted on the server, FileVault and LUKS keys typed in, a new recovery password on request; each key shown is in the audit log first ([details](docs/ENDPOINT-SECURITY.md)) |
 
@@ -788,6 +802,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Network discovery: unmanaged devices and the network map](docs/NETWORK-DISCOVERY.md)
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Antivirus and disk encryption: scans, signatures and recovery keys](docs/ENDPOINT-SECURITY.md)
+- [HyperX Anti-Virus: real-time protection, quarantine and isolation in the agent](docs/ANTIVIRUS.md)
 - [Local admin passwords: a unique, rotated administrator password per device](docs/LOCAL-ADMIN-PASSWORDS.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)

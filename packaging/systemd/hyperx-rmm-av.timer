@@ -1,0 +1,8 @@
+[Unit]
+Description=HyperX Anti-Virus reports and signatures, every 30 seconds
+[Timer]
+OnBootSec=50s
+OnUnitInactiveSec=30s
+AccuracySec=2s
+[Install]
+WantedBy=timers.target

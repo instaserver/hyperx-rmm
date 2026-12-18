@@ -15,6 +15,13 @@ INBOX_MAX=2*1048576 # stored reports; inventories are the largest
 HELP_INBOX=INBOX/'help'
 HELP_OUT=HOME/'help'
 HELP_PENDING=20      # requests from one device waiting to be taken; more are refused until the timer has run
+# HX ANTIVIRUS 1.0: HyperX Anti-Virus reports (engine state and detections) wait in inbox/av, one file per report, until
+# hyperx-rmm-av.timer (root, hxav.py sync) takes them. AV_OUT holds the signature bundle and, per device, whether
+# protection is on and its policy (written by root); the agent fetches them with mode "av_status".
+AV_INBOX=INBOX/'av'
+AV_OUT=HOME/'av'
+AV_PENDING=40        # reports from one device waiting to be taken
+AV_BUNDLE_MAX=9*1048576
 
 def need(ok,msg):
     if not ok: raise ValueError(msg)
@@ -349,12 +356,62 @@ def validate_hyperv(r,host,kind,now):
         except (ValueError,TypeError,AttributeError): continue
     return d
 
+# HX ANTIVIRUS 1.0: one HyperX Anti-Virus report: the engine's state and new detections. A bad event is dropped, never the
+# report; identity comes from the forced command.
+AV_ID=re.compile(r'[0-9a-f]{32}\Z'); AV_SHA=re.compile(r'[0-9a-f]{64}\Z'); AV_REV=re.compile(r'[0-9a-f]{1,32}\Z')
+AV_TYPES=('file','process','behavior','canary','exec'); AV_SEV=('low','medium','high','critical')
+AV_ACTIONS=('quarantined','blocked','killed','alerted','deleted','failed','isolated')
+def av_text(v,n):
+    if v is None: return ''
+    need(isinstance(v,str),'Invalid text')
+    v=''.join(c if c.isprintable() else ' ' for c in v).strip()
+    return v[:n]
+def av_int(v,lo,hi):
+    return v if type(v) is int and lo<=v<=hi else None
+def av_scan(v,now):
+    if not isinstance(v,dict): return None
+    return dict(id=v['id'] if isinstance(v.get('id'),str) and AV_ID.fullmatch(v['id']) else '',type=v.get('type') if v.get('type') in ('quick','full','custom') else 'quick',
+                started=av_int(v.get('started'),0,int(now)+86400),finished=av_int(v.get('finished'),0,int(now)+86400),files=av_int(v.get('files'),0,10**10),
+                detections=av_int(v.get('detections'),0,10**7),state=v.get('state') if v.get('state') in ('running','completed','failed','stopped') else 'completed',
+                error=av_text(v.get('error'),200),by=av_text(v.get('by'),40))
+def validate_av(r,host,kind,now):
+    need(kind in ('linux','windows'),'HyperX Anti-Virus runs on Windows and Linux agents')
+    d=dict(host=host,kind=kind,mode='av',sampled=num(r.get('sampled'),now-7*86400,now+300),received=now,version=string(r.get('version'),32),state={},events=[])
+    st=r.get('state'); need(isinstance(st,dict),'Invalid engine state')
+    s=d['state']
+    s['engine']=st.get('engine') if st.get('engine') in ('running','starting','stopped','error') else 'error'
+    for k in ('realtime','behavior','isolated','canaries_on'): s[k]=st.get(k) is True
+    s['block_exec']=st.get('block_exec') if type(st.get('block_exec')) is bool else None
+    s['signatures']=st['signatures'] if isinstance(st.get('signatures'),str) and AV_REV.fullmatch(st['signatures']) else ''
+    for k,hi in (('hashes',10**7),('rules',10**5),('behaviors',10**5),('watched',10**7),('canaries',10**4),('isolated_at',int(now)+86400),('started',int(now)+86400)): s[k]=av_int(st.get(k),0,hi)
+    for k,n in (('isolation_error',200),('realtime_error',200),('block_error',200),('engine_error',200)): s[k]=av_text(st.get(k),n)
+    s['last_scan']=av_scan(st.get('last_scan'),now); s['scan']=av_scan(st.get('scan'),now)
+    q=st.get('quarantine') or []; need(isinstance(q,list),'Invalid quarantine'); s['quarantine']=[]
+    for x in q[:500]:
+        if isinstance(x,dict) and isinstance(x.get('id'),str) and AV_ID.fullmatch(x['id']):
+            s['quarantine'].append(dict(id=x['id'],path=av_text(x.get('path'),1024),sha256=x['sha256'] if isinstance(x.get('sha256'),str) and AV_SHA.fullmatch(x['sha256']) else '',
+                                        size=av_int(x.get('size'),0,2**50),at=av_int(x.get('at'),0,int(now)+86400),name=av_text(x.get('name'),160)))
+    ev=r.get('events') or []; need(isinstance(ev,list) and len(ev)<=300,'Invalid event list')
+    for e in ev:
+        try:
+            need(isinstance(e,dict) and isinstance(e.get('id'),str) and AV_ID.fullmatch(e['id']) and e.get('type') in AV_TYPES and e.get('severity') in AV_SEV,'Invalid event')
+            sh=e.get('sha256') or ''; need(isinstance(sh,str) and (sh=='' or AV_SHA.fullmatch(sh)),'Invalid hash')
+            t=e.get('technique') or ''; need(isinstance(t,str) and (t=='' or re.fullmatch(r'T[0-9]{4}(?:\.[0-9]{3})?',t)),'Invalid technique')
+            d['events'].append(dict(id=e['id'],at=num(e.get('at'),now-30*86400,now+300),type=e['type'],severity=e['severity'],rule=av_text(e.get('rule'),64),
+                                    name=av_text(e.get('name'),160),path=av_text(e.get('path'),1024),sha256=sh,size=av_int(e.get('size'),0,2**50),
+                                    pid=av_int(e.get('pid'),0,2**32),process=av_text(e.get('process'),260),cmdline=av_text(e.get('cmdline'),2000),
+                                    user=av_text(e.get('user'),120),action=e.get('action') if e.get('action') in AV_ACTIONS else 'alerted',
+                                    detail=av_text(e.get('detail'),500),technique=t))
+        except (ValueError,TypeError): continue
+    return d
+
 def validate(r,host,kind,now):
     need(isinstance(r,dict) and r.get('host')==host and r.get('kind')==kind,'Agent identity mismatch')
     if r.get('mode')=='help': return validate_help(r,host,kind,now)  # HX HELP 1.0.0
     if r.get('mode')=='posture': return validate_posture(r,host,kind,now)  # HX POSTURE 1.0
     if r.get('mode')=='config': return validate_config(r,host,kind,now)  # HX CONFIG CHECKS 1.0
     if r.get('mode')=='hyperv': return validate_hyperv(r,host,kind,now)  # HX HYPER-V 1.0
+    if r.get('mode')=='av': return validate_av(r,host,kind,now)  # HX ANTIVIRUS 1.0
     stamp=num(r.get('sampled'),now-3600,now+300)
     mode=r.get('mode'); need(mode in ('heartbeat','patch','inventory'),'Invalid report mode')
     d=dict(host=host,kind=kind,mode=mode,sampled=stamp,received=now)
@@ -386,6 +443,10 @@ def receive(r,host,kind,now=None):
                 need(sum(1 for _ in HELP_INBOX.glob(host+'.*.json'))<HELP_PENDING,'Too many help requests waiting')
                 atomic(path,json.dumps(d,allow_nan=False))
             return host
+        if d['mode']=='av':   # HX ANTIVIRUS 1.0: one file per report (each carries detections); bounded per device
+            need(sum(1 for _ in AV_INBOX.glob(host+'.*.json'))<AV_PENDING,'Too many reports waiting')
+            atomic(AV_INBOX/('%s.%015.4f.%s.json'%(host,d['sampled'],os.urandom(4).hex())),json.dumps(d,allow_nan=False))
+            return host
         path=INBOX/(host+'.'+d['mode']+'.json')
         if path.exists():
             old=read_json(path,INBOX_MAX); need(d['sampled']>=old['sampled'],'Out-of-order report')
@@ -398,6 +459,21 @@ def help_status(host,kind):
     try: d=read_json(HELP_OUT/(host+'.json'),65536)
     except FileNotFoundError: d=None
     return d if isinstance(d,dict) else {'schema':1,'enabled':False}
+
+def av_status(host,kind,r):
+    """HX ANTIVIRUS 1.0: whether protection is on for this device, its policy, and the signature bundle when the agent's
+    copy (r['have']) is not the current one (written by hxav.py sync)."""
+    need(registry()[1].get(host,{}).get('kind')==kind and kind in ('linux','windows'),'Agent no longer enrolled')
+    have=r.get('have',''); need(isinstance(have,str) and len(have)<=32,'Invalid revision')
+    try: d=read_json(AV_OUT/(host+'.json'),65536)
+    except FileNotFoundError: d=None
+    if not isinstance(d,dict) or d.get('enabled') is not True: return {'schema':1,'enabled':False}
+    if d.get('signatures')!=have:
+        try:
+            b=read_json(AV_OUT/'signatures.json',AV_BUNDLE_MAX)
+            if isinstance(b,dict) and b.get('revision')==d.get('signatures'): d['bundle']=b
+        except FileNotFoundError: pass
+    return d
 
 def report(host,mode):
     try: return read_json(INBOX/(host+'.'+mode+'.json'),INBOX_MAX)

@@ -362,7 +362,7 @@ class SameRulesEverywhere(unittest.TestCase):
         self.assertEqual('^' + re.search(r"\$script:HxSwWire='\^([^']*)'", win).group(1), '^' + SW.WIRE.pattern[:-2].replace('choco|apt', 'choco') + '$')
         self.assertIn("'^sw_status:[0-9a-f]{32}$'", win)
         self.assertIn("software_capable=$true", win); self.assertIn("'software_capable':True", linux)
-        self.assertIn("ValidateSet('heartbeat','patch','command','shell','desktop','desktopcapture','patchinstall','software')", win)
+        self.assertIn("ValidateSet('heartbeat','patch','command','shell','desktop','desktopcapture','patchinstall','software','av','avscan','avrelease')", win)
 
     def test_command_hooks(self):
         cmd = (ROOT / 'src/command/command.py').read_text()
