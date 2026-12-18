@@ -48,3 +48,5 @@ body.only.embedded .card-head>.card-logo,body.only.embedded .card-head>div{displ
 .appl-row{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0;background:#0c1f2e;display:flex;flex-direction:column;gap:4px}
 .appl-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.appl-acts{flex-wrap:wrap;justify-content:flex-start;gap:6px}
 .appl-row details summary{cursor:pointer}.bad-text{color:#fecaca}
+/* HX INTEGRATIONS 1.2: containers per Docker host */
+.dk-containers{margin-top:12px}.dk-containers>summary{cursor:pointer;font-weight:600;padding:4px 0}.dk-containers .row{display:flex;gap:6px}

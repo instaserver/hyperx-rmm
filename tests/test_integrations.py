@@ -43,6 +43,30 @@ class Settings(unittest.TestCase):
         self.assertEqual([c['name'] for c in d['containers']], ['web', 'db'])  # projects first, then single containers
         with self.assertRaisesRegex(INT.Problem, 'not installed'): INT.parse_probe('HXERR Docker is not installed on this device\n')
 
+    def test_container_action(self):
+        state = {'web': 'running'}; seen = []
+
+        def broker(req, t):
+            seen.append(req)
+            if 'docker restart' in req['body'] or 'docker stop' in req['body']:
+                state['web'] = 'exited' if 'docker stop' in req['body'] else 'running'
+            if 'docker start' in req['body']: state['web'] = 'running'
+            return {'state': 'success', 'output': 'HXVERSION 26.1.5\nHXC web\t%s\tnginx\tsite\n' % state['web']}
+        INT.docker_add('DOCKER01', KINDS, broker, 'admin')
+        out = INT.docker_container('DOCKER01', 'web', 'stop', KINDS, broker, 'ann')
+        self.assertEqual(out, {'host': 'DOCKER01', 'container': 'web', 'action': 'stop', 'state': 'exited'})
+        self.assertIn("docker stop -- web", seen[-1]['body']); self.assertEqual(seen[-1]['actor'], 'ann')
+        self.assertEqual(INT.docker_public()['hosts']['DOCKER01']['containers'][0]['state'], 'exited')
+        self.assertEqual(INT.docker_container('DOCKER01', 'web', 'start', KINDS, broker, 'ann')['state'], 'running')
+        for host, name, act, why in (('DOCKER01', 'web', 'rm', 'restart, start or stop'), ('DOCKER01', 'db', 'restart', 'not a container'),
+                                     ('DOCKER01', 'web; reboot', 'restart', 'Choose a container'), ('APP01', 'web', 'restart', 'not a Docker host')):
+            with self.assertRaisesRegex(INT.Problem, why): INT.docker_container(host, name, act, KINDS, broker, 'ann')
+        fail = lambda req, t: {'state': 'failed', 'output': 'HXERR Error response from daemon: No such container: web\n'}
+        with self.assertRaisesRegex(INT.Problem, 'No such container'): INT.docker_container('DOCKER01', 'web', 'restart', KINDS, fail, 'ann')
+        import hxrbac
+        self.assertEqual(hxrbac.classify('command', '/updates/command/integrations/api/docker/container', {'host': 'DOCKER01'}), ('commands', ['DOCKER01']))
+        self.assertEqual(hxrbac.classify('command', '/updates/command/integrations/api/docker/add', {'host': 'DOCKER01'}), ('settings', []))
+
     def test_docker_add_needs_linux_agent_and_check(self):
         broker = lambda req, t: {'state': 'success', 'output': 'HXVERSION 26.1.5\nHXC web\trunning\tnginx\tsite\n'}
         with self.assertRaisesRegex(INT.Problem, 'not an enrolled Linux'): INT.docker_add('WIN01', KINDS, broker, 'admin')

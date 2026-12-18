@@ -88,6 +88,16 @@ The wizard has three steps:
 The list is stored in `/etc/hyperx-rmm/integrations/docker.json` (root only, mode 0600). **Remove** is refused while a
 patching action still has Docker steps on that host.
 
+### Restarting a container
+
+Under each Docker host, **Containers on …** lists its containers. A running container has **Restart** and **Stop**; a
+stopped one has **Start**. The action runs `docker restart`, `docker stop` or `docker start` on the device the same
+audited way, then reads the host again, so the state shown is the one Docker reports afterwards.
+
+These buttons need the **Device commands** permission on that device. When a role needs four-eyes approval for device
+commands, the first press sends an approval request instead; once someone else approves it under **Users ›
+Approvals**, press the same button again to run it, once.
+
 With Vulnerability Intelligence on, the images that the containers on each Docker host use are also checked for known
 vulnerabilities, read the same way (read only); see
 [VULNERABILITIES.md](VULNERABILITIES.md#container-images-on-docker-hosts).
