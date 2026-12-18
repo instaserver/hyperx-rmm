@@ -27,7 +27,7 @@
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "f956a1abcfdd0299bcb89d8a030ff4a33abb7085dfe3e1b16c4bcb9577b3eaec"
+      "fingerprint": "100163b43da340d137e6d9b190e2f20a0c71dc1b42836764ff0bfba367512eac"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
@@ -35,7 +35,7 @@
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "49c618aa4ca7d611a9b0aa118890420b92d5d3ef6977dc0079d46288953f2a23"
+      "fingerprint": "6851a00c386f17d6c753a3d70c64eb6551734737e7a315062ac57c221bca1285"
     },
     "identity": {
       "title": "Sign-in and users",
@@ -51,7 +51,7 @@
       "paths": [
         "src/command"
       ],
-      "fingerprint": "0680bfad995d6723e6126afaa6c05fc88dd243dbe4cb5c8e15568f904dbe70b4"
+      "fingerprint": "5cb427c50e810956ee1873fb38b09f8080318480307cfd0a8f06356442087f3b"
     },
     "remote": {
       "title": "Remote access and Script Library",
