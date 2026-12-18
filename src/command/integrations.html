@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.0"><script defer src="/hx-brand.js?v=1.2.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.0.0"></script><script defer src="integrations-appliances.js?v=1.1.0"></script><script defer src="integrations-hyperv.js?v=1.0.0"></script><script defer src="integrations-m365.js?v=1.0.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.0"><script defer src="/hx-brand.js?v=1.2.0"></script><script defer src="integrations.js?v=1.1.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.1.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.1.0"></script><script defer src="integrations-appliances.js?v=1.1.0"></script><script defer src="integrations-hyperv.js?v=1.0.0"></script><script defer src="integrations-m365.js?v=1.0.1"></script><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
 <header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
@@ -696,8 +696,8 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 </div>
 </section>
 <!-- Microsoft 365 tenant health wizard -->
-<section class="wizard panel" id="mw" hidden aria-labelledby="mw-title">
-<div class="wiz-head"><h2 id="mw-title">Add a Microsoft 365 tenant</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
+<section class="wizard panel" id="m365w" hidden aria-labelledby="m365w-title">
+<div class="wiz-head"><h2 id="m365w-title">Add a Microsoft 365 tenant</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">App registration</li><li data-n="3">Name, IDs and secret</li><li data-n="4">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
@@ -716,8 +716,8 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 </div>
 
 <div class="wiz-step" data-step="2" hidden>
-<div class="tabs mini" role="tablist" aria-label="How to create the app registration"><button type="button" role="tab" aria-selected="true" data-pane="mw-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="mw-cli">Azure CLI</button></div>
-<div class="pane" id="mw-gui">
+<div class="tabs mini" role="tablist" aria-label="How to create the app registration"><button type="button" role="tab" aria-selected="true" data-pane="m365w-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="m365w-cli">Azure CLI</button></div>
+<div class="pane" id="m365w-gui">
 <ol class="howto">
 <li>Sign in to the tenant's <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Entra admin center → App registrations</a> and click <b>New registration</b>. Name <code>HyperX RMM tenant health</code>, <b>Accounts in this organizational directory only</b>, no redirect URI. <b>Register</b>.</li>
 <li>On <b>Overview</b>, copy the <b>Application (client) ID</b> and the <b>Directory (tenant) ID</b>.</li>
@@ -726,9 +726,9 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 <li><b>Certificates &amp; secrets → New client secret</b>, description <code>HyperX RMM</code>, expiry 12 or 24 months. Copy the secret's <b>Value</b> right away (it is shown once).</li>
 </ol>
 </div>
-<div class="pane" id="mw-cli" hidden>
+<div class="pane" id="m365w-cli" hidden>
 <p>With the <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">Azure CLI</a>, signed in to the tenant as an administrator (<code>az login --tenant example.onmicrosoft.com --allow-no-subscriptions</code>):</p>
-<div class="code"><pre id="mw-cli-cmd">GRAPH=00000003-0000-0000-c000-000000000000
+<div class="code"><pre id="m365w-cli-cmd">GRAPH=00000003-0000-0000-c000-000000000000
 APP=$(az ad app create --display-name 'HyperX RMM tenant health' --sign-in-audience AzureADMyOrg --query appId -o tsv)
 az ad sp create --id "$APP" >/dev/null
 for P in Organization.Read.All AuditLog.Read.All IdentityRiskyUser.Read.All IdentityRiskEvent.Read.All; do
@@ -738,28 +738,28 @@ done
 az ad app permission admin-consent --id "$APP"
 echo "Tenant ID: $(az account show --query tenantId -o tsv)"
 echo "Client ID: $APP"
-echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="mw-cli-cmd">Copy</button></div>
+echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="m365w-cli-cmd">Copy</button></div>
 <p class="muted small">The last lines print the three values for step 3. Admin consent can take a minute to apply; if the test in step 4 says HTTP 403, wait and test again.</p>
 </div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
 </div>
 
 <div class="wiz-step" data-step="3" hidden>
-<label class="field">Name in HyperX RMM<input id="mw-name" type="text" placeholder="CONTOSO" autocomplete="off" spellcheck="false" maxlength="63"></label>
-<label class="field">HyperX client (optional)<select id="mw-client"><option value="">None</option></select></label>
-<label class="field">Directory (tenant) ID<input id="mw-tenant" type="text" placeholder="00000000-0000-0000-0000-000000000000 or example.onmicrosoft.com" autocomplete="off" spellcheck="false" maxlength="253"></label>
-<label class="field">Application (client) ID<input id="mw-app" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false" maxlength="36"></label>
-<label class="field">Client secret (Value)<span class="token-row"><input id="mw-secret" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="mw-show">Show</button></span></label>
-<p class="muted small" id="mw-secret-note" hidden>Leave it empty to keep the one already stored. That works only while the tenant and application IDs stay the same.</p>
-<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="mw-ids-next">Next</button></div>
+<label class="field">Name in HyperX RMM<input id="m365w-name" type="text" placeholder="CONTOSO" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">HyperX client (optional)<select id="m365w-client"><option value="">None</option></select></label>
+<label class="field">Directory (tenant) ID<input id="m365w-tenant" type="text" placeholder="00000000-0000-0000-0000-000000000000 or example.onmicrosoft.com" autocomplete="off" spellcheck="false" maxlength="253"></label>
+<label class="field">Application (client) ID<input id="m365w-app" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false" maxlength="36"></label>
+<label class="field">Client secret (Value)<span class="token-row"><input id="m365w-secret" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="m365w-show">Show</button></span></label>
+<p class="muted small" id="m365w-secret-note" hidden>Leave it empty to keep the one already stored. That works only while the tenant and application IDs stay the same.</p>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="m365w-ids-next">Next</button></div>
 </div>
 
 <div class="wiz-step" data-step="4" hidden>
 <p>HyperX RMM signs in to Microsoft with the app registration and reads the tenant. Nothing is changed.</p>
-<div class="row"><button type="button" id="mw-test">Test the connection</button></div>
-<div id="mw-result"></div>
-<label class="check-label"><input type="checkbox" id="mw-alerts" checked> Alerts for this tenant: a notification when a new warning or critical problem appears, when it cannot be read and when it is back to normal.</label>
-<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="mw-save" disabled>Save</button></div>
+<div class="row"><button type="button" id="m365w-test">Test the connection</button></div>
+<div id="m365w-result"></div>
+<label class="check-label"><input type="checkbox" id="m365w-alerts" checked> Alerts for this tenant: a notification when a new warning or critical problem appears, when it cannot be read and when it is back to normal.</label>
+<div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="m365w-save" disabled>Save</button></div>
 </div>
 </section>
 <!-- Appliance wizard: Home Assistant, OPNsense, pfSense, UniFi Network, TrueNAS -->

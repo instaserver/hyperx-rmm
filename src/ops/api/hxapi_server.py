@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""HyperX RMM REST API 1.0 (/api/v1): read devices, inventory, vulnerabilities, patches and incidents with a scoped
-token, and ask for actions an administrator approves. See docs/API.md.
+"""HyperX RMM REST API 1.1 (/api/v1): read devices, clients, groups, alerts, inventory, vulnerabilities, patches and
+incidents with a scoped token, and ask for actions an administrator approves. See docs/API.md.
 
 Runs as hxapi.service (a dynamic user in groups hxapi, hxaudit and hxops-groups) on 127.0.0.1:8450, published by
 Nginx Proxy Manager at https://<ops host>/api/v1/ for the administrator networks only. It reads the files the
@@ -15,7 +15,7 @@ from contextlib import closing
 import hxsettings as HXS
 import hxapi, hxaudit
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 PORT = 8450
 OPS = pathlib.Path(os.environ.get('HX_API_OPS', '/var/lib/hyperx-rmm/ops'))
 CF = ('CF-Connecting-IP', 'CF-Connecting-IPv6', 'CF-Ray', 'CF-Visitor', 'CF-Worker', 'True-Client-IP', 'CF-Access-Jwt-Assertion')
@@ -25,7 +25,10 @@ RATE = 600            # calls per token per minute
 BAD_AUTH = 30         # refused sign-ins per client address per minute before it is slowed down
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 LEVELS = ('none', 'low', 'medium', 'high', 'critical')
+ALERT_LEVELS = ('warning', 'critical')
+YES_NO = {'true': True, 'false': False, '1': True, '0': False, 'yes': True, 'no': False}
 ENDPOINTS = ['GET /api/v1/', 'GET /api/v1/devices', 'GET /api/v1/devices/{name}', 'GET /api/v1/devices/{name}/inventory',
+             'GET /api/v1/devices/{name}/alerts', 'GET /api/v1/alerts', 'GET /api/v1/clients', 'GET /api/v1/groups',
              'GET /api/v1/vulnerabilities', 'GET /api/v1/patches', 'GET /api/v1/incidents', 'GET /api/v1/requests',
              'GET /api/v1/requests/{id}', 'POST /api/v1/requests']
 
@@ -160,6 +163,83 @@ def incidents(allowed, q):
     return res
 
 
+def flag(q, name):
+    v = q.get(name, [None])[0]
+    if v is None: return None
+    if v.lower() not in YES_NO: raise Fail(400, name + ': true or false')
+    return YES_NO[v.lower()]
+
+
+def alerts(allowed, q, device=None):
+    """The Alerts page: open incidents with their group, cause, flapping state and acknowledgement (as of Sentinel's
+    last run, so an acknowledgement shows here within a minute). Devices in a maintenance window are left out unless
+    maintenance=true."""
+    import hxwebhooks
+    d = read_json('sentinel.json', {})
+    level = q.get('level', [None])[0]
+    if level is not None and level not in ALERT_LEVELS: raise Fail(400, 'level: ' + ', '.join(ALERT_LEVELS))
+    if device is None:
+        device = q.get('device', [None])[0]
+        device = device.upper() if device else None
+    acked, maint = flag(q, 'acknowledged'), flag(q, 'maintenance')
+    rank = {'critical': 0, 'warning': 1}
+    out = []
+    for r in d.get('incidents', []) if isinstance(d.get('incidents'), list) else []:
+        if not isinstance(r, dict) or r.get('level') not in ALERT_LEVELS: continue
+        h = hxwebhooks.incident_host(r.get('key', ''))
+        if allowed is not None and (h is None or h not in allowed): continue
+        if device is not None and h != device: continue
+        if level == 'critical' and r.get('level') != 'critical': continue
+        if r.get('observation') == 'maintenance' and not maint: continue
+        a = r.get('ack') if isinstance(r.get('ack'), dict) else None
+        if acked is not None and bool(a) != acked: continue
+        out.append({'key': r.get('key'), 'device': h, 'group': r.get('group'), 'subject': r.get('subject'), 'level': r.get('level'),
+                    'message': r.get('message'), 'opened': r.get('first'), 'checked': r.get('last'), 'observation': r.get('observation'),
+                    'flapping': bool(r.get('flapping')), 'cause': r.get('cause'), 'acknowledged': bool(a),
+                    'ack': {k: a.get(k) for k in ('by', 'at', 'note')} if a else None})
+    out.sort(key=lambda x: (rank.get(x['level'], 2), -(x['opened'] or 0)))
+    res = page(out, q)
+    res.update(sampled=d.get('sampled'), critical=sum(1 for x in out if x['level'] == 'critical'),
+               unacknowledged=sum(1 for x in out if not x['acknowledged']))
+    return res
+
+
+def groups(allowed, q):
+    """Device groups with the token's devices among their members; a token for every device also sees empty groups."""
+    import hxgroups
+    devs, _ = fleet()
+    try:
+        s = hxgroups.snapshot([{'name': a['name'], 'platform': a.get('kind') or '', 'os': a.get('os') or '', 'os_detail': a.get('os_detail') or ''} for a in devs])
+    except Exception:
+        raise Fail(503, 'Device groups are not available right now')
+    rows = []
+    for g in s.get('groups', []):
+        members = [h for h in g.get('members', []) if hxapi.in_scope(allowed, h)]
+        if allowed is not None and not members: continue
+        rows.append({'id': g['id'], 'name': g['name'], 'kind': g['kind'], 'description': g.get('description') or '', 'members': members})
+    return page(rows, q)
+
+
+def clients(allowed, q):
+    """Clients and their sites with the token's devices; a token for every device also sees clients without devices."""
+    import hxclients
+    devs, _ = fleet()
+    try:
+        s = hxclients.snapshot([{'name': a['name']} for a in devs])
+    except Exception:
+        raise Fail(503, 'Clients are not available right now')
+    per = {}
+    for h, v in (s.get('devices') or {}).items():
+        if hxapi.in_scope(allowed, h.upper()): per.setdefault(v.get('client'), []).append((h.upper(), v.get('site')))
+    rows = []
+    for c in s.get('clients', []):
+        mine = sorted(per.get(c['id'], []))
+        if allowed is not None and not mine: continue
+        rows.append({'id': c['id'], 'name': c['name'], 'fields': c.get('fields', {}), 'devices': [h for h, _ in mine],
+                     'sites': [{'id': st['id'], 'name': st['name'], 'devices': [h for h, x in mine if x == st['id']]} for st in c.get('sites', [])]})
+    return page(rows, q)
+
+
 # ---------------------------------------------------------------------------------------------- HTTP
 
 class Limits:
@@ -283,11 +363,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if post:
             if parts != ['requests']: raise Fail(405, 'Only POST /api/v1/requests changes anything, and it only asks')
             r = hxapi.create_request(token, self.body(), client, allowed, hxapi.patches(), now)
-            try:
-                import hxwebhooks
-                hxwebhooks.emit('approval.requested', {k: r[k] for k in ('id', 'kind', 'params', 'hosts', 'reason', 'token_name', 'created', 'expires')}, [])
-            except Exception:
-                pass
+            # The approval.requested webhook is queued by HyperX Command (api_access.announce): this service cannot write
+            # the root-only webhook store.
             return 'v1.requests.create', ', '.join(r['hosts'][:5]), r
         if not parts:
             return 'v1.whoami', '', {'api': 'HyperX RMM', 'version': VERSION, 'server_time': now, 'endpoints': ENDPOINTS,
@@ -304,10 +381,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if a is None: raise Fail(404, 'No such device in this token\'s devices')
             if len(parts) == 2: return 'v1.devices.get', name, dict(device_row(a, per, names), sampled=sampled)
             if parts[2:] == ['inventory']: return 'v1.devices.inventory', name, inventory_host(name)
+            if parts[2:] == ['alerts']: return 'v1.devices.alerts', name, alerts(allowed, q, name)
             raise Fail(404, 'Unknown endpoint')
         if parts == ['vulnerabilities']: return 'v1.vulnerabilities', q.get('host', [''])[0][:64], vulnerabilities(allowed, q)
         if parts == ['patches']: return 'v1.patches', '', patches(allowed, q)
         if parts == ['incidents']: return 'v1.incidents', '', incidents(allowed, q)
+        if parts == ['alerts']: return 'v1.alerts', q.get('device', [''])[0][:64], alerts(allowed, q)
+        if parts == ['groups']: return 'v1.groups', '', groups(allowed, q)
+        if parts == ['clients']: return 'v1.clients', '', clients(allowed, q)
         if parts[0] == 'requests':
             if len(parts) == 1:
                 st = q.get('state', [None])[0]

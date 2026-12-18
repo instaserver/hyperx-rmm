@@ -43,6 +43,7 @@ Command line (run as root on the server; never shows a password):
     hxitdocs.py check        decrypt every password and check its seal (exit code 1 when one fails)
 """
 import contextlib, hashlib, json, os, pathlib, re, sqlite3, sys, time, urllib.parse
+import hxshared
 
 VERSION = '1.0.0'
 DB = pathlib.Path(os.environ.get('HX_ITDOCS_DB', '/var/lib/hyperx-rmm/itdocs/itdocs.sqlite3'))
@@ -168,6 +169,7 @@ def db(write=False):
         try:
             DB.parent.mkdir(parents=True, exist_ok=True)
             c = sqlite3.connect(DB, timeout=10, isolation_level=None)
+            hxshared.group_writable(DB)   # SQLite makes it 0640: the other service of the group must write too
         finally:
             os.umask(old)
     c.row_factory = sqlite3.Row

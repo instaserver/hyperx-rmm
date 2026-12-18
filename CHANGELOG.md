@@ -3,6 +3,38 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.6.1-Build008 — 2026-12-18
+
+- Alerts: Acknowledge works again. It failed with "Incident store unavailable" because the automation database was
+  created read-only for the dashboard (SQLite makes new files 0640). Every store shared by two services is now kept
+  group-writable, and installing this release repairs the databases already on the server.
+- A "... store unavailable; see the hyperx-rmm-ops journal" message now writes the reason to that journal.
+- Tickets: the page no longer stays on Loading, and a getting-started wizard sets up tickets (ITSM).
+
+## 1.6.0-Build007 — 2026-12-18
+
+- Client portal: client accounts (password and authenticator app, one-time invitations) see their own devices and
+  tickets, open tickets and reply, and read the ticket notes you share. A separate service on its own path, which
+  can be opened to the internet on its own (`hyperx-rmm-networks portal`), with lockout and a full audit log.
+- HyperX RMM Mobile: an installable phone app for technicians with devices and quick actions, alerts, approvals with
+  a fresh two-factor code, help requests, tickets and push.
+- IT documentation: a shared knowledge base, documents per client, checklists that save every tick, and a password
+  vault per client, encrypted under its own key; every reveal is audited before the password is shown.
+- Full-machine image backup to S3-compatible storage (Windows from a shadow copy, Linux with LVM snapshots), with a
+  recovery kit for bare-metal restore onto the same or a new disk, or into a virtual machine disk file.
+- Patch Center 1.7.0: an App catalog of 46 common third-party apps (and your own) with a rule per app: approve by
+  hand, update automatically after a wait, or keep the installed version. Only Administrators save automatic rules.
+- macOS management: a signed command channel for Macs, Patch Center updates and restarts, Bash scripts from the
+  Script Library (All macOS target), launchd services and processes in Command Center.
+- Antivirus and disk encryption: Defender, ClamAV and Defender for Endpoint status, scans and signature updates;
+  BitLocker recovery keys stored encrypted automatically, FileVault and LUKS keys typed in, a Recovery keys page;
+  every key shown is audited first.
+- Custom fields per client as well as per device: rule-based groups match on them, scripts read them as variables
+  and can write fields marked for it, a Custom fields report, and client fields in the REST API.
+- Agents: update number 1.5.0 (App catalog fields on Windows and Linux, the macOS command channel). Agents on 1.0.0
+  to 1.4.0 keep working until they update themselves, within a few minutes of the install. Macs become manageable
+  once they run 1.5.0.
+
 ## 1.5.0-Build006 — 2026-12-17
 
 - RMM layout: device-centric navigation, a device hub with tabs, one Alerts page and a dashboard by client.

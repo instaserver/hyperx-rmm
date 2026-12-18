@@ -938,6 +938,59 @@ def exposure(cve, kind, facts):
     except Exception: return None
 
 
+# ---------------------------------------------------------------------------------------------- device risk
+RISK_WEIGHT = {'critical': 10.0, 'high': 5.0, 'medium': 2.0, 'low': 0.5, 'none': 0.0}
+RISK_SCALE = 50.0  # raw points at which a device reaches 63 of 100: about five critical findings with a fix
+
+
+def risk_band(score):
+    return 'critical' if score >= 70 else 'high' if score >= 40 else 'medium' if score >= 15 else 'low' if score > 0 else 'none'
+
+
+def device_risk(rows, kinds=None):
+    """Risk of each device from its open findings (accepted risks left out), so devices can be ranked.
+
+    Each finding counts by its risk level (critical 10, high 5, medium 2, low 0.5), doubled when the CVE is known to be
+    exploited, half again when a configuration check shows the device is exposed (halved when it shows a mitigation),
+    and half again when it is past its fix-by date. The sum becomes a score from 0 to 100 that rises quickly for the
+    first findings and flattens out, so one device with 200 medium findings does not hide one with three exploited
+    critical ones. Returns {host: {...}} with the counts the page shows and the reasons, worst first."""
+    kinds = kinds or {}
+    out = {}
+    for c in rows:
+        for h in c['hosts']:
+            if h['accepted']: continue
+            p = out.get(h['host'])
+            if p is None:
+                p = out[h['host']] = dict(open=0, critical=0, high=0, medium=0, low=0, kev=0, no_fix=0, fixable=0, overdue=0, exposed=0,
+                                          kind=h.get('kind') or kinds.get(h['host'], ''), raw=0.0, top=[])
+            lvl = c['level']; exploited = bool(c['kev'] or c['exploited'])
+            state = (h.get('exposure') or {}).get('state')
+            w = RISK_WEIGHT.get(lvl, 2.0) * (2 if exploited else 1)
+            if state == 'exposed': w *= 1.5
+            elif state == 'mitigated': w *= 0.5
+            if h.get('overdue'): w *= 1.5
+            p['raw'] += w; p['open'] += 1
+            p[lvl if lvl in ('critical', 'high', 'medium') else 'low'] += 1
+            p['kev'] += exploited; p['no_fix'] += bool(c['no_fix']); p['fixable'] += not c['no_fix']
+            p['overdue'] += bool(h.get('overdue')); p['exposed'] += state == 'exposed'
+            p['top'].append((w, c['cve']))
+    for p in out.values():
+        score = int(round(100 * (1 - math.exp(-p['raw'] / RISK_SCALE))))
+        if p['raw'] > 0: score = max(score, 1)
+        p['score'] = score; p['risk'] = risk_band(score); p['raw'] = round(p['raw'], 1)
+        p['top'] = [cve for w, cve in sorted(p['top'], key=lambda t: (-t[0], t[1]))[:3]]
+        why = []
+        if p['kev']: why.append('%d known exploited' % p['kev'])
+        if p['exposed']: why.append('%d exposed by its configuration' % p['exposed'])
+        if p['overdue']: why.append('%d past the fix-by date' % p['overdue'])
+        if p['critical']: why.append('%d critical' % p['critical'])
+        if p['high']: why.append('%d high' % p['high'])
+        if not why: why.append('%d open' % p['open'])
+        p['why'] = why
+    return out
+
+
 def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepted=None, images=None, nas=None, bundle=None, facts=None):
     accepted, expired = accepted if accepted is not None else exceptions(now)
     facts = facts if facts is not None else {h['host']: host_facts(h['host']) for h in hosts}
@@ -971,13 +1024,7 @@ def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepte
         c['overdue'] = any(h['overdue'] for h in live)
     rows = sorted(cves.values(), key=lambda c: (c['accepted'], -LEVELS.index(c['level']), c['no_fix'], not (c['kev'] or c['exploited']), -(c['epss'] or 0), -(c['cvss'] or 0), c['cve']))
     open_rows = [c for c in rows if not c['accepted']]
-    per_host = {}
-    for c in rows:
-        for h in c['hosts']:
-            if h['accepted']: continue
-            p = per_host.setdefault(h['host'], dict(open=0, critical=0, high=0, kev=0, no_fix=0))
-            p['open'] += 1; p['kev'] += bool(c['kev']); p['no_fix'] += c['no_fix']
-            if c['level'] in ('critical', 'high'): p[c['level']] += 1
+    per_host = device_risk(rows, kinds)
     month = now - 30 * 86400
     resolved = con.execute('SELECT host,cve,package,first_seen,resolved_at FROM findings WHERE resolved_at>=? ORDER BY resolved_at DESC LIMIT 200', (month,)).fetchall()
     durations = [r[4] - r[3] for r in resolved if r[4] and r[3]]
@@ -988,7 +1035,7 @@ def snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, accepte
                    fixable_critical=sum(c['level'] == 'critical' and not c['no_fix'] for c in o), fixable_high=sum(c['level'] == 'high' and not c['no_fix'] for c in o),
                    overdue=sum(c['overdue'] for c in o), overdue_findings=sum(h['overdue'] for c in o for h in c['hosts']),
                    accepted=sum(h['accepted'] is not None for c in rows for h in c['hosts']),
-                   hosts_affected=len(per_host), resolved_30d=len(resolved),
+                   hosts_affected=len(per_host), hosts_high_risk=sum(p['risk'] in ('critical', 'high') for p in per_host.values()), resolved_30d=len(resolved),
                    mttr_days=round(sum(durations) / len(durations) / 86400, 1) if durations else None)
     data = dict(schema=1, version=VERSION, sampled=now, enabled=True, settings=dict(feeds=cfg['feeds'], notify=cfg['notify'], msrc_months=cfg['msrc_months'], sla=sla),
                 exceptions=sorted(accepted.values(), key=lambda e: e['until']), exceptions_expired=expired,

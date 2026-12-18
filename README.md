@@ -12,11 +12,11 @@
 
 # HyperX RMM
 
-HyperX RMM is a self-hosted **remote monitoring and management** server for Windows and Linux
+HyperX RMM is a self-hosted **remote monitoring and management** server for Windows, Linux and macOS
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.5.0-Build006.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.6.1-Build008.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,11 +25,83 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.5.0-Build006/hyperx-rmm-1.5.0-Build006.tar.gz && tar xzf hyperx-rmm-1.5.0-Build006.tar.gz && ./hyperx-rmm-1.5.0-Build006/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.6.1-Build008/hyperx-rmm-1.6.1-Build008.tar.gz && tar xzf hyperx-rmm-1.6.1-Build008.tar.gz && ./hyperx-rmm-1.6.1-Build008/installer/install.sh
 ```
 <!-- /install-command -->
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
+
+## New in 1.6.0-Build007
+
+Seven new features that make HyperX RMM a full MSP toolkit: your clients get a portal, your technicians get a phone
+app, Macs are fully managed, and every machine can be imaged and put back on bare metal. Everything since
+1.5.0-Build006 in one cumulative update:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**🪟 [Client portal](docs/PORTAL.md)**<br>
+The people at each client sign in with a password and an authenticator app to see their own devices, open tickets
+and reply. You choose which ticket notes they see. Nothing else of the console is reachable from the portal.
+
+**📱 [Mobile app for technicians](docs/PORTAL.md#hyperx-rmm-mobile)**<br>
+HyperX RMM on your phone's Home Screen: devices with quick actions, alerts, approvals with a fresh two-factor code,
+help requests and tickets, with push.
+
+**📚 [IT documentation and password vault](docs/IT-DOCS.md)**<br>
+A shared knowledge base, documents per client, checklists that save every tick, and passwords per client, encrypted
+and shown only on request after the reveal is written to the audit log.
+
+**💽 [Full-machine image backup](docs/IMAGE-BACKUP.md)**<br>
+Image every partition of Windows and Linux devices to S3 storage, encrypted on the device, and put it back on bare
+metal or into a virtual machine with a recovery kit that runs from any Linux live USB.
+
+</td>
+<td width="50%" valign="top">
+
+**📦 [App catalog in Patch Center](docs/APP-UPDATES.md)**<br>
+Keep Chrome, Zoom, Adobe Reader and 43 more apps up to date automatically after a waiting period you choose, or pin
+the installed version. Updates still install only in each ring's window.
+
+**🍎 [macOS management](docs/MACOS.md)**<br>
+Macs are no longer read only: Patch Center updates and restarts, Bash scripts from the Script Library, launchd
+services and processes, all over the same signed command channel as Linux.
+
+**🦠 [Antivirus and disk encryption](docs/ENDPOINT-SECURITY.md)**<br>
+Defender, ClamAV and Defender for Endpoint scans and signature updates from the device page. BitLocker recovery keys
+are collected and stored encrypted automatically, with FileVault and LUKS keys typed in. Every key shown is audited.
+
+**🏷️ [Custom fields for clients, scripts and reports](docs/GROUPS.md)**<br>
+Fields per client as well as per device. Scripts read them as variables and can write them back, rule-based groups
+match on them, and a new report lists them all.
+
+</td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/screenshot-app-catalog.png" alt="Patch Center App catalog: Chrome, Zoom and VLC updated automatically, Java kept at the installed version" width="100%">
+</p>
+
+<table>
+<tr>
+<td width="34%" valign="top" align="center">
+  <img src="docs/assets/screenshot-client-portal.png" alt="Client portal on a phone: devices, devices that need attention and recent tickets for an example client" width="100%"><br>
+  <sub>The client portal, at phone width</sub>
+</td>
+<td width="66%" valign="top" align="center">
+  <img src="docs/assets/screenshot-it-docs-passwords.png" alt="IT documentation: the password vault with one password revealed and one due for rotation" width="100%"><br>
+  <sub>IT documentation: passwords per client, each reveal audited</sub><br><br>
+  <img src="docs/assets/screenshot-antivirus-encryption.png" alt="Antivirus and encryption card on a Windows device: Microsoft Defender status, scans and BitLocker volumes" width="100%"><br>
+  <sub>Antivirus and encryption on the device page</sub>
+</td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/screenshot-recovery-keys.png" alt="Recovery keys: stored BitLocker keys per device and devices without a stored key" width="100%">
+</p>
 
 ## New in 1.5.0-Build006
 
@@ -73,10 +145,6 @@ four-eyes approval. Plus health checks, recommendations, ZFS monitoring and Netw
 **💾 [Endpoint file backup](docs/FILE-BACKUP.md)**<br>
 Back up folders on Windows and Linux devices to S3-compatible storage or Proxmox Backup Server, encrypted, and
 restore from the device page.
-
-**💽 [Full-machine image backup](docs/IMAGE-BACKUP.md)**<br>
-Image every partition of Windows and Linux devices to S3 storage, encrypted, and put it back on bare metal or into
-a virtual machine with a recovery kit that runs from any Linux live USB.
 
 **🍎 [macOS agent](docs/MACOS.md)**<br>
 Heartbeat, security posture, inventory and update scan for Macs, with a signed installer.

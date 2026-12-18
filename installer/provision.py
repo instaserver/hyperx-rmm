@@ -194,6 +194,24 @@ def ensure_dirs():
         path.mkdir(parents=True, exist_ok=True)
         os.chown(path, *ids(owner, group))
         os.chmod(path, mode)
+        if mode == 0o2770:
+            share_databases(path, ids(owner, group)[1])
+
+
+SQLITE_SUFFIXES = ('.sqlite3', '.db', '.sqlite3-journal', '.db-journal', '.sqlite3-wal', '.db-wal', '.sqlite3-shm', '.db-shm')
+
+
+def share_databases(folder, gid):
+    """Group read and write on the SQLite databases of a group-shared folder. SQLite created them 0640 before
+    hxshared.group_writable existed, so the second service of the group could only read them (an upgrade repairs it)."""
+    for f in folder.rglob('*'):
+        if f.is_symlink() or not f.is_file() or not f.name.endswith(SQLITE_SUFFIXES):
+            continue
+        st = f.stat()
+        if st.st_gid != gid:
+            os.chown(f, -1, gid, follow_symlinks=False)
+        if st.st_mode & 0o060 != 0o060:
+            os.chmod(f, (st.st_mode | 0o060) & 0o7777)
 
 
 def copy_program(src):
