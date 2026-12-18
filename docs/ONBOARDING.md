@@ -33,3 +33,10 @@ permission; Read-only users and roles without it see the checklist without the b
 not see it.
 
 The choices are kept in `/var/lib/hyperx-rmm/groups/onboarding.json`, which the nightly server backup includes.
+
+## Finding a page or a setting
+
+Press **Ctrl K** (or **/**) anywhere to search devices, pages and settings. Settings that live on their own pages
+(notification channels, patch rings, two-factor sign-in, webhooks and so on) are found by name or by a word that
+describes them, such as `2fa`, `smtp` or `retention`, and open the page that holds them.
+**Administration › Settings** has the same search in its header.
