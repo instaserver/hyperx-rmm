@@ -29,6 +29,7 @@ Command line (run as root on the server):
 """
 from contextlib import contextmanager
 import fnmatch, json, os, pathlib, re, sqlite3, sys, time
+import hxshared
 
 DB = pathlib.Path(os.environ.get('HX_GROUPS_DB', '/var/lib/hyperx-rmm/groups/groups.sqlite3'))
 FLEET = pathlib.Path(os.environ.get('HX_GROUPS_FLEET', '/var/lib/hyperx-rmm/ops/agent-fleet.json'))
@@ -138,6 +139,7 @@ def db(write=False):
         try:
             DB.parent.mkdir(parents=True, exist_ok=True)
             c = sqlite3.connect(DB, timeout=5, isolation_level=None)
+            hxshared.group_writable(DB)   # SQLite makes it 0640: the other service of the group must write too
         finally:
             os.umask(old)
     c.row_factory = sqlite3.Row

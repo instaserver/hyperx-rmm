@@ -226,6 +226,33 @@ class Matching(unittest.TestCase):
         self.assertEqual(c['CVE-2026-1001']['hosts'][0]['exposure']['state'], 'mitigated')
         self.assertIsNone(H.notify(con, data['cves'], self.cfg, NOW, lambda *a, **k: 'sent'))  # mitigated: listed, not alerted
 
+    def test_device_risk_ranking(self):
+        res, cov, status, _, _ = H.run_match(self.cfg, [self.web], NOW)
+        con = H.vuln_db(); H.record(con, res, set(res), NOW)
+        data = H.snapshot(con, res, cov, status, {}, {}, [self.web], self.cfg, NOW, accepted=({}, []))
+        p = data['hosts']['WEB01']
+        self.assertEqual((p['open'], p['critical'], p['fixable'], p['no_fix'], p['kind']), (2, 2, 1, 1, 'linux'))
+        self.assertEqual(p['top'][0], 'CVE-2026-1001')
+        self.assertTrue(0 < p['score'] <= 100); self.assertIn(p['risk'], H.LEVELS)
+        # Known exploitation and overdue fixes raise the score; accepted risks leave it.
+        kev = {'CVE-2026-1002': dict(added='2026-12-01', due='2026-12-22', ransomware=False, action='x', name='x')}
+        worse = H.snapshot(con, res, cov, status, kev, {}, [self.web], self.cfg, NOW + 8 * 86400, accepted=({}, []))['hosts']['WEB01']
+        self.assertGreater(worse['score'], p['score']); self.assertEqual(worse['kev'], 1); self.assertGreaterEqual(worse['overdue'], 1)
+        self.assertIn('1 known exploited', worse['why'])
+        acc = {(c, '*'): dict(cve=c, host='', reason='x', by='admin', until=NOW + 86400, created=NOW) for c in ('CVE-2026-1001', 'CVE-2026-1002')}
+        data = H.snapshot(con, res, cov, status, {}, {}, [self.web], self.cfg, NOW, accepted=(acc, []))
+        self.assertEqual(data['hosts'], {}); self.assertEqual(data['summary']['hosts_high_risk'], 0)
+
+    def test_risk_score_ordering(self):
+        h = lambda host, **k: dict(dict(host=host, accepted=None, overdue=False, exposure=None, kind='linux'), **k)
+        c = lambda cve, level, hosts, kev=None, no_fix=False: dict(cve=cve, level=level, kev=kev, exploited=False, no_fix=no_fix, hosts=hosts)
+        mediums = [c('CVE-2026-%04d' % i, 'medium', [h('BULK01')]) for i in range(10)]
+        exploited = [c('CVE-2026-9%03d' % i, 'critical', [h('EDGE01', exposure=dict(state='exposed'))], kev={'due': ''}) for i in range(3)]
+        r = H.device_risk(mediums + exploited + [c('CVE-2026-8000', 'low', [h('QUIET01')])])
+        self.assertGreater(r['EDGE01']['score'], r['BULK01']['score']); self.assertGreater(r['BULK01']['score'], r['QUIET01']['score'])
+        self.assertEqual(r['EDGE01']['risk'], 'critical'); self.assertEqual(r['QUIET01']['risk'], 'low'); self.assertEqual(r['EDGE01']['exposed'], 3)
+        self.assertLessEqual(H.device_risk([c('CVE-2026-%04d' % i, 'critical', [h('X')], kev={'due': ''}) for i in range(500)])['X']['score'], 100)
+
     def test_off_by_default(self):
         self.assertFalse(H.settings()['enabled'])
         self.assertFalse(H.settings()['feeds']['nvd'])
@@ -278,6 +305,7 @@ class Dashboard(unittest.TestCase):
             self.assertIn(x, html)
         js = (ROOT / 'src/ops/web/vuln.js').read_text()
         self.assertNotIn('innerHTML', js); self.assertIn('/api/vulnerabilities', js)
+        self.assertIn('Devices by risk', html); self.assertIn('id="vx-risk"', html); self.assertIn('device-risk.csv', js)
         self.assertIn('This product uses the NVD API but is not endorsed or certified by the NVD.', ' '.join(H.ATTRIBUTION))
 
 

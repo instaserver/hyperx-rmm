@@ -648,6 +648,11 @@ def report_download(q):
 PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget','net_label','manage_setup','manage_forget','zfs_create','zfs_destroy','vlan_create','vlan_delete')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
+    def store_failed(self, what):
+        # The reply names the journal, so the reason has to be there: the traceback goes to stderr (journald).
+        import traceback
+        sys.stderr.write('%s %s: %s\n%s'%(self.command,urllib.parse.urlsplit(self.path).path,what,traceback.format_exc())); sys.stderr.flush()
+        self.lifecycle_reply({'error':what+'; see the hyperx-rmm-ops journal'},503)
     def lifecycle_reply(self, obj, status=200):
         raw=json.dumps(obj).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def proxmox_get(self,u):
@@ -694,7 +699,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxgroups.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxgroups.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Device groups store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Device groups store unavailable'); return
         self.lifecycle_reply(r)
     def clients_post(self,actor):
         # HX CLIENTS 1.0: Administrators only (hxrbac classifies /api/clients as admin). Same-origin JSON only.
@@ -707,7 +712,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxclients.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxclients.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Clients store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Clients store unavailable'); return
         self.lifecycle_reply(r)
     def reports_post(self,actor):
         # HX REPORTS 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
@@ -721,7 +726,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxreports.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxreports.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Report schedules unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Report schedules unavailable'); return
     def policies_post(self,actor):
         # HX POLICIES 1.0: the Settings permission (hxrbac). Same-origin JSON only (the custom header cannot be sent cross-site).
         import hxpolicies
@@ -733,7 +738,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxpolicies.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxpolicies.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Policies store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Policies store unavailable'); return
         self.lifecycle_reply(r)
     def automation_post(self,actor):
         # HX AUTOMATION 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
@@ -747,7 +752,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxautomation.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxautomation.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Automation store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Automation store unavailable'); return
         self.lifecycle_reply(r)
     def psa_post(self,actor):
         # HX PSA 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site). hxrbac let
@@ -762,7 +767,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxpsa.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'),hxpsa.scope_of(actor))
         except hxpsa.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Tickets store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Tickets store unavailable'); return
         self.lifecycle_reply(r)
     def itdocs_post(self,actor):
         # HX IT DOCS 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site). hxrbac let
@@ -777,7 +782,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxitdocs.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'),hxitdocs.scope_of(actor))
         except hxitdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'IT documentation store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('IT documentation store unavailable'); return
         self.lifecycle_reply(r)
     def incidents_post(self,actor):
         # HX SMART ALERTING 1.0: acknowledge an open Sentinel incident (hxcorrelate). Same-origin JSON only.
@@ -793,7 +798,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
             r=hxcorrelate.acknowledge(data.get('action'),data.get('key'),s.get('incidents') or [],actor['user']+' @ '+self.headers.get('X-HX-Client','?'),data.get('note',''))
         except ValueError as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Incident store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Incident store unavailable'); return
         self.lifecycle_reply(r)
     def docs_post(self,actor):
         # HX DEVICE DOCS 1.0.0. Same-origin only (the custom header cannot be sent cross-site). JSON changes, or one raw
@@ -819,7 +824,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r={'id':hxdocs.upload(host,name,data,who,note)} if upload else hxdocs.apply(data['action'],data,who)
         except hxdocs.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Device documentation store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Device documentation store unavailable'); return
         self.lifecycle_reply(r)
     def lifecycle_post(self,actor):
         # HX ASSET LIFECYCLE 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site).
@@ -835,7 +840,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if data['action'] not in ('asset_save','asset_forget') or not view.sees(str(data.get('host','')).upper()): self.lifecycle_reply({'error':'Not available to a role limited to clients'},403); return
         try: r=hxlifecycle.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxlifecycle.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Asset lifecycle store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Asset lifecycle store unavailable'); return
         self.lifecycle_reply(r)
     def docs_file(self,u):
         # HX DEVICE DOCS 1.0.0: attachments are always downloaded as opaque bytes, never shown inside the console.
@@ -861,7 +866,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxhelp.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxhelp.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Help request store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Help request store unavailable'); return
         self.lifecycle_reply(r)
     def portal_post(self,actor):
         # HX PORTAL 1.0: client portal accounts and settings. Administrators only (hxrbac classifies /api/portal as admin).
@@ -876,7 +881,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxportal.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxportal.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Client portal store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Client portal store unavailable'); return
         if r.get('invite'): r['link']=HXS.OPS_URL+'/portal/#invite='+r['invite'] # shown once to the Administrator; only its hash is kept
         self.lifecycle_reply(r)
     def help_screenshot(self,u):
