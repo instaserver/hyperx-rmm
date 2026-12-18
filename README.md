@@ -460,7 +460,7 @@ approvals all end in the same place: a request that an administrator approves.
 | 👀 **Four-eyes approval** | Scripts, commands, patch installs and restarts can need a second person, per custom role and device group ([details](docs/ROLES.md)) |
 | 🔗 **REST API and webhooks** | `/api/v1` with scoped, expiring tokens that can read and ask, never change; signed outbound webhooks for incidents, findings and patch runs ([details](docs/API.md)) |
 | 🏢 **Enterprise integrations** | SIEM export over syslog (CEF or JSON) with the audit chain hash, tickets in Jira, ServiceNow, Zendesk or a webhook, and read-only Intune and Entra ID sync that flags unmanaged devices ([details](docs/ENTERPRISE-INTEGRATIONS.md)) |
-| 📊 **Scheduled reports** | Weekly or monthly PDF and CSV by e-mail: patch compliance, vulnerabilities, inventory, backups, posture, uptime, warranties and licenses, and hardware refresh planning ([details](docs/REPORTS.md)) |
+| 📊 **Client reports** | A branded monthly PDF for every client (your logo, colours and cover page) on health, patching, backups and tickets, e-mailed to each client's contacts; and weekly or monthly PDF and CSV reports on vulnerabilities, inventory, posture, uptime, warranties and licenses, and hardware refresh planning ([details](docs/REPORTS.md)) |
 
 <p align="center">
   <img src="docs/assets/hyperx-rmm-monitoring.png" alt="See the whole network, not just the agents: uptime probes, SNMP, UPS and five years of history" width="100%">

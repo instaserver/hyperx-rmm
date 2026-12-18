@@ -725,9 +725,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         host=HXS.OPS_HOST.lower()
         if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=host or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Reports')!='1': self.send_error(403); return
         try:
-            length=int(self.headers.get('Content-Length','0')); assert 0<length<=16384
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=524288 # HX CLIENT REPORTS 1.0: the branding carries a logo (up to 300 KB)
             data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
-            self.hx_body=data # HX RMM AUDIT 1.0.0: the audit record names the reports action
+            assert length<=16384 or data['action']=='branding_save'
+            self.hx_body={k:v for k,v in data.items() if k!='branding'} if data['action']=='branding_save' else data # HX RMM AUDIT 1.0.0: the audit record names the reports action, never the logo
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxreports.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxreports.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
@@ -1034,6 +1035,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path=='/api/reports': # HX REPORTS 1.0: schedules (everyone sees them; changes need the Settings permission)
                 import hxreports
                 raw=json.dumps({**hxreports.snapshot(),'read_only':local or not __import__('hxrbac').can(ops_identity(self.headers),'settings')},allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/reports/logo': # HX CLIENT REPORTS 1.0: the report logo (a JPEG the browser made), for the Reports page
+                import hxreports
+                raw=hxreports.branding(logo=True).get('logo')
+                if not raw: self.send_error(404); return
+                self.send_response(200); self.send_header('Content-Type','image/jpeg'); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Security-Policy',"default-src 'none'; sandbox"); self.end_headers(); self.wfile.write(raw); return
             elif u.path=='/api/reports/download': # HX REPORTS 1.0: a report built now, for everyone who can see the dashboard
                 import hxreports
                 try: name,mime,raw=report_download(urllib.parse.parse_qs(u.query))
