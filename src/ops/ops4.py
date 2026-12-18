@@ -527,6 +527,12 @@ FILES['/tools.css']=('tools.css','text/css; charset=utf-8')
 # HX ENDPOINT SECURITY 1.0.0: Antivirus & encryption card and Protection > Recovery keys (data from the Remote broker, /updates/remote/security/api/).
 FILES['/endsec.js']=('endsec.js','application/javascript; charset=utf-8')
 FILES['/endsec.css']=('endsec.css','text/css; charset=utf-8')
+# HX SSL AUTOMATION 1.0.0: Certificate Management (data from the Remote broker, /updates/remote/certs/api/).
+FILES['/certs.js']=('certs.js','application/javascript; charset=utf-8')
+FILES['/certs.css']=('certs.css','text/css; charset=utf-8')
+# HX LOCAL ADMIN PASSWORDS 1.0.0: Security > Local admin passwords and the device card (data from the Remote broker, /updates/remote/laps/api/).
+FILES['/laps.js']=('laps.js','application/javascript; charset=utf-8')
+FILES['/laps.css']=('laps.css','text/css; charset=utf-8')
 FILES['/recordings.js']=('recordings.js','application/javascript; charset=utf-8') # HX SESSION RECORDINGS 1.0
 FILES['/recordings.css']=('recordings.css','text/css; charset=utf-8')
 # HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).

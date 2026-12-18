@@ -13,7 +13,9 @@ const EVENT = {'incident.opened': 'Incident opened', 'incident.changed': 'Incide
  'alert.acknowledged': 'Alert acknowledged', 'device.offline': 'Device went offline', 'device.online': 'Device back online',
  'device.enrolled': 'Device enrolled', 'device.removed': 'Device removed',
  'finding.opened': 'New vulnerability finding', 'finding.resolved': 'Vulnerability finding resolved', 'patch_run.queued': 'Patch run queued',
- 'patch_run.finished': 'Patch run finished', 'approval.requested': 'API approval requested', 'help.requested': 'Help request from a device user'};
+ 'patch_run.finished': 'Patch run finished', 'approval.requested': 'API approval requested', 'help.requested': 'Help request from a device user',
+ 'certificate.expiring': 'Certificate expires soon', 'certificate.renewed': 'Certificate issued or renewed', 'certificate.deployed': 'Certificate installed on a device',
+ 'certificate.failed': 'Certificate renewal or install failed'};
 // HX API ACCESS 1.1.0: the read endpoints, shown under API tokens (docs/API.md has the details).
 const ENDPOINTS = [['GET /api/v1/devices', 'Devices with their client, groups, tags and custom fields'], ['GET /api/v1/devices/{name}', 'One device'],
  ['GET /api/v1/devices/{name}/inventory', 'Its software inventory'], ['GET /api/v1/devices/{name}/alerts', 'Its open alerts'],

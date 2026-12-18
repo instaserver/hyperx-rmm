@@ -23,6 +23,9 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Antivirus and encryption | device | The Antivirus & encryption card on the device page's Security tab, and which recovery keys are stored ([details](ENDPOINT-SECURITY.md)) |
 | Antivirus and encryption actions | device | Antivirus scans, signature updates, real-time protection, threat removal, storing and replacing recovery keys. Can need four-eyes approval |
 | Show recovery keys | device | Show a stored BitLocker, FileVault or LUKS recovery key; each one is written to the audit log first. Can need four-eyes approval. Only Administrators delete keys |
+| Local admin passwords | device | The Local admin passwords page and the device card: which devices have a managed local administrator password, for which account, and when it changes ([details](LOCAL-ADMIN-PASSWORDS.md)) |
+| Change local admin passwords | device | Give a device a new local administrator password now. Can need four-eyes approval |
+| Show local admin passwords | device | Show a stored local administrator password; each one is written to the audit log first. Can need four-eyes approval. Only Administrators change the policy and delete earlier passwords |
 | Device commands | device | Command actions (diagnostics, inventories, service and process control, agent updates), patch scans |
 | Install patches | device | Start and cancel patch installations |
 | Restart devices | device | Restart from Patch Center |
@@ -31,10 +34,14 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Reveal passwords | device | Show and copy passwords kept in IT documentation; every reveal is audited first. Can need four-eyes approval |
 | Manage passwords | device | Add, change and delete passwords kept in IT documentation |
 | Help requests | device | Reply to, take, close and open tickets for [help requests](HELP.md) from the devices' users |
+| Install certificates | device | Install certificates on devices (web servers, IIS, Remote Desktop, certificate stores), discover certificates on them and trust the internal CA there ([details](SSL-AUTOMATION.md)). Can need four-eyes approval |
 | Deploy software | device | Install and remove library packages from the Software page, and fix app policy violations there |
 | Approve patches | server-wide | Approve or decline updates, rings, ring membership, App catalog rules and your own catalog applications. Only an Administrator can save a rule that updates an application automatically ([details](APP-UPDATES.md#app-catalog-update-common-apps-automatically)) |
 | Edit scripts | server-wide | Add, change, restore and delete Script Library scripts, add starter scripts, device lists and patching actions (they run scripts). Only an Administrator can save or restore a script that uses a vault secret (`HX_SECRET_...`), because the script receives the value on the device |
 | Edit software library | server-wide | The Software page's package library and report-only app policies. Only an Administrator can save a policy with automatic enforcement, because it removes and installs software by itself |
+| Certificates | server-wide | See the Certificate Management pages: managed certificates, expiry, discovered certificates and SSL scans |
+| Manage certificates | server-wide | Request, renew, import and revoke certificates; ACME accounts, DNS providers, the internal CA, SSL scans and settings. Can need four-eyes approval |
+| Export private keys | server-wide | Download certificates with their private keys (PEM or PFX); each export is written to the audit log first. Can need four-eyes approval |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
 | Proxmox changes | server-wide | Create and destroy ZFS pools, create and delete VLAN networks (SDN), set up the Proxmox management token. Can need four-eyes approval |

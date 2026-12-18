@@ -1,0 +1,19 @@
+/* HX LOCAL ADMIN PASSWORDS 1.0.0: Security > Local admin passwords and the device card. Pills, buttons, tables and the
+   shown-password box come from endsec.css (es-*), so both security pages look the same. */
+.lp-card{margin-top:14px}
+.lp-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.lp-controls input{flex:0 1 280px}.lp-controls select{flex:0 0 auto}
+.lp-policy{margin:12px 0;padding:14px 16px}
+.lp-policy-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.lp-policy-head h2{font-size:15px;margin:0}
+.lp-dl{display:grid;grid-template-columns:minmax(140px,max-content) 1fr;gap:4px 16px;margin:0;font-size:13px}
+.lp-dl dt{color:var(--muted)}.lp-dl dd{margin:0}
+.lp-form .lp-check{flex-direction:row;align-items:center;gap:8px;color:var(--text,inherit);font-size:13px}
+.lp-form .lp-check input{min-height:auto}
+.lp-form select[multiple]{min-height:72px}
+.lp-fs{border:1px solid #2b4358;border-radius:8px;padding:6px 10px;display:flex;gap:16px;align-items:center;margin:0}
+.lp-fs legend{font-size:12px;color:var(--muted);padding:0 4px}
+.lp-reveal{margin-top:0;margin-bottom:12px}
+@media(max-width:760px){.lp-dl{grid-template-columns:1fr}.lp-dl dd{margin-bottom:6px}}
+#local-admin .hd-table td:first-child,#local-admin .hd-table td:last-child{white-space:nowrap}
+#local-admin .hd-table td:last-child .es-actions{flex-wrap:nowrap}

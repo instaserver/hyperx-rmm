@@ -16,6 +16,8 @@ Events
   approval.requested                                       an API token asked for an action (see hxapi.py); queued by
                                                            HyperX Command within a minute of the request
   help.requested                                           a person sent a help request from the HyperX Help app
+  certificate.expiring, certificate.renewed,               Certificate Management (hxcerts.py alerts): a certificate
+  certificate.deployed, certificate.failed                 expires soon, was issued or renewed, installed, or failed
   ping                                                     the Test button
 A receiver subscribes to some of them and to every device or to device groups. An event about devices outside a
 receiver's groups is not sent to it; an event about no device (a cluster incident, an approval request) goes only to
@@ -46,7 +48,8 @@ import hashlib, hmac, http.client, ipaddress, json, os, pathlib, re, secrets, so
 DB = pathlib.Path(os.environ.get('HX_WEBHOOKS_DB', '/var/lib/hyperx-rmm/webhooks/webhooks.sqlite3'))
 EVENTS = ('incident.opened', 'incident.changed', 'incident.resolved', 'alert.acknowledged', 'device.offline', 'device.online',
           'device.enrolled', 'device.removed', 'finding.opened', 'finding.resolved', 'patch_run.queued', 'patch_run.finished',
-          'approval.requested', 'help.requested')
+          'approval.requested', 'help.requested', 'certificate.expiring', 'certificate.renewed', 'certificate.deployed',
+          'certificate.failed')
 SEEN_DAYS = 30           # how long emit_once() remembers an event it queued
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._()-]{0,47}\Z')
 ID = re.compile(r'[0-9a-f]{12}\Z')

@@ -40,6 +40,11 @@ actions work the same way.
 - On the device the script (with the values in front of it) is a private temporary file, deleted when the run ends,
   exactly like every other script run.
 
+## Local admin passwords and recovery keys
+
+[Local admin passwords](LOCAL-ADMIN-PASSWORDS.md) and disk encryption [recovery keys](ENDPOINT-SECURITY.md) are kept
+under the same key, in their own stores next to the vault (`laps.sqlite3`, `recovery.sqlite3`).
+
 ## Endpoint file backup
 
 [File backup](FILE-BACKUP.md) storage targets name two secrets (storage secret and encryption key); each backup or
