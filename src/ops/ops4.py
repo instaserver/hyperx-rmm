@@ -532,6 +532,9 @@ FILES['/recordings.css']=('recordings.css','text/css; charset=utf-8')
 # HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).
 FILES['/filebackup.js']=('filebackup.js','application/javascript; charset=utf-8')
 FILES['/filebackup.css']=('filebackup.css','text/css; charset=utf-8')
+# HX RMM LAYOUT 2.1: Virtualization › Hosts (every platform, Add host wizard) and Backups › Device backups.
+FILES['/navhubs.js']=('navhubs.js','application/javascript; charset=utf-8')
+FILES['/navhubs.css']=('navhubs.css','text/css; charset=utf-8')
 # HX HELP 1.0.0: help requests from the HyperX Help app on devices (src/common/hxhelp.py).
 FILES['/help.js']=('help.js','application/javascript; charset=utf-8')
 FILES['/help.css']=('help.css','text/css; charset=utf-8')

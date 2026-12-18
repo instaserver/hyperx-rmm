@@ -1,7 +1,8 @@
 # REST API and webhooks
 
 HyperX RMM has a small REST API at `https://<your HyperX RMM address>/api/v1/` for reporting tools, ticket systems
-and scripts, and outbound webhooks that push incidents, vulnerability findings and patch runs to your own services.
+and scripts, and outbound webhooks that push alerts, device changes, vulnerability findings and patch runs to your own
+services.
 Both are set up in **Administration › API & webhooks**.
 
 The API can read, and it can ask. It can never change a device, a setting, a user or a token by itself: the only
@@ -45,6 +46,10 @@ Everything is limited to the token's devices.
 | `GET /api/v1/devices` | Devices: platform, operating system, online, agent version, last seen, patch status, groups, tags, custom fields, and `client` (id, name and the client's custom fields) |
 | `GET /api/v1/devices/{name}` | One device |
 | `GET /api/v1/devices/{name}/inventory` | Its software inventory: operating system, hardware, hotfixes, packages |
+| `GET /api/v1/devices/{name}/alerts` | Its open alerts (as `/api/v1/alerts` below) |
+| `GET /api/v1/alerts` | Open alerts, as on the **Alerts** page: device, group, level, message, when it opened, flapping, the root cause it points at, and the acknowledgement (who, when, note). Worst and newest first, with counts of `critical` and `unacknowledged` alerts. Filters: `level` (`warning`, `critical`: that level and above), `device`, `acknowledged` (`true`/`false`), `maintenance=true` to include devices in a maintenance window. A token limited to some devices sees only alerts about its devices. An acknowledgement shows here after the next Sentinel run (within a minute) |
+| `GET /api/v1/clients` | Clients with their custom fields, sites and the token's devices in each |
+| `GET /api/v1/groups` | Device groups (id, name, static or dynamic, description) with the token's devices among their members |
 | `GET /api/v1/vulnerabilities` | Open CVE findings with the affected devices and the proposed fix. Filters: `host`, `level` (`low`, `medium`, `high`, `critical`: that level and above) |
 | `GET /api/v1/patches` | Patch management: devices with pending and approved updates, the pending updates with their approval, and recent runs (refreshed every minute) |
 | `GET /api/v1/incidents` | Open Sentinel incidents and recent incident changes. A token limited to device groups sees only incidents about its devices |
@@ -87,9 +92,12 @@ made (or when you choose **Make a new signing secret**). The address is kept on 
 | Event | Sent when |
 | --- | --- |
 | `incident.opened`, `incident.changed`, `incident.resolved` | A Sentinel incident opens, changes severity or resolves (two checks in a row, as on the Sentinel page) |
+| `alert.acknowledged` | A person acknowledges an open alert on the Alerts page (sent within a minute, once per acknowledgement) |
+| `device.offline`, `device.online` | A device's agent stops reporting, or reports again (its `agent:<name>` incident opens or resolves) |
+| `device.enrolled`, `device.removed` | A device joins HyperX RMM, or is removed from it. Counted from the moment the first receiver is added, so existing devices are not announced |
 | `finding.opened`, `finding.resolved` | Vulnerability Intelligence finds a CVE on a device, or no longer finds it |
 | `patch_run.queued`, `patch_run.finished` | A Patch management install or restart run is queued, or ends (succeeded, partial, failed, ...) |
-| `approval.requested` | An API token asks for an action (receivers that cover every device only) |
+| `approval.requested` | An API token asks for an action (receivers that cover every device only; queued by HyperX Command within a minute) |
 | `help.requested` | A person sends a help request from the [HyperX Help app](HELP.md) on a device |
 | `ping` | The **Test** button |
 
@@ -137,7 +145,7 @@ connection goes to the address that was checked. Only the status code of the ans
 | Tokens and requests | `/var/lib/hyperx-rmm/api/api.sqlite3` (`hxapi.py`): token hashes, approval requests |
 | Patch summary | `/var/lib/hyperx-rmm/api/patches.json`, written by HyperX Command every minute |
 | Console | HyperX Command, `/updates/command/api-access/` (tokens, decisions, webhooks); every change is in the audit log, without token secrets or webhook addresses |
-| Webhooks | `/var/lib/hyperx-rmm/webhooks/webhooks.sqlite3` (root only, `hxwebhooks.py`): receivers, secrets and the outbox. Sentinel, Vulnerability Intelligence and Command queue events; `hyperx-rmm-webhooks.timer` delivers them |
+| Webhooks | `/var/lib/hyperx-rmm/webhooks/webhooks.sqlite3` (root only, `hxwebhooks.py`): receivers, secrets and the outbox. Sentinel, Vulnerability Intelligence, the Help service and Command queue events; `hyperx-rmm-webhooks.timer` delivers them |
 | Proxy | `location ^~ /api/v1` in the HyperX RMM proxy host (`packaging/npm/api.conf.tmpl`), administrator networks only, cookies removed |
 
 Upgrades add the `/api/v1` location to Nginx Proxy Manager automatically (`hyperx-rmm-networks publish`, which keeps
