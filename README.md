@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.7.0-Build009.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.8.0-Build010.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,11 +25,19 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.7.0-Build009/hyperx-rmm-1.7.0-Build009.tar.gz && tar xzf hyperx-rmm-1.7.0-Build009.tar.gz && ./hyperx-rmm-1.7.0-Build009/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.8.0-Build010/hyperx-rmm-1.8.0-Build010.tar.gz && tar xzf hyperx-rmm-1.8.0-Build010.tar.gz && ./hyperx-rmm-1.8.0-Build010/installer/install.sh
 ```
 <!-- /install-command -->
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
+
+## New in 1.8.0-Build010
+
+**OS patching for every major Linux family.** Patch Center now installs operating system updates on RHEL,
+CentOS Stream, AlmaLinux, Rocky Linux and Fedora (DNF), openSUSE and SLES (Zypper) and Arch Linux and Manjaro
+(pacman), with the same approvals, rings and exact-version installs as Debian and Ubuntu. Arch updates are approved as
+one system upgrade. Details: [docs/LINUX-AGENTS.md](docs/LINUX-AGENTS.md#operating-system-updates). This release also
+carries the security review fixes for Certificate Management and a Reports save fix.
 
 ## New in 1.7.0-Build009
 
