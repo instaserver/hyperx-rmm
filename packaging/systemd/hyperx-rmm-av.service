@@ -1,0 +1,16 @@
+[Unit]
+Description=HyperX Anti-Virus: take agent reports, notify, refresh hash feeds, publish policy and signatures for the agents
+After=network-online.target
+[Service]
+Type=oneshot
+# Root: reads the Sentinel inbox, the notification settings and the feed keys (root only), writes the signature bundle
+# and each device's policy for the Sentinel receiver (owned by hxsentinel).
+ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/common/hxav.py sync
+TimeoutStartSec=300
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hyperx-rmm/av /var/lib/hxsentinel/inbox/av /var/lib/hxsentinel/av -/var/lib/hyperx-rmm/notify -/var/lib/hyperx-rmm/webhooks

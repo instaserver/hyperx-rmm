@@ -8,6 +8,9 @@ recovery keys of encrypted disks where you can find them when a device asks for 
   stored for it.
 - **Security → Recovery keys**: every device with stored keys, and the BitLocker devices that have none yet.
 
+This page manages the antivirus already on a device (Microsoft Defender, ClamAV, Defender for Endpoint). HyperX RMM's own
+engine, built into the agent, is [HyperX Anti-Virus](ANTIVIRUS.md).
+
 ![Antivirus & encryption on a Windows device](assets/screenshot-antivirus-encryption.png)
 
 ## What it covers

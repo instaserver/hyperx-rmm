@@ -47,6 +47,10 @@ PERMISSIONS = {
     'security': ('Antivirus and encryption', 'device', 'See live antivirus and disk encryption details of devices and which recovery keys are stored'),
     'security.manage': ('Antivirus and encryption actions', 'device', 'Start antivirus scans, update signatures, turn real-time protection on, remove threats, store and rotate recovery keys'),
     'security.keys': ('Show recovery keys', 'device', 'Reveal stored BitLocker, FileVault and LUKS recovery keys (each one is written to the audit log first)'),
+    # HX ANTIVIRUS 1.0: HyperX Anti-Virus, the agent's own protection engine (src/command/antivirus.py, hxav)
+    'av': ('HyperX Anti-Virus', 'device', 'See HyperX Anti-Virus detections, quarantined files and device protection, and ask a device for its live state'),
+    'av.respond': ('Anti-Virus response', 'device', 'Scan devices, quarantine, restore and delete detected files, end processes, isolate devices from the network and release them, and work detections'),
+    'av.manage': ('Manage HyperX Anti-Virus', 'server', 'Turn HyperX Anti-Virus on, change its policy, custom hashes and rules, and the allow list'),
     # HX SSL AUTOMATION 1.0.0: Certificate Management (src/remote/certificates.py)
     'certs': ('Certificates', 'server', 'See Certificate Management: managed certificates, expiry, discovered certificates and SSL scans'),
     'certs.manage': ('Manage certificates', 'server', 'Request, renew, import, revoke certificates; ACME accounts, DNS providers, the internal CA, SSL scans and settings'),
@@ -79,7 +83,8 @@ PERMISSIONS = {
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
 APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change',
-              'security.manage', 'security.keys', 'passwords', 'certs.manage', 'certs.deploy', 'certs.keys', 'laps.rotate', 'laps.reveal')
+              'security.manage', 'security.keys', 'passwords', 'certs.manage', 'certs.deploy', 'certs.keys', 'laps.rotate', 'laps.reveal',
+              'av.respond')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -380,6 +385,11 @@ LAPS = {'status': 'laps', 'list': 'laps', 'rotate': 'laps.rotate', 'reveal': 'la
 # Administrators only, like other things that act on devices alone.
 SOFTWARE = {'package': 'software.edit', 'package_delete': 'software.edit', 'policy': 'software.edit', 'policy_delete': 'software.edit',
             'deploy': 'software.deploy', 'fix': 'software.deploy', 'cancel': 'software.deploy'}
+# HX ANTIVIRUS 1.0 (src/command/antivirus.py): response actions name one device ("host"); detection work too. Hash feeds
+# may carry an API key: Administrators only.
+AV_RESPOND = ('scan', 'respond', 'isolate', 'update', 'resolve', 'reopen', 'false_positive', 'take', 'note')
+AV_MANAGE = ('policy', 'hash_add', 'hash_delete', 'allow_add', 'allow_delete', 'rule_save', 'rule_delete', 'rule_switch', 'feeds_refresh')
+AV_ADMIN = ('feeds',)
 SCRIPTS = {'script': 'scripts.edit', 'script/delete': 'scripts.edit', 'group': 'scripts.edit', 'group/delete': 'scripts.edit',
            'script/restore': 'scripts.edit', 'starter/import': 'scripts.edit',   # HX SCRIPT LIBRARY 1.1.0: versions, starter scripts
            'run': 'scripts', 'run/cancel': 'scripts'}
@@ -439,6 +449,17 @@ def classify(service, path, body=None, query=None):
                 return 'backup', STOP
             if op in ('run', 'restore', 'test', 'image_run', 'image_test', 'image_kit'):   # HX IMAGE BACKUP 1.0
                 return 'backup', _hosts(body, 'host')
+            return 'settings', []
+        if sub.startswith('av/'):   # HX ANTIVIRUS 1.0: one route; the action decides (src/command/antivirus.py)
+            act = body.get('action')
+            if act in AV_ADMIN:
+                return 'admin', []
+            if act in AV_MANAGE:
+                return 'av.manage', []
+            if act in AV_RESPOND:
+                return 'av.respond', _hosts(body, 'host')
+            if act == 'live':
+                return 'av', _hosts(body, 'host')
             return 'settings', []
         if sub in ('api/run', 'api/bulk', 'api/wake'):   # api/wake: Wake-on-LAN for the device named in the body
             return 'commands', _hosts(body, 'host', 'hosts')

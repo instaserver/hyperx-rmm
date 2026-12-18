@@ -1,0 +1,34 @@
+/* HX ANTIVIRUS 1.0: Security > HyperX Anti-Virus and the device card. Pills, buttons, tables and forms come from
+   endsec.css (es-*), so the security pages look the same. */
+.av-card{margin-top:14px}
+.av-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.av-controls input{flex:0 1 280px}.av-controls select{flex:0 0 auto}
+.av-views{display:inline-flex;border:1px solid #2b4358;border-radius:8px;overflow:hidden}
+.av-views button{background:transparent;border:0;border-right:1px solid #2b4358;color:inherit;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer}
+.av-views button:last-child{border-right:0}
+.av-views button[aria-pressed="true"]{background:rgba(64,156,255,.18);font-weight:600}
+.av-section,.av-policy,.av-detail{margin:12px 0;padding:14px 16px}
+.av-section h2,.av-policy h2,.av-detail h2{font-size:15px;margin:0 0 6px}
+.av-detail{border-color:rgba(64,156,255,.45)}
+.av-detail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.av-dl{display:grid;grid-template-columns:minmax(150px,max-content) 1fr;gap:4px 16px;margin:0 0 10px;font-size:13px}
+.av-dl dt{color:var(--muted)}.av-dl dd{margin:0;overflow-wrap:anywhere}
+.av-hash{font-size:12px;overflow-wrap:anywhere}
+.av-cmd{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:9em;overflow:auto}
+.av-where{display:inline-block;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.av-eicar{font-size:12px;overflow-wrap:anywhere;user-select:all}
+.av-history{margin:4px 0 8px;padding-left:18px;font-size:13px}.av-history li{margin:2px 0}
+.av-note{display:flex;gap:8px;margin-top:6px}.av-note input{flex:1 1 auto}
+.av-check{flex-direction:row!important;align-items:center;gap:8px;font-size:13px}
+.av-check input{min-height:auto}
+.av-fs{border:1px solid #2b4358;border-radius:8px;padding:6px 10px;display:flex;gap:16px;align-items:center;margin:0}
+.av-fs legend{font-size:12px;color:var(--muted);padding:0 4px}
+.av-sub{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.av-sub textarea,.av-policy-form textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.av-inline{margin-bottom:10px}
+.av-feed{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid #2b4358}
+.av-feed .av-url{grid-column:span 2}
+.av-policy-form select[multiple]{min-height:72px}
+@media(max-width:760px){.av-dl{grid-template-columns:1fr}.av-dl dd{margin-bottom:6px}.av-where{max-width:200px}.av-feed .av-url{grid-column:auto}}
+#antivirus .hd-table td:last-child{white-space:nowrap}
+#antivirus .hd-table td:last-child .es-actions{flex-wrap:nowrap}

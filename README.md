@@ -48,6 +48,11 @@ Renewed 30 days ahead and installed on nginx, Apache, HAProxy, Postfix, Proxmox,
 certificate stores, rolled back if the test fails. Discovery and SSL scans find the certificates you did not know
 about.
 
+**🛡️ [HyperX Anti-Virus](docs/ANTIVIRUS.md)** · *Security › HyperX Anti-Virus*<br>
+Malware protection built into the Windows and Linux agents: real-time file checks against hashes and content rules,
+exec blocking on Linux, behaviour rules mapped to MITRE ATT&CK, ransomware canaries, encrypted quarantine and
+one-click network isolation, with every response a signed command in the audit log.
+
 **🔑 [Local admin passwords](docs/LOCAL-ADMIN-PASSWORDS.md)** · *Security › Local admin passwords*<br>
 A unique, random administrator password for every Windows and Linux device, changed on a schedule and stored
 encrypted. Each one is shown only with its own permission, and every reveal is written to the audit log first.
@@ -422,6 +427,7 @@ are proposed, and an administrator approves them in Patch Center.
 | ✈️ **Air-gapped sites** | Signed offline feed bundles (Ed25519) carry the feeds on a USB drive; the server checks every file before it uses one |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux, drift alerts when a passing check starts failing, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🔒 **Security posture** | Antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
+| 🛡️ **HyperX Anti-Virus** | Real-time malware protection in the agent: known-bad hashes and hash feeds, content and behaviour rules, ransomware canaries, quarantine, scans and network isolation of a compromised device ([details](docs/ANTIVIRUS.md)) |
 | 🗝️ **Local admin passwords** | A unique local administrator password on every Windows and Linux device, changed on a schedule and after it was shown, stored encrypted before the device uses it; each one shown is in the audit log first ([details](docs/LOCAL-ADMIN-PASSWORDS.md)) |
 | 🔑 **Recovery keys** | BitLocker recovery passwords read from every encrypted Windows device and kept encrypted on the server, FileVault and LUKS keys typed in, a new recovery password on request; each key shown is in the audit log first ([details](docs/ENDPOINT-SECURITY.md)) |
 
@@ -780,6 +786,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Network discovery: unmanaged devices and the network map](docs/NETWORK-DISCOVERY.md)
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Antivirus and disk encryption: scans, signatures and recovery keys](docs/ENDPOINT-SECURITY.md)
+- [HyperX Anti-Virus: real-time protection, quarantine and isolation in the agent](docs/ANTIVIRUS.md)
 - [Local admin passwords: a unique, rotated administrator password per device](docs/LOCAL-ADMIN-PASSWORDS.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)

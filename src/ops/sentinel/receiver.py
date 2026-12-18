@@ -51,6 +51,9 @@ try:
         elif r.get('mode')=='help_status':   # HX HELP 1.0.0: end-user settings and this device's requests
             p.need(r.get('host')==host and r.get('kind')==kind and set(r)<={'mode','host','kind'},'Agent identity mismatch')
             print(json.dumps(p.help_status(host,kind),separators=(',',':')))
+        elif r.get('mode')=='av_status':   # HX ANTIVIRUS 1.0: policy and signatures for the agent's protection engine
+            p.need(r.get('host')==host and r.get('kind')==kind and set(r)<={'mode','host','kind','have'},'Agent identity mismatch')
+            sys.stdout.write(json.dumps(p.av_status(host,kind,r),separators=(',',':')));sys.stdout.flush()
         else:print('Accepted '+p.receive(r,host,kind))
     else:raise ValueError('Invalid receiver mode')
 except (ValueError,KeyError,TypeError,OSError):

@@ -533,6 +533,9 @@ FILES['/certs.css']=('certs.css','text/css; charset=utf-8')
 # HX LOCAL ADMIN PASSWORDS 1.0.0: Security > Local admin passwords and the device card (data from the Remote broker, /updates/remote/laps/api/).
 FILES['/laps.js']=('laps.js','application/javascript; charset=utf-8')
 FILES['/laps.css']=('laps.css','text/css; charset=utf-8')
+# HX ANTIVIRUS 1.0: Security > HyperX Anti-Virus and the device card (data from HyperX Command, /updates/command/av/api/).
+FILES['/av.js']=('av.js','application/javascript; charset=utf-8')
+FILES['/av.css']=('av.css','text/css; charset=utf-8')
 FILES['/recordings.js']=('recordings.js','application/javascript; charset=utf-8') # HX SESSION RECORDINGS 1.0
 FILES['/recordings.css']=('recordings.css','text/css; charset=utf-8')
 # HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).
