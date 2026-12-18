@@ -6,7 +6,7 @@ or every month. Nothing on a device changes.
 | Report | What it shows |
 | --- | --- |
 | Patch compliance | Per device: up to date, updates pending (with their names), restart required, last scan. Share of compliant devices |
-| Vulnerabilities | Open findings (CVE, level, device, package, installed and fixed version, fix-by date), overdue findings, accepted risks with who accepted them, why and until when, findings fixed in the period and the mean time to fix |
+| Vulnerabilities | Devices ranked by risk score, open findings (CVE, level, device, package, installed and fixed version, fix-by date), overdue findings, accepted risks with who accepted them, why and until when, findings fixed in the period and the mean time to fix |
 | Hardware & software inventory | Per device: operating system, vendor, model, serial number, CPU, memory, number of programs or packages, last inventory; devices per operating system |
 | Backups | VMs and containers with their newest Proxmox Backup Server backup, age and verification, failed backup tasks in the period, and the HyperX RMM self-backup |
 | Security posture | Per device: antivirus, firewall, encryption, Secure Boot, administrators and automatic updates, and how many devices fail each check |
