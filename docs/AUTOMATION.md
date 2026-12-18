@@ -1,6 +1,6 @@
 # Automation workflows
 
-**Management › Automation** reacts to what HyperX RMM sees. A workflow is a trigger, optional conditions and up to five
+**Automation › Workflows** reacts to what HyperX RMM sees. A workflow is a trigger, optional conditions and up to five
 actions. Workflows tell people, record what happened and prepare the next step. A script, a patch install or a
 snapshot runs only when an administrator approves the request. The one exception is an
 [auto-fix playbook](SMART-ALERTING.md#auto-fix-playbooks) that an administrator made automatic while auto-fix is

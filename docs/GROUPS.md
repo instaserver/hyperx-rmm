@@ -1,6 +1,6 @@
 # Device groups, tags and custom fields
 
-All Agents › **Groups & tags** organises devices three ways:
+Devices › **Groups & tags** organises devices three ways:
 
 - **Tags**: short labels with a colour (`Production`, `Backup: nightly`). Add and remove them on a device's page; a
   tag typed there is created on first use. Rename, recolour or delete them on Groups & tags.

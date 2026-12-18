@@ -1,4 +1,4 @@
-/* HX ASSET LIFECYCLE 1.0: Protection › Asset lifecycle (#lifecycle) and the device page's Lifecycle tab.
+/* HX ASSET LIFECYCLE 1.0: Devices › Asset lifecycle (#lifecycle) and the device page's Lifecycle tab.
  * Warranties, software licenses, hardware age and a refresh plan (src/common/hxlifecycle.py).
  * Data: GET /api/lifecycle (the page), GET /api/lifecycle/device?host= (the tab); changes: POST /api/lifecycle.
  * Everything is shown as text, never as HTML. Read-only users see everything and get no change controls
@@ -331,7 +331,7 @@ function renderDevice() {
  const head = h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Warranty, age and replacement'}), h('p', {text: 'Purchase and warranty details for this device, and when it is due for replacement. Changes are written to the audit log.'})),
   admin && !dEditing ? h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: r.recorded ? 'Edit' : 'Add purchase and warranty', onclick: () => { dEditing = true; renderDevice(); }}) : null);
  const body = admin && dEditing ? assetForm(r, D.settings, async () => { dEditing = false; await loadDevice(); renderDevice(); }, () => { dEditing = false; renderDevice(); }) : facts(r, D.settings);
- const lic = h('article', {class: 'panel hd-panel'}, h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Licenses assigned to this device'}), h('p', {text: 'Assign licenses under Protection › Asset lifecycle › Licenses.'}))),
+ const lic = h('article', {class: 'panel hd-panel'}, h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Licenses assigned to this device'}), h('p', {text: 'Assign licenses under Devices › Asset lifecycle › Licenses.'}))),
   D.licenses.length ? h('ul', {class: 'lc-lics'}, ...D.licenses.map(l => h('li', {}, h('strong', {text: l.name}), l.vendor ? ' · ' + l.vendor : '', ' ', pill(l.status), l.expires ? h('small', {text: (l.status === 'expired' ? 'ended ' : 'ends ') + fmtDay(l.expires)}) : null)))
    : h('p', {class: 'muted', text: 'No license is assigned to this device.'}));
  root.replaceChildren(h('article', {class: 'panel hd-panel'}, head, body), lic);

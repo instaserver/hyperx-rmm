@@ -2,7 +2,7 @@
 
 People can sign in to HyperX RMM with their on-premises Active Directory account, their Microsoft Entra ID account,
 an account at any OpenID Connect provider (authentik, Keycloak, Okta and others), or a local account. Set it up at
-**Administration › User Management**, on the **Active Directory**, **Entra ID** and **OpenID Connect** tabs. Each tab is
+**Administration › Users & roles**, on the **Active Directory**, **Entra ID** and **OpenID Connect** tabs. Each tab is
 a step-by-step wizard with a GUI and a CLI way to do every step on the directory or provider side. **Integrations ›
 All integrations** has a card that leads there.
 

@@ -317,7 +317,7 @@ function draw() {
  }
  const tabs = h('div', {class: 'tl-tabs', role: 'group', 'aria-label': 'Tools'}, S.tools.map(t => h('button', {type: 'button', 'aria-pressed': String(t.key === tool), text: t.label, onclick: () => choose(t.key)})));
  const notes = [!can() ? h('p', {class: 'tl-note', text: 'Your role can look but not change anything here.'}) : null,
-  can() && S.change_needs_approval ? h('p', {class: 'tl-note', text: 'Changes need a second person\'s approval: the first try files a request; repeat the change once it is approved under User Management › Approvals.'}) : null];
+  can() && S.change_needs_approval ? h('p', {class: 'tl-note', text: 'Changes need a second person\'s approval: the first try files a request; repeat the change once it is approved under Users & roles › Approvals.'}) : null];
  root.replaceChildren(h('article', {class: 'panel hd-panel tl-root'}, head, tabs, ...notes, h('div', {class: 'tl-view'}, tool ? VIEWS[tool][0]() : null), h('div', {id: 'tl-body', class: 'tl-body'})));
  drawBody();
 }

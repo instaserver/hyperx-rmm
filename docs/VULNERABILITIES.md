@@ -20,7 +20,7 @@ The receiver checks every field (lengths, characters, at most 8,000 packages or 
 `hyperx-rmm-vuln.timer` collects the newest inventory of every enrolled agent every 15 minutes into
 `/var/lib/hyperx-rmm/ops/inventory.db`.
 
-**Protection › Software inventory** shows every device with its operating system level and hardware, the full
+**Security › Software inventory** shows every device with its operating system level and hardware, the full
 package or program list of a device (filter and CSV export), and a fleet-wide search: "where is 7-Zip installed?",
 "which devices still have openssl 3.0.15?".
 
@@ -157,7 +157,7 @@ Each CVE gets one level, shown with the reasons:
 
 ### What you see
 
-**Protection › Vulnerabilities**:
+**Security › Vulnerabilities**:
 
 - Critical and high findings that have a fix, known exploited CVEs, devices affected, findings still waiting for a
   vendor fix, findings resolved in the last 30 days and the mean time to fix.

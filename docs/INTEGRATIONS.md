@@ -5,7 +5,7 @@ Administration) has one page per integration (Proxmox VE & Backup Server, Portai
 mirror, UPS) and **All integrations**, which shows them together. Open the page of the one to add. Each one has a wizard that explains every step, with a **GUI** tab (do it in a web page) and a **CLI** tab (do it
 from a terminal) wherever both are possible.
 
-**Single sign-on (OpenID Connect)** also has a card there. Its wizard lives in **User Management › OpenID Connect**,
+**Single sign-on (OpenID Connect)** also has a card there. Its wizard lives in **Users & roles › OpenID Connect**,
 next to Active Directory and Entra ID; see [DIRECTORY.md](DIRECTORY.md).
 
 **SIEM export**, **Ticketing** (Jira, ServiceNow, Zendesk, webhook) and **Intune & Entra ID** device sync have their own
@@ -77,9 +77,9 @@ The wizard has three steps:
 1. **Before you start**:
    - **CLI:** install Docker on Debian or Ubuntu with `sudo apt-get install -y docker.io docker-compose` (or Docker's
      own packages), check it with `sudo docker version` and `sudo docker ps -a`, and install the HyperX agent from
-     **All Agents → Add an agent** if the device has none.
-   - **GUI:** the same in the RMM web pages: add the agent from **All Agents → Add an agent**, then check that the
-     device is listed under **All Agents → Linux**.
+     **Devices → Add a device** if the device has none.
+   - **GUI:** the same in the RMM web pages: add the agent from **Devices → Add a device**, then check that the
+     device is listed under **Devices → All devices **, filtered to Linux.
 2. **Choose the device** (enrolled Linux agents that are not Docker hosts yet).
 3. **Check Docker.** RMM runs a read-only check on the device: Docker and Compose versions and every container with
    its state, image and Compose project. **Add Docker host** saves the list. **Check again** on the Integrations page
@@ -149,7 +149,7 @@ log as `hx-rmm` from the RMM server). A NAS that cannot be read shows one grey r
 
 ## Package mirror
 
-Shows an offline package mirror (for example Proxmox Offline Mirror) on **Monitoring → Package mirror** (health,
+Shows an offline package mirror (for example Proxmox Offline Mirror) on **Patching → Package mirror** (health,
 synchronization, schedule and progress), its disk use on **Storage capacity**, and a card on the overview. The status
 address is a setting.
 

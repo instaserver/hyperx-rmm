@@ -23,4 +23,4 @@ VM and container backups (last good backup of every VM and container, and non-OK
 have their own page, **Backups → VM & container backups**, shown once Proxmox is connected. The same scan fills it
 every 5 minutes.
 
-To act on pending updates, use **Remote Management → Patch management**.
+To act on pending updates, use **Patching → Patch management**.

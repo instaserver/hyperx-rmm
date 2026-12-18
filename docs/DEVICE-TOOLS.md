@@ -55,7 +55,7 @@ Administrators hold both. Read-only users do not see device contents through the
 **Remote tools** sees everything but gets no change buttons, and the server refuses its changes.
 
 With **Four-eyes approval** on *Change with remote tools*, the first try of a change files an approval request; once
-someone else approves it under **User Management → Approvals**, the same change (same device, path, name or value)
+someone else approves it under **Users & roles → Approvals**, the same change (same device, path, name or value)
 runs once when you repeat it.
 
 ## Audit

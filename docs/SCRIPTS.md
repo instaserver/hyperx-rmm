@@ -1,7 +1,7 @@
 # Script Library
 
 Saved PowerShell and Bash scripts with typed parameters and a version history, run on one device or up to 100 at
-once, with the results of every device gathered in one place. It is in **Remote Management › Script Library**.
+once, with the results of every device gathered in one place. It is in **Automation › Script Library**.
 
 - Windows scripts run as `NT AUTHORITY\SYSTEM` through the HyperX agent (PowerShell must be on for the device).
 - Linux scripts run as root over the managed SSH trust.

@@ -1,6 +1,6 @@
 # Asset lifecycle
 
-**Protection › Asset lifecycle** keeps track of warranties, software licenses, hardware age and when each device is
+**Devices › Asset lifecycle** keeps track of warranties, software licenses, hardware age and when each device is
 due for replacement. It warns before a warranty or license ends and plans hardware refreshes per year, with
 estimated costs. Nothing on a device changes.
 

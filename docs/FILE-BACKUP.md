@@ -39,7 +39,7 @@ some clients sees only their devices.
 
 ## Set it up
 
-1. **Make the secrets.** Remote Management › Script Library › Secrets, **New**:
+1. **Make the secrets.** Automation › Script Library › Secrets, **New**:
    - S3: `FILE_BACKUP_S3` with the secret access key, and `FILE_BACKUP_KEY` with a long random passphrase
      (`openssl rand -base64 32` makes one).
    - PBS: `FILE_BACKUP_PBS` with the API token secret, and `FILE_BACKUP_PBS_KEY` with a key file. Make it on any Linux

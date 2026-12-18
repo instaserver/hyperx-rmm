@@ -1,6 +1,6 @@
 # Remote access
 
-After installation, every enrolled agent can be reached from **All Agents → a device**. Nothing else needs to be
+After installation, every enrolled agent can be reached from **Devices → All devices → a device**. Nothing else needs to be
 turned on.
 
 | Tool | Windows | Linux |
@@ -18,7 +18,7 @@ Remote tools work without opening a session; see [DEVICE-TOOLS.md](DEVICE-TOOLS.
 Scripts can use passwords and keys from the [secrets vault](VAULT.md) (`$HX_SECRET_NAME` in Bash,
 `$env:HX_SECRET_NAME` in PowerShell) without the values ever appearing in the script or its history.
 
-Every session is logged with the operator, device and duration. Open **Administration → User Management → Remote
+Every session is logged with the operator, device and duration. Open **Administration → Users & roles → Remote
 session audit** to see them, and **Security → Session recordings** for the recordings. Screen recording, a consent
 prompt for the person at the device, and Wake-on-LAN are described below; recording and consent are off until you
 turn them on.
@@ -32,7 +32,7 @@ Requirements:
 
 ## Limiting or turning off remote access
 
-Windows terminal, remote desktop, scripts and patching all need **Remote Management → Command Center → Enable private commands**, which setup turns on. Turning it off there stops them all.
+Windows terminal, remote desktop, scripts and patching all need **Automation → Command Center → Enable private commands**, which setup turns on. Turning it off there stops them all.
 
 Run these on the HyperX RMM server as root. Changes apply to open sessions within seconds.
 

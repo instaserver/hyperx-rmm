@@ -40,7 +40,7 @@ This is the short version.
 - Command payloads are signed with an RSA 3072 key; agents refuse anything unsigned.
 - Agent sources carry `__HX_*__` placeholders that `prepare_payload.py` fills from settings before signing.
 - Besides the heartbeat (every minute) and patch scan (every 6 hours), agents send a read-only security posture
-  report at most once an hour. The Sentinel collector evaluates it for Protection → Security posture
+  report at most once an hour. The Sentinel collector evaluates it for Security → Security posture
   (see [POSTURE.md](POSTURE.md)).
 
 ## Settings
@@ -67,7 +67,7 @@ technicians' phone app (`/m/`) is a page of the dashboard over the existing rout
 ## Optional Proxmox
 
 Proxmox VE, HA and Proxmox Backup Server endpoints are stored by the Proxmox connector (`hxproxmox`), added through
-the wizard at Ops › Integrations › Proxmox VE & Backup Server (Administration › Proxmox status shows it read-only). With none configured, Ops shows "Not configured" and everything else
+the wizard at Integrations › Proxmox VE & Backup Server (Administration › Proxmox status shows it read-only). With none configured, Ops shows "Not configured" and everything else
 works. See [PROXMOX.md](PROXMOX.md).
 
 ## Self-backup
@@ -97,7 +97,7 @@ See [VULNERABILITIES.md](VULNERABILITIES.md).
 
 ## Software deployment and app policies
 
-Remote Management › Software (`command/software.py`, served by hxcommand) reads the inventory in `inventory.db`, keeps
+Patching › Software (`command/software.py`, served by hxcommand) reads the inventory in `inventory.db`, keeps
 a package library, deployments and app policies in `/var/lib/hyperx-rmm/command/software.sqlite3`, and sends each
 device one signed `sw_install` or `sw_remove` ticket through the Command job table. The agent runs it in the background
 (winget, Chocolatey or APT) and answers `sw_status` tickets. See [SOFTWARE.md](SOFTWARE.md).
@@ -119,7 +119,7 @@ dashboard's data files and e-mails them through the E-mail notification channel.
 
 ## Asset lifecycle
 
-Protection › Asset lifecycle keeps purchase and warranty records, licenses and lifecycle settings in
+Devices › Asset lifecycle keeps purchase and warranty records, licenses and lifecycle settings in
 `/var/lib/hyperx-rmm/docs/lifecycle.sqlite3` (written by the dashboard, group `hxops-docs`). Hardware age falls back
 to the firmware date agents report in their inventory. The reports timer also sends at most one expiry reminder a
 day. See [LIFECYCLE.md](LIFECYCLE.md).

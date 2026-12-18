@@ -17,7 +17,7 @@ Every type except Certificate can also warn on a slow answer (*Slow answer after
 **Certificates.** A certificate that expires within the warning days raises a warning, within the critical days a
 critical incident. The defaults come from **Settings → Warnings & thresholds** (*A certificate expires within*) when
 that setting is installed, otherwise 30 and 7 days. A probe can set its own days. Certificates found in Nginx Proxy
-Manager and the extra endpoints of the compliance page are still listed on **Protection → Patch & backup compliance**;
+Manager and the extra endpoints of the compliance page are still listed on **Patching → Patch compliance**;
 use a probe when you want a separate schedule, a trust check or its own thresholds.
 
 **Incidents and notifications.** Sentinel runs every probe that is due, about every 30 seconds. A result has to be

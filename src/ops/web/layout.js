@@ -57,5 +57,18 @@ function init(){
   else if(e.key==='/'&&!typing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.querySelector('dialog[open]')){e.preventDefault();open();}
  });
 }
+/* Every page's eyebrow names where it sits in the sidebar (SECTION / PAGE), so a renamed or moved page never shows an
+ * old menu name. Pages that build themselves later are fixed when they are opened. */
+function eyebrows(){
+ for(const a of document.querySelectorAll('#hx-sidebar a[data-tab]')){
+  const sec=$(a.dataset.tab),eb=sec&&sec.querySelector('.pagehead .eyebrow');if(!eb)continue;
+  const label=(a.querySelector('span')||a).textContent.trim();if(!label)continue;
+  const g=a.closest('.hx-nav-group'),gl=g&&g.querySelector('.hx-group-button span');
+  const text=((gl?gl.textContent.trim():'Workspace')+' / '+label).toUpperCase();
+  if(eb.textContent!==text)eb.textContent=text;
+ }
+}
+function initEyebrows(){eyebrows();window.addEventListener('hashchange',()=>setTimeout(eyebrows,50));setTimeout(eyebrows,1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initEyebrows);else initEyebrows();
 })();

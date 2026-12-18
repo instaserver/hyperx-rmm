@@ -4,7 +4,7 @@ Configuration checks look at how each device is set up, the way an auditor would
 fixed list of settings once an hour; the server decides what passes. Nothing is changed on a device, and nothing is
 fixed automatically: every failing check comes with the fix for an administrator to apply.
 
-Open **Protection › Configuration checks**. Agents send their settings once they run the agent version that includes
+Open **Security › Configuration checks**. Agents send their settings once they run the agent version that includes
 this feature.
 
 ![Configuration checks with a failing SSH check opened](assets/screenshot-config-checks.png)

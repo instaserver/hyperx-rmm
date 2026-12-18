@@ -1,7 +1,7 @@
 # Custom Patching Actions
 
 A patching action wraps a device's restart in steps you choose: steps **before the restart**, the restart, then steps
-**after** it. Open **Remote Management → Patch management → Patching actions**.
+**after** it. Open **Patching → Patch management → Patching actions**.
 
 An action runs on every restart of its devices:
 

@@ -53,7 +53,7 @@ that HyperX RMM changes by itself are on [Security › Local admin passwords](LO
 
 ## Who can do what
 
-Three device permissions on **User Management › Roles** control the page, so a role limited to clients works on its
+Three device permissions on **Users & roles › Roles** control the page, so a role limited to clients works on its
 own clients' items:
 
 | Permission | Allows |

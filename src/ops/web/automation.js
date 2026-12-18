@@ -1,4 +1,4 @@
-/* HX AUTOMATION 1.0: Management › Automation (#automation).
+/* HX AUTOMATION 1.0: Automation › Workflows (#automation).
  * Workflows: a trigger (incident, metric threshold, device joins a group, schedule, new vulnerability finding),
  * conditions and up to five actions (notify, open an incident, tag, add to a group, read-only check, approval request).
  * An approval request runs only when an administrator clicks Approve: the browser then starts it through the same Script
