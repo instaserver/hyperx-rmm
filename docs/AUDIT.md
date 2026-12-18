@@ -50,5 +50,10 @@ hyperx-rmm-audit show --last 50  # the newest records
 journalctl -u hxaudit            # the writer, with its checkpoints
 ```
 
+The server checks the chain itself every night (`hyperx-rmm-audit-verify.timer`, about 03:40). When the chain or
+a checkpoint no longer matches, it sends a critical notification on every configured channel (Notifications) that
+names the first problem. Run `systemctl list-timers hyperx-rmm-audit-verify.timer` to see the next check and
+`journalctl -u hyperx-rmm-audit-verify` for the results.
+
 The log is kept for good: records are small (about 400 bytes), so years of administrator activity take a few
 hundred megabytes at most.
