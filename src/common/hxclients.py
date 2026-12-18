@@ -399,7 +399,8 @@ def _vulns(d, view):
             fixable_high=sum(c.get('level') == 'high' and not c.get('no_fix') for c in o),
             overdue=sum(bool(c.get('overdue')) for c in o), overdue_findings=sum(bool(h.get('overdue')) for c in o for h in c['hosts']),
             accepted=sum(h.get('accepted') is not None for c in rows for h in c.get('hosts') or []),
-            hosts_affected=len(d.get('hosts') or {}), resolved_30d=len(d.get('resolved') or []), mttr_days=None)
+            hosts_affected=len(d.get('hosts') or {}),
+            hosts_high_risk=sum(isinstance(h, dict) and h.get('risk') in ('critical', 'high') for h in (d.get('hosts') or {}).values()), resolved_30d=len(d.get('resolved') or []), mttr_days=None)
 
 
 def _checks(d, view):

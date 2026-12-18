@@ -5,6 +5,10 @@ storage or to a Proxmox Backup Server, and restore them from the device page. It
 you add a storage target and a plan. For a whole computer (every partition, bare-metal restore) see
 [full-machine image backup](IMAGE-BACKUP.md), which uses the same storage targets.
 
+**Backups → Device backups** lists every file and image backup plan in one place: the last run and its result, the
+last good backup, the next run and the storage target, with a link to each device's Backup tab. A role limited to
+some clients sees only their devices.
+
 | | S3 storage | Proxmox Backup Server |
 | --- | --- | --- |
 | Linux devices | Yes | Yes (needs `proxmox-backup-client` on the device) |

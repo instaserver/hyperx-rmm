@@ -177,6 +177,22 @@ change them in step 3 of **Integrations › Vulnerability feeds**. For a CVE in 
 date is used when it is sooner. Findings past their date are marked **Overdue** and counted on the page. Nothing is
 installed when a date passes.
 
+### Devices by risk
+
+**Security › Vulnerabilities** opens with **Devices by risk**: every device with open findings, ranked by a risk
+score from 0 to 100, so you know which machine to patch first. Each open finding counts by its level (critical 10,
+high 5, medium 2, low 0.5). The weight doubles when the CVE is known to be exploited (CISA KEV or Microsoft), goes up
+by half when a configuration check shows the device is exposed (and halves when it shows a mitigation), and goes up by
+half again when the finding is past its fix-by date. The sum becomes the score, which rises quickly for the first
+findings and then flattens out, so a device with three exploited critical findings ranks above one with dozens of
+medium ones. Scores of 70 or more are critical, 40 or more high, 15 or more medium and anything above 0 low.
+Accepted risks are left out.
+
+The table shows the reasons (known exploited, exposed, overdue, critical and high counts) and how many findings
+already have a fix. **Show findings** filters the vulnerability list to that device; **Export CSV** downloads the
+whole ranking. The device page shows the same score and its rank, and the Vulnerabilities report lists the 50
+highest-risk devices in its scope.
+
 ### Accepted risks
 
 When a vulnerability will not be fixed yet (the service is not exposed, a fix needs a maintenance window), an

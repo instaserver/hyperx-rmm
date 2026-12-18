@@ -29,6 +29,7 @@ def fixtures(ops, now=NOW):
         {'cve': 'CVE-2026-0002', 'level': 'medium', 'hosts': [
             {'host': 'WEB01', 'package': 'openssl', 'installed': '3.0.1', 'fixed': '3.0.2', 'first_seen': now - 2 * 86400, 'due': now + 80 * 86400,
              'overdue': False, 'accepted': {'until': now + 30 * 86400, 'by': 'admin', 'reason': 'Not exposed'}}]}],
+        'hosts': {'FS01': {'score': 40, 'risk': 'high', 'open': 1, 'critical': 1, 'high': 0, 'kev': 1, 'overdue': 1, 'fixable': 1}},
         'resolved': [{'host': 'FS01', 'cve': 'CVE-2025-1', 'first_seen': now - 10 * 86400, 'resolved_at': now - 86400},
                      {'host': 'WEB01', 'cve': 'CVE-2025-2', 'first_seen': now - 5 * 86400, 'resolved_at': now - 2 * 86400}]})
     w('inventory.json', {'hosts': [
@@ -141,6 +142,9 @@ class Build(Base):
         v = tiles('vulnerabilities')
         self.assertEqual((v['Open findings'], v['Overdue'], v['Accepted risks'], v['Fixed in period']), ('1', '1', '1', '2'))
         self.assertEqual(v['Mean time to fix'], '6.0 days')     # (9 + 3) / 2 days from the dashboard file
+        risk = sec['vulnerabilities']['tables'][0]
+        self.assertEqual(risk['title'], 'Devices by risk')
+        self.assertEqual(risk['rows'], [['1', 'FS01', '40', 'high', '1', '1', '0', '1', '1', '1']])
         self.assertEqual(tiles('backups')['Failed tasks'], '1')  # the 20-day-old failure is outside the week
         self.assertEqual(tiles('inventory')['Software entries'], '920')
         self.assertEqual(tiles('posture')['Warning'], '1')
@@ -165,8 +169,9 @@ class Build(Base):
         sec = {s['kind']: s for s in r['sections']}
         self.assertIn('Site B', r['scope'])
         self.assertEqual([x[0] for x in sec['patch']['tables'][0]['rows']], ['WEB01'])
-        self.assertEqual(sec['vulnerabilities']['tables'][0]['rows'], [])
-        self.assertEqual(len(sec['vulnerabilities']['tables'][1]['rows']), 1)
+        self.assertEqual(sec['vulnerabilities']['tables'][0]['rows'], [])   # FS01 is the only device at risk, outside the group
+        self.assertEqual(sec['vulnerabilities']['tables'][1]['rows'], [])
+        self.assertEqual(len(sec['vulnerabilities']['tables'][2]['rows']), 1)
         self.assertEqual(sec['backups']['tables'][0]['rows'], [])
         self.assertEqual(len(sec['uptime']['tables']), 1)        # probes are not tied to devices: left out of a group
         self.assertEqual({t[0]: t[1] for t in sec['vulnerabilities']['tiles']}['Fixed in period'], '1')

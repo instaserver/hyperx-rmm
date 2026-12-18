@@ -83,7 +83,9 @@ async function security(name,box){
  else{const rank={critical:0,high:1,medium:2,low:3};
   const mine=(V.value.cves||[]).filter(c=>(c.hosts||[]).some(h=>same(h.host)&&!h.accepted)).sort((a,b)=>((b.kev||b.exploited)?1:0)-((a.kev||a.exploited)?1:0)||(rank[a.level]??9)-(rank[b.level]??9));
   const kev=mine.filter(c=>c.kev||c.exploited).length,fix=mine.filter(c=>!c.no_fix).length;
-  const stats=add(n('div','hdx-stats'),stat('Open CVEs',String(mine.length),mine.length?'warning':'healthy'),stat('Known exploited',String(kev),kev?'critical':null),stat('Fix available',String(fix)),stat('Checked',ago(V.value.sampled)));
+  const all=Object.entries(V.value.hosts||{}).filter(([,p])=>p&&Number.isFinite(p.score)).sort((a,b)=>b[1].score-a[1].score),at=all.findIndex(([k])=>same(k)),me=at>=0?all[at][1]:null;
+  const RT={critical:'critical',high:'warning'};
+  const stats=add(n('div','hdx-stats'),stat('Risk score',me?me.score+' / 100':'0',me?RT[me.risk]||null:'healthy'),stat('Risk rank',me?'#'+(at+1)+' of '+all.length:'Not at risk'),stat('Open CVEs',String(mine.length),mine.length?'warning':'healthy'),stat('Known exploited',String(kev),kev?'critical':null),stat('Fix available',String(fix)),stat('Checked',ago(V.value.sampled)));
   out.push(card('Vulnerabilities','Open findings on this device, known exploited first',stats,
    table(['CVE','Level','Package','Fix'],mine.slice(0,100).map(c=>[c.cve,add(n('span'),pill(c.level),c.kev||c.exploited?pill('critical','Known exploited'):null),c.package,c.no_fix?'No fix yet':(c.fix&&c.fix.text)||'Update available']),'No open vulnerabilities on this device.'),
    mine.length>100?note('First 100 of '+mine.length+' shown.'):null,link('Open Vulnerabilities','#vulnerabilities')));}

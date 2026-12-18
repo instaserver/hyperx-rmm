@@ -341,14 +341,35 @@ def policy_routing(pol,known):
         return pol.routing(h) if h else None
     return routing
 
-def webhooks(changes,now):
+def webhooks(changes,now,registered=None,incidents=None):
     # HX API ACCESS 1.0.0: incident.opened / incident.changed / incident.resolved for outbound webhooks (hxwebhooks).
+    # HX API ACCESS 1.1.0: device.offline / device.online (an agent's own incident), device.enrolled / device.removed and
+    # alert.acknowledged (read from the Alerts page's acknowledgements, once each).
     try:
         import hxwebhooks
         for key,subject,lev,message in changes[:200]:
             host=hxwebhooks.incident_host(key)
             hxwebhooks.emit(hxwebhooks.incident_event(message),dict(key=key,device=host,subject=subject,level=lev,message=message,at=now,url=HXS.OPS_URL+'/#sentinel'),[host] if host else [],now)
+            ev=hxwebhooks.device_event(key,message)
+            if ev and host in (registered or {}):hxwebhooks.emit(ev,dict(device=host,status=message.split(': ',1)[-1],level=lev,at=now,url=HXS.OPS_URL+'/#device/'+host+'/agents'),[host],now)
     except Exception as e:print('Incident webhooks not queued:',type(e).__name__)
+    try:
+        import hxwebhooks
+        added,removed=hxwebhooks.device_changes(list(registered or {}),now)
+        for ev,names in (('device.enrolled',added),('device.removed',removed)):
+            for h in names[:200]:
+                hxwebhooks.emit(ev,dict(device=h,platform=(registered or {}).get(h),at=now,url=HXS.OPS_URL+'/#agents'),[h],now)
+    except Exception as e:print('Device webhooks not queued:',type(e).__name__)
+    try:
+        import hxwebhooks
+        for i in (incidents or [])[:500]:
+            a=i.get('ack') if isinstance(i,dict) else None
+            if not isinstance(a,dict):continue
+            host=hxwebhooks.incident_host(i.get('key',''))
+            hxwebhooks.emit_once('ack:%s:%s:%s'%(i.get('key'),i.get('first'),a.get('at')),'alert.acknowledged',
+                dict(key=i.get('key'),device=host,subject=i.get('subject'),level=i.get('level'),message=i.get('message'),opened=i.get('first'),
+                     by=a.get('by'),at=a.get('at'),note=a.get('note'),url=HXS.OPS_URL+'/#alerts'),[host] if host else [],now)
+    except Exception as e:print('Acknowledgement webhooks not queued:',type(e).__name__)
 
 def main():
     import ops4
@@ -382,7 +403,7 @@ def main():
             hxcorrelate.annotate(con,result['incidents'],names,now,cfg.get('alerts'))
             con.commit()
         except Exception as e:print('Incident grouping failed:',type(e).__name__)
-    webhooks(changes,now)
+    webhooks(changes,now,registered,result.get('incidents'))
     prior=load(ROOT/'sentinel.json'); result['notification']=prior.get('notification','Disabled') if cfg.get('notify') is True else 'Disabled'
     if (changes or (smart and smart[1])) and cfg.get('notify') is True:
         try:result['notification']=notify(changes,policy_routing(pol,{**cfg['expected'],**registered}),smart)

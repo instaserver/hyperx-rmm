@@ -7,9 +7,14 @@ and an outbox of events waiting to be delivered.
 
 Events
   incident.opened, incident.changed, incident.resolved     Sentinel incidents (two checks in a row, as on the page)
+  alert.acknowledged                                       a person acknowledged an open alert on the Alerts page
+  device.offline, device.online                            an agent stopped reporting, or reports again (its
+                                                           "agent:<name>" incident opened or resolved)
+  device.enrolled, device.removed                          a device joined HyperX RMM, or was removed from it
   finding.opened, finding.resolved                         Vulnerability Intelligence findings (one per device and CVE)
   patch_run.queued, patch_run.finished                     Patch management install and restart runs
-  approval.requested                                       an API token asked for an action (see hxapi.py)
+  approval.requested                                       an API token asked for an action (see hxapi.py); queued by
+                                                           HyperX Command within a minute of the request
   help.requested                                           a person sent a help request from the HyperX Help app
   ping                                                     the Test button
 A receiver subscribes to some of them and to every device or to device groups. An event about devices outside a
@@ -39,8 +44,10 @@ from contextlib import contextmanager
 import hashlib, hmac, http.client, ipaddress, json, os, pathlib, re, secrets, socket, sqlite3, ssl, sys, time, urllib.parse
 
 DB = pathlib.Path(os.environ.get('HX_WEBHOOKS_DB', '/var/lib/hyperx-rmm/webhooks/webhooks.sqlite3'))
-EVENTS = ('incident.opened', 'incident.changed', 'incident.resolved', 'finding.opened', 'finding.resolved',
-          'patch_run.queued', 'patch_run.finished', 'approval.requested', 'help.requested')
+EVENTS = ('incident.opened', 'incident.changed', 'incident.resolved', 'alert.acknowledged', 'device.offline', 'device.online',
+          'device.enrolled', 'device.removed', 'finding.opened', 'finding.resolved', 'patch_run.queued', 'patch_run.finished',
+          'approval.requested', 'help.requested')
+SEEN_DAYS = 30           # how long emit_once() remembers an event it queued
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._()-]{0,47}\Z')
 ID = re.compile(r'[0-9a-f]{12}\Z')
 MAX_HOOKS, MAX_OUTBOX, MAX_BODY, MAX_ATTEMPTS, GIVE_UP = 20, 2000, 256 * 1024, 14, 24 * 3600
@@ -55,6 +62,8 @@ CREATE TABLE IF NOT EXISTS hooks(id TEXT PRIMARY KEY, name TEXT NOT NULL, url TE
 CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY, hook TEXT NOT NULL, event TEXT NOT NULL, body TEXT NOT NULL,
   created REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at REAL NOT NULL, state TEXT NOT NULL, last_status TEXT);
 CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state, next_at);
+CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS devices(name TEXT PRIMARY KEY, first REAL NOT NULL);
 '''
 
 
@@ -296,36 +305,77 @@ def _covers(scope, hosts, cache):
     return bool(set(hosts) & cache[key])
 
 
+def _queue(c, event, data, hosts, now):
+    n, cache = 0, {}
+    for r in c.execute('SELECT id, events, scope FROM hooks WHERE enabled=1').fetchall():
+        if event not in json.loads(r['events']) or not _covers(json.loads(r['scope']), hosts, cache):
+            continue
+        did = secrets.token_hex(16)
+        body = envelope(did, event, now, data)
+        if len(body) > MAX_BODY:
+            continue
+        c.execute("INSERT INTO outbox(id,hook,event,body,created,next_at,state) VALUES(?,?,?,?,?,?,'pending')",
+                  (did, r['id'], event, body.decode(), now, now))
+        n += 1
+        over = c.execute("SELECT count(*) FROM outbox WHERE hook=? AND state='pending'", (r['id'],)).fetchone()[0] - MAX_OUTBOX
+        if over > 0:   # the oldest go first when a receiver has been down for a long time
+            c.execute("DELETE FROM outbox WHERE id IN (SELECT id FROM outbox WHERE hook=? AND state='pending' ORDER BY created LIMIT ?)",
+                      (r['id'], over))
+    return n
+
+
+def _failed(event, e):
+    try:
+        sys.stderr.write('Webhook event %s not queued: %s\n' % (event, type(e).__name__))
+    except Exception:
+        pass
+    return 0
+
+
 def emit(event, data, hosts=(), now=None):
     """Queue an event for every enabled receiver that wants it. Never raises; returns how many were queued."""
     try:
         if event not in EVENTS or not DB.exists():
             return 0
         now = time.time() if now is None else now
-        hosts = [h for h in hosts if isinstance(h, str)]
-        n, cache = 0, {}
         with db(True) as c:
-            for r in c.execute('SELECT id, events, scope FROM hooks WHERE enabled=1').fetchall():
-                if event not in json.loads(r['events']) or not _covers(json.loads(r['scope']), hosts, cache):
-                    continue
-                did = secrets.token_hex(16)
-                body = envelope(did, event, now, data)
-                if len(body) > MAX_BODY:
-                    continue
-                c.execute("INSERT INTO outbox(id,hook,event,body,created,next_at,state) VALUES(?,?,?,?,?,?,'pending')",
-                          (did, r['id'], event, body.decode(), now, now))
-                n += 1
-                over = c.execute("SELECT count(*) FROM outbox WHERE hook=? AND state='pending'", (r['id'],)).fetchone()[0] - MAX_OUTBOX
-                if over > 0:   # the oldest go first when a receiver has been down for a long time
-                    c.execute("DELETE FROM outbox WHERE id IN (SELECT id FROM outbox WHERE hook=? AND state='pending' ORDER BY created LIMIT ?)",
-                              (r['id'], over))
-        return n
+            return _queue(c, event, data, [h for h in hosts if isinstance(h, str)], now)
     except Exception as e:
-        try:
-            sys.stderr.write('Webhook event %s not queued: %s\n' % (event, type(e).__name__))
-        except Exception:
-            pass
-        return 0
+        return _failed(event, e)
+
+
+def emit_once(key, event, data, hosts=(), now=None):
+    """emit(), but at most once per key (remembered for SEEN_DAYS), for sources that are read again on every run
+    (approval requests, acknowledgements). Never raises; returns how many were queued."""
+    try:
+        if event not in EVENTS or not DB.exists() or not isinstance(key, str) or not 0 < len(key) <= 300:
+            return 0
+        now = time.time() if now is None else now
+        with db(True) as c:
+            c.execute("DELETE FROM seen WHERE at < ? AND key != 'devices:seeded'", (now - SEEN_DAYS * 86400,))
+            if c.execute('SELECT 1 FROM seen WHERE key=?', (key,)).fetchone():
+                return 0
+            c.execute('INSERT INTO seen VALUES(?,?)', (key, now))
+            return _queue(c, event, data, [h for h in hosts if isinstance(h, str)], now)
+    except Exception as e:
+        return _failed(event, e)
+
+
+def device_changes(names, now=None):
+    """Compare the enrolled devices with the last call: (enrolled, removed), sorted. The first call only remembers
+    them, and an empty list is taken as "could not be read", so neither floods receivers with events."""
+    names = {n for n in names if isinstance(n, str) and HOSTNAME.fullmatch(n)}
+    if not names or not DB.exists():
+        return [], []
+    now = time.time() if now is None else now
+    with db(True) as c:
+        known = {r[0] for r in c.execute('SELECT name FROM devices')}
+        first = not known and not c.execute("SELECT 1 FROM seen WHERE key='devices:seeded'").fetchone()
+        added, removed = sorted(names - known), sorted(known - names)
+        c.executemany('INSERT INTO devices VALUES(?,?)', [(n, now) for n in added])
+        c.executemany('DELETE FROM devices WHERE name=?', [(n,) for n in removed])
+        c.execute("INSERT OR IGNORE INTO seen VALUES('devices:seeded', ?)", (now,))
+    return ([], []) if first else (added, removed)
 
 
 def backoff(attempts):
@@ -391,6 +441,15 @@ def incident_host(key):
 def incident_event(message):
     m = str(message)
     return 'incident.opened' if m.startswith('Opened') else 'incident.resolved' if m.startswith('Resolved') else 'incident.changed'
+
+
+def device_event(key, message):
+    """device.offline / device.online for a change of an agent's own incident ("agent:FS01"), else None."""
+    head, _, rest = str(key).partition(':')
+    if head != 'agent' or not HOSTNAME.fullmatch(rest):
+        return None
+    m = str(message)
+    return 'device.offline' if m.startswith('Opened') else 'device.online' if m.startswith('Resolved') else None
 
 
 def main(argv):

@@ -35,7 +35,7 @@
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "e020bd7c7ae88d26c8d23f03a34ba6d318ae8fc4dd2d5286db765421e0075f2b"
+      "fingerprint": "49c618aa4ca7d611a9b0aa118890420b92d5d3ef6977dc0079d46288953f2a23"
     },
     "identity": {
       "title": "Sign-in and users",
@@ -47,11 +47,11 @@
     },
     "command": {
       "title": "Command, Patch Center and patching actions",
-      "version": "1.4.0-Build007",
+      "version": "1.4.1-Build008",
       "paths": [
         "src/command"
       ],
-      "fingerprint": "80be63ace4cda17711fc9eb908d349d5f6d7165d5eee9c4a3a3b33b35eebcf55"
+      "fingerprint": "0680bfad995d6723e6126afaa6c05fc88dd243dbe4cb5c8e15568f904dbe70b4"
     },
     "remote": {
       "title": "Remote access and Script Library",
