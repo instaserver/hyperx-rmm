@@ -82,6 +82,7 @@ DIRS = {
     VAR / 'remote' / 'audit': ('hxremote-native', 'hxremote-native', 0o700),
     VAR / 'remote' / 'scripts': ('hxremote-native', 'hxremote-native', 0o700),
     VAR / 'remote' / 'vault': ('hxremote-native', 'hxremote-native', 0o700),  # secrets vault (encrypted values)
+    VAR / 'shared-recordings': ('hxremote-native', 'hxops-portal', 0o2750),   # recordings shared with a client's portal (copies)
     ETC / 'vault': ('hxremote-native', 'hxremote-native', 0o700),             # secrets vault key (vault.key, 0600)
     VAR / 'update-center': ('root', 'root', 0o700),
     VAR / 'update-center' / 'github': ('root', 'root', 0o700),

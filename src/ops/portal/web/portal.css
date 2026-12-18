@@ -79,3 +79,5 @@ input[type=search]{margin:0 0 12px}
 @media (prefers-color-scheme:dark){:root{--bg:#0e1620;--card:#152230;--ink:#e6edf5;--muted:#9fb0c2;--line:#263646;color-scheme:dark}
  input,select,textarea,.pt-button.secondary{background:#0f1b27;color:var(--ink);border-color:#36495c}
  .pt-welcome,.pt-conv>li{background:#1b2b3b}.pt-conv>li[data-from=client]{background:#17324e}.pt-chip{background:#223345}}
+/* HX SESSION RECORDINGS 1.0 */
+.pt-play{margin-left:auto;padding:4px 12px}.pt-rec .pt-note{margin:6px 0 0;white-space:pre-wrap}

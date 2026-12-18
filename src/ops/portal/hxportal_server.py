@@ -8,12 +8,16 @@ dashboard reads, writes only the portal database and the tickets database, and c
 Command or Remote. A portal session is not a console session: nothing else accepts its cookie.
 
 Every sign-in, invitation, ticket and reply is a record in the audit log (service "portal").
+
+HX SESSION RECORDINGS 1.0: Recordings lists the remote session recordings an administrator shared with the account's
+client (hxrecshare.py: copies in /var/lib/hyperx-rmm/shared-recordings, never the Remote recordings folder) and plays
+them with the same player as the console. Every playback is a record in the audit log.
 """
 import collections, http.server, ipaddress, json, os, pathlib, re, sys, threading, time, urllib.parse
 from http.cookies import SimpleCookie
 
 import hxsettings as HXS
-import hxaudit, hxportal
+import hxaudit, hxportal, hxrecshare
 
 VERSION = '1.0.0'
 PORT = 8452
@@ -22,6 +26,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 WEB = HERE / 'web'
 ICONS = HERE.parent / 'web'                                   # the dashboard's icons (ops/web)
 QRCODE = HERE.parent.parent / 'identity' / 'qrcode.js'        # the sign-in page's QR code drawer (identity)
+REMOTE = HERE.parent.parent / 'remote'                        # the session recording player (remote), shared with the console
+PLAYER = {'player.js': ('player.js', 'application/javascript; charset=utf-8'), 'player.css': ('player.css', 'text/css; charset=utf-8'),
+          'xterm.js': ('vendor/xterm.js', 'application/javascript; charset=utf-8'), 'xterm.css': ('vendor/xterm.css', 'text/css; charset=utf-8')}
 COOKIE = '__Host-hxportal'
 CF = ('CF-Connecting-IP', 'CF-Connecting-IPv6', 'CF-Ray', 'CF-Visitor', 'CF-Worker', 'True-Client-IP', 'CF-Access-Jwt-Assertion')
 MAX_BODY = 16384
@@ -32,6 +39,8 @@ FILES = {'': ('index.html', 'text/html; charset=utf-8'), 'index.html': ('index.h
          'manifest.webmanifest': ('manifest.webmanifest', 'application/manifest+json')}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; "
        "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+PLAYER_CSP = CSP.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")   # the terminal player sizes its rows inline
+REC = re.compile(r'recordings/([0-9a-f]{16})(/meta)?\Z')
 PRIORITIES = ('urgent', 'high', 'normal', 'low')
 
 
@@ -89,6 +98,11 @@ def cookie(token, age):
     return '%s=%s; Path=/; Max-Age=%d; Secure; HttpOnly; SameSite=Strict' % (COOKIE, token, age)
 
 
+def public(e):
+    """What a portal account sees of a shared recording: not who shared it inside the IT team or which client id."""
+    return {k: e.get(k) for k in ('id', 'kind', 'host', 'operator', 'start', 'duration', 'bytes', 'truncated', 'expires', 'note')}
+
+
 def me(a, s):
     return {'email': a['email'], 'name': a['name'], 'client': hxportal._client_names().get(a['client'], ''),
             'can_tickets': bool(a['tickets']) and s['tickets'], 'expires': a.get('session_expires'),
@@ -108,8 +122,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def send(self, status, raw, mime, extra=()):
         self.status = status
         self.send_response(status)
+        csp = dict(extra).get('Content-Security-Policy', CSP); extra = tuple(x for x in extra if x[0] != 'Content-Security-Policy')
         for k, v in (('Content-Type', mime), ('Content-Length', str(len(raw))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'),
-                     ('Referrer-Policy', 'no-referrer'), ('X-Frame-Options', 'DENY'), ('Content-Security-Policy', CSP),
+                     ('Referrer-Policy', 'no-referrer'), ('X-Frame-Options', 'DENY'), ('Content-Security-Policy', csp),
                      ('Cross-Origin-Opener-Policy', 'same-origin'), ('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')) + tuple(extra):
             self.send_header(k, v)
         self.end_headers()
@@ -143,6 +158,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not path.startswith(PREFIX):
                 raise Fail(404, 'Not found')
             sub = path[len(PREFIX):]
+            if sub.startswith('recordings/'):
+                if post: raise Fail(405, 'Use GET')
+                return self.recording(sub, now)
             if not sub.startswith('api/'):
                 if post: raise Fail(405, 'Use GET')
                 return self.asset(sub)
@@ -168,9 +186,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raw = (ICONS / name).read_bytes(); mime = 'image/png'
         elif name == 'qrcode.js':
             raw = QRCODE.read_bytes(); mime = 'application/javascript; charset=utf-8'
+        elif name == 'player.html':
+            return self.send(200, (WEB / 'player.html').read_bytes(), 'text/html; charset=utf-8', [('Content-Security-Policy', PLAYER_CSP)])
+        elif name in PLAYER:
+            f, mime = PLAYER[name]; raw = (REMOTE / f).read_bytes()
         else:
             raise Fail(404, 'Not found')
         self.send(200, raw, mime)
+
+    def recording(self, sub, now):
+        """HX SESSION RECORDINGS 1.0: a recording shared with this account's client: its details, or the file."""
+        m = REC.fullmatch(sub)
+        if not m: raise Fail(404, 'Not found')
+        a = self.account(now)
+        hosts, _ = hxportal.client_hosts(a['client'])
+        e = next((x for x in hxrecshare.for_client(a['client'], hosts, now) if x['id'] == m.group(1)), None)
+        f = hxrecshare.file(m.group(1)) if e else None
+        if not f: raise Fail(404, 'This recording is not shared with you, or the share has ended')
+        if m.group(2):
+            return self.reply(200, dict(public(e), can_delete=False))
+        self.audit = ('recording.view', a['email'], e.get('host') or '', {'id': e['id'], 'session': e.get('kind'), 'operator': e.get('operator')})
+        with f.open('rb') as src:
+            size = os.fstat(src.fileno()).st_size
+            self.status = 200
+            self.send_response(200)
+            for k, v in (('Content-Type', 'application/octet-stream'), ('Content-Length', str(size)), ('Cache-Control', 'no-store'),
+                         ('Content-Disposition', 'attachment; filename="%s.hxrec"' % e['id']), ('X-Content-Type-Options', 'nosniff'),
+                         ('Referrer-Policy', 'no-referrer'), ('Content-Security-Policy', CSP)):
+                self.send_header(k, v)
+            self.end_headers()
+            if self.command == 'HEAD': return
+            self.connection.settimeout(120)
+            left = size
+            while left > 0:
+                chunk = src.read(min(left, 256 * 1024))
+                if not chunk: break
+                self.wfile.write(chunk); left -= len(chunk)
 
     # ------------------------------------------------------------------------------------------ API
     def account(self, now):
@@ -217,6 +268,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if op == 'me' and not post: return self.reply(200, me(a, s))
         if op == 'overview' and not post: return self.reply(200, dict(hxportal.overview(a['client']), me=me(a, s)))
         if op == 'devices' and not post: return self.reply(200, hxportal.devices(a['client']))
+        if op == 'recordings' and not post:   # HX SESSION RECORDINGS 1.0
+            hosts, _ = hxportal.client_hosts(a['client'])
+            return self.reply(200, {'recordings': [public(e) for e in hxrecshare.for_client(a['client'], hosts, now)]})
         import hxpsa
         if op == 'tickets' and not post:
             t = q.get('id', [''])[0]

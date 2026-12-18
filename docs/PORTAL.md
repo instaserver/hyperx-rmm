@@ -54,6 +54,7 @@ For clients outside your network, the HyperX RMM address must also be reachable 
 | Overview | Devices online and offline, devices that need attention, open tickets and tickets waiting for them, your welcome text |
 | Devices | Each of their devices: name, site, operating system, online or offline, last seen, whether its update check works, and the subjects of open alerts. No addresses, agent details, alert details or other clients |
 | Tickets | Tickets they opened in the portal, and tickets where a technician shared a note with them. For each: subject, status, priority, device, their own description, shared notes and their replies |
+| Recordings | Remote session recordings on their devices that you shared with them (**Security → Session recordings → Share**): device, remote desktop or terminal, when, how long, the technician, your note and until when it is available. **Play** opens the same player you use, without Delete. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#session-recording) |
 | Account | Their details, and a form to change their password (it signs them out everywhere else) |
 
 They never see time entries, billing, assignees, the ticket history, internal notes or the description of a ticket
@@ -102,9 +103,10 @@ Administrators see the buttons; the server refuses changes from anyone else.
 - A wrong e-mail address, password or code gets the same answer. Five failures lock the account for 15 minutes, and
   an address with many failures waits a minute.
 - `hxportal.service` runs as a dynamic user with a read-only system; it writes only the portal database and the tickets
-  database, and reads the device files the dashboard reads.
-- Every sign-in (successful or not), invitation, account change, ticket and reply is in the audit log (service
-  `portal` for the portal, `ops` for changes on the dashboard).
+  database, and reads the device files the dashboard reads. It reads shared recordings only from the copies in
+  `/var/lib/hyperx-rmm/shared-recordings`; the recordings folder itself is out of its reach.
+- Every sign-in (successful or not), invitation, account change, ticket, reply and recording playback is in the audit
+  log (service `portal` for the portal, `ops` for changes on the dashboard).
 
 ## HyperX RMM Mobile
 
