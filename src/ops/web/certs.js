@@ -72,6 +72,8 @@ const select = (opts, value, o = {}) => h('select', o, opts.map(([v, t]) => { co
 const DNS_FIELDS = {
  cloudflare: [['token', 'API token', 'Zone > DNS > Edit for the zone', true], ['zone', 'Zone (optional)', 'example.com; found from the name when empty']],
  digitalocean: [['token', 'Personal access token', 'Write scope', true], ['zone', 'Domain (optional)', 'example.com; found from the name when empty']],
+ hetzner: [['token', 'API token', 'Hetzner Console › your project › Security › API tokens, Read & Write', true], ['zone', 'Zone (optional)', 'example.com; found from the name when empty']],
+ desec: [['token', 'Token', 'deSEC › Token management', true], ['zone', 'Domain (optional)', 'example.com; found from the name when empty']],
  route53: [['access_key', 'Access key ID', 'IAM user with route53:ChangeResourceRecordSets, GetChange, ListHostedZonesByName'], ['secret_key', 'Secret access key', '', true],
   ['hosted_zone', 'Hosted zone ID (optional)', 'Z0123456789ABCDEFGHIJ; found from the name when empty'], ['zone', 'Zone (optional)', 'example.com']],
  acmedns: [['url', 'acme-dns server URL', 'https://auth.example.com; leave the account empty to register a new one'], ['username', 'User name (optional)'],

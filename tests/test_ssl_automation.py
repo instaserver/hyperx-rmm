@@ -6,7 +6,7 @@ Cloudflare API and a TXT lookup against a local DNS answer (hxdns), SSL scans of
 permissions, the broker routes end to end (issuing with DNS-01 and HTTP-01, installing, discovering: the Linux device
 program really runs, as in test_device_tools), and the navigation.
 """
-import asyncio, base64, hashlib, json, os, pathlib, re, secrets, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time, unittest
+import asyncio, base64, hashlib, json, os, pathlib, re, secrets, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time, unittest, urllib.parse
 from unittest import mock
 import helpers
 from helpers import ROOT
@@ -394,6 +394,76 @@ class Dns(Base):
         method, url, headers = seen[-1]
         self.assertEqual((method, url), ('POST', 'https://route53.amazonaws.com/2013-04-01/hostedzone/Z123456789/rrset'))
         self.assertRegex(headers['Authorization'], r'^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE1234567/\d{8}/us-east-1/route53/aws4_request, SignedHeaders=host;x-amz-date, Signature=[0-9a-f]{64}$')
+
+    def test_hetzner_console_dns(self):
+        """HX DNS 1.1: Hetzner DNS through the Cloud API (zones and rrsets)."""
+        rrsets, seen = {}, []
+
+        def http(method, url, body=None, headers=None):
+            seen.append((method, url, headers))
+            assert headers['Authorization'] == 'Bearer hz-token-123456'
+            path = url[len(hxdns.HZ):]
+            d = json.loads(body) if body else {}
+            if method == 'GET' and path == '/zones/example.com':
+                return 200, b'{"zone": {"name": "example.com"}}'
+            if method == 'GET' and path.startswith('/zones/'):
+                if path.startswith('/zones/example.com/rrsets/'):
+                    k = path.split('/rrsets/')[1]
+                    return (200, json.dumps({'rrset': rrsets[k]}).encode()) if k in rrsets else (404, b'{}')
+                return 404, b'{}'
+            if method == 'POST' and path == '/zones/example.com/rrsets':
+                rrsets[d['name'] + '/TXT'] = {'records': d['records']}; return 201, b'{}'
+            if method == 'POST' and path.endswith('/actions/add_records'):
+                k = path.split('/rrsets/')[1][:-len('/actions/add_records')]
+                if k not in rrsets: return 404, b'{}'
+                rrsets[k]['records'] += d['records']; return 201, b'{}'
+            if method == 'POST' and path.endswith('/actions/remove_records'):
+                k = path.split('/rrsets/')[1][:-len('/actions/remove_records')]
+                gone = {r['value'] for r in d['records']}
+                rrsets[k]['records'] = [r for r in rrsets[k]['records'] if r['value'] not in gone]; return 201, b'{}'
+            if method == 'DELETE':
+                rrsets.pop(path.split('/rrsets/')[1]); return 201, b'{}'
+            return 404, b'{}'
+        cfg, secret = hxdns.check_config('hetzner', {'token': 'hz-token-123456'})
+        p = hxdns.Provider({'kind': 'hetzner', 'config': cfg, 'secret': secret}, http=http)
+        h = p.set('_acme-challenge.www.example.com', ['v1', 'v2'])
+        self.assertEqual([r['value'] for r in rrsets['_acme-challenge.www/TXT']['records']], ['"v1"', '"v2"'])
+        p.set('_acme-challenge.www.example.com', ['v3'])               # added to the existing set
+        self.assertEqual(len(rrsets['_acme-challenge.www/TXT']['records']), 3)
+        self.assertTrue(p.clear('_acme-challenge.www.example.com', h))   # others stay
+        self.assertEqual([r['value'] for r in rrsets['_acme-challenge.www/TXT']['records']], ['"v3"'])
+        self.assertIn('example.com', p.test('www.example.com'))
+        with self.assertRaisesRegex(hxcerts.Error, 'no zone'):
+            p.set('_acme-challenge.www.example.org', ['x'])
+
+    def test_desec(self):
+        world, seen = {}, []
+
+        def http(method, url, body=None, headers=None):
+            seen.append((method, url))
+            assert headers['Authorization'] == 'Token desec-token-123456'
+            path = url[len(hxdns.DESEC):]
+            if method == 'GET' and path.startswith('/domains/?owns_qname='):
+                q = urllib.parse.unquote(path.split('=', 1)[1])
+                return 200, json.dumps([{'name': 'example.com', 'minimum_ttl': 3600}] if q.endswith('.example.com') else []).encode()
+            if method == 'GET' and '/rrsets/' in path:
+                k = path.split('/rrsets/')[1]
+                return (200, json.dumps({'records': world[k]}).encode()) if world.get(k) else (404, b'{}')
+            if method == 'PUT' and path == '/domains/example.com/rrsets/':
+                for r in json.loads(body):
+                    world['%s/TXT/' % (r['subname'] or '@')] = r['records']
+                    assert r['ttl'] == 3600
+                return 200, b'[]'
+            return 404, b'{}'
+        cfg, secret = hxdns.check_config('desec', {'token': 'desec-token-123456'})
+        p = hxdns.Provider({'kind': 'desec', 'config': cfg, 'secret': secret}, http=http)
+        h = p.set('_acme-challenge.example.com', ['v1'])
+        self.assertEqual(world['_acme-challenge/TXT/'], ['"v1"'])
+        p.set('_acme-challenge.example.com', ['v2'])
+        self.assertTrue(p.clear('_acme-challenge.example.com', h))
+        self.assertEqual(world['_acme-challenge/TXT/'], ['"v2"'])
+        with self.assertRaisesRegex(hxcerts.Error, 'no domain'):
+            p.set('_acme-challenge.example.org', ['x'])
 
     def test_config_checks_and_secrets(self):
         with self.assertRaisesRegex(hxcerts.Error, 'token'):

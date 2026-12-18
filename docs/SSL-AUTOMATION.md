@@ -32,8 +32,9 @@ same channel as remote tools.
 
 ### DNS providers
 
-Cloudflare (API token), Amazon Route 53 (access key, signed requests), DigitalOcean (API token) and acme-dns
-(registered from the Setup page). **Test** checks the credentials before the first order. For other DNS hosts,
+Cloudflare (API token), Amazon Route 53 (access key, signed requests), DigitalOcean (API token), Hetzner (a
+Hetzner Console project API token with Read & Write; zones still on the old dns.hetzner.com must be moved to the
+Console first), deSEC (API token; records use the domain's minimum TTL) and acme-dns (registered from the Setup page). **Test** checks the credentials before the first order. For other DNS hosts,
 choose **By hand**: the certificate waits with the TXT records to add and continues when you press **Continue**.
 Before telling the CA to check, HyperX RMM looks the records up itself on the resolvers set in Settings.
 

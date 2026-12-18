@@ -7,6 +7,9 @@ servers that are not reachable from the internet. Providers:
   route53       Amazon Route 53: an IAM access key with route53:ChangeResourceRecordSets, route53:GetChange and
                 route53:ListHostedZonesByName (the hosted zone is found from the name, or given)
   digitalocean  personal access token with write scope (the domain is found from the name)
+  hetzner       Hetzner DNS in the Hetzner Console (Cloud API, api.hetzner.cloud): a project API token with Read &
+                Write (the zone is found from the name). Zones still on the old dns.hetzner.com are not supported
+  desec         deSEC (desec.io): an API token (the domain is found from the name with owns_qname)
   acmedns       acme-dns (github.com/joohoi/acme-dns): any DNS host. Each name gets a CNAME
                 _acme-challenge.<name> -> <subdomain>.<acme-dns domain> once; the account is registered when the
                 provider is added, or typed in
@@ -27,6 +30,8 @@ USER_AGENT = 'HyperX-RMM-DNS/1.0'
 TIMEOUT = 20
 CF = 'https://api.cloudflare.com/client/v4'
 DO = 'https://api.digitalocean.com/v2'
+HZ = 'https://api.hetzner.cloud/v1'
+DESEC = 'https://desec.io/api/v1'
 R53 = 'route53.amazonaws.com'
 
 
@@ -45,6 +50,10 @@ def check_config(kind, d):
         return {'zone': zone}, {'token': _token(d.get('token'), 'Cloudflare API token')}
     if kind == 'digitalocean':
         return {'zone': zone}, {'token': _token(d.get('token'), 'DigitalOcean access token')}
+    if kind == 'hetzner':
+        return {'zone': zone}, {'token': _token(d.get('token'), 'Hetzner Console API token')}
+    if kind == 'desec':
+        return {'zone': zone}, {'token': _token(d.get('token'), 'deSEC token')}
     if kind == 'route53':
         ak = _token(d.get('access_key'), 'AWS access key ID', 16, 128)
         need(re.fullmatch(r'[A-Z0-9]{16,128}', ak), 'An AWS access key ID uses capital letters and digits')
@@ -140,6 +149,39 @@ class Provider:
                 raise Error('DigitalOcean refused the token (%d)' % s)
         raise Error('DigitalOcean has no domain for %s' % fqdn)
 
+    # --------------------------------------------------------------- Hetzner (Console DNS, Cloud API)
+    def hz_auth(self):
+        return {'Authorization': 'Bearer ' + self.secret['token'], 'Accept': 'application/json'}
+
+    def hz_zone(self, fqdn):
+        for name in ([self.cfg['zone']] if self.cfg.get('zone') else _candidates(fqdn)):
+            s, b = self.http('GET', HZ + '/zones/' + urllib.parse.quote(name), None, self.hz_auth())
+            if s == 200:
+                return name
+            if s in (401, 403):
+                raise Error('Hetzner refused the token (%d)' % s)
+        raise Error('Hetzner has no zone for %s in this project (zones still on dns.hetzner.com must be moved to the Console first)' % fqdn)
+
+    @staticmethod
+    def rel(fqdn, zone):
+        return fqdn[:-len(zone) - 1] if fqdn.endswith('.' + zone) else '@'
+
+    def hz_rrset(self, zone, rel):
+        return HZ + '/zones/%s/rrsets/%s/TXT' % (urllib.parse.quote(zone), urllib.parse.quote(rel, safe=''))
+
+    # --------------------------------------------------------------- deSEC
+    def desec_auth(self):
+        return {'Authorization': 'Token ' + self.secret['token']}
+
+    def desec_domain(self, fqdn):
+        if self.cfg.get('zone'):
+            d = self.json_call('GET', DESEC + '/domains/%s/' % urllib.parse.quote(self.cfg['zone']), headers=self.desec_auth())
+        else:
+            found = self.json_call('GET', DESEC + '/domains/?' + urllib.parse.urlencode({'owns_qname': fqdn}), headers=self.desec_auth())
+            need(isinstance(found, list) and found, 'deSEC has no domain for %s in this account' % fqdn)
+            d = found[0]
+        return d['name'], max(int(d.get('minimum_ttl') or 3600), 60)
+
     # --------------------------------------------------------------- Route 53
     def r53(self, method, path, query='', body=b''):
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -199,6 +241,30 @@ class Provider:
             ids = [self.json_call('POST', DO + '/domains/%s/records' % urllib.parse.quote(zone), {'type': 'TXT', 'name': rel, 'data': v, 'ttl': 30},
                                   auth)['domain_record']['id'] for v in values]
             return {'zone': zone, 'ids': ids}
+        if k == 'hetzner':
+            zone = self.hz_zone(fqdn); rel = self.rel(fqdn, zone)
+            recs = [{'value': '"%s"' % v, 'comment': 'HyperX RMM ACME validation'} for v in values]
+            s, _ = self.http('POST', self.hz_rrset(zone, rel) + '/actions/add_records', json.dumps({'records': recs}).encode(),
+                             dict(self.hz_auth(), **{'Content-Type': 'application/json'}))
+            if s == 404:   # no TXT set at that name yet
+                self.json_call('POST', HZ + '/zones/%s/rrsets' % urllib.parse.quote(zone),
+                               {'name': rel, 'type': 'TXT', 'ttl': 300, 'records': recs}, self.hz_auth())
+            elif s >= 300:
+                raise Error('Hetzner answered %d' % s)
+            return {'zone': zone, 'rel': rel, 'values': values}
+        if k == 'desec':
+            domain, ttl = self.desec_domain(fqdn)
+            sub = fqdn[:-len(domain) - 1] if fqdn.endswith('.' + domain) else ''
+            url = DESEC + '/domains/%s/rrsets/%s/TXT/' % (urllib.parse.quote(domain), urllib.parse.quote(sub or '@', safe=''))
+            s, b = self.http('GET', url, None, self.desec_auth())
+            old = []
+            if s == 200:
+                try: old = json.loads(b).get('records') or []
+                except (ValueError, AttributeError): old = []
+            new = old + ['"%s"' % v for v in values if '"%s"' % v not in old]
+            self.json_call('PUT', DESEC + '/domains/%s/rrsets/' % urllib.parse.quote(domain),
+                           [{'subname': sub, 'type': 'TXT', 'ttl': ttl, 'records': new}], self.desec_auth())
+            return {'zone': domain, 'sub': sub, 'ttl': ttl, 'values': values}
         if k == 'route53':
             zone = self.r53_zone(fqdn)
             self.r53_change(zone, 'UPSERT', fqdn, values)
@@ -221,6 +287,22 @@ class Provider:
                 for rid in handle.get('ids', ()):
                     self.json_call('DELETE', DO + '/domains/%s/records/%s' % (urllib.parse.quote(handle['zone']), rid),
                                    headers={'Authorization': 'Bearer ' + self.secret['token']})
+            elif k == 'hetzner' and handle.get('values'):
+                url = self.hz_rrset(handle['zone'], handle['rel'])
+                cur = self.json_call('GET', url, headers=self.hz_auth()).get('rrset') or {}
+                mine = {'"%s"' % v for v in handle['values']}
+                rest = [r for r in cur.get('records') or [] if r.get('value') not in mine]
+                if rest:
+                    self.json_call('POST', url + '/actions/remove_records', {'records': [{'value': v} for v in sorted(mine)]}, self.hz_auth())
+                else:
+                    self.json_call('DELETE', url, headers=self.hz_auth())
+            elif k == 'desec' and handle.get('values'):
+                d = urllib.parse.quote(handle['zone'])
+                s, b = self.http('GET', DESEC + '/domains/%s/rrsets/%s/TXT/' % (d, urllib.parse.quote(handle['sub'] or '@', safe='')), None, self.desec_auth())
+                cur = json.loads(b).get('records') or [] if s == 200 else []
+                rest = [r for r in cur if r not in {'"%s"' % v for v in handle['values']}]
+                self.json_call('PUT', DESEC + '/domains/%s/rrsets/' % d,
+                               [{'subname': handle['sub'], 'type': 'TXT', 'ttl': handle['ttl'], 'records': rest}], self.desec_auth())
             elif k == 'route53' and handle.get('values'):
                 self.r53_change(handle['zone'], 'DELETE', fqdn, handle['values'])
         except Error:
@@ -243,6 +325,16 @@ class Provider:
                 return 'DigitalOcean domain %s found' % self.do_zone(probe)
             self.json_call('GET', DO + '/account', headers={'Authorization': 'Bearer ' + self.secret['token']})
             return 'DigitalOcean token is valid'
+        if k == 'hetzner':
+            if name or self.cfg.get('zone'):
+                return 'Hetzner zone %s found' % self.hz_zone(probe)
+            self.json_call('GET', HZ + '/zones?per_page=1', headers=self.hz_auth())
+            return 'Hetzner token is valid'
+        if k == 'desec':
+            if name or self.cfg.get('zone'):
+                return 'deSEC domain %s found' % self.desec_domain(probe)[0]
+            self.json_call('GET', DESEC + '/domains/', headers=self.desec_auth())
+            return 'deSEC token is valid'
         if k == 'route53':
             if name or self.cfg.get('zone') or self.cfg.get('hosted_zone'):
                 return 'Route 53 hosted zone %s found' % self.r53_zone(probe)

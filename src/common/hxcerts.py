@@ -57,7 +57,8 @@ DIRECTORIES = {
     'sslcom': ('SSL.com', 'https://acme.ssl.com/sslcom-dv-rsa', True),
     'custom': ('Other ACME server (step-ca, Smallstep, an internal ACME CA)', '', False),
 }
-DNS_KINDS = {'cloudflare': 'Cloudflare', 'route53': 'Amazon Route 53', 'digitalocean': 'DigitalOcean', 'acmedns': 'acme-dns (any DNS host, by CNAME)',
+DNS_KINDS = {'cloudflare': 'Cloudflare', 'route53': 'Amazon Route 53', 'digitalocean': 'DigitalOcean', 'hetzner': 'Hetzner (Console DNS)',
+             'desec': 'deSEC', 'acmedns': 'acme-dns (any DNS host, by CNAME)',
              'manual': 'Manual (you add the TXT record)'}
 # Where a certificate can be installed. kind -> (label, platform)
 TARGETS = {
