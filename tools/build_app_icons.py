@@ -99,6 +99,12 @@ B.ups={t:'UPS',h:'FACC15',p:'M2 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1h1a1 1 0 0 1 1
 B.siem={t:'SIEM export',h:'A78BFA',p:'M3 4h18v3H3zm0 6.5h18v3H3zM3 17h12v3H3z'};
 B.ticket={t:'Ticketing',h:'60A5FA',p:'M2 6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3a3 3 0 0 0 0 6v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a3 3 0 0 0 0-6z'};
 B.intune={t:'Intune and Entra ID',h:'38BDF8',p:'M4 4h16a1 1 0 0 1 1 1v10H3V5a1 1 0 0 1 1-1zM1 17h22v2a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z'};
+// ITSM systems for the Tickets page's getting-started wizard. Jira and Zendesk from Simple Icons 16.41.0 (CC0 1.0), in
+// their lighter brand colours for the dark theme; ServiceNow is not in Simple Icons, so a plain service-desk glyph.
+B.jira={t:'Jira',h:'2684FF',p:'M11.571 11.513H0a5.218 5.218 0 0 0 5.232 5.215h2.13v2.057A5.215 5.215 0 0 0 12.575 24V12.518a1.005 1.005 0 0 0-1.005-1.005zm5.723-5.756H5.736a5.215 5.215 0 0 0 5.215 5.214h2.129v2.058a5.218 5.218 0 0 0 5.215 5.214V6.758a1.001 1.001 0 0 0-1.001-1.001zM23.013 0H11.455a5.215 5.215 0 0 0 5.215 5.215h2.129v2.057A5.215 5.215 0 0 0 24 12.483V1.005A1.001 1.001 0 0 0 23.013 0Z'};
+B.zendesk={t:'Zendesk',h:'D1F470',p:'M12.914 2.904V16.29L24 2.905H12.914zM0 2.906C0 5.966 2.483 8.45 5.543 8.45s5.542-2.484 5.543-5.544H0zm11.086 4.807L0 21.096h11.086V7.713zm7.37 7.84c-3.063 0-5.542 2.48-5.542 5.543H24c0-3.06-2.48-5.543-5.543-5.543z'};
+B.servicenow={t:'ServiceNow',h:'62D84E',p:'M12 2a9 9 0 0 0-9 9v4a3 3 0 0 0 3 3h2v-7H5a7 7 0 0 1 14 0h-3v7h3v1a2 2 0 0 1-2 2h-4v2h4a4 4 0 0 0 4-4v-7a9 9 0 0 0-9-9z'};
+B.webhook={t:'Webhook',h:'F472B6',p:'M2 21 23 12 2 3v7l15 2-15 2z'};
 const NS='http://www.w3.org/2000/svg';
 function hxLogo(slug,title){const b=B[slug];if(!b)return null;const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox',b.v||'0 0 24 24');s.setAttribute('class','hx-logo hx-logo-'+slug+(b.v?' hx-wordmark':''));s.style.color='#'+b.h;
  if(title){s.setAttribute('role','img');const t=document.createElementNS(NS,'title');t.textContent=b.t;s.append(t);}else s.setAttribute('aria-hidden','true');
