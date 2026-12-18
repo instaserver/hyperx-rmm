@@ -470,6 +470,12 @@ def vulnerabilities_report(scope, start, end, tz, now):
         s['notes'].append('The dashboard lists the 3,000 most urgent CVEs; less urgent ones are left out.')
     lv = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3, 'none': 4}
     rows.sort(key=lambda r: (r['accepted'], not r['overdue'], lv.get(r['level'], 5), r['cve'], r['host'] or ''))
+    ranked = sorted(((h, p) for h, p in (data.get('hosts') or {}).items() if isinstance(p, dict) and isinstance(p.get('score'), (int, float)) and scope.has(h)),
+                    key=lambda t: (-t[1]['score'], t[0]))
+    s['tables'].append(_table('Devices by risk', ['#', 'Device', 'Score', 'Risk', 'Open', 'Critical', 'High', 'Exploited', 'Overdue', 'Fix available'],
+                              [[str(i + 1), h, str(p['score']), p.get('risk', ''), str(p.get('open', 0)), str(p.get('critical', 0)), str(p.get('high', 0)),
+                                str(p.get('kev', 0)), str(p.get('overdue', 0)), str(p.get('fixable', 0))] for i, (h, p) in enumerate(ranked[:50])],
+                              [0.4, 1.6, 0.7, 0.9, 0.7, 0.8, 0.7, 0.9, 0.8, 1.0], levels=3, empty='No device has open findings.'))
     s['tables'].append(_table('Open and overdue findings', ['CVE', 'Level', 'Device', 'Package', 'Installed', 'Fixed in', 'Found', 'Fix by', 'Status', 'Exploited'],
                               [[r['cve'], r['level'], r['host'], r['package'], r['installed'], r['fixed'], _date(r['first'], tz), _date(r['due'], tz), r['status'], r['kev']]
                                for r in rows if not r['accepted']], [1.4, 0.8, 1.1, 1.5, 1.4, 1.4, 0.9, 0.9, 1.0, 0.7], levels=1, empty='No open findings.'))
