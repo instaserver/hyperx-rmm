@@ -108,6 +108,34 @@ class PatchApprovals(unittest.TestCase):
             A.web(Handler({}, body), True, '/updates/command/approvals/api/decide', ADMIN, '/updates/command/', 'ops.example.com')
 
 
+    def test_decide_many(self):
+        """HX APPROVALS 1.1: one step-up, each request decided on its own, one failure never stops the others."""
+        A.register('requests', 'Four-eyes requests', lambda: [{'id': '7', 'title': 'Run script on FS01'}],
+                   lambda item, decision, session: (_ for _ in ()).throw(A.Error('Someone else must decide')))
+        items = [{'source': 'patch', 'id': '2' * 32}, {'source': 'requests', 'id': '7'}, {'source': 'patch', 'id': '9' * 32}]
+        with self.assertRaises(A.StepUp):
+            A.decide_many(items, 'approve', ADMIN)
+        for bad in ([], [{'source': 'patch'}], items[:1] * 2, [{'source': 'patch', 'id': str(i)} for i in range(51)]):
+            with self.assertRaises(A.Error):
+                A.decide_many(bad, 'approve', dict(ADMIN, stepup=time.time() + 60))
+        h = self.web(True, 'api/decide_many', {'items': items, 'decision': 'approve'}, dict(ADMIN, stepup=time.time() + 60))
+        status, body = h.out
+        self.assertEqual(status, 200)
+        self.assertFalse(body['ok'])
+        res = {r['id']: r for r in body['results']}
+        self.assertIn('Approved', res['2' * 32]['result'])
+        self.assertEqual(res['7']['error'], 'Someone else must decide')
+        self.assertIn('no longer waiting', res['9' * 32]['error'])
+        self.assertEqual((h.hx_body['count'], h.hx_body['confirmed_with']), (3, 'step-up'))
+        self.assertEqual([x['ok'] for x in h.hx_body['items']], [True, False, False])
+        h = self.web(True, 'api/decide_many', {'items': items[:1], 'decision': 'approve'})
+        self.assertEqual(h.out[1]['need'], 'stepup')
+
+    def test_command_lets_the_source_decide(self):
+        cmd = (ROOT / 'src/command/command.py').read_text()
+        self.assertIn("not in (PREFIX+'approvals/api/decide',PREFIX+'approvals/api/decide_many')", cmd)
+
+
 class FourEyes(unittest.TestCase):
     """hxapprovals requests on the Approvals page, through a stand-in store with the same interface."""
 

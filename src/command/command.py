@@ -526,7 +526,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         actor=ops_identity(self.headers)
         if not actor:self.reply(401,{'error':'Sign in to HyperX RMM'});return
         # HX RMM PUSH 1.0.0: an approval decision is checked by its source (the permission it needs) after a step-up.
-        if post and urllib.parse.urlsplit(self.path).path!=PREFIX+'approvals/api/decide': # HX RMM ROLES 1.0.0: the role's permissions, device scope and four-eyes approval decide every change
+        if post and urllib.parse.urlsplit(self.path).path not in (PREFIX+'approvals/api/decide',PREFIX+'approvals/api/decide_many'): # HX RMM ROLES 1.0.0: the role's permissions, device scope and four-eyes approval decide every change
             refusal=hxrbac.gate(actor,'command',urllib.parse.urlsplit(self.path).path,hxrbac.peek_json(self),client=self.headers.get('X-HX-Client',''))
             if refusal:self.reply(refusal.status,refusal.json());return
         p=urllib.parse.urlsplit(self.path).path

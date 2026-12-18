@@ -143,6 +143,9 @@ four-eyes request. **Approve** or **Decline** asks for the newest
 6-digit code from your authenticator app the first time; the code confirms it is you for the next five minutes, so
 further decisions take one tap. An account that signs in through Entra ID or OpenID Connect has no code here: a
 sign-in in the last ten minutes counts instead. Read-only users see the list but cannot decide.
+With more than one request waiting, tick the ones you want and use **Approve selected** or **Decline selected**
+(up to 50 at once, after the same code). Each request is still checked and decided on its own; the page says which
+ones were decided and why any were not.
 Approval requests are pushed to Administrators' devices. Each decision is
 written to the audit log (`approvals.decide`, with what was decided and that it was confirmed), and each code check
 too (`step-up`).

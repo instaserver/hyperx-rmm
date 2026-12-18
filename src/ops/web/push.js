@@ -71,8 +71,9 @@ async function stepup(code){const d=await call('POST','/auth/api/stepup',{},{cod
 function item(it,canDecide){
   const res=el('p',{class:'hx-ap-result',role:'status'}),codeRow=el('div',{class:'hx-ap-code',hidden:true});
   const say=(t,s)=>{res.textContent=t||'';res.dataset.state=s||'';};
+  const pick=canDecide?el('input',{type:'checkbox',class:'hx-ap-pick','aria-label':'Select '+it.title,'data-source':it.source,'data-id':it.id,onchange:()=>bulkSync()}):null;
   const card=el('article',{class:'hx-ap-item','data-source':it.source},
-    el('div',{class:'hx-ap-head'},el('span',{class:'hx-ap-source',text:it.source_label}),el('span',{class:'hx-ap-when',text:when(it.at)})),
+    el('div',{class:'hx-ap-head'},pick,el('span',{class:'hx-ap-source',text:it.source_label}),el('span',{class:'hx-ap-when',text:when(it.at)})),
     el('h3',{text:it.title}),el('p',{class:'hx-ap-detail',text:it.detail||''}),
     it.requested_by?el('p',{class:'hx-ap-by',text:'Requested by '+it.requested_by}):null);
   if(!canDecide){card.append(el('p',{class:'hx-ap-by',text:'Only administrators approve requests.'}));return card;}
@@ -96,16 +97,48 @@ function item(it,canDecide){
   const tap=decision=>()=>Date.now()<stepupUntil-5000?apply(decision):ask(decision);
   buttons.append(el('button',{type:'button',class:'button',text:'Approve',onclick:tap('approve')}),el('button',{type:'button',class:'button secondary hx-ap-decline',text:'Decline',onclick:tap('decline')}));
   card.append(buttons,codeRow,res);return card;}
+// HX APPROVALS 1.1: approve or decline several requests at once, after one code. Each one is still checked and
+// decided on its own by the server, and the result of each is shown.
+let bulkBar=null;
+function picked(){return [...page.querySelectorAll('.hx-ap-pick:checked')].map(b=>({source:b.dataset.source,id:b.dataset.id}));}
+function bulkSync(){if(!bulkBar)return;const n=picked().length,all=page.querySelectorAll('.hx-ap-pick').length;bulkBar.count.textContent=n?n+' selected':'None selected';
+  for(const b of bulkBar.buttons)b.disabled=!n||busy;bulkBar.all.checked=all>0&&n===all;bulkBar.all.indeterminate=n>0&&n<all;}
+function bulk(){
+  const res=el('p',{class:'hx-ap-result',role:'status'}),codeRow=el('div',{class:'hx-ap-code',hidden:true}),count=el('span',{class:'hx-ap-by'});
+  const say=(t,s)=>{res.textContent=t||'';res.dataset.state=s||'';};
+  const all=el('input',{type:'checkbox','aria-label':'Select every request',onchange:e=>{for(const b of page.querySelectorAll('.hx-ap-pick'))b.checked=e.target.checked;bulkSync();}});
+  async function apply(decision){
+    const items=picked();if(busy||!items.length)return;busy=true;bulkSync();say((decision==='approve'?'Approving ':'Declining ')+items.length+'…');
+    try{const d=await call('POST',APPROVALS+'decide_many',AP,{items,decision});const bad=d.results.filter(r=>r.error);
+      say(`${d.results.length-bad.length} of ${d.results.length} ${decision==='approve'?'approved':'declined'}.`+(bad.length?' Not decided: '+bad.map(r=>(r.title||r.id)+' ('+r.error+')').join('; '):''),bad.length?'warn':'good');for(const b of page.querySelectorAll('.hx-ap-pick'))b.checked=false;setTimeout(load,2500);}
+    catch(e){if(e.data&&e.data.need==='stepup'){stepupUntil=0;ask(decision);say('');}else say(e.message,'warn');}
+    finally{busy=false;bulkSync();}}
+  function ask(decision){
+    const input=el('input',{type:'text',inputmode:'numeric',autocomplete:'one-time-code',pattern:'[0-9 ]*',maxlength:'7',placeholder:'123456','aria-label':'Code from your authenticator app'});
+    const go=el('button',{type:'submit',class:'button',text:decision==='approve'?'Confirm and approve selected':'Confirm and decline selected'});
+    const form=el('form',{class:'hx-ap-form'},input,go);
+    form.addEventListener('submit',async e=>{e.preventDefault();go.disabled=true;say('Checking the code…');
+      try{await stepup(input.value);codeRow.hidden=true;await apply(decision);}
+      catch(x){say(x.message,'warn');input.select();}finally{go.disabled=false;}});
+    codeRow.replaceChildren(el('label',{text:'Enter the newest 6-digit code from your authenticator app. It confirms it is you for the next 5 minutes.'}),form,
+      el('button',{type:'button',class:'button secondary',text:'Cancel',onclick:()=>{codeRow.hidden=true;say('');}}));
+    codeRow.hidden=false;input.focus();}
+  const tap=decision=>()=>Date.now()<stepupUntil-5000?apply(decision):ask(decision);
+  const buttons=[el('button',{type:'button',class:'button',text:'Approve selected',onclick:tap('approve')}),el('button',{type:'button',class:'button secondary hx-ap-decline',text:'Decline selected',onclick:tap('decline')})];
+  const box=el('div',{class:'hx-ap-bulk'},el('div',{class:'hx-actions'},el('label',{class:'hx-ap-by'},all,' All'),count,...buttons),codeRow,res);
+  bulkBar={box,buttons,count,all};return box;}
 async function load(){
   if(!page)return;
   try{
     const d=await call('GET',APPROVALS+'pending',AP);badge(d.items.length);
     if(location.hash!=='#approvals')return;
-    if(page.querySelector('.hx-ap-code:not([hidden])'))return; // someone is typing a code: do not redraw under them
+    if(page.querySelector('.hx-ap-code:not([hidden])')||page.querySelector('.hx-ap-pick:checked'))return; // someone is typing a code or choosing: do not redraw under them
     stepupUntil=Math.max(stepupUntil,(d.stepup_until||0)*1000);
     const list=$('hx-ap');
-    list.replaceChildren(...d.problems.map(p=>el('p',{class:'hx-push-msg','data-state':'warn',text:p})),
+    bulkBar=null;
+    list.replaceChildren(...d.problems.map(p=>el('p',{class:'hx-push-msg','data-state':'warn',text:p})),...(d.can_decide&&d.items.length>1?[bulk()]:[]),
       ...(d.items.length?d.items.map(i=>item(i,d.can_decide)):[el('div',{class:'hx-ap-empty'},el('h3',{text:'Nothing waits for approval'}),el('p',{text:'New requests appear here, and on every device with push turned on.'}))]));
+    bulkSync();
   }catch(e){if(location.hash==='#approvals')$('hx-ap').replaceChildren(el('p',{class:'hx-push-msg','data-state':'warn',text:e.message}));}}
 function approvalsPage(){
   if(!page)return;
