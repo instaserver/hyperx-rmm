@@ -44,6 +44,9 @@ Sentinel's notices are grouped:
   notice says in which state it ended. A flapping incident does not start workflows again and again.
 - **Acknowledge.** An open incident can be acknowledged (with a note) through `POST /api/incidents`. Its further changes
   are held from notices until it resolves; the resolve is still sent. The acknowledgement covers that occurrence only.
+- **Snooze.** **Acknowledge…** on the Alerts page asks for an optional note and how long: until it resolves, or a
+  snooze of 1, 4 or 8 hours, 1 day or 3 days. When a snooze ends, the incident is unacknowledged again by itself and
+  its changes notify as usual. **End snooze** ends it early.
 
 Webhooks, the SIEM export and the audit trail still get every single change. Only the notification channels get the
 grouped notice.
@@ -59,7 +62,8 @@ grouped notice.
      "ack": {"by": "admin @ 192.0.2.10", "at": 1799999500, "note": "Backup job"}}]}]}
 ```
 
-`POST /api/incidents` with `{"action": "ack" | "unack", "key": "...", "note": "..."}` (same-origin, header
+`POST /api/incidents` with `{"action": "ack" | "unack", "key": "...", "note": "...", "hours": 4}` (`hours` is optional:
+1, 4, 8, 24 or 72 makes it a snooze; same-origin, header
 `X-HX-Incidents: 1`) acknowledges one. An incident about a device needs the role permission *Device commands* on that
 device; other incidents need *Settings*. Client-limited roles see only their clients' devices.
 

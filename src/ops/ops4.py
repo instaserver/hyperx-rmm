@@ -812,7 +812,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try:
             s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
-            r=hxcorrelate.acknowledge(data.get('action'),data.get('key'),s.get('incidents') or [],actor['user']+' @ '+self.headers.get('X-HX-Client','?'),data.get('note',''))
+            r=hxcorrelate.acknowledge(data.get('action'),data.get('key'),s.get('incidents') or [],actor['user']+' @ '+self.headers.get('X-HX-Client','?'),data.get('note',''),hours=data.get('hours'))
         except ValueError as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.store_failed('Incident store unavailable'); return
         self.lifecycle_reply(r)
