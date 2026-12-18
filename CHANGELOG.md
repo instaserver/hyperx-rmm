@@ -3,6 +3,28 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.7.0-Build009 — 2026-12-18
+
+- Certificate Management, a new sidebar section: SSL/TLS certificates from Let's Encrypt and any ACME authority
+  (DNS-01 at Cloudflare, Route 53, DigitalOcean or acme-dns, or HTTP-01), an internal CA, CSRs and imports; renewed
+  30 days before expiry and installed on Linux web and mail servers, Proxmox VE, Cockpit, IIS, the Remote Desktop
+  listener and Windows certificate stores, with rollback when the test fails; discovery of certificates on devices,
+  SSL scans, expiry alerts and webhooks; private keys sealed with the vault key and every export audited.
+- Local admin passwords (Security): a unique, rotated local administrator password per Windows and Linux device,
+  stored encrypted, shown only with its own permission and audited before it is shown.
+- Network discovery (Devices): discovery sites with schedules, unmanaged devices (no agent, not monitored) with
+  Add an agent, Monitor and Mark as known, and a network map with gateways, switches (LLDP, MAC and ARP tables over
+  SNMP) and switch ports. A new Router or firewall device type.
+- Session recordings (Security): play, keep for an audit and share with the client portal for a set number of days.
+- Reports: branded client reports (logo, colour, cover page, health score, patching, backups and tickets) sent to
+  each client's contacts.
+- Accounting export: billable time to QuickBooks Online, QuickBooks Desktop and Xero.
+- Getting started: a first-run checklist for clients, agents, alerts and backups.
+- Add agent: a Linux distribution picker with logos (RHEL, AlmaLinux, Rocky, Fedora, SUSE, Arch, Gentoo and more).
+  Agents on distributions without APT report health and inventory and run scripts; OS updates stay APT-only.
+- Agent update number 1.6.0: agents report their gateways with network scans.
+- The High availability page no longer shows under every page.
+
 ## 1.6.1-Build008 — 2026-12-18
 
 - Alerts: Acknowledge works again. It failed with "Incident store unavailable" because the automation database was

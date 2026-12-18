@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.6.1-Build008.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.7.0-Build009.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,11 +25,85 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.6.1-Build008/hyperx-rmm-1.6.1-Build008.tar.gz && tar xzf hyperx-rmm-1.6.1-Build008.tar.gz && ./hyperx-rmm-1.6.1-Build008/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.7.0-Build009/hyperx-rmm-1.7.0-Build009.tar.gz && tar xzf hyperx-rmm-1.7.0-Build009.tar.gz && ./hyperx-rmm-1.7.0-Build009/installer/install.sh
 ```
 <!-- /install-command -->
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
+
+## New in 1.7.0-Build009
+
+Eight new features, all in one cumulative update from 1.6.1-Build008: certificates that renew and install
+themselves, a unique local admin password on every device, the whole network on a map, session recordings you can
+keep and share, branded client reports, billing export, a first-run checklist and Linux agents for every major
+distribution.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**🔐 [SSL certificate management](docs/SSL-AUTOMATION.md)** · *Certificate Management*<br>
+Let's Encrypt and any ACME authority (DNS or HTTP validation, wildcards), an internal CA, CSRs and imports.
+Renewed 30 days ahead and installed on nginx, Apache, HAProxy, Postfix, Proxmox, IIS, Remote Desktop and
+certificate stores, rolled back if the test fails. Discovery and SSL scans find the certificates you did not know
+about.
+
+**🔑 [Local admin passwords](docs/LOCAL-ADMIN-PASSWORDS.md)** · *Security › Local admin passwords*<br>
+A unique, random administrator password for every Windows and Linux device, changed on a schedule and stored
+encrypted. Each one is shown only with its own permission, and every reveal is written to the audit log first.
+
+**🗺️ [Network discovery and map](docs/NETWORK-DISCOVERY.md)** · *Devices › Network discovery*<br>
+Discovery sites scan their subnets on a schedule from a local Linux agent. Every host without an agent or
+monitoring is listed as unmanaged, and the map shows gateways, switches and the switch port each device is on.
+
+**🎬 [Session recordings](docs/REMOTE-ACCESS.md#session-recording)** · *Security › Session recordings*<br>
+Play remote desktop and terminal recordings, keep one for an audit so retention never deletes it, or share it with
+the client in the portal for as many days as you choose.
+
+</td>
+<td width="50%" valign="top">
+
+**📊 [Client reports](docs/REPORTS.md#client-reports)** · *Reports*<br>
+A branded monthly PDF for each client, with your logo and colours: a health score, patching, backups and tickets,
+sent to each client's own contacts on a schedule.
+
+**🧾 [Accounting export](docs/ACCOUNTING.md)** · *Accounting export*<br>
+Billable time and contracts become invoices for QuickBooks Online, QuickBooks Desktop (IIF) or Xero, one file a
+month, with the customer mapping and the export history kept.
+
+**✅ [Getting started](docs/ONBOARDING.md)** · *Getting started*<br>
+A first-run checklist (clients, agents, alerts and backups) that ticks itself off as HyperX RMM sees each step
+done, with a reminder on the dashboard until you finish or hide it.
+
+**🐧 [Linux agents for every distribution](docs/LINUX-AGENTS.md)** · *Add agent*<br>
+Add agent has a distribution picker with logos: Debian, Ubuntu, RHEL, AlmaLinux, Rocky, Fedora, SUSE, Arch, Gentoo
+and more, each with the right install command.
+
+</td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/screenshot-certificates.png" alt="Certificate Management: managed certificates from ACME, the internal CA, a CSR and an import, with expiry, renewal and install status" width="100%">
+</p>
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-local-admin-passwords.png" alt="Local admin passwords: managed devices, the rotation policy and each device's account, state and next change"><br><sub><b>Local admin passwords.</b> One per device, rotated on schedule, every reveal audited.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-network-discovery.png" alt="Network discovery: unmanaged hosts and a network map with a gateway, a switch and the switch port of each device"><br><sub><b>Network discovery.</b> Unmanaged devices and the map, down to the switch port.</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-session-recordings.png" alt="Session recordings: remote desktop and terminal recordings with keep and share actions"><br><sub><b>Session recordings.</b> Keep for audits, share with the client portal.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-client-reports.png" alt="Reports: a monthly client report schedule and the report branding settings"><br><sub><b>Client reports.</b> Branded monthly PDFs, sent to each client.</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/screenshot-accounting-export.png" alt="Accounting export: billable time for two example clients ready to export to QuickBooks Online"><br><sub><b>Accounting export.</b> QuickBooks Online, QuickBooks Desktop and Xero.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/screenshot-onboarding.png" alt="Getting started: five of ten first-run steps done for clients, agents, alerts and backups"><br><sub><b>Getting started.</b> A checklist that ticks itself off.</sub></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img src="docs/assets/screenshot-add-agent-linux.png" alt="Add agent: the Linux distribution picker with OS logos" width="60%"><br><sub><b>Add agent.</b> Pick the distribution and get its install command.</sub></td>
+</tr>
+</table>
 
 ## New in 1.6.0-Build007
 
