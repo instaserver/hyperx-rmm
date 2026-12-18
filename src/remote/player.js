@@ -1,8 +1,10 @@
 'use strict';
 // HX REMOTE EXTRAS 1.0.0: plays a remote session recording (see session_record.py for the file format).
 // The file streams in and plays while it downloads; moving forward only moves the clock, moving back starts again.
+// HX SESSION RECORDINGS 1.0: the client portal serves this same player (body data-portal) for recordings shared with it.
 const $=id=>document.getElementById(id);
 const sid=new URLSearchParams(location.search).get('id')||'';
+const portal=document.body.dataset.portal==='1',signIn=portal?'/portal/':'/auth/';
 const MAGIC='HXREC1\n',decoder=new TextDecoder();
 const canvas=$('screen'),ctx=canvas.getContext('2d',{alpha:false});
 let meta=null,term=null,gen=0,chain=Promise.resolve(),position=0,total=0,finished=false;
@@ -44,7 +46,7 @@ async function play(from){
  clock.set(from||0);
  let res;
  try{res=await fetch('recordings/'+encodeURIComponent(sid),{credentials:'same-origin',cache:'no-store'});}catch{status('Recording unavailable');return;}
- if(res.status===401){window.top.location.href='/auth/';return;}
+ if(res.status===401){window.top.location.href=signIn;return;}
  if(!res.ok){status(await res.text());overlay('This recording cannot be played.');return;}
  const rd=byteReader(res.body);
  try{
@@ -84,18 +86,18 @@ $('delete').onclick=async()=>{
 setInterval(()=>{if(!clock.paused&&gen&&position<total)showTime();},500);
 
 (async()=>{
- if(!/^[0-9a-f]{16}$/.test(sid)){status('Invalid recording');overlay('Open recordings from Remote session audit.');return;}
+ if(!/^[0-9a-f]{16}$/.test(sid)){status('Invalid recording');overlay(portal?'Open recordings from the Recordings page of the portal.':'Open recordings from Security > Session recordings.');return;}
  try{
   const r=await fetch('recordings/'+sid+'/meta',{credentials:'same-origin',cache:'no-store'});
-  if(r.status===401){window.top.location.href='/auth/';return;}
+  if(r.status===401){window.top.location.href=signIn;return;}
   if(!r.ok)throw Error(await r.text());
   meta=await r.json();
  }catch(e){status('Recording unavailable');overlay(e.message);return;}
  const label=meta.kind==='desktop'?'Remote desktop':'Terminal';
  $('title').textContent=(meta.host||'Device')+' · '+label;document.title='HyperX RMM · '+$('title').textContent;
- $('meta').textContent=[meta.operator&&('Operator '+meta.operator),meta.start&&new Date(meta.start*1000).toLocaleString(),meta.duration!=null&&('Length '+fmt(meta.duration*1000)),Math.round((meta.bytes||0)/1048576*10)/10+' MB',meta.open&&'Still recording'].filter(Boolean).join(' · ');
+ $('meta').textContent=[meta.operator&&((portal?'Technician ':'Operator ')+meta.operator),meta.start&&new Date(meta.start*1000).toLocaleString(),meta.duration!=null&&('Length '+fmt(meta.duration*1000)),Math.round((meta.bytes||0)/1048576*10)/10+' MB',meta.open&&'Still recording'].filter(Boolean).join(' · ');
  total=(meta.duration||0)*1000;$('seek').max=String(total);
- const dl=$('download');dl.href='recordings/'+sid;dl.download=sid+'.hxrec';dl.hidden=false;$('delete').hidden=!!meta.open;
+ const dl=$('download');dl.href='recordings/'+sid;dl.download=sid+'.hxrec';dl.hidden=false;$('delete').hidden=!!meta.open||meta.can_delete===false||!!meta.kept;
  if(meta.kind==='desktop')canvas.hidden=false;
  else{$('terminal').hidden=false;term=new Terminal({fontFamily:'Consolas, monospace',fontSize:14,scrollback:5000,disableStdin:true,theme:{background:'#080e15',foreground:'#d9e8f4'}});term.open($('terminal'));}
  for(const id of ['play','restart','seek'])$(id).disabled=false;
