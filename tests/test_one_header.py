@@ -85,5 +85,24 @@ class OneHeader(unittest.TestCase):
             self.assertIn(pid, found)
 
 
+    def test_embedded_consoles_do_not_add_a_second_header(self):
+        """A page that frames a console with its own header either hides the dashboard's header text (style.css) or
+        the console hides its own header when framed (integrations, network)."""
+        src = (WEB / 'index.html').read_text()
+        css = (WEB / 'style.css').read_text()
+        m = re.search(r'\.hx-ux3 :is\(([^)]*)\)>\.pagehead :is\(\.eyebrow,h1,p\)\{display:none\}', css)
+        self.assertTrue(m)
+        hidden = {x.strip().lstrip('#') for x in m.group(1).split(',')}
+        self_hiding = ('/updates/command/integrations/', '/updates/command/network/')
+        framed = re.findall(r'<section id="([^"]+)"[^>]*>(?:(?!</section>).)*?<iframe[^>]*src="([^"]+)"', src, re.S)
+        self.assertGreater(len(framed), 10)
+        for pid, url in framed:
+            with self.subTest(page=pid):
+                if not url.startswith(self_hiding):
+                    self.assertIn(pid, hidden)
+        for f in ('integrations.js', 'network.js'):
+            self.assertIn("document.body.classList.add('embedded')", (ROOT / 'src/command' / f).read_text())
+
+
 if __name__ == '__main__':
     unittest.main()
