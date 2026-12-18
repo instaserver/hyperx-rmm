@@ -26,30 +26,30 @@ window.hxM365Render=function(){
   acts.append(chk,again,al,rm);
   row.append(head,el('p','small'+(x.level==='critical'?' bad-text':x.level==='healthy'?'':' warn-text'),mSummary(x)),mDetails(x),acts);box.append(row);}};
 
-let mwOk=false,mwEditing=null;
-const MW=wizard($('mw'),{onStep(n){if(n===3)$('mw-secret-note').hidden=!mwEditing;if(n===4){mwOk=false;$('mw-save').disabled=true;$('mw-result').replaceChildren();}}});
-function mwBody(){return {name:$('mw-name').value.trim().toUpperCase(),client:$('mw-client').value||null,tenant_id:$('mw-tenant').value.trim(),client_id:$('mw-app').value.trim(),client_secret:$('mw-secret').value.trim(),alerts:$('mw-alerts').checked};}
-$('mw-ids-next').addEventListener('click',e=>{const b=mwBody();let bad='';
+let m365wOk=false,m365wEditing=null;
+const M365W=wizard($('m365w'),{onStep(n){if(n===3)$('m365w-secret-note').hidden=!m365wEditing;if(n===4){m365wOk=false;$('m365w-save').disabled=true;$('m365w-result').replaceChildren();}}});
+function m365wBody(){return {name:$('m365w-name').value.trim().toUpperCase(),client:$('m365w-client').value||null,tenant_id:$('m365w-tenant').value.trim(),client_id:$('m365w-app').value.trim(),client_secret:$('m365w-secret').value.trim(),alerts:$('m365w-alerts').checked};}
+$('m365w-ids-next').addEventListener('click',e=>{const b=m365wBody();let bad='';
  if(!/^[A-Z0-9][A-Z0-9-]{0,62}$/.test(b.name))bad='Give the tenant a short name: letters, digits and dashes, for example CONTOSO.';
- else if(!mwEditing&&(S.m365?.tenants||[]).some(x=>x.name===b.name))bad=b.name+' already exists. Use "Change" on its row, or choose another name.';
+ else if(!m365wEditing&&(S.m365?.tenants||[]).some(x=>x.name===b.name))bad=b.name+' already exists. Use "Change" on its row, or choose another name.';
  else if(!GUIDRE.test(b.tenant_id)&&!DOMRE.test(b.tenant_id))bad='Enter the Directory (tenant) ID, a GUID, or the tenant domain such as example.onmicrosoft.com.';
  else if(!GUIDRE.test(b.client_id))bad='Enter the Application (client) ID: a GUID from the app registration\'s Overview.';
- else if(!b.client_secret&&!(mwEditing&&mwEditing.tenant_id===b.tenant_id.toLowerCase()&&mwEditing.client_id===b.client_id.toLowerCase()))bad='Paste the client secret\'s Value.';
+ else if(!b.client_secret&&!(m365wEditing&&m365wEditing.tenant_id===b.tenant_id.toLowerCase()&&m365wEditing.client_id===b.client_id.toLowerCase()))bad='Paste the client secret\'s Value.';
  if(bad){e.stopImmediatePropagation();msg(bad,true);return;}msg('');},true);
-$('mw-show').addEventListener('click',()=>{const i=$('mw-secret');i.type=i.type==='password'?'text':'password';$('mw-show').textContent=i.type==='password'?'Show':'Hide';});
-$('mw-test').addEventListener('click',()=>guard($('mw-test'),async()=>{$('mw-result').replaceChildren();$('mw-save').disabled=true;mwOk=false;
- try{const d=await api('m365/test',mwBody()),i=d.info,lv=ML[i.level]||ML.unknown,r=el('div','result ok');
+$('m365w-show').addEventListener('click',()=>{const i=$('m365w-secret');i.type=i.type==='password'?'text':'password';$('m365w-show').textContent=i.type==='password'?'Show':'Hide';});
+$('m365w-test').addEventListener('click',()=>guard($('m365w-test'),async()=>{$('m365w-result').replaceChildren();$('m365w-save').disabled=true;m365wOk=false;
+ try{const d=await api('m365/test',m365wBody()),i=d.info,lv=ML[i.level]||ML.unknown,r=el('div','result ok');
   r.append(el('h3','',`Connected to ${i.tenant||'the tenant'}`+(i.domain?' · '+i.domain:'')));
   const p=el('p','small');p.append(tag(lv[0],lv[1]),' '+((i.problems||[]).map(q=>q.text).slice(0,3).join(' · ')||'No problems found.'));r.append(p);
   if((i.facts||[]).length)r.append(table(['',''],i.facts.map(f=>[f[0],f[1]])));
-  $('mw-result').append(r);mwOk=true;$('mw-save').disabled=false;}
- catch(e){const r=el('div','result bad');r.append(el('h3','','Not connected'),el('p','',e.message));$('mw-result').append(r);}}));
-$('mw-save').addEventListener('click',()=>guard($('mw-save'),async()=>{if(!mwOk)return;const b=mwBody();await api('m365/save',b);$('mw').hidden=true;$('mw-secret').value='';msg(`${b.name} added. HyperX RMM reads it every hour.`);await load();}));
-function openM365(x){if(!S)return;mwEditing=x||null;
- const sel=$('mw-client');sel.replaceChildren(el('option','','None'));sel.firstChild.value='';
+  $('m365w-result').append(r);m365wOk=true;$('m365w-save').disabled=false;}
+ catch(e){const r=el('div','result bad');r.append(el('h3','','Not connected'),el('p','',e.message));$('m365w-result').append(r);}}));
+$('m365w-save').addEventListener('click',()=>guard($('m365w-save'),async()=>{if(!m365wOk)return;const b=m365wBody();await api('m365/save',b);$('m365w').hidden=true;$('m365w-secret').value='';msg(`${b.name} added. HyperX RMM reads it every hour.`);await load();}));
+function openM365(x){if(!S)return;m365wEditing=x||null;
+ const sel=$('m365w-client');sel.replaceChildren(el('option','','None'));sel.firstChild.value='';
  for(const [id,name] of (S.m365?.clients||[])){const o=el('option','',name);o.value=id;sel.append(o);}
- $('mw-title').textContent=x?`Change ${x.name}`:'Add a Microsoft 365 tenant';
- $('mw-name').value=x?.name||'';$('mw-name').readOnly=!!x;$('mw-client').value=x?.client||'';$('mw-tenant').value=x?.tenant_id||'';$('mw-app').value=x?.client_id||'';$('mw-secret').value='';
- $('mw-alerts').checked=x?x.alerts:true;$('mw-result').replaceChildren();MW.open();}
+ $('m365w-title').textContent=x?`Change ${x.name}`:'Add a Microsoft 365 tenant';
+ $('m365w-name').value=x?.name||'';$('m365w-name').readOnly=!!x;$('m365w-client').value=x?.client||'';$('m365w-tenant').value=x?.tenant_id||'';$('m365w-app').value=x?.client_id||'';$('m365w-secret').value='';
+ $('m365w-alerts').checked=x?x.alerts:true;$('m365w-result').replaceChildren();M365W.open();}
 $('m365-open').addEventListener('click',()=>openM365(null));
 if(S)window.hxM365Render();
