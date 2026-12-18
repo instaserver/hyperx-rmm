@@ -3,6 +3,22 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.8.0-Build010 — 2026-12-18
+
+- Patch Center: operating system updates beyond APT. Linux agents scan, approve and install OS updates on RHEL,
+  CentOS Stream, AlmaLinux, Rocky Linux and Fedora (DNF, dnf 4 and dnf5), openSUSE and SLES (Zypper) and Arch Linux
+  and Manjaro (pacman), with the same approvals, rings and signed install tickets as APT. Installs name exact
+  versions, are simulated first and are refused when they would remove a package. On Arch, a scan's pending updates
+  are one "System upgrade" row, because Arch does not support partial upgrades. Security updates are classified from
+  DNF advisories, Zypper security patches and arch-audit; restarts are detected on every package manager.
+- Security review of 1.7.0-Build009: a Linux certificate install place can no longer write over system, sign-in or
+  agent files, and replaces an existing file only when it already holds a certificate, key or PFX; the reload
+  service must be a service (never reboot or poweroff); HTTP-01 answers never follow a link in the web root. On
+  Windows, old and new private key files are locked to Administrators and SYSTEM before the key is written, and the
+  agent's folder, Program Files and start-up folders are refused.
+- Reports: saving a schedule, contacts or branding showed "The change was not saved" although it was saved.
+- Agent update number 1.7.0: DNF, Zypper and pacman OS updates.
+
 ## 1.7.0-Build009 — 2026-12-18
 
 - Certificate Management, a new sidebar section: SSL/TLS certificates from Let's Encrypt and any ACME authority

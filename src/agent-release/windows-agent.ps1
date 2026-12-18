@@ -373,7 +373,7 @@ function Get-HxComponentStatus {
         }catch{@{task=$name;observed=$false;error=$_.Exception.GetType().Name}}
     })
     $retry=$null;try{$retry=Get-Content -LiteralPath (Join-Path $base 'update-retry.json') -Raw|ConvertFrom-Json}catch{}
-    return @{agent_version="1.6.0";remote_shell=(Get-HxShellCapability);remote_desktop=(Get-HxDesktopCapability);updates_disabled=(Test-Path (Join-Path $base 'updates.disabled'));components=$rows;retry=$retry}
+    return @{agent_version="1.7.0";remote_shell=(Get-HxShellCapability);remote_desktop=(Get-HxDesktopCapability);updates_disabled=(Test-Path (Join-Path $base 'updates.disabled'));components=$rows;retry=$retry}
 }
 function Request-HxComponent([string]$name){
     if($name -eq 'HyperX Agent Update' -and (Test-Path (Join-Path $base 'updates.disabled'))){throw 'Updates disabled'}
@@ -484,7 +484,7 @@ function Invoke-HxAppUpgrade($x){
 }
 function Get-HxPatchInventory {
     $path=Join-Path $base 'patch-inventory.json'
-    $out=@{available=$false;agent_version='1.6.0';reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'))}
+    $out=@{available=$false;agent_version='1.7.0';reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'))}
     if(-not(Test-Path -LiteralPath $path)){$out.reason='No detailed scan yet';return $out}
     $inv=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
     $out.available=$true;$out.ok=[bool]$inv.ok;$out.scanned=[long]$inv.scanned;$out.total=[int]$inv.total;$out.truncated=[bool]$inv.truncated;$out.error=[string]$inv.error;$out.updates=@($inv.updates|Select-Object -First $script:HxPatchMaxRows)
@@ -493,7 +493,7 @@ function Get-HxPatchInventory {
     return $out
 }
 function Get-HxPatchStatus {
-    $s=@{agent_version='1.6.0';running=(Test-HxPatchRunning);reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'));last=$null}
+    $s=@{agent_version='1.7.0';running=(Test-HxPatchRunning);reboot_pending=(Test-HxRebootPending);boot_epoch=(Get-HxBootEpoch);disabled=(Test-Path (Join-Path $base 'patches.disabled'));last=$null}
     $p=Join-Path $base 'patch-install.json'
     if(Test-Path -LiteralPath $p){try{$s.last=Get-Content -LiteralPath $p -Raw|ConvertFrom-Json}catch{$s.last_error='Unreadable install status'}}
     if($s.last -and [string]$s.last.state -in @('starting','running') -and -not $s.running -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$s.last.started) -gt 120){$s.last.state='interrupted'}
@@ -507,7 +507,7 @@ function Start-HxPatchInstall([string]$action,[string]$jobId){
     if(Test-HxPatchRunning){throw 'Another patch installation is running'}
     $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     Write-HxCommandJson (Join-Path $base 'patch-plan.json') @{deployment=$dep;job=$jobId;reboot=$reboot;updates=$ids;issued=$now}
-    Write-HxCommandJson (Join-Path $base 'patch-install.json') @{deployment=$dep;state='starting';phase='starting';started=$now;reboot_policy=$reboot;requested=$ids.Count;results=@();agent_version='1.6.0'}
+    Write-HxCommandJson (Join-Path $base 'patch-install.json') @{deployment=$dep;state='starting';phase='starting';started=$now;reboot_policy=$reboot;requested=$ids.Count;results=@();agent_version='1.7.0'}
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode patchinstall'
     $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
@@ -532,7 +532,7 @@ function Invoke-HxPatchInstall {
         $want=@{};foreach($i in @($plan.updates)){if([string]$i -cmatch '^[0-9a-f]{32}$'){$want[[string]$i]=$true}}
         if($want.Count -lt 1 -or $want.Count -gt 40){throw 'Invalid patch plan'}
         $rows=@{}
-        $st=@{deployment=$dep;state='running';phase='searching';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();ended=$null;reboot_policy=[string]$plan.reboot;requested=$want.Count;results=@();reboot_required=$false;reboot='none';error=$null;agent_version='1.6.0'}
+        $st=@{deployment=$dep;state='running';phase='searching';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();ended=$null;reboot_policy=[string]$plan.reboot;requested=$want.Count;results=@();reboot_required=$false;reboot='none';error=$null;agent_version='1.7.0'}
         $path=Join-Path $base 'patch-install.json'
         # Approved winget upgrades (IDs from app-inventory.json) are installed by WinGet; the rest by Windows Update.
         $apps=[ordered]@{};foreach($a in @(Get-HxAppSaved)){$k=[string]$a.i;if($want.ContainsKey($k) -and -not $apps.Contains($k)){$apps[$k]=$a;$want.Remove($k)}}
@@ -630,7 +630,7 @@ function Start-HxSoftware([string]$action){
     if(Test-Path -LiteralPath $path){return @{started=$true;deployment=$w.dep;note='already started'}}
     if((Test-HxPatchRunning) -or (Test-HxSoftwareRunning)){return (& $refuse 'Another installation is running on this device; deploy again later')}
     Get-ChildItem -LiteralPath $base -Filter 'software-*.json' -File -ErrorAction SilentlyContinue|Where-Object{$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-14)}|Remove-Item -Force -ErrorAction SilentlyContinue
-    Write-HxCommandJson $path @{deployment=$w.dep;operation=$w.op;source=$w.src;package=$w.pkg;version=$w.ver;action=$action;state='running';message='Starting';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();agent_version='1.6.0'}
+    Write-HxCommandJson $path @{deployment=$w.dep;operation=$w.op;source=$w.src;package=$w.pkg;version=$w.ver;action=$action;state='running';message='Starting';started=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();agent_version='1.7.0'}
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode software -Run '+$w.dep
     $p=Start-Process -FilePath $exe -ArgumentList $argsText -WindowStyle Hidden -PassThru
@@ -836,7 +836,7 @@ function Invoke-HxReleaseHint($response,[string]$expected){
     if($response.release_watch -ne $true -or (Get-FileHash -LiteralPath (Join-Path $base 'agent.ps1')).Hash -cne $expected -or (Test-Path (Join-Path $base 'updates.disabled'))){return}
     $target=$response.update_available
     $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();$tick=[Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency
-    if($target -is [string] -and $target -cmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -and [version]$target -gt [version]'1.6.0' -and $tick -ge $script:HxUpdateAfter){
+    if($target -is [string] -and $target -cmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -and [version]$target -gt [version]'1.7.0' -and $tick -ge $script:HxUpdateAfter){
         $script:HxUpdateAfter=$tick+20
         try{$result=Request-HxComponent 'HyperX Agent Update';$result.target=$target;$result.attempt_epoch=$now;Write-HxCommandJson (Join-Path $base 'update-retry.json') $result}catch{Write-HxCommandJson (Join-Path $base 'update-retry.json') @{target=$target;attempt_epoch=$now;request='failed';error=$_.Exception.GetType().Name};throw}
         Write-Host ('Stable release notification: '+$target)
@@ -851,7 +851,7 @@ function Invoke-HxCommandCycle([string]$expected) {
         $pending=Join-Path $base 'command-result.json';$seen=Join-Path $base 'command-seen';[IO.Directory]::CreateDirectory($seen)|Out-Null
         if(Test-Path $pending){$prior=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json;$body=@{};foreach($p in $prior.PSObject.Properties){$body[$p.Name]=$p.Value};$reply=Invoke-HxCommandTransport $body;if($reply.ok -ne $true){throw 'Prior result not acknowledged'};Remove-Item -LiteralPath $pending -Force}
         Get-ChildItem -LiteralPath $seen -File | Where-Object {$_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-1)} | Remove-Item -Force
-        $request=@{mode='command_wait';agent_version='1.6.0';software_capable=$true;shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
+        $request=@{mode='command_wait';agent_version='1.7.0';software_capable=$true;shell_capable=((Get-HxShellCapability) -ceq 'conpty');desktop_capable=((Get-HxDesktopCapability) -ceq 'gdi');watch_updates=(([Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency) -ge $script:HxUpdateAfter -and -not(Test-Path (Join-Path $base 'updates.disabled')))}
         $delivery=Invoke-HxCommandTransport $request;Invoke-HxTlsHint $delivery;try{Invoke-HxServersHint $delivery}catch{Write-Warning ('Server list not updated: '+$_.Exception.GetType().Name)};if($null -eq $delivery.job){Invoke-HxReleaseHint $delivery $expected;return}
         $jid=[string]$delivery.id;if($jid -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid delivery ID'}
         $stage='verify';$accepted=$false;$updateLock=$null;$out=@{mode='command_result';id=$jid;state='completed';data=@{}}
@@ -920,7 +920,7 @@ function Invoke-HxCommandCycle([string]$expected) {
                 }
             }
         }catch{
-            $out.state='failed';$out.data=@{stage=$stage;error=$_.Exception.GetType().Name;execution_started=$accepted;agent_version="1.6.0";hresult=[int]$_.Exception.HResult}
+            $out.state='failed';$out.data=@{stage=$stage;error=$_.Exception.GetType().Name;execution_started=$accepted;agent_version="1.7.0";hresult=[int]$_.Exception.HResult}
             if($stage -eq 'verify'){
                 $out.data.verify_check=$script:HxVerifyStep
                 if($null -ne $script:HxVerifyClock){$out.data.clock=$script:HxVerifyClock}
@@ -1153,7 +1153,7 @@ function Invoke-HxAgentShell([string]$token){
     if((Get-HxShellCapability) -cne 'conpty'){throw 'ConPTY unavailable'}
     if(-not ('HyperX.AgentShell' -as [type])){Add-Type -TypeDefinition $script:HxShellSource -Language CSharp -ErrorAction Stop}
     $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-i',$key)+(Get-HxSshTarget (Get-HxEndpoints).list[0])
-    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.6.0'}|ConvertTo-Json -Compress
+    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.7.0'}|ConvertTo-Json -Compress
     $shell="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxShellLog ('attach token='+$token.Substring(0,8))
     $summary=[HyperX.AgentShell]::Run($ssh,$sshArgs,$header,$shell,'-NoLogo',"$env:SystemDrive\",7500)
@@ -2538,7 +2538,7 @@ function Invoke-HxAgentDesktop([string]$token){
     if((Get-HxDesktopCapability) -cne 'gdi'){throw 'Remote desktop unsupported'}
     Import-HxDesktop
     $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-o','Compression=no','-i',$key)+(Get-HxSshTarget (Get-HxEndpoints).list[0])
-    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.6.0'}|ConvertTo-Json -Compress
+    $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.7.0'}|ConvertTo-Json -Compress
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxDesktopLog ('attach token='+$token.Substring(0,8))
     $summary=[HyperX.AgentDesktop]::Run($ssh,$sshArgs,$header,$exe,(Join-Path $base 'agent.ps1'),7500,(Get-HxDesktopLog))
@@ -2779,7 +2779,7 @@ if ($Mode -eq 'heartbeat') {
         Send-Report $boot @{host=$hostName;kind='windows';public_key=$pub}
         Remove-Item $boot -Force
     }
-    $r=@{mode='heartbeat';version='1.6.0';cpu=$null;memory=$null;uptime=$null;disks=@{};services=@{};checks=@{};network=@{}}
+    $r=@{mode='heartbeat';version='1.7.0';cpu=$null;memory=$null;uptime=$null;disks=@{};services=@{};checks=@{};network=@{}}
     try { $loads=@(Get-CimInstance Win32_Processor | Where-Object {$null -ne $_.LoadPercentage});if($loads.Count){$r.cpu=[double](($loads | Measure-Object LoadPercentage -Average).Average)} } catch {}
     try { $os=Get-CimInstance Win32_OperatingSystem; if($os.TotalVisibleMemorySize -gt 0){$r.memory=100*(1-$os.FreePhysicalMemory/$os.TotalVisibleMemorySize)}; $r.uptime=[math]::Max(0,((Get-Date)-$os.LastBootUpTime).TotalSeconds) } catch {}
     if($os){try { $r.os=@{caption=([string]$os.Caption).Trim();version=[string]$os.Version;build=[string]$os.BuildNumber};$dv=[string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).DisplayVersion;if($dv){$r.os.display_version=$dv} } catch {}}  # HX OS REPORT: operating system for All Devices
