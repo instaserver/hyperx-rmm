@@ -19,7 +19,7 @@ html.hx-readonly.hx-top:not([data-hx-app="ops"]):not([data-hx-app="remote-sessio
 html.hx-readonly[data-hx-app="ops"] #hx-auth-user::after { content: " · Read-only"; opacity: .8; }
 html.hx-readonly[data-hx-app="ops"] :is(
   a[href^="#enroll"], #enroll .hx-wizard,          /* adding agents */
-  #hx-start, #hx-start-show,                       /* first-run guide: setup steps for administrators */
+  #hx-start,                                       /* first-run guide: the dashboard's setup reminder */
   #cert-watch,                                     /* Compliance: extra certificate endpoints */
   #hx-net-save,                                    /* Settings: Networks (shown read-only) */
   .pr-history .hx-actions,                         /* Settings: Metric history (shown read-only) */

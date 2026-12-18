@@ -504,6 +504,8 @@ def classify(service, path, body=None, query=None):
             return 'helpdesk', [h] if h else []
         if path.startswith('/api/policies'):   # policies and maintenance windows change alerting for many devices: Settings
             return 'settings', []
+        if path.startswith('/api/onboarding'):   # HX ONBOARDING 1.0: the getting-started checklist is server-wide setup: Settings
+            return 'settings', []
         return 'settings', []
     if service == 'identity':
         return 'admin', []

@@ -297,6 +297,7 @@ for web remote desktop with an RDP session open.
 | 📋 **Policies & maintenance windows** | One policy per client, site or device group bundles alert thresholds, the patch ring and alert routing, inherited from all devices down to the group; maintenance windows (one-off, weekly or "mute now") silence alerts during planned work ([details](docs/POLICIES.md)) |
 | 💾 **Endpoint file backup** | Folders and files of Windows and Linux devices on a schedule, encrypted on the device, to S3-compatible storage or a Proxmox Backup Server; keys in the secrets vault, retention, restore from the device page into a new folder or over the original ([details](docs/FILE-BACKUP.md)) |
 | 💽 **Full-machine image backup** | Every partition of Windows (NTFS from a shadow copy, used clusters only) and Linux devices (LVM snapshots when there is room), encrypted on the device, to S3-compatible storage on a schedule; bare-metal restore onto the same or a new disk, or into a virtual machine disk file, with a recovery kit that also works without the server ([details](docs/IMAGE-BACKUP.md)) |
+| 🚀 **Getting started checklist** | A first-run guide under Workspace › Getting started walks a new install through clients, agents, alert channels and thresholds, server and device backups, a second administrator and a trusted certificate; steps tick themselves as they are set up ([details](docs/ONBOARDING.md)) |
 | 🏢 **Clients & sites** | Multi-tenancy for one server and many customers: clients and sites, roles that see only their own clients' devices on every page, a client switcher, and per-client API tokens, webhooks, reports and SIEM routing ([details](docs/CLIENTS.md)) |
 | 📚 **IT documentation** | A shared knowledge base, documents per client, checklists that save every tick, and a password vault per client: encrypted passwords shown only on request, every reveal audited first, rotation reminders ([details](docs/IT-DOCS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
@@ -642,6 +643,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 ## Docs
 
 - [Install](docs/INSTALL.md)
+- [Getting started: the first-run checklist](docs/ONBOARDING.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Device groups, tags and custom fields](docs/GROUPS.md)
 - [REST API and webhooks](docs/API.md)
