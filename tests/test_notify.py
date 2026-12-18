@@ -95,6 +95,22 @@ class Senders(unittest.TestCase):
         self.assertEqual(N.test('gotify', cfg={'gotify': {'url': 'https://gotify.example.com'}})[0], False)
 
 
+    def test_routing_test_follows_each_channels_routing(self):
+        cfg = {'teams': dict(CHANNELS['teams'], min_severity='warning'), 'ntfy': dict(CHANNELS['ntfy'], min_severity='critical')}
+        o = Opener(); out = N.test_routing(cfg=cfg, opener=o, actor='admin', now=at(12), state=self.state)
+        self.assertEqual(set(out), {'info', 'warning', 'critical'})
+        self.assertIn('Teams skipped', out['info']); self.assertIn('ntfy skipped', out['info'])
+        self.assertIn('Teams accepted', out['warning']); self.assertIn('ntfy skipped', out['warning'])
+        self.assertEqual(out['critical'], 'Teams accepted; ntfy accepted')
+        self.assertEqual(len(o.seen), 3)
+        self.assertIn('admin', o.seen[-1].json['message'])
+
+    def test_routing_test_wired(self):
+        uc = (helpers.ROOT / 'src/update-center/update_center.py').read_text()
+        self.assertIn("if path.endswith('/test') and d.get('routing') is True:", uc)
+        self.assertIn("{routing:true}", (helpers.ROOT / 'src/ops/web/notify.js').read_text())
+
+
 class Routing(unittest.TestCase):
     def setUp(self):
         self.state = tempfile.mkdtemp()

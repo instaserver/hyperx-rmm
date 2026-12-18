@@ -562,6 +562,15 @@ def test(name, cfg=None, opener=None, actor=''):
     return deliver(name, c, m, opener)
 
 
+def test_routing(cfg=None, opener=None, actor='', now=None, state=None):
+    """HX NOTIFY 1.1: one test notice at each severity through the normal routing (minimum severity, quiet hours,
+    digest), so an administrator sees where info, warning and critical notices really go. Returns {severity: outcome}."""
+    by = f' by {actor}' if actor else ''
+    return {sev: send(f'HyperX RMM routing test ({sev})', f'This is a {sev} test notice from HyperX RMM{by}. It followed the '
+                      f'same routing as a real {sev} notice.', cfg=cfg, opener=opener, severity=sev, now=now, state=state)
+            for sev in ('info', 'warning', 'critical')}
+
+
 MAIL_LIMIT = 20 * 1024 * 1024   # attachments of one report e-mail, before encoding
 
 

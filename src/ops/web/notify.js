@@ -24,7 +24,7 @@ const CH={
   webpush:{title:'Browser push',help:'Notices on the phones and computers where someone turned on push (Push on this device, above). Each person turns it on in their own browser; nothing to fill in here. On iPhone and iPad it works in the app added to the Home Screen.',fields:[]},
 };
 const SEV=[['info','Everything (info and above)'],['warning','Warnings and critical'],['critical','Critical only']];
-let state=null,dirty=false,busy=false,root=null,msg=null,saveBtn=null;
+let state=null,dirty=false,busy=false,root=null,msg=null,saveBtn=null,routeBtn=null;const routeOut=document.createElement('div');routeOut.className='hx-nf-result';routeOut.setAttribute('role','status');
 function el(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(v===null||v===undefined||v===false)continue;if(k==='text')e.textContent=v;else if(k==='class')e.className=v;else if(k in e&&typeof v!=='string')e[k]=v;else e.setAttribute(k,v===true?'':v);}for(const k of kids.flat())if(k!==null&&k!==undefined)e.append(k);return e;}
 function show(text,s){msg.textContent=text;msg.dataset.state=s||'';}
 function field(name,f,c){
@@ -66,8 +66,10 @@ function render(){
       el('div',{class:'hx-nf-field'},el('label',{for:'hx-nf-digest',text:'Daily digest time'}),el('input',{id:'hx-nf-digest',type:'time',value:state.digest_time||'08:00'})),
       el('div',{class:'hx-nf-field'},el('label',{for:'hx-nf-tz',text:'Time zone for quiet hours and the digest'}),el('input',{id:'hx-nf-tz',type:'text',list:'hx-nf-zones',spellcheck:'false',autocomplete:'off',placeholder:'The server’s time zone',value:state.timezone||''}),list)),
     ...order.filter(n=>CH[n]).map(n=>card(n,state.channels[n]||{})),
-    el('div',{class:'hx-actions'},saveBtn=el('button',{type:'button',class:'button',text:'Save notification settings'})),
-    msg);
+    el('div',{class:'hx-actions'},saveBtn=el('button',{type:'button',class:'button',text:'Save notification settings'}),
+      routeBtn=el('button',{type:'button',class:'button secondary',text:'Send a test of each severity',title:'One info, one warning and one critical test notice, through each channel’s routing'})),
+    routeOut,msg);
+  routeBtn.addEventListener('click',()=>routing().catch(()=>{}));
   saveBtn.addEventListener('click',()=>save().catch(()=>{}));dirty=false;}
 function touch(){dirty=true;}
 function collect(){
@@ -98,6 +100,16 @@ async function test(name,b){
     o.textContent=d.ok?'Sent. Check that it arrived.':'Not sent: '+d.error;o.dataset.state=d.ok?'good':'warn';
   }catch(e){const o=root.querySelector(`[data-channel="${name}"] .hx-nf-result`);if(o){o.textContent=e.message;o.dataset.state='warn';}}
   finally{const bb=root.querySelector(`[data-channel="${name}"] .hx-actions button`);if(bb)bb.disabled=false;}}
+// HX NOTIFY 1.1: where an info, a warning and a critical notice really go (minimum severity, quiet hours, digest).
+async function routing(){
+  if(busy)return;routeBtn.disabled=true;
+  try{
+    if(dirty){routeOut.textContent='Saving first…';await save();}
+    routeOut.replaceChildren(el('p',{text:'Sending three test notices…'}));
+    const d=await call('POST',API+'/test',{routing:true});
+    routeOut.replaceChildren(el('ul',{},['info','warning','critical'].map(s=>el('li',{},el('b',{text:s[0].toUpperCase()+s.slice(1)+': '}),d.results[s]||'—'))));
+  }catch(e){routeOut.replaceChildren(el('p',{text:e.message}));}
+  finally{if(routeBtn)routeBtn.disabled=false;}}
 async function load(){
   if(dirty||busy)return;
   try{state=await call('GET',API);render();}

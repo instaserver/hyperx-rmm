@@ -13,6 +13,10 @@ Every channel has a **Send test** button. It saves the page first if you changed
 on that channel at once, whatever its routing, and shows the result: "Sent", or why it failed (for example "The
 service answered HTTP 401" or "Certificate not trusted"). A channel can be tested before it is switched on.
 
+**Send a test of each severity**, under the channels, sends one info, one warning and one critical test notice through
+the normal routing and lists what each channel did with each one: sent, skipped (below its minimum), held for quiet
+hours or added to the digest. Use it after changing the routing to see where a real notice would go.
+
 ## Channels
 
 | Channel | What you need | Notes |
