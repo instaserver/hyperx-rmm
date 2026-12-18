@@ -1,0 +1,33 @@
+/* HX ACCOUNTING 1.0: Accounting export (#accounting) */
+.ac-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+.ac-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.ac-tab{padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;cursor:pointer;font:inherit}
+.ac-tab[aria-selected=true]{background:rgba(46,144,250,.16);border-color:#2e90fa;color:#fff}
+.ac-pick{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.ac-pick label{display:flex;align-items:center;gap:6px}
+.ac-panel{margin-bottom:18px;padding:18px 20px;min-width:0}
+.ac-panel h2{margin:0 0 4px}
+.ac-panel h3{margin:18px 0 6px;font-size:1rem}
+.ac-table{width:100%;border-collapse:collapse;margin-top:10px}
+.ac-table th{white-space:nowrap}
+.ac-table th,.ac-table td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07);text-align:left;vertical-align:top}
+.ac-table input[type=text],.ac-table input[type=email]{width:100%;min-width:140px}
+.ac-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ac-line{display:flex;justify-content:space-between;gap:16px;font-size:.88rem;opacity:.85;margin-top:3px}
+.ac-chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.8rem;font-weight:600;background:rgba(255,255,255,.08);white-space:nowrap}
+.ac-chip[data-state=new]{color:#53b1fd}
+.ac-chip[data-state=exported]{color:#3ccb7f}
+.ac-chip[data-state=changed]{color:#fdb022}
+.ac-chip[data-state=nothing],.ac-chip[data-state=skipped]{opacity:.7}
+.ac-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:14px}
+.ac-check{display:flex!important;align-items:center;gap:8px}
+.ac-form{display:grid;gap:12px}
+.ac-form>label{display:grid;gap:4px}
+.ac-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+.ac-row label{display:grid;gap:4px}
+.ac-howto{margin:6px 0 0;padding-left:20px;line-height:1.55}
+.ac-msg{font-size:.9rem;opacity:.85}
+.ac-bad{color:#f97066}
+.ac-warn{color:#fdb022}
+.ac-muted{opacity:.7;font-size:.9rem}
+@media (max-width:720px){.ac-table thead{display:none}.ac-table tr{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07)}.ac-table td{border:0;padding:2px 0}.ac-num{text-align:left}}
