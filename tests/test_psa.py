@@ -269,9 +269,33 @@ class Wiring(unittest.TestCase):
         for needle in ("X-HX-PSA", "hxpsa.scope_of(actor)", "HXS.OPS_URL"):
             self.assertIn(needle, post)
         html = (ROOT / 'src/ops/web/index.html').read_text()
-        for needle in ('data-tab="tickets"', 'id="px-root"', '/psa.js', '/psa.css', 'id="hx-psa-badge"'):
+        for needle in ('data-tab="tickets"', 'id="tk-root"', 'id="tk-live"', '/psa.js', '/psa.css', 'id="hx-psa-badge"'):
             self.assertIn(needle, html)
         self.assertNotIn('innerHTML', (ROOT / 'src/ops/web/psa.js').read_text())
+
+    def test_dashboard_ids_are_unique(self):
+        # Policies and Tickets once both used px-root: Tickets drew into the hidden Policies page and stayed on Loading.
+        import collections, re
+        html = (ROOT / 'src/ops/web/index.html').read_text()
+        ids = collections.Counter(re.findall(r'\bid="([^"]+)"', html))
+        self.assertEqual([k for k, n in ids.items() if n > 1], [])
+        js = (ROOT / 'src/ops/web/psa.js').read_text()
+        self.assertNotIn("'px-", js)
+        self.assertIn("$('tk-root')", js)
+
+    def test_getting_started_offers_every_ticketing_system(self):
+        import ticketing
+        js = (ROOT / 'src/ops/web/psa.js').read_text()
+        start = js[js.index('const ITSM = ['):js.index('const START_KEY')]
+        for p in ticketing.PROVIDERS + ('builtin',):
+            self.assertIn("k: '%s'" % p, start)
+        brand = (ROOT / 'src/ops/web/hx-brand.js').read_text()
+        for p in ticketing.PROVIDERS:
+            self.assertIn('B.%s=' % p, brand)
+        self.assertIn('/updates/command/integrations/?only=tickets&setup=', js)
+        ent = (ROOT / 'src/command/integrations-enterprise.js').read_text()
+        self.assertIn("get('setup')", ent)
+        self.assertIn('TW.show(2)', ent)
 
     def test_dashboard_may_write_the_store(self):
         unit = (ROOT / 'packaging/systemd/hyperx-rmm-ops.service').read_text()
