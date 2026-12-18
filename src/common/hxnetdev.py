@@ -25,8 +25,14 @@ passwords). Written by hxcommand, read by Sentinel.
               "port": 161}},
     {"id": "0a6e5c21", "name": "Door controller", "address": "192.0.2.40", "kind": "other", "snmp": {"version": "none"}}
   ],
-  "scan_ports": [22, 80, 443, 445, 3389, 9100]
+  "scan_ports": [22, 80, 443, 445, 3389, 9100],
+  "traps": {"enabled": false, "bind": "0.0.0.0", "port": 162, "communities": ["..."], "any_source": false,
+            "notify": "warning"}
 }
+
+traps     HX SNMP TRAPS 1.0: the optional trap receiver (src/common/hxsnmptrap.py, hyperx-rmm-snmptrap.service). Off
+          until it is turned on; it then listens on UDP bind:port for SNMP v1 and v2c traps and informs that carry one of
+          the communities, from monitored devices only unless any_source is true.
 
 kind      switch (interfaces), router (interfaces; read for the network map like a switch), printer (Printer-MIB supplies and faults), ups (UPS-MIB, RFC 1628), other (system only)
 version   2c, 3, or none (ping only: no SNMP)
@@ -156,6 +162,38 @@ def normalize_device(raw, old=None):
     return d
 
 
+TRAP_NOTIFY = ('info', 'warning', 'critical', 'never')
+MAX_TRAP_COMMUNITIES = 8
+
+
+def normalize_traps(raw, old=None):
+    """The trap receiver settings. Communities are secrets: an empty list in a change keeps the stored ones."""
+    raw = raw if isinstance(raw, dict) else {}
+    old = old if isinstance(old, dict) else {}
+    out = {'enabled': raw.get('enabled', False)}
+    _need(type(out['enabled']) is bool, 'Invalid on/off value')
+    bind = raw.get('bind') or '0.0.0.0'
+    try:
+        bind = str(ipaddress.ip_address(bind))
+    except ValueError:
+        raise Invalid('Listen address must be an IP address of this server, or 0.0.0.0 for every address') from None
+    out['bind'] = bind
+    out['port'] = _int(raw.get('port') or 162, 1, 65535, 'Trap port')
+    com = raw.get('communities')
+    if isinstance(com, str):
+        com = [x.strip() for x in re.split(r'[,\n]', com) if x.strip()]
+    if not com:
+        com = old.get('communities') or []
+    _need(isinstance(com, list) and len(com) <= MAX_TRAP_COMMUNITIES and all(isinstance(c, str) and 1 <= len(c) <= 128 and all(32 <= ord(x) < 127 for x in c) for c in com),
+          'Up to %d communities of 1 to 128 characters' % MAX_TRAP_COMMUNITIES)
+    out['communities'] = list(dict.fromkeys(com))
+    _need(not out['enabled'] or out['communities'], 'Enter the community that the devices send traps with')
+    out['any_source'] = raw.get('any_source', False) is True
+    out['notify'] = raw.get('notify', 'warning')
+    _need(out['notify'] in TRAP_NOTIFY, 'Notify for info, warning, critical or never')
+    return out
+
+
 def ports(value):
     if isinstance(value, str):
         value = [x for x in re.split(r'[\s,]+', value) if x]
@@ -174,13 +212,15 @@ def ports(value):
 
 def normalize(raw):
     if raw in (None, {}):
-        return {'schema': 1, 'devices': [], 'scan_ports': list(DEFAULT_PORTS)}
+        return {'schema': 1, 'devices': [], 'scan_ports': list(DEFAULT_PORTS), 'traps': normalize_traps(None)}
     _need(isinstance(raw, dict) and raw.get('schema', 1) == 1, 'Unknown network device settings format')
     devs = raw.get('devices') or []
     _need(isinstance(devs, list) and len(devs) <= MAX_DEVICES, 'Up to %d devices' % MAX_DEVICES)
     out = [normalize_device(x, {'id': x.get('id'), 'snmp': x.get('snmp')} if isinstance(x, dict) else None) for x in devs]
     _need(len({d['id'] for d in out}) == len(out), 'Duplicate device id')
-    return {'schema': 1, 'devices': out, 'scan_ports': ports(raw.get('scan_ports', DEFAULT_PORTS))}
+    traps = raw.get('traps')
+    return {'schema': 1, 'devices': out, 'scan_ports': ports(raw.get('scan_ports', DEFAULT_PORTS)),
+            'traps': normalize_traps(traps, traps)}
 
 
 def load(path=None):
@@ -218,7 +258,8 @@ def public_device(d):
 
 def public(cfg=None):
     cfg = cfg or load()
-    return {'devices': [public_device(d) for d in cfg['devices']], 'scan_ports': cfg['scan_ports'], 'error': cfg.get('error')}
+    t = dict(cfg['traps']); t['communities_set'] = len(t.pop('communities'))
+    return {'devices': [public_device(d) for d in cfg['devices']], 'scan_ports': cfg['scan_ports'], 'error': cfg.get('error'), 'traps': t}
 
 
 def apply(change, path=None):
@@ -246,9 +287,11 @@ def apply(change, path=None):
             devs = [d for d in devs if d['id'] != change.get('id')]
         elif act == 'ports':
             cfg['scan_ports'] = ports(change.get('ports'))
+        elif act == 'traps':   # HX SNMP TRAPS 1.0
+            cfg['traps'] = normalize_traps(change.get('traps'), cfg['traps'])
         else:
             raise Invalid('Unknown action')
-        cfg = {'schema': 1, 'devices': devs, 'scan_ports': cfg['scan_ports']}
+        cfg = {'schema': 1, 'devices': devs, 'scan_ports': cfg['scan_ports'], 'traps': cfg['traps']}
         save(cfg, path)
         return cfg
 

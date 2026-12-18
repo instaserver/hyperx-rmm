@@ -124,7 +124,7 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.tim
             'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
             'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hyperx-rmm-autofix.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
             'hxrelay.service', 'hyperx-rmm-help.timer', 'hxportal.service', 'hyperx-rmm-certs.timer',
-            'hyperx-rmm-av.timer', 'hyperx-rmm-audit-verify.timer')
+            'hyperx-rmm-av.timer', 'hyperx-rmm-audit-verify.timer', 'hyperx-rmm-snmptrap.service')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 

@@ -38,6 +38,41 @@ What is read:
 DES privacy and AES-192/256 are not offered. Use AES-128, or a separate management network for devices that only
 support DES.
 
+## SNMP traps
+
+Polling finds a problem at the next check; a trap reports it the moment it happens. **SNMP traps** under the device
+list turns on a receiver on this server (the `hyperx-rmm-snmptrap` service, which idles while traps are off).
+
+1. Tick **Receive SNMP traps**, enter a community (a long random word, different from the read communities), and
+   press **Save trap settings**. By default the receiver listens on UDP port 162 on every address of this server; set
+   **Listen on address** to one address to limit it. The receiver starts listening within a minute.
+2. Allow UDP 162 from the device network to this server in any firewall between them.
+3. On each device, add a trap destination (sometimes called *trap receiver* or *notification host*): this server's
+   address, port 162, SNMP v2c (or v1), and the community from step 1. Informs (acknowledged traps) work too.
+
+Only monitored devices are heard: a trap from another address is ignored unless **Accept traps from addresses that
+are not monitored devices** is ticked. A device added by name is matched by the addresses its name resolves to. Traps
+with another community are ignored as well; the page counts both.
+
+Every accepted trap is listed with its time, device, name and details (the last 500 are kept, in
+`/var/lib/hyperx-rmm/ops/snmp-traps.json`, without the community). Well-known traps get a name and a severity:
+
+| Trap | Severity |
+| --- | --- |
+| Link down (IF-MIB), with the port name | Warning |
+| Link up, cold start, warm start | Info |
+| Authentication failure (someone used a wrong community on the device) | Warning |
+| UPS on battery, UPS alarm raised (UPS-MIB) | Warning |
+| UPS alarm cleared, UPS self-test completed | Info |
+| Anything else (shown with its trap OID) | Info |
+
+**Notify for** sends a notification through the notification channels for warnings and critical traps (the default),
+every trap, critical only, or never. The same trap from the same device and port notifies at most once every 10
+minutes, and the receiver sends at most 30 notifications an hour, so a flapping port cannot flood anyone.
+
+SNMP v3 traps are not accepted: they need a user and an engine ID per device. The SNMP v3 settings of a device are
+used for polling.
+
 ## Alerts
 
 The conditions and their levels are in **Settings → Warnings & thresholds**, group *Network devices*:
@@ -91,3 +126,4 @@ controls.
 | `/var/lib/hyperx-rmm/command/network-discovery.json` | Scans and discovered hosts (root, 0600) |
 | `/var/lib/hyperx-rmm/ops/network-devices.json` | Last poll of every device for the page, without secrets |
 | `/var/lib/hyperx-rmm/sentinel-state/network-devices.json` | Sentinel's own poll state |
+| `/var/lib/hyperx-rmm/ops/snmp-traps.json` | The last 500 SNMP traps and the receiver's counters, without communities |

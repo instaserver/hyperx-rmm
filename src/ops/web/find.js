@@ -49,6 +49,7 @@ const SETTINGS=[
  ['SIEM export','int-siem','siem, syslog, splunk, elastic, export'],
  ['Uptime probes','probes','probe, uptime, http, port, ping, certificate, website'],
  ['Network discovery','netmap','discovery, scan, subnet, snmp, arp'],
+ ['SNMP traps','network','snmp trap, trap receiver, link down, inform, udp 162, network devices'],
  ['Integrations','integrations','integration, setup wizard, proxmox, synology, portainer, ups, unifi'],
 ];
 const norm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'');

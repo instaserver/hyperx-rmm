@@ -64,6 +64,20 @@ function renderDevices(){
  $('devices-note').textContent=S.error?S.error:'Sentinel checks each device on its schedule, and a device that fails on every run (about every 30 seconds). Incidents open and close after two checks in a row. Click a device for its details.';
  $('add').hidden=!S.can_edit;}
 
+// HX SNMP TRAPS 1.0: the receiver's settings and the newest traps.
+let trapsTouched=false;
+function renderTraps(){
+ const t=S.traps||{},f=$('trap-form');if(!f)return;
+ chip('trap-state',t.enabled?'On, UDP '+t.port:'Off',t.enabled?'ok':'');
+ f.hidden=!S.can_edit;
+ if(!trapsTouched){$('t-enabled').checked=!!t.enabled;$('t-bind').value=t.bind||'0.0.0.0';$('t-port').value=t.port||162;$('t-notify').value=t.notify||'warning';$('t-any').checked=!!t.any_source;
+  $('t-com').value='';$('t-com').placeholder=t.communities_set?`${t.communities_set} saved. Leave empty to keep them.`:'For example a long random word';}
+ const tb=$('traps');tb.replaceChildren();
+ for(const r of t.recent||[]){const tr=el('tr');const sv=el('td');sv.append(tag(r.severity==='info'?'healthy':r.severity));sv.firstChild.textContent=r.severity[0].toUpperCase()+r.severity.slice(1);
+  tr.append(el('td','muted',ago(r.time)),el('td','title',r.device||r.source),el('td','',r.title),sv,el('td','muted small',r.detail||''));tb.append(tr);}
+ if(!(t.recent||[]).length){const tr=el('tr'),td=el('td','muted',t.enabled?'No traps received yet.':'The receiver is off.');td.colSpan=5;tr.append(td);tb.append(tr);}
+ const c=t.counts||{},drop=Object.entries(c).filter(([k])=>k!=='received'&&k!=='notification held back');
+ $('trap-note').textContent=drop.length?'Ignored: '+drop.map(([k,v])=>`${v} (${k})`).join(', ')+'. Traps from addresses that are not monitored devices, and traps with another community, are ignored.':'';}
 function renderScan(){
  const sel=$('scan-agent'),cur=sel.value;sel.replaceChildren();
  for(const a of S.agents){const o=el('option','',a.name+(a.ready?'':' (not ready)'));o.value=a.name;o.disabled=!a.ready;sel.append(o);}
@@ -122,7 +136,7 @@ function mapDetail(n){
  else if(n.device){const a=top_('network');a.textContent='Open in Network devices';acts.append(a);}
  if(acts.children.length)box.append(acts);}
 
-function render(){kpis();if(VIEW==='devices'){renderDevices();return;}renderSites();renderScan();renderHosts();renderMap();}
+function render(){kpis();if(VIEW==='devices'){renderDevices();renderTraps();return;}renderSites();renderScan();renderHosts();renderMap();}
 
 async function load(){try{S=await api('state',undefined,VIEW==='discovery'&&mapSite!==null?'?site='+encodeURIComponent(mapSite):'');render();}catch(e){msg(e.message,true);}
  const moving=S&&(S.scans.some(s=>['queued','running'].includes(s.state))||(S.sites||[]).some(x=>x.run&&x.run.state==='running'));
@@ -228,8 +242,11 @@ async function test(){const box=$('f-result');box.hidden=false;box.replaceChildr
  catch(e){box.replaceChildren(el('p','fail',e.message));}}
 async function save(){const name=collect().name;const r=await send({action:'save',device:collect()},(editing?'Saved ':'Added ')+name+'. Sentinel checks it within a minute.');if(r)$('dlg').close();}
 
+function trapSave(e){e.preventDefault();const com=$('t-com').value.split(/\n/).map(x=>x.trim()).filter(Boolean);
+ send({action:'traps',traps:{enabled:$('t-enabled').checked,bind:$('t-bind').value.trim()||'0.0.0.0',port:Number($('t-port').value)||162,communities:com,notify:$('t-notify').value,any_source:$('t-any').checked}},'Trap settings saved. The receiver picks them up within a minute.').then(r=>{if(r){trapsTouched=false;renderTraps();}});}
 function init(){
  document.body.classList.add('view-'+VIEW);
+ if($('trap-form')){$('trap-form').addEventListener('submit',trapSave);$('trap-form').addEventListener('input',()=>{trapsTouched=true;});}
  for(const e of document.querySelectorAll('[data-view]'))e.hidden=e.dataset.view!==VIEW;
  if(VIEW==='discovery')document.title='HyperX RMM · Network discovery';
  if(window.top!==window)document.body.classList.add('embedded');  // the dashboard shows its own page heading
