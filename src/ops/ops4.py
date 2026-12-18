@@ -783,7 +783,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try: r=hxaccounting.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
         except hxaccounting.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
-        except Exception: self.lifecycle_reply({'error':'Accounting store unavailable; see the hyperx-rmm-ops journal'},503); return
+        except Exception: self.store_failed('Accounting store unavailable'); return
         self.lifecycle_reply(r)
     def itdocs_post(self,actor):
         # HX IT DOCS 1.0. Same-origin JSON only, from the console (the custom header cannot be sent cross-site). hxrbac let
