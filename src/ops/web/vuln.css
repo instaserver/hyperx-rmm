@@ -50,3 +50,14 @@
 .vx-detail th{white-space:nowrap}.vx-detail td:first-child{white-space:nowrap}
 .vx-ok-pill{color:#052e16;background:#4ade80;border-color:#4ade80}
 .vx-exp{display:flex;flex-direction:column;gap:3px;align-items:flex-start;max-width:260px}
+
+/* Devices by risk */
+.vx-riskpanel{padding:4px 8px 10px}.vx-riskpanel>.button{margin:8px 6px 0 0}
+.vx-risktable td:first-child{font-variant-numeric:tabular-nums;color:var(--muted);width:28px}
+.vx-meter{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.vx-meter b{font-variant-numeric:tabular-nums;min-width:22px;text-align:right}
+.vx-meter-bar{display:inline-block;width:80px;height:6px;border-radius:3px;background:rgba(145,168,187,.2);overflow:hidden}
+.vx-meter-bar i{display:block;height:100%;border:0;padding:0}
+.vx-meter-bar i.vx-low,.vx-meter-bar i.vx-none{background:#4ade80}
+.vx-risktable th,.vx-risktable td:nth-child(2){white-space:nowrap}
+.vx-meter-bar i.vx-critical{background:#fb7185}.vx-meter-bar i.vx-high{background:#facc15}.vx-meter-bar i.vx-medium{background:#56d9ef}
