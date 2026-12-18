@@ -47,6 +47,10 @@ PERMISSIONS = {
     'security': ('Antivirus and encryption', 'device', 'See live antivirus and disk encryption details of devices and which recovery keys are stored'),
     'security.manage': ('Antivirus and encryption actions', 'device', 'Start antivirus scans, update signatures, turn real-time protection on, remove threats, store and rotate recovery keys'),
     'security.keys': ('Show recovery keys', 'device', 'Reveal stored BitLocker, FileVault and LUKS recovery keys (each one is written to the audit log first)'),
+    # HX LOCAL ADMIN PASSWORDS 1.0.0: local administrator password rotation (src/remote/local_admin.py, hxlaps)
+    'laps': ('Local admin passwords', 'device', 'See which devices have a managed local administrator password, for which account, and when it changes'),
+    'laps.rotate': ('Change local admin passwords', 'device', 'Give a device a new local administrator password now'),
+    'laps.reveal': ('Show local admin passwords', 'device', 'Reveal a stored local administrator password (each one is written to the audit log first)'),
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
@@ -70,7 +74,7 @@ PERMISSIONS = {
     'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
 }
 APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change',
-              'security.manage', 'security.keys', 'passwords')
+              'security.manage', 'security.keys', 'passwords', 'laps.rotate', 'laps.reveal')
 # Stopping something that is already running (cancel a run) only takes the permission, on any device: it never starts
 # anything, and the request names a run, not devices.
 STOP = ('stop',)
@@ -354,6 +358,9 @@ TOOLS_LOOK = ('list',)   # a download reads any file as root or SYSTEM (keys, /e
 # the devices the role may not see.
 SECURITY = {'status': 'security', 'action': 'security.manage', 'keys/list': 'security', 'keys/add': 'security.manage',
             'keys/reveal': 'security.keys'}
+# HX LOCAL ADMIN PASSWORDS 1.0.0 (src/remote/local_admin.py). list names no device: the route itself leaves out the
+# devices the role may not see. The policy and deleting an earlier password are Administrator-only.
+LAPS = {'status': 'laps', 'list': 'laps', 'rotate': 'laps.rotate', 'reveal': 'laps.reveal'}
 # HX SOFTWARE 1.0: the Software page. A policy with automatic enforcement removes and installs software by itself:
 # Administrators only, like other things that act on devices alone.
 SOFTWARE = {'package': 'software.edit', 'package_delete': 'software.edit', 'policy': 'software.edit', 'policy_delete': 'software.edit',
@@ -438,6 +445,12 @@ def classify(service, path, body=None, query=None):
             if perm == 'admin':
                 return 'admin', []
             return perm, (STOP if op == 'keys/list' else _hosts(body, 'host'))
+        if '/laps/api/' in path:   # HX LOCAL ADMIN PASSWORDS 1.0.0
+            op = path.split('/laps/api/', 1)[1]
+            perm = LAPS.get(op, 'admin')
+            if perm == 'admin':
+                return 'admin', []
+            return perm, (STOP if op == 'list' else _hosts(body, 'host'))
         if '/scripts/api/' in path:
             op = path.split('/scripts/api/', 1)[1]
             if op in ('vault', 'vault/delete'):   # the secrets vault is Administrator-only
