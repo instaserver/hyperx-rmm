@@ -904,6 +904,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.store_failed('Client portal store unavailable'); return
         if r.get('invite'): r['link']=HXS.OPS_URL+'/portal/#invite='+r['invite'] # shown once to the Administrator; only its hash is kept
         self.lifecycle_reply(r)
+    def onboarding_post(self,actor):
+        # HX ONBOARDING 1.0: skip a step, tick one by hand, hide or show the guide. Same-origin JSON only; hxrbac let it
+        # through on the Settings permission (Read-only users are refused before this runs).
+        import hxonboarding
+        if self.client_address[0]!=self.server.lifecycle_proxy or self.headers.get('Host','').lower()!=HXS.OPS_HOST.lower() or self.headers.get('Origin')!=HXS.OPS_URL or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('X-HX-Onboarding')!='1': self.send_error(403); return
+        try:
+            length=int(self.headers.get('Content-Length','0')); assert 0<length<=2048
+            data=json.loads(self.rfile.read(length)); assert isinstance(data,dict) and isinstance(data.get('action'),str)
+            self.hx_body=data # HX RMM AUDIT 1.0.0: the action and step
+        except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
+        try: r=hxonboarding.apply(data['action'],data,actor['user']+' @ '+self.headers.get('X-HX-Client','?'))
+        except hxonboarding.Error as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
+        except Exception: self.store_failed('Checklist store unavailable'); return
+        self.lifecycle_reply(r)
     def help_screenshot(self,u):
         # HX HELP 1.0.0: a JPEG or PNG the agent checked by its first bytes; never sniffed, never framed.
         import hxhelp
@@ -941,6 +955,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/api/help': self.help_post(actor); return # HX HELP 1.0.0
         if self.path=='/api/lifecycle': self.lifecycle_post(actor); return # HX ASSET LIFECYCLE 1.0
         if self.path=='/api/portal': self.portal_post(actor); return # HX PORTAL 1.0
+        if self.path=='/api/onboarding': self.onboarding_post(actor); return # HX ONBOARDING 1.0
         self.send_error(404)
     def do_GET(self):
         if self.client_address[0] not in self.server.allowed or self.headers.get('Host','').split(':')[0].lower() not in self.server.hosts: self.send_error(403); return
@@ -1085,6 +1100,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import hxcorrelate
                 s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
                 raw=json.dumps(hxcorrelate.view(s),allow_nan=False).encode(); mime='application/json; charset=utf-8'
+            elif u.path=='/api/onboarding': # HX ONBOARDING 1.0: what people decided on the getting-started checklist
+                import hxonboarding, hxrbac
+                who=None if local else ops_identity(self.headers)
+                d=hxonboarding.load(); d.update(steps_order=list(hxonboarding.STEPS),manual=sorted(hxonboarding.MANUAL),required=sorted(hxonboarding.REQUIRED),
+                                                can_edit=bool(who) and hxrbac.can(who,'settings'),is_admin=bool(who) and hxrbac.is_admin(who))
+                raw=json.dumps(d,allow_nan=False).encode(); mime='application/json; charset=utf-8'
             elif u.path=='/api/alerts': # Settings -> Warnings & thresholds (read; Update Center saves)
                 import hxalerts
                 raw=json.dumps(hxalerts.public()).encode(); mime='application/json; charset=utf-8'
