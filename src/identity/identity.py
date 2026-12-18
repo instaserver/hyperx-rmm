@@ -4,6 +4,7 @@ import asyncio,hashlib,hmac,html,ipaddress,json,logging,os,pathlib,re,secrets,te
 from aiohttp import web
 import identity_session as shared
 import hx_totp # HX OPS SECURITY 3.1.0
+import hx_webauthn as WA # HX PASSKEYS 1.0: passkeys as the second factor
 import hxsettings as HXS
 import hxdirectory as DIR, hxldap # HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID sign-in, roles
 import hxaudit # HX RMM AUDIT 1.0.0: tamper-evident audit log
@@ -13,7 +14,7 @@ P=pathlib.Path('/var/lib/hyperx-rmm/identity'); APP=pathlib.Path(__file__).resol
 PRIVATE=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
 CODE_LIMIT=5; CODE_LOCK=15*60
 STEPUP=5*60; FRESH=10*60 # HX RMM PUSH 1.0.0: a confirmed step-up lasts 5 minutes; a single sign-on account counts as confirmed for 10 minutes after signing in
-MAX_USERS=500; MAX_LOCAL=64; SSO_COOKIE='__Host-hxsso'
+MAX_USERS=500; MAX_LOCAL=64; MAX_PASSKEYS=10; PASSKEY_TTL=180; SSO_COOKIE='__Host-hxsso'
 CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
 LOG=logging.getLogger('hyperx-identity')
 def audit(r,action,actor='',target='',result='ok',**detail):
@@ -62,7 +63,7 @@ def directory_name(u,info,src):
         if n not in u and shared.USER.fullmatch(n):return n
     raise DIR.Denied('The account name %s is already used in HyperX RMM. Ask an administrator.'%base)
 class Store:
-    def __init__(self):self.lock=asyncio.Lock();self.fail_until=0;self.pending={};self.code_fail={};self.sso={}
+    def __init__(self):self.lock=asyncio.Lock();self.fail_until=0;self.pending={};self.code_fail={};self.sso={};self.pk={}
     def users(self):return read(P/'users.json')
     def sessions(self):return {k:v for k,v in read(P/'sessions.json').items() if v['expires']>time.time()}
     def save_sessions(self,s):atomic(P/'sessions.json',s,0o640)
@@ -144,8 +145,25 @@ class Store:
                 self.pending[hashlib.sha256(ticket.encode()).hexdigest()]={'user':name,'secret':secret,'bind':binding(row),'expires':now+600,'tries':0}
                 LOG.info('Two-factor setup started user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'two-factor.setup-start',name,name)
                 return web.json_response({'need':'enroll','ticket':ticket,'secret':secret,'uri':hx_totp.uri(secret,name)})
-            if code is None or code=='':return web.json_response({'need':'code'})
+            keys=row.get('passkeys') or [];pk=d.get('passkey')
+            if (code is None or code=='') and not isinstance(pk,dict):
+                out={'need':'code'}
+                if keys: # HX PASSKEYS 1.0: the page may answer with a passkey instead of the code
+                    chal=WA.challenge();self.pk_put('login:'+name,chal);out['passkey']=WA.request_options(chal,HOST,keys)
+                return web.json_response(out)
             if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
+            if isinstance(pk,dict):
+                chal=self.pk_take('login:'+name);cred=next((c for c in keys if c['id']==pk.get('id')),None)
+                try:
+                    if not chal or not cred:raise WA.Invalid('This passkey is not registered for this account, or the request expired; sign in again')
+                    cred['sign_count']=await asyncio.to_thread(WA.authenticate,pk,chal,HOST,ORIGIN,cred)
+                except (WA.Invalid,ImportError) as e:
+                    self.code_failed(name);LOG.warning('Failed passkey user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'sign-in',name,result='failed',reason='passkey: '+str(e)[:120])
+                    raise web.HTTPUnauthorized(text=str(e) if isinstance(e,WA.Invalid) else 'Passkeys need python3-cryptography on the server')
+                cred['last_used']=int(time.time());u[name]['passkeys']=keys;used='passkey'
+                atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None);t=self.issue(r,name,u[name])
+                LOG.info('Login user=%s source=%s role=%s client=%s second_factor=passkey',name,source(row),role(row),r.headers.get('X-HX-Client'));audit(r,'sign-in',name,source=source(row),role=role(row),second_factor='passkey',passkey=cred.get('name',''))
+                return self.cookie(web.json_response({'user':name,'recovery_left':None}),t)
             step=hx_totp.match(mfa['secret'],code,mfa.get('last',-1))
             if step is None:
                 rest=hx_totp.use_recovery(mfa.get('recovery',[]),code)
@@ -178,6 +196,63 @@ class Store:
             self.pending.pop(k,None);t=self.issue(r,name,row)
         LOG.info('Two-factor enabled user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'two-factor.enable',name,name)
         return self.cookie(web.json_response({'user':name,'recovery':codes}),t)
+    # ---- HX PASSKEYS 1.0: passkeys as the second factor (hx_webauthn) ----------------------------------------------
+    def pk_put(self,key,chal):
+        now=time.monotonic();self.pk={k:v for k,v in self.pk.items() if v[1]>now}
+        if len(self.pk)>=256:raise web.HTTPTooManyRequests(text='Retry shortly')
+        self.pk[key]=(chal,now+PASSKEY_TTL)
+    def pk_take(self,key):
+        v=self.pk.pop(key,None);return v[0] if v and v[1]>time.monotonic() else None
+    async def passkey_begin(self,r):
+        """Start adding a passkey to your own account: a current authenticator code (or recovery code) first."""
+        d=await self.data(r)
+        async with self.lock:
+            s=self.current(r)
+            if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            name=s['user'];u=self.users();row=u.get(name)
+            if not row or row.get('enabled') is not True:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            if source(row) not in ('local','ad'):raise web.HTTPBadRequest(text='Accounts that sign in with Microsoft or single sign-on use their provider\'s passkeys')
+            mfa=row.get('totp')
+            if not isinstance(mfa,dict):raise web.HTTPBadRequest(text='Set up two-factor sign-in first')
+            keys=row.get('passkeys') or []
+            if len(keys)>=MAX_PASSKEYS:raise web.HTTPBadRequest(text=f'Up to {MAX_PASSKEYS} passkeys per account; remove one first')
+            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+            if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
+            step=hx_totp.match(mfa['secret'],d.get('code'),mfa.get('last',-1))
+            if step is None:
+                self.code_failed(name);audit(r,'passkey.add',name,name,'failed',reason='wrong two-factor code')
+                raise web.HTTPUnauthorized(text='That code did not work. Enter the newest 6-digit code from your authenticator app.')
+            mfa['last']=step;u[name]['totp']=mfa;atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None)
+            chal=WA.challenge();self.pk_put('add:'+name,chal)
+        return web.json_response({'options':WA.creation_options(chal,HOST,name,keys)})
+    async def passkey_finish(self,r):
+        d=await self.data(r);label=' '.join(str(d.get('name') or '').split())[:40] or 'Passkey'
+        async with self.lock:
+            s=self.current(r)
+            if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            name=s['user'];u=self.users();row=u.get(name);chal=self.pk_take('add:'+name)
+            if not row or not chal:raise web.HTTPBadRequest(text='The request expired; start again')
+            try:cred=await asyncio.to_thread(WA.register,d.get('credential'),chal,HOST,ORIGIN)
+            except ImportError:raise web.HTTPServiceUnavailable(text='Passkeys need python3-cryptography on the server: sudo apt install python3-cryptography')
+            except WA.Invalid as e:audit(r,'passkey.add',name,name,'failed',reason=str(e)[:120]);raise web.HTTPBadRequest(text=str(e))
+            keys=row.get('passkeys') or []
+            if any(c['id']==cred['id'] for c in keys):raise web.HTTPBadRequest(text='This passkey is already registered')
+            if len(keys)>=MAX_PASSKEYS:raise web.HTTPBadRequest(text=f'Up to {MAX_PASSKEYS} passkeys per account')
+            cred.update(name=label,created=int(time.time()),last_used=None);row['passkeys']=keys+[cred];atomic(P/'users.json',u,0o600)
+        LOG.info('Passkey added user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'passkey.add',name,name,passkey=label)
+        return web.json_response({'ok':True,'id':cred['id']})
+    async def passkey_remove(self,r):
+        d=await self.data(r)
+        async with self.lock:
+            s=self.current(r)
+            if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            name=s['user'];u=self.users();row=u.get(name) or {}
+            keys=row.get('passkeys') or [];gone=[c for c in keys if c['id']==d.get('id')]
+            if not gone:raise web.HTTPBadRequest(text='Unknown passkey')
+            row['passkeys']=[c for c in keys if c['id']!=d.get('id')]
+            if not row['passkeys']:row.pop('passkeys')
+            atomic(P/'users.json',u,0o600)
+        audit(r,'passkey.remove',name,name,passkey=gone[0].get('name',''));return web.json_response({'ok':True})
     async def logout(self,r):
         async with self.lock:
             s=self.sessions();t=shared.token(r.headers);who=None
@@ -226,8 +301,10 @@ class Store:
         return web.json_response({'actor':actor,'read_only':not hxrbac.is_admin(self.current(r)),'roles':hxrbac.names(),'local_admins':local_admins(u),
             'directory':{'ad':cfg['ad']['enabled'],'entra':cfg['entra']['enabled'],'oidc':OIDC.load()['enabled']},
             'users':[{'username':n,'enabled':v['enabled'],'role':role(v),'source':source(v),'display':v.get('display',''),'upn':v.get('upn',''),
-                      'groups':v.get('groups',[]),'last_login':v.get('last_login'),'two_factor':isinstance(v.get('totp'),dict),
-                      'sessions':sum(x['user']==n for x in s.values())} for n,v in sorted(u.items())]})
+                      'groups':v.get('groups',[]),'last_login':v.get('last_login'),'two_factor':isinstance(v.get('totp'),dict),'passkeys':len(v.get('passkeys') or []),
+                      'sessions':sum(x['user']==n for x in s.values())} for n,v in sorted(u.items())],
+            'my_passkeys':[{k:c.get(k) for k in ('id','name','created','last_used')} for c in (u.get(actor) or {}).get('passkeys') or []],
+            'passkeys_possible':source(u.get(actor) or {}) in ('local','ad')})
     async def change(self,r):
         d=await self.data(r);name=d.get('username','');action=d.get('action');
         if not isinstance(name,str) or not shared.USER.fullmatch(name):raise web.HTTPBadRequest(text='Username: 2–32 lowercase letters, digits, dot, underscore or hyphen; starts with letter')
@@ -263,7 +340,7 @@ class Store:
                         mfa=row.get('totp')
                         if not isinstance(mfa,dict):raise ValueError('Two-factor sign-in is not set up for this account')
                         if name==actor and hx_totp.match(mfa['secret'],d.get('code'),mfa.get('last',-1)) is None and hx_totp.use_recovery(mfa.get('recovery',[]),d.get('code')) is None:raise ValueError('Enter a current code from your authenticator app, or a recovery code')
-                        del row['totp']
+                        del row['totp'];row.pop('passkeys',None) # HX PASSKEYS 1.0: passkeys are a second factor too
                     elif action=='delete':
                         if local:raise ValueError('Local accounts are disabled, not removed')
                         if name==actor:raise ValueError('Cannot remove your own account')
@@ -471,7 +548,7 @@ class Store:
     def app(self):
         a=web.Application(middlewares=[self.guard],client_max_size=65536);a.router.add_get(PREFIX,self.asset)
         for n,f in [('me',self.me),('users',self.list_users),('directory',self.directory),('options',self.options),('roles',self.roles),('approvals',self.approvals)]:a.router.add_get(PREFIX+'api/'+n,f)
-        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('stepup',self.stepup),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide)]:a.router.add_post(PREFIX+'api/'+n,f)
+        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('stepup',self.stepup),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide),('passkey/begin',self.passkey_begin),('passkey/finish',self.passkey_finish),('passkey/remove',self.passkey_remove)]:a.router.add_post(PREFIX+'api/'+n,f)
         a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/start',self.sso_start);a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/callback',self.sso_callback)
         a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':
