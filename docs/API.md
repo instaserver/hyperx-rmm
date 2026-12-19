@@ -125,10 +125,13 @@ and these headers:
 
 | Header | Value |
 | --- | --- |
-| `X-HyperX-Event` | the event name |
-| `X-HyperX-Delivery` | the event id, the same on every retry: use it to ignore duplicates |
-| `X-HyperX-Timestamp` | Unix time of this attempt |
-| `X-HyperX-Signature` | `sha256=` + hex HMAC-SHA256 of `<timestamp>.<raw body>` with the signing secret |
+| `X-HX-Event` | the event name |
+| `X-HX-Delivery` | the event id, the same on every retry: use it to ignore duplicates |
+| `X-HX-Timestamp` | Unix time of this attempt |
+| `X-HX-Signature` | `sha256=` + hex HMAC-SHA256 of `<timestamp>.<raw body>` with the signing secret |
+
+Every header is also sent under its HyperX RMM 1.x name (`X-HyperX-Event`, `X-HyperX-Signature`, …), so a receiver set up
+before HX RMM 2.0 keeps working. New receivers should read the `X-HX-` names.
 
 This is the same signature as the notification webhook ([NOTIFICATIONS.md](NOTIFICATIONS.md)). Check it, and reject a
 timestamp more than five minutes old:
@@ -136,9 +139,9 @@ timestamp more than five minutes old:
 ```python
 import hashlib, hmac, time
 def valid(secret, headers, body):
-    ts = headers['X-HyperX-Timestamp']
+    ts = headers['X-HX-Timestamp']
     want = 'sha256=' + hmac.new(secret.encode(), ts.encode() + b'.' + body, hashlib.sha256).hexdigest()
-    return abs(time.time() - int(ts)) <= 300 and hmac.compare_digest(want, headers['X-HyperX-Signature'])
+    return abs(time.time() - int(ts)) <= 300 and hmac.compare_digest(want, headers['X-HX-Signature'])
 ```
 
 Delivery: `hxrmm-webhooks.timer` sends what is due every minute. Any answer other than 2xx is retried with a
@@ -150,7 +153,7 @@ connection goes to the address that was checked. Only the status code of the ans
 A delivery that gave up stays in **Recent deliveries** for 7 days with its last answer. **Retry** next to it sends it
 again on the next run, and **Retry N failed** next to a receiver does that for all of its failed deliveries (for
 example after the receiver was down for a day). A retry starts a fresh 24-hour budget and keeps the same
-`X-HyperX-Delivery` id.
+`X-HX-Delivery` id.
 
 ## How it is built
 

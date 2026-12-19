@@ -437,7 +437,7 @@ def parse_result(output):
 
 def default_restore_folder(platform, now):
     stamp = datetime.datetime.fromtimestamp(now).strftime('%Y%m%d-%H%M%S')
-    return 'C:\\HyperX-Restore\\' + stamp if platform == 'windows' else '/var/tmp/hyperx-restore/' + stamp
+    return 'C:\\HX-Restore\\' + stamp if platform == 'windows' else '/var/tmp/hxrmm-restore/' + stamp
 
 
 def clean_restore(d, point, platform, now):

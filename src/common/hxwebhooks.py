@@ -27,10 +27,11 @@ receivers that cover every device.
 
 Delivery
   POST <url> with a JSON body {"id", "event", "created", "server", "data"} and the headers
-    X-HyperX-Event       the event name
-    X-HyperX-Delivery    the event id (the same on every retry: use it to drop duplicates)
-    X-HyperX-Timestamp   Unix time of this attempt
-    X-HyperX-Signature   "sha256=" + hex HMAC-SHA256(secret, timestamp + "." + raw body)
+    X-HX-Event       the event name
+    X-HX-Delivery    the event id (the same on every retry: use it to drop duplicates)
+    X-HX-Timestamp   Unix time of this attempt
+    X-HX-Signature   "sha256=" + hex HMAC-SHA256(secret, timestamp + "." + raw body)
+  Each is also sent under its HyperX RMM 1.x name (X-HyperX-Event, ...) for receivers set up before HX RMM 2.0.
   Receivers should check the signature and reject a timestamp more than five minutes old. This is the same signature
   as the notification webhook (hxnotify), so one receiver can check both.
   Only https:// addresses; redirects are not followed; the address must not resolve to a loopback, link-local,
@@ -167,14 +168,19 @@ def sign(secret, timestamp, body):
     return 'sha256=' + hmac.new(secret.encode(), str(timestamp).encode() + b'.' + body, hashlib.sha256).hexdigest()
 
 
+def legacy_headers(signed):
+    """The X-HX-* headers, and each again under its HyperX RMM 1.x name (X-HyperX-*) for receivers set up before 2.0."""
+    return {**signed, **{'X-HyperX-' + k[len('X-HX-'):]: v for k, v in signed.items() if k.startswith('X-HX-')}}
+
+
 def post(url, secret, event, delivery, body, now=None, connect=None):
     """One attempt. Returns (ok, short status). The answer's body is not read beyond a small bounded drain."""
     now = int(time.time() if now is None else now)
     u = urllib.parse.urlsplit(url)
     port = u.port or 443
     path = (u.path or '/') + ('?' + u.query if u.query else '')
-    headers = {'Content-Type': 'application/json', 'User-Agent': USER_AGENT, 'X-HyperX-Event': event,
-               'X-HyperX-Delivery': delivery, 'X-HyperX-Timestamp': str(now), 'X-HyperX-Signature': sign(secret, now, body)}
+    signed = {'X-HX-Event': event, 'X-HX-Delivery': delivery, 'X-HX-Timestamp': str(now), 'X-HX-Signature': sign(secret, now, body)}
+    headers = {'Content-Type': 'application/json', 'User-Agent': USER_AGENT, **legacy_headers(signed)}
     try:
         if connect is None:
             address = resolve_safe(u.hostname, port)

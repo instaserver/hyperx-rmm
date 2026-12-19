@@ -83,12 +83,13 @@ a new ticket can be opened).
 The test in the wizard only reads (Jira: the account and the project's issue types; ServiceNow: one incident number;
 Zendesk: the agent). The webhook gets a `ticket.test` event.
 
-**Webhook.** HX RMM POSTs JSON and signs it like its notification webhook:
+**Webhook.** HX RMM POSTs JSON and signs it like its notification webhook (each header is sent again under its 1.x
+name, `X-HyperX-…`):
 
 ```
-X-HyperX-Event: ticket.create
-X-HyperX-Timestamp: 1765900000
-X-HyperX-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + "." + body)>
+X-HX-Event: ticket.create
+X-HX-Timestamp: 1765900000
+X-HX-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + "." + body)>
 
 {"source": "hyperx-rmm", "event": "ticket.create", "time": 1765900000, "ref": "vuln:CVE-2026-0001",
  "kind": "vulnerability", "title": "[HX RMM] CVE-2026-0001 (high) on 2 devices", "severity": "high", "device": "", "body": "…"}

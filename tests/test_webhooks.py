@@ -121,6 +121,8 @@ class Receivers(Base):
         self.assertEqual(sent['path'], '/a?x=1')
         self.assertEqual(sent['headers']['X-HyperX-Signature'], hxwebhooks.sign('k', 100, b'{}'))
         self.assertEqual(sent['headers']['X-HyperX-Timestamp'], '100')
+        for name in ('Event', 'Delivery', 'Timestamp', 'Signature'):   # HX RMM 2.0 names, and the 1.x ones for older receivers
+            self.assertEqual(sent['headers']['X-HX-' + name], sent['headers']['X-HyperX-' + name])
 
 
 class Events(Base):

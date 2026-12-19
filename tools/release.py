@@ -30,6 +30,7 @@ NUMBER = re.compile(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,
 LEVELS = ('patch', 'minor', 'major')
 PLACEHOLDER = '(describe the changes)'
 REPO = 'instaserver/hyperx-rmm'
+RELEASE_FILES = 'https://releases.hxrmm.app/v1/files/'   # the feed's host; tools/release_feed.py signs entries for these
 # The install command shown in these files (between the markers) always names the current release.
 INSTALL_DOCS = ('README.md', 'docs/INSTALL.md')
 CURRENT_BANNER = re.compile(r'(\*\*Current release: )([^*]+?)(\.\*\*)')
@@ -139,9 +140,14 @@ def changelog(root=ROOT):
 
 def install_command(version):
     # HyperX RMM 1.x archives carry the old name; HX RMM 2.0 and later are hxrmm-<version>.
-    a = f'hyperx-rmm-{version}' if parse(version)[0] < 2 else f'hxrmm-{version}'
-    return (f'curl -fsSLO https://github.com/{REPO}/releases/download/v{version}/{a}.tar.gz && '
-            f'tar xzf {a}.tar.gz && ./{a}/installer/install.sh')
+    # 1.x came from GitHub releases; from 2.0 the release server (RELEASE_FILES) carries them.
+    if parse(version)[0] < 2:
+        a = f'hyperx-rmm-{version}'
+        url = f'https://github.com/{REPO}/releases/download/v{version}/{a}.tar.gz'
+    else:
+        a = f'hxrmm-{version}'
+        url = f'{RELEASE_FILES}{a}.tar.gz'
+    return f'curl -fsSLO {url} && tar xzf {a}.tar.gz && ./{a}/installer/install.sh'
 
 
 def set_install_command(version, root=ROOT):

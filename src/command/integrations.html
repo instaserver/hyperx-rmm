@@ -595,7 +595,7 @@ HX
 <p class="muted small">Tickets are created as internal notes with the tags <code>hyperx-rmm</code> and <code>incident</code> or <code>vulnerability</code>.</p>
 </div>
 <div class="pane tw-help" data-provider="webhook" hidden>
-<p>HX RMM POSTs JSON to your address and signs it like its notification webhook: <code>X-HyperX-Signature: sha256=HMAC-SHA256(secret, timestamp + "." + body)</code>, with <code>X-HyperX-Timestamp</code> and <code>X-HyperX-Event</code> (<code>ticket.create</code> or <code>ticket.test</code>).</p>
+<p>HX RMM POSTs JSON to your address and signs it like its notification webhook: <code>X-HX-Signature: sha256=HMAC-SHA256(secret, timestamp + "." + body)</code>, with <code>X-HX-Timestamp</code> and <code>X-HX-Event</code> (<code>ticket.create</code> or <code>ticket.test</code>).</p>
 <div class="code"><pre id="tw-webhook-sample">{"source": "hyperx-rmm", "event": "ticket.create", "time": 1765900000, "ref": "vuln:CVE-2026-0001",
  "kind": "vulnerability", "title": "[HX RMM] CVE-2026-0001 (high) on 2 devices", "severity": "high",
  "device": "", "body": "…"}</pre><button type="button" class="secondary small" data-copy="tw-webhook-sample">Copy</button></div>

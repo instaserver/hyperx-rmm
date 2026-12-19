@@ -62,10 +62,17 @@ class Versions(unittest.TestCase):
         self.assertTrue(any(c['version'] == m['version'] for c in m['components'].values()))
         self.assertEqual(m['components']['agent']['update_number'], R.agent_number())   # the agents' own update number
 
+    def test_install_command_from_2_0_uses_the_release_server(self):
+        self.assertEqual(R.install_command('2.0.0-Build001'), 'curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build001.tar.gz'
+                         ' && tar xzf hxrmm-2.0.0-Build001.tar.gz && ./hxrmm-2.0.0-Build001/installer/install.sh')
+        self.assertIn('github.com', R.install_command('1.12.0-Build015'))
+
     def test_install_command_names_the_release(self):
         v = (ROOT / 'VERSION').read_text().strip()
-        a = 'hyperx-rmm' if R.parse(v)[0] < 2 else 'hxrmm'
-        cmd = f'curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v{v}/{a}-{v}.tar.gz'
+        if R.parse(v)[0] < 2:
+            cmd = f'curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v{v}/hyperx-rmm-{v}.tar.gz'
+        else:
+            cmd = f'curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-{v}.tar.gz'
         for rel in R.INSTALL_DOCS:
             self.assertIn(cmd, (ROOT / rel).read_text(), rel)
         (self.r / 'README.md').write_text('<!-- install-command -->\n```\nold\n```\n<!-- /install-command -->\n')
@@ -563,6 +570,34 @@ class Feed(UpdateCenterBase):
                 self.assertEqual(RF.main(['verify', '--feed', str(d / 'releases.json')]), 0)
         self.RL.check(manual=True)
         self.assertEqual(self.RL.view()['update']['source'], 'hxrmm')
+
+
+    def test_publish_signs_the_uploaded_release_into_the_live_feed(self):
+        import release_feed as RF, urllib.error
+        from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption
+        manifest = json.loads(self.entry('2.0.0-Build016')['manifest'])
+        live = {'schema': 1, 'releases': [self.entry('2.0.0-Build015')]}
+        files = {'https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016-release.json': json.dumps(manifest).encode(),
+                 'https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016.tar.gz': b'z' * 12,
+                 'https://releases.hxrmm.app/v1/releases.json': json.dumps(live).encode()}
+        sent = {}
+
+        def rsync(args, check):
+            self.assertEqual(args[-1], 'hxdeploy@release.example.com:releases/v1/releases.json')
+            sent['feed'] = json.loads(pathlib.Path(args[-2]).read_text())
+        with tempfile.TemporaryDirectory() as d:
+            k = pathlib.Path(d) / 'k.pem'
+            k.write_bytes(self.key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+            run = ['publish', '--key', str(k), '--version', '2.0.0-Build016', '--target', 'hxdeploy@release.example.com', '--prerelease']
+            with mock.patch.object(RF, 'releases_module', lambda: self.RL), mock.patch.object(RF, 'fetch', lambda url, cap: files[url]), \
+                    mock.patch('subprocess.run', rsync):
+                self.assertEqual(RF.main(run), 0)
+                self.assertEqual([(e['version'], e['prerelease']) for e in sent['feed']['releases']], [('2.0.0-Build016', True), ('2.0.0-Build015', False)])
+                files['https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016.tar.gz'] = b'y' * 12   # not what the manifest says
+                sent.clear()
+                with self.assertRaisesRegex(SystemExit, 'does not match'):
+                    RF.main(run)
+                self.assertEqual(sent, {})
 
 
 class ReleaseKey(unittest.TestCase):

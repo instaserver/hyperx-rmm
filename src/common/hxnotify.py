@@ -48,8 +48,9 @@ send(subject, body, severity='warning') is used by Sentinel, Patch Center and no
 SEVERITIES; an unknown value counts as warning. send() never raises: it returns a short outcome such as
 "SMTP sent; Teams failed; ntfy held for quiet hours" for the caller's own log.
 
-The webhook posts JSON and signs it: X-HyperX-Signature is "sha256=" + hex HMAC-SHA256(secret, timestamp + "." +
-body), where timestamp is the X-HyperX-Timestamp header and body the raw request body. Receivers should reject a
+The webhook posts JSON and signs it: X-HX-Signature is "sha256=" + hex HMAC-SHA256(secret, timestamp + "." +
+body), where timestamp is the X-HX-Timestamp header and body the raw request body (each header is also sent under its
+HyperX RMM 1.x name, X-HyperX-*). Receivers should reject a
 timestamp more than five minutes old. See docs/NOTIFICATIONS.md.
 
   hxnotify.py flush              send held notices that are due (run by hxrmm-notify.timer)
@@ -339,7 +340,7 @@ def _smtp(c, m, opener):
     import smtplib
     from email.message import EmailMessage
     msg = EmailMessage(); msg['Subject'] = m['subject']; msg['From'] = c['from']; msg['To'] = ', '.join(c['to'])
-    msg['X-HyperX-Severity'] = m['severity']
+    msg['X-HX-Severity'] = m['severity']; msg['X-HyperX-Severity'] = m['severity']   # and its 1.x name
     if m['severity'] == 'critical': msg['Importance'] = 'high'; msg['X-Priority'] = '1'
     msg.set_content(m['body'])
     ctx = ssl.create_default_context(); mode = c.get('security', 'starttls'); _need(mode in ('ssl', 'starttls'), 'TLS required')
@@ -416,8 +417,9 @@ def _webhook(c, m, opener):
     body = json.dumps({'source': 'hyperx-rmm', 'id': m['id'], 'event': m['event'], 'time': int(m['time']),
                        'severity': m['severity'], 'subject': m['subject'], 'body': m['body'], 'count': m.get('count', 1)},
                       separators=(',', ':')).encode()
-    _post(c['url'], None, opener, {'X-HyperX-Event': m['event'], 'X-HyperX-Timestamp': ts,
-                                   'X-HyperX-Signature': sign(c['secret'], ts, body)}, data=body)
+    signed = {'X-HX-Event': m['event'], 'X-HX-Timestamp': ts, 'X-HX-Signature': sign(c['secret'], ts, body)}
+    signed.update({'X-HyperX-' + k[5:]: v for k, v in list(signed.items())})   # the HyperX RMM 1.x names too
+    _post(c['url'], None, opener, signed, data=body)
 
 
 def _webpush(c, m, opener):
@@ -777,7 +779,7 @@ def send_mail(subject, body, attachments=(), to=None, cfg=None):
         _need(rcpt and len(rcpt) <= 20 and all(isinstance(t, str) and EMAIL.match(t) for t in rcpt), 'Invalid recipients')
         _need(sum(len(a[2]) for a in attachments) <= MAIL_LIMIT, 'The report is larger than 20 MB; choose fewer reports or one device group')
         msg = EmailMessage(); msg['Subject'] = _clip(str(subject), 250); msg['From'] = c['from']; msg['To'] = ', '.join(rcpt)
-        msg['X-HyperX-Severity'] = 'info'
+        msg['X-HX-Severity'] = 'info'; msg['X-HyperX-Severity'] = 'info'
         msg.set_content(str(body))
         for name, mime, data in attachments:
             main, _, sub = mime.partition('/')

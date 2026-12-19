@@ -34,21 +34,37 @@ python3 tools/release.py bump --component agent=minor  # pick the level per comp
 
 When the agent changed, first raise its update number in both agent sources and `READY_VERSION` in
 `src/command/command.py`. `bump` refuses otherwise. Then write the new entry in `CHANGELOG.md`. Merge the pull
-request after that: when `VERSION` changes on `main`, the **Release** workflow publishes `v<VERSION>` with three
-assets:
+request after that: when `VERSION` changes on `main`, the **Release** workflow builds the release and uploads it to the
+release server's files folder, `https://releases.hxrmm.app/v1/files/`:
 
-| Asset | Contents |
+| File | Contents |
 | --- | --- |
 | `hxrmm-<VERSION>.tar.gz` | The whole product. It is reproducible: the same files always give the same bytes |
-| `hyperx-rmm-release.json` | Version, component versions, the full changelog, and the archive's size and SHA-256 |
-| `SHA256SUMS` | Checksums of both files |
+| `hxrmm-<VERSION>-release.json` | Version, component versions, the full changelog, and the archive's size and SHA-256 |
+| `hxrmm-<VERSION>-SHA256SUMS` | Checksums of both |
+
+An upload offers the release to nobody. You publish it from your own computer, where the release-signing key lives:
+
+```
+python3 tools/release_feed.py publish --key release-signing.key --version <VERSION> --target hxdeploy@<release server> --prerelease
+```
+
+`publish` downloads the manifest and the archive, checks one against the other, signs the manifest into the live
+`releases.json`, verifies every entry and uploads the new feed. Servers see the release at their next check (every
+few hours, or **Check now** in Update Center). Up to 1.x, releases were GitHub releases; the install command in
+`README.md` and `docs/INSTALL.md` points at the release server from 2.0.
+
+The workflow needs three repository secrets: `HXDEPLOY_SSH_KEY` (the private key of the `hxdeploy` account, whose
+`authorized_keys` limits it to rsync in `/srv/hxrmm` with `rrsync`), `HXDEPLOY_TARGET` (`hxdeploy@<host>`) and
+`HXDEPLOY_KNOWN_HOSTS` (the server's host key line). Your own key for `publish` goes in the same `authorized_keys`.
 
 ## Pre-releases
 
-To test a build before everyone gets it, run the **Release** workflow by hand (Actions → Release → Run workflow)
-on the branch, with *prerelease* ticked. Servers list it only in Update Center's **Pre-release builds** section, so
-nobody is offered it as a normal update. When the branch merges unchanged, the push to `main` promotes that same
-release to a general release. If the contents changed, run `bump` again so the release gets a new build.
+To test a build before everyone gets it, run the **Release** workflow by hand (Actions → Release → Run workflow) on
+the branch, then publish it with `--prerelease`. Servers list it only in Update Center's **Pre-release builds**
+section, so nobody is offered it as a normal update. When the branch merges unchanged, the upload from `main` finds the
+same archive already there; run `publish` again without `--prerelease` to make it a general release. If the contents
+changed, the workflow refuses the upload: run `bump` again so the release gets a new build.
 
 A build can also be handed over as a file. Upload `hxrmm-<VERSION>.tar.gz` under **Pre-release builds**,
 compare the SHA-256 the page shows with the one you were given, and install it.
@@ -85,7 +101,7 @@ hxrmm-upgrade publish-agents
 
 ## GitHub access
 
-The repository is public, so update checks and downloads need no token. Update Center's **GitHub access** section
+Releases up to 1.12 are GitHub releases; while the repository is public, checking and downloading them needs no token. Update Center's **GitHub access** section
 still accepts a read-only token, for a private fork or for higher GitHub rate limits.
 
 ## HX RMM release feed
@@ -103,8 +119,10 @@ the feed's own host. Update Center offers a release only when the signature matc
 (`src/update-center/releases.py`), and installs it only when the download matches the manifest's size and SHA-256.
 The private signing key stays with the publisher and is never committed.
 
+`tools/release_feed.py publish` (above) does all of it. Its parts are there for a feed kept somewhere else:
+
 ```
-python3 tools/release_feed.py sign --key release-signing.key --manifest dist/hyperx-rmm-release.json \
+python3 tools/release_feed.py sign --key release-signing.key --manifest hxrmm-<VERSION>-release.json \
     --base-url https://releases.hxrmm.app/v1/files/ --feed releases.json
 python3 tools/release_feed.py verify --feed releases.json
 ```
