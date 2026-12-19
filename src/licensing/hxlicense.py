@@ -46,8 +46,10 @@ VERSION_FILE = pathlib.Path('/opt/hxrmm/VERSION')
 SERVER = 'https://license.hxrmm.app/v1/'
 CONTEXT = b'hxrmm-license-lease\n'
 # Public keys that sign HX RMM licenses (key id -> raw Ed25519 public key, base64). The private keys stay on the license
-# server. A lease signed by any other key is refused. The production key is added when the license server makes it.
-KEYS = {}
+# server. A lease signed by any other key is refused. hxl-1: license.hxrmm.app's first key (license server 1.0.0).
+KEYS = {
+    'hxl-1': 'ns+Rbo11HG1fI++NrM8Hxvip3ZtobhA9CDBslXdnl7A=',
+}
 
 DAY = 86400
 FREE_LIMIT = 50            # the free tier, and the limit when a license has lapsed past its grace

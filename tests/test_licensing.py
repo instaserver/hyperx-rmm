@@ -121,6 +121,12 @@ class Lease(Base):
         with self.assertRaises(self.L.Invalid):
             self.L.verify(tok[:-2] + ('AA' if tok[-2:] != 'AA' else 'BB'))
 
+    def test_production_key_ships(self):
+        sys.modules.pop('hxlicense', None)
+        L = importlib.import_module('hxlicense')
+        self.assertEqual(len(base64.b64decode(L.KEYS['hxl-1'], validate=True)), 32)
+        self.assertNotIn('hxl-test', L.KEYS)   # the test key never ships
+
     def test_no_shipped_key_means_no_license(self):
         self.L.KEYS = {}
         with self.assertRaises(self.L.Invalid):
