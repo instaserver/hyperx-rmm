@@ -7,7 +7,10 @@ BIN='/opt/hxrmm/ops/sentinel/receiver.py'
 HOST=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report ([A-Z0-9][A-Z0-9-]*) (linux|windows|macos)" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-agent\Z')
 BOOT=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' enroll" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-bootstrap\Z')
-MAX_AGENTS=500
+# HX RMM SCALE 1.0: tested capacity of one server (docs/INSTALL.md, "Server size"). Every online agent holds one SSH
+# session and one receiver process for its command channel, about 10 MB of memory, so 2,000 agents need about 20 GB.
+MAX_AGENTS=2000
+REGISTRY_MAX=4*1048576  # authorized_keys: about 190 bytes per agent
 INBOX_MAX=2*1048576 # stored reports; inventories are the largest
 # HX HELP 1.0.0: help requests from the HX Help app wait in inbox/help (one file per request) until
 # hxrmm-help.timer (root, hxhelp.py sync) takes them. HELP_OUT holds, per device, what the app may show:
@@ -53,19 +56,33 @@ def key_blob(value):
     need(len(b)==51 and b[:19]==struct.pack('>I',11)+b'ssh-ed25519'+struct.pack('>I',32),'Invalid SSH key blob')
     return base64.b64encode(b).decode()
 
+_REG={'c':(None,None,None)}   # (file key, parse, host -> kind), replaced as one value so threads never see a mix
 def registry():
-    lines=read_text(AUTH,1024*1024).splitlines(); agents={}; bootstrap=[]
+    """(lines, agents, bootstrap keys) from authorized_keys. The file is always replaced, never edited in place, so its
+    parse is kept until its inode, size or time changes: the command channel asks once per agent every few seconds."""
+    lines,agents,bootstrap=_parsed()
+    return list(lines),{h:dict(r) for h,r in agents.items()},list(bootstrap)
+
+def _parsed():
+    st=os.lstat(AUTH)
+    key=(st.st_ino,st.st_size,st.st_mtime_ns,str(AUTH))
+    c=_REG['c']
+    if c[0]==key: return c[1]
+    lines=read_text(AUTH,REGISTRY_MAX).splitlines(); agents={}; bootstrap=[]
     for l in lines:
         if not l: continue
         b=BOOT.fullmatch(l)
         if b: bootstrap.append(b[1]); continue
         m=ENTRY.fullmatch(l); need(m is not None,'Unexpected authorized_keys entry')
-        host,kind,key=m.groups(); need(HOST.fullmatch(host) and host not in agents,'Invalid registry')
-        agents[host]={'kind':kind,'key':key}
+        host,kind,key_=m.groups(); need(HOST.fullmatch(host) and host not in agents,'Invalid registry')
+        agents[host]={'kind':kind,'key':key_}
     need(len(bootstrap)<=1 and len(agents)<=MAX_AGENTS,'Registry limit exceeded')
-    return lines,agents,bootstrap
+    c=(key,(tuple(lines),agents,tuple(bootstrap)),{h:r['kind'] for h,r in agents.items()})
+    _REG['c']=c
+    return c[1]
 
-def enrolled(): return {h:r['kind'] for h,r in registry()[1].items()}
+def enrolled():
+    _parsed(); c=_REG['c']; return dict(c[2])
 
 def locked():
     # Separate inode: the authorized_keys file is atomically replaced.

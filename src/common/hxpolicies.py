@@ -46,7 +46,7 @@ import json, os, re, sqlite3, sys, time
 import hxgroups
 from hxgroups import Error, need, label
 
-MAX_POLICIES, MAX_WINDOWS, MAX_TARGETS, MAX_HOSTS = 100, 200, 100, 500
+MAX_POLICIES, MAX_WINDOWS, MAX_TARGETS, MAX_HOSTS = 100, 200, 100, 2000   # hosts: every device (protocol.MAX_AGENTS)
 LEVELS = ('all', 'client', 'site', 'group')          # general to specific
 LEVEL_LABEL = {'all': 'All devices', 'client': 'Client', 'site': 'Site', 'group': 'Device group', 'host': 'Device'}
 # Device alert rules a policy may override (hxalerts keys). Every other rule is server-wide.

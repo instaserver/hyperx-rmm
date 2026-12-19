@@ -156,7 +156,7 @@ function render(){
 // HX BULK ACTIONS 1.1: devices selected on Devices › All devices arrive here selected, for Scan now or Install approved.
 function handoff(){let d=null;try{d=JSON.parse(sessionStorage.getItem('hx-bulk-patch')||'null');sessionStorage.removeItem('hx-bulk-patch');}catch{}
  if(!d||!Array.isArray(d.hosts)||!(Date.now()-d.at<600000))return;
- const want=new Set(d.hosts.filter(n=>typeof n==='string').slice(0,500));selHosts.clear();
+ const want=new Set(d.hosts.filter(n=>typeof n==='string').slice(0,2000));selHosts.clear();
  for(const h of S.hosts)if(want.has(h.name))selHosts.add(h.name);
  renderHosts();msg(`${selHosts.size} of ${want.size} device${want.size===1?'':'s'} from All devices selected`+(selHosts.size<want.size?' (the others are not in Patch management)':'')+'. Use Scan now or Install approved.');}
 async function load(){try{S=await api('state');render();handoff();}catch(e){msg(e.message,true);}}

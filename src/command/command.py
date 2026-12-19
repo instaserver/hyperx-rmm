@@ -27,6 +27,7 @@ PROCESS_NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\Z")
 PROCESS_WIRE=re.compile(r"process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})\Z")
 SERVICE_ACTIONS={"service_start","service_stop","service_restart"}
 BULK_ACTIONS={"diagnostics","services","service_inventory","process_inventory","time_health","agent_status","agent_logs","patch_scan","heartbeat_now","force_update"}
+AGENT_SLOTS=2000+128   # protocol.MAX_AGENTS plus room
 WAIT_SECONDS=40; READY_VERSION="1.9.1"; READY_VERSIONS=("1.0.0","1.1.0","1.2.0","1.3.0","1.4.0","1.5.0","1.6.0","1.7.0","1.8.0","1.9.0",READY_VERSION) # agents stay usable in the minutes before they update
 class Error(Exception):pass
 def need(x,m):
@@ -62,8 +63,18 @@ def db():
     try:yield c
     finally:c.close()
 def setup():
-    with db() as c:c.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,host TEXT,kind TEXT,action TEXT,created REAL,expires REAL,actor TEXT,state TEXT,issued REAL,finished REAL,result TEXT)')
+    with db() as c:
+        c.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,host TEXT,kind TEXT,action TEXT,created REAL,expires REAL,actor TEXT,state TEXT,issued REAL,finished REAL,result TEXT)')
+        # HX RMM SCALE 1.0: the queue is read by state and by device; without these every poll scanned the whole table.
+        c.execute('CREATE INDEX IF NOT EXISTS jobs_state ON jobs(state)')
+        c.execute('CREATE INDEX IF NOT EXISTS jobs_device ON jobs(host,kind,state,created)')
+# HX RMM SCALE 1.0: every agent keeps a command channel open (wait_job). Marking expired and lost jobs runs at most once a
+# second, and the waiters share one read of which devices have queued jobs (QUEUE), so the cost no longer grows with
+# the number of agents times the number of jobs.
+CLEANED=[-1e9]; QUEUE={'at':-1e9,'hosts':frozenset()}
 def clean(c,now):
+    if 0<=time.monotonic()-CLEANED[0]<1:return
+    CLEANED[0]=time.monotonic()
     c.execute("UPDATE jobs SET state='expired',finished=? WHERE state='queued' AND expires<=?",(now,now))
     c.execute("UPDATE jobs SET state='unknown',finished=? WHERE state IN ('dispatched','running') AND issued<?",(now,now-120))
 def windows_msi(cur=None):
@@ -145,7 +156,7 @@ def create_many(hosts,action,confirm,actor,service=None,process=None):
                 j=secrets.token_hex(16);rows.append((j,host,a['kind'],wire,now,now+300,actor,'queued',None,None,None))
             c.executemany('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',rows);c.execute('COMMIT')
         except Exception:c.execute('ROLLBACK');raise
-        WAKE.notify_all();return [r[0] for r in rows]
+        wake_waiters();return [r[0] for r in rows]
 def create(host,action,confirm,actor):return create_many([host],action,confirm,actor)[0]
 def envelope(j,now):
     raw=json.dumps(dict(schema='hx-command-v1',id=j['id'],host=j['host'],kind=j['kind'],action=j['action'],issued=int(now),expires=int(min(j['expires'],now+120))),separators=(',',':')).encode()
@@ -155,7 +166,7 @@ def poll(host,kind):
     with LOCK,db() as c:
         now=time.time();clean(c,now)
         if not available() or registered().get(host)!=kind:return {'job':None}
-        row=c.execute("SELECT * FROM jobs WHERE host=? AND kind=? AND state='queued' ORDER BY created LIMIT 1",(host,kind)).fetchone()
+        row=c.execute("SELECT * FROM jobs WHERE host=? AND kind=? AND state='queued' AND expires>? ORDER BY created LIMIT 1",(host,kind,now)).fetchone()
         if not row:return {'job':None}
         if not mutation_allowed(host,kind,row['action']):
             c.execute("UPDATE jobs SET state='canceled',finished=? WHERE id=?",(now,row['id']));return {'job':None}
@@ -209,7 +220,7 @@ def shell_request(conn,broker_uid):
             token=secrets.token_hex(16);j=secrets.token_hex(16)
             c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,'windows',wire+token,now,now+45,actor+(' via Remote desktop' if desk else ' via Remote shell'),'queued',None,None,None))
             SHELL_PENDING[token]={'host':host,'job':j,'action':wire+token,'expires':now+SHELL_WAIT,'conn':conn,'done':threading.Event()}
-            WAKE.notify_all();done=SHELL_PENDING[token]['done']
+            wake_waiters();done=SHELL_PENDING[token]['done']
         conn.sendall(json.dumps({'queued':True,'job':j}).encode()+b'\n')
         if done.wait(SHELL_WAIT):return
         with LOCK,db() as c:
@@ -241,7 +252,7 @@ def consent_request(conn,d):
         need(not c.execute("SELECT 1 FROM jobs WHERE host=? AND state IN ('queued','dispatched','running')",(host,)).fetchone(),'The agent on '+host+' is busy with another job; try again in a minute')
         need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
         j=secrets.token_hex(16);c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,kind,wire,now,now+45,actor+(' via Remote terminal' if kind=='linux' else ' via Remote PowerShell')+' (consent prompt)','queued',None,None,None))
-        WAKE.notify_all()
+        wake_waiters()
     conn.settimeout(seconds+70);deadline=time.monotonic()+seconds+60
     while time.monotonic()<deadline:
         with LOCK,db() as c:row=c.execute('SELECT state,result FROM jobs WHERE id=?',(j,)).fetchone()
@@ -268,7 +279,7 @@ def wake(host,confirm,actor,client):
         need(not c.execute("SELECT 1 FROM jobs WHERE host=? AND state IN ('queued','dispatched','running')",(peer,)).fetchone(),'The agent on '+peer+' is busy with another job; try again in a minute')
         need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
         j=secrets.token_hex(16);c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,peer,p['peer_kind'],wire,now,now+300,actor+' @ '+client+' via Wake-on-LAN for '+host,'queued',None,None,None))
-        WAKE.notify_all()
+        wake_waiters()
     hxaudit.record('command','device.wake',actor,client,host,'ok',{'peer':peer,'mac':p['mac'],'network':p['network'],'job':j})
     return {'id':j,'host':host,'peer':peer,'network':p['network'],'mac':p['mac']}
 def linux_shell_request(conn,host,actor):
@@ -300,7 +311,7 @@ def agent_stream_request(conn,host,actor,kind,what):
             token=secrets.token_hex(16);j=secrets.token_hex(16);wire=what+'_open:'+token
             c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(j,host,kind,wire,now,now+45,actor+(' via Script Library' if what=='script' else ' via Remote terminal'),'queued',None,None,None))
             SHELL_PENDING[token]={'host':host,'kind':kind,'job':j,'action':wire,'expires':now+SHELL_WAIT,'conn':conn,'done':threading.Event()}
-            WAKE.notify_all();done=SHELL_PENDING[token]['done']
+            wake_waiters();done=SHELL_PENDING[token]['done']
         conn.sendall(json.dumps({'queued':True,'job':j}).encode()+b'\n')
         if done.wait(SHELL_WAIT):return token
         with LOCK,db() as c:
@@ -377,6 +388,23 @@ def start_shell_server():
     # shell_request closes its own connection; never half-close a descriptor that may be shared.
     srv.shutdown_request=lambda request:None
     os.chown(SHELL_SOCKET,0,broker_gid);os.chmod(SHELL_SOCKET,0o660);threading.Thread(target=srv.serve_forever,daemon=True).start()
+def wake_waiters():
+    # Call with LOCK held: a job was queued or the channel changed. Waiters read the queue again at once.
+    QUEUE['at']=-1e9;WAKE.notify_all()
+def queued_devices():
+    # Call with LOCK held. (host, kind) of every device with a queued job, read at most once a second for all waiters.
+    if not 0<=time.monotonic()-QUEUE['at']<1:
+        with db() as c:
+            now=time.time();clean(c,now)
+            QUEUE['hosts']=frozenset((r[0],r[1]) for r in c.execute("SELECT host,kind FROM jobs WHERE state='queued' AND expires>?",(now,)))
+        QUEUE['at']=time.monotonic()
+    return QUEUE['hosts']
+RELEASE_CACHE={'key':None,'value':None}
+def release_manifest():
+    # The agent release manifest, read again only when the file changes (every waiter asks every few seconds).
+    st=os.stat(RELEASE);key=(st.st_ino,st.st_size,st.st_mtime_ns)
+    if RELEASE_CACHE['key']!=key:RELEASE_CACHE.update(value=read(RELEASE),key=key)
+    return RELEASE_CACHE['value']
 def release_version(value):
     if not isinstance(value,str) or not VERSION_RE.fullmatch(value):return None
     return tuple(map(int,value.split('.')))
@@ -384,7 +412,7 @@ def release_hint(kind,current):
     # A hint contains no executable, URL or arguments. The existing updater independently verifies the release.
     try:
         if not release_version(current) or MARK.exists():return None
-        m=read(RELEASE); versions=m['versions']; target=versions[kind]
+        m=release_manifest(); versions=m['versions']; target=versions[kind]
         if m.get('schema')!=1 or set(versions)-{'macos'}!={'linux','windows'} or len(set(versions.values()))!=1 or not release_version(target):return None
         if release_version(target)>release_version(current):return target
     except (OSError,ValueError,KeyError,TypeError):pass
@@ -401,7 +429,7 @@ def wait_job(host,kind,current=None,watch=True):
                 if registered().get(host)!=kind:return {'job':None}
                 CHANNELS[identity]=time.monotonic()
                 CHANNEL_VERSIONS[identity]=current if release_version(current) else None
-                out=poll(host,kind) if current in READY_VERSIONS else {'job':None}
+                out=poll(host,kind) if current in READY_VERSIONS and identity in queued_devices() else {'job':None}
                 if out.get('job') is not None:return out
                 if watch and release_version(current):
                     target=release_hint(kind,current)
@@ -498,7 +526,9 @@ class Agent(socketserver.StreamRequestHandler):
         except Exception:out={'error':'Command request rejected'}
         if out is not HANDED:self.wfile.write(json.dumps(out,allow_nan=False).encode()+b'\n')
 class AgentServer(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
-    daemon_threads=True;slots=threading.BoundedSemaphore(64);request_queue_size=64
+    # HX RMM SCALE 1.0: one slot per agent waiting on its command channel, plus room for results and polls. With 64 slots,
+    # every agent beyond 64 was refused and logged in again over SSH every few seconds.
+    daemon_threads=True;slots=threading.BoundedSemaphore(AGENT_SLOTS);request_queue_size=256
     def process_request(self,*args):
         if not self.slots.acquire(False):self.shutdown_request(args[0]);return
         try:super().process_request(*args)
@@ -566,7 +596,7 @@ class Web(http.server.BaseHTTPRequestHandler):
             if post and p==PREFIX+'api/disable':
                 self.data()
                 with LOCK,db() as c:
-                    ENABLED.unlink(missing_ok=True);c.execute("UPDATE jobs SET state='canceled',finished=? WHERE state='queued'",(time.time(),));WAKE.notify_all()
+                    ENABLED.unlink(missing_ok=True);c.execute("UPDATE jobs SET state='canceled',finished=? WHERE state='queued'",(time.time(),));wake_waiters()
                 self.reply(200,{'ok':True});return
             if not post and p==PREFIX+'api/enrollment':
                 self.reply(200,{'enabled':(RELEASE_SECRET/'deployment.enabled').is_file(),'windows_msi':windows_msi()});return

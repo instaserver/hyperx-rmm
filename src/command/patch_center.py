@@ -29,7 +29,7 @@ import json, urllib.parse, os, pathlib, re, secrets, sqlite3, stat, subprocess, 
 from contextlib import contextmanager
 
 VERSION = '1.7.0'; MARK = 'HX PATCH CENTER 1.7.0'
-MIN_AGENT = {'windows': (1, 0, 0), 'linux': (1, 0, 0), 'macos': (1, 4, 0)}; MAX_UPDATES = 40; MAX_LINUX = 100; KINDS = ('windows', 'linux', 'macos'); MAX_RINGS = 8; MAX_HOSTS = 500
+MIN_AGENT = {'windows': (1, 0, 0), 'linux': (1, 0, 0), 'macos': (1, 4, 0)}; MAX_UPDATES = 40; MAX_LINUX = 100; KINDS = ('windows', 'linux', 'macos'); MAX_RINGS = 8; MAX_HOSTS = 2000   # a selection can be every device (protocol.MAX_AGENTS)
 # HyperX Ops matched its lab Proxmox nodes by name here. HX RMM agents refuse patch actions on Proxmox VE themselves.
 LIFECYCLE_HOSTS = re.compile(r'(?!)')
 HOOK = pathlib.Path('/usr/local/libexec/hxrmm/pre-patch-snapshot'); HOOK_TIMEOUT = 900
