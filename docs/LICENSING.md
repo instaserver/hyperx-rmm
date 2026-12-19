@@ -1,8 +1,13 @@
 # Licensing
 
-HX RMM is licensed per managed device. Every server starts on the free tier (50 devices, every feature). A 30-day trial
-raises the limit to 100 devices, and a paid license sets its own limit. The license is checked on the server itself,
-so HX RMM keeps working when the license server cannot be reached.
+HX RMM is licensed per managed device. A new server starts a **30-day trial for up to 100 devices** on its own, at its
+first license check-in. After the trial the **free tier** applies: 50 devices, every feature. A paid license sets its
+own limit ([pricing](https://hxrmm.app/pricing.html)). The license is checked on the server itself, so HX RMM keeps
+working when the license server cannot be reached.
+
+Your **HX RMM account** at [account.hxrmm.app](https://account.hxrmm.app/) holds your keys, device usage, invoices,
+server transfers and offline license files. License holders get help in the support portal at
+[support.hxrmm.app](https://support.hxrmm.app/), with the same sign-in.
 
 The page is **Administration › License**. Every signed-in user can see it; administrators change the license, and
 anyone with the Settings permission can check in, send feedback or change the improvement program.
@@ -26,11 +31,13 @@ devices that are already enrolled.
 
 ## Start a trial, enter a key, move to another server
 
-- **Trial:** enter an e-mail address under *Change the license* and choose **Start 30-day trial**. The key is also
-  e-mailed. One trial per address and per server.
-- **Paid key:** enter the key from your purchase e-mail (`HX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`) and choose **Use this key**.
+- **Trial:** a new server starts it by itself. To start it by hand (for example on a server that was offline at its
+  first check-in), enter an e-mail address under *Change the license* and choose **Start 30-day trial**; the key is
+  also e-mailed. One trial per address and per server. A trial key can also be requested on the
+  [download page](https://hxrmm.app/download.html#trial).
+- **Paid key:** buy in your [HX RMM account](https://account.hxrmm.app/), then enter the key from your purchase e-mail (`HX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`) and choose **Use this key**.
 - **Moving HX RMM to another server:** choose **Release the key from this server**, then enter it on the new server.
-  You can also release it in your HX RMM account.
+  You can also release it in your [HX RMM account](https://account.hxrmm.app/).
 
 From a shell on the server:
 
@@ -45,7 +52,8 @@ hxrmm-license instance               # this server's instance id
 
 ## Servers without internet
 
-Download an offline license file (`.hxlicense`) for the server's instance id from your HX RMM account, then load it under
+Download an offline license file (`.hxlicense`) for the server's instance id from your
+[HX RMM account](https://account.hxrmm.app/), then load it under
 **Administration › License** (or `hxrmm-license import FILE`). It is valid for up to a year; a banner shows 30 days
 before it runs out. A server on an offline license does not check in by itself.
 
@@ -99,7 +107,7 @@ JSON object, errors are `{"error": "<code>", "message": "<text>"}`.
 | Call | Body | Answer |
 |---|---|---|
 | `register` | `instance_id`, `version`, `devices` | `license_key`, `license_id`, `lease` (free tier) |
-| `trial` | the same, plus `email` | the same (30 days, 100 devices); `409 trial_used` once used |
+| `trial` | the same, plus an optional `email` | the same (30 days, 100 devices); `409 trial_used` once used |
 | `activate` | `license_key`, `instance_id`, `version`, `devices` | `license_id`, `lease`; `409 bound_elsewhere` if another server uses it |
 | `lease` | `license_key`, `instance_id`, `version`, `devices`, `telemetry_opt_in`, `telemetry` | `lease` |
 | `deactivate` | `license_key`, `instance_id` | `ok` |

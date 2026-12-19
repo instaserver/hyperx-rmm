@@ -35,6 +35,8 @@ RELEASE_FILES = 'https://releases.hxrmm.app/v1/files/'   # the feed's host; tool
 INSTALL_DOCS = ('README.md', 'docs/INSTALL.md')
 CURRENT_BANNER = re.compile(r'(\*\*Current release: )([^*]+?)(\.\*\*)')
 INSTALL_BLOCK = re.compile(r'(<!-- install-command -->\n[ ]*```\n[ ]*)(.*?)(\n[ ]*```\n[ ]*<!-- /install-command -->)', re.S)
+# The same install in steps, checking the download against the release's SHA256SUMS first (multi-line, indented).
+VERIFY_BLOCK = re.compile(r'(<!-- verify-command -->\n([ ]*)```\n)(.*?)(\n[ ]*```\n[ ]*<!-- /verify-command -->)', re.S)
 # Files that belong to the release as a whole, not to a component.
 PRODUCT_FILES = ('VERSION', 'README.md', 'LICENSE', 'RELEASE.json', 'CHANGELOG.md')
 RELEASED = ('installer', 'src', 'packaging')
@@ -150,6 +152,23 @@ def install_command(version):
     return f'curl -fsSLO {url} && tar xzf {a}.tar.gz && ./{a}/installer/install.sh'
 
 
+def verify_commands(version):
+    """Download the release and its SHA256SUMS, check the archive, then install: one command per line."""
+    if parse(version)[0] < 2:
+        base, a, sums = f'https://github.com/{REPO}/releases/download/v{version}/', f'hyperx-rmm-{version}', 'SHA256SUMS'
+    else:
+        base, a, sums = RELEASE_FILES, f'hxrmm-{version}', f'hxrmm-{version}-SHA256SUMS'
+    return [f'curl -fsSLO {base}{a}.tar.gz',
+            f'curl -fsSLO {base}{sums}',
+            f'sha256sum -c --ignore-missing {sums}',
+            f'tar xzf {a}.tar.gz && ./{a}/installer/install.sh']
+
+
+def _verify_sub(version):
+    return lambda m: m.group(1) + ('\n' + m.group(2)).join(m.group(2) + c if i == 0 else c
+                                                          for i, c in enumerate(verify_commands(version))) + m.group(4)
+
+
 def set_install_command(version, root=ROOT):
     for rel in INSTALL_DOCS:
         p = root / rel
@@ -157,7 +176,8 @@ def set_install_command(version, root=ROOT):
             text = p.read_text()
             new, n = INSTALL_BLOCK.subn(lambda m: m.group(1) + install_command(version) + m.group(3), text)
             new, b = CURRENT_BANNER.subn(lambda m: m.group(1) + version + m.group(3), new)
-            if n or b:
+            new, c = VERIFY_BLOCK.subn(_verify_sub(version), new)
+            if n or b or c:
                 p.write_text(new)
 
 
@@ -211,6 +231,8 @@ def check(strict=False, root=ROOT):
             blocks = INSTALL_BLOCK.findall((root / rel).read_text())
             need(blocks and all(b[1] == install_command(v) for b in blocks), f'{rel}: the install command must name {v} (run: python3 tools/release.py bump, or copy it from {INSTALL_DOCS[0]})')
             need(all(b[1] == v for b in CURRENT_BANNER.findall((root / rel).read_text())), f'{rel}: "Current release" must name {v}')
+            need(all([c.strip() for c in b[2].splitlines()] == verify_commands(v) for b in VERIFY_BLOCK.findall((root / rel).read_text())),
+                 f'{rel}: the download-and-verify commands must name {v} (run: python3 tools/release.py bump)')
     log = changelog(root)
     need(log and log[0][0] == v, f'CHANGELOG.md must start with "## {v}"')
     if log and log[0][0] == v:

@@ -51,7 +51,7 @@ python3 tools/release_feed.py publish --key release-signing.key --version <VERSI
 
 `publish` downloads the manifest and the archive, checks one against the other, signs the manifest into the live
 `releases.json`, verifies every entry and uploads the new feed. Servers see the release at their next check (every
-few hours, or **Check now** in Update Center). Up to 1.x, releases were GitHub releases; the install command in
+few hours, or **Check now** in Update Center). Up to 1.12, releases were GitHub releases; the install command in
 `README.md` and `docs/INSTALL.md` points at the release server from 2.0.
 
 The workflow needs three repository secrets: `HXDEPLOY_SSH_KEY` (the private key of the `hxdeploy` account, whose
@@ -71,8 +71,11 @@ compare the SHA-256 the page shows with the one you were given, and install it.
 
 ## What an install does
 
-Update Center downloads the archive and checks it three ways: the size and SHA-256 must agree between the manifest,
-`SHA256SUMS` and GitHub's own asset digest. Only releases made by the release workflow are accepted. It then starts
+Update Center downloads the archive and checks it before anything is installed. A release from the HX RMM release
+feed must carry a valid Ed25519 signature over its manifest by a key built into Update Center, and the download must
+match the manifest's size and SHA-256 (see [HX RMM release feed](#hx-rmm-release-feed)). A 1.x GitHub release must agree
+three ways: the manifest, `SHA256SUMS` and GitHub's own asset digest, and only releases made by the release workflow
+are accepted. It then starts
 `installer/upgrade.py` in its own systemd unit (`hxrmm-upgrade-<job>`), which keeps running when the install
 restarts Update Center itself:
 
@@ -99,10 +102,29 @@ hxrmm-upgrade backups
 hxrmm-upgrade publish-agents
 ```
 
+## Downloading a release by hand
+
+Every release is on the release server as three files, `https://releases.hxrmm.app/v1/files/hxrmm-<VERSION>.tar.gz`,
+`hxrmm-<VERSION>-release.json` and `hxrmm-<VERSION>-SHA256SUMS`. To download and check one (here 2.0.0-Build016):
+
+```
+V=2.0.0-Build016
+curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V.tar.gz
+curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V-SHA256SUMS
+sha256sum -c --ignore-missing hxrmm-$V-SHA256SUMS
+```
+
+`sha256sum` prints `hxrmm-2.0.0-Build016.tar.gz: OK`. Then install it as a new server
+(`tar xzf hxrmm-$V.tar.gz && ./hxrmm-$V/installer/install.sh`) or upgrade one (`hxrmm-upgrade install hxrmm-$V.tar.gz`).
+The checksum file comes from the same server as the archive; the publisher's signature is in the release feed, and
+Update Center checks it for every release it installs.
+
 ## GitHub access
 
-Releases up to 1.12 are GitHub releases; while the repository is public, checking and downloading them needs no token. Update Center's **GitHub access** section
-still accepts a read-only token, for a private fork or for higher GitHub rate limits.
+Releases up to 1.12 were GitHub releases, and servers up to 1.11 look for updates only there. From 2.0, releases are
+published only on the release server and Update Center gets them from the release feed below, so no GitHub access is
+needed, even when the GitHub repository is private.
+Update Center's **GitHub access** section still accepts a read-only token, for a private fork.
 
 ## HX RMM release feed
 
@@ -127,7 +149,7 @@ python3 tools/release_feed.py sign --key release-signing.key --manifest hxrmm-<V
 python3 tools/release_feed.py verify --feed releases.json
 ```
 
-Once the feed answers, a GitHub error (for example after the repository is archived or removed) is shown only as a note.
+Once the feed answers, a GitHub error (for example because the repository is private) is shown only as a note.
 
 ### Releases that install themselves
 

@@ -10,7 +10,7 @@ Proxmox wizard too.
 
 | Feature | Where |
 | --- | --- |
-| Virtualization hosts overview: nodes, cluster quorum, HA, replication, ZFS and node graphs | Ops dashboard and host pages |
+| Virtualization hosts overview: nodes, cluster quorum, HA, replication, ZFS and node graphs | Dashboard and host pages |
 | VM card on every agent that runs as a Proxmox VM: status, snapshots, recent backups | All Devices › host |
 | Snapshots: take, delete, delete all; automatic snapshot before patching and clean-up after | VM card, Patch Center |
 | Backup now to Proxmox Backup Server | VM card |
@@ -77,7 +77,7 @@ that point at another backup server are listed but not checked.
 
 - `hxproxmox.service` (user `hxproxmox`) holds the tokens in `/var/lib/hxrmm/proxmox` (mode 0600) and is the
   only process that talks to Proxmox. It pins each server's certificate fingerprint, confirmed in the wizard.
-- Ops reaches it through `/run/hxrmm-proxmox/control.sock` (group `hxops-proxmox`); the collector (root) reads a
+- The dashboard reaches it through `/run/hxrmm-proxmox/control.sock` (group `hxops-proxmox`); the collector (root) reads a
   short allowlist of read-only paths through the same socket for graphs and compliance.
 - `hxproxmox-provision.service` (root, no network) registers the identity of an agent installed through
   **Install Agent** in the Sentinel registry and builds that one-time installer. The VM creates its own key; no
