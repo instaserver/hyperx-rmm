@@ -1,41 +1,41 @@
 {
   "schema": 1,
   "product": "HyperX RMM",
-  "version": "1.11.0-Build014",
+  "version": "1.12.0-Build015",
   "previous": {
-    "version": "1.10.0-Build013",
+    "version": "1.11.0-Build014",
     "components": {
-      "platform": "1.10.0-Build013",
-      "ops": "1.9.0-Build013",
+      "platform": "1.11.0-Build014",
+      "ops": "1.10.0-Build014",
       "identity": "1.6.0-Build013",
-      "command": "1.7.0-Build013",
-      "remote": "1.5.4-Build013",
+      "command": "1.8.0-Build014",
+      "remote": "1.5.5-Build014",
       "update-center": "1.4.2-Build013",
-      "agent": "1.8.0-Build013",
+      "agent": "1.9.0-Build014",
       "proxmox": "1.2.0-Build006",
       "mirror-status": "1.0.0-Build001"
     },
-    "agent_update_number": "1.9.0"
+    "agent_update_number": "1.9.1"
   },
   "components": {
     "platform": {
       "title": "Installer and platform",
-      "version": "1.11.0-Build014",
+      "version": "1.12.0-Build015",
       "paths": [
         "installer",
         "packaging",
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "936916218c9112e5cb3ae7f199b76d6acce49911555ca8498d2a5ce33c63c07f"
+      "fingerprint": "67e70bfd9934162cded4222851eaca460c571e30dff25e06101d756090f6f049"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
-      "version": "1.10.0-Build014",
+      "version": "1.11.0-Build015",
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "97c1a169a7df5127bae208db802d74f7c4d10e837d33b5c51099759de8471cff"
+      "fingerprint": "e2d928516cde2ec09641419b7dcf337ebde6cea256b6c1d347707c42be4a867e"
     },
     "identity": {
       "title": "Sign-in and users",
@@ -55,11 +55,11 @@
     },
     "remote": {
       "title": "Remote access and Script Library",
-      "version": "1.5.5-Build014",
+      "version": "1.6.0-Build015",
       "paths": [
         "src/remote"
       ],
-      "fingerprint": "7f77c3c7c4caaa39879ce5e760d2e13154b5161adb1a3b9aa50af105cd29c920"
+      "fingerprint": "f54ca50760c0e4e2018c9fe0d858c6e2e9adcf11e752face9477409aa7f985df"
     },
     "update-center": {
       "title": "Update Center",
@@ -75,7 +75,7 @@
       "paths": [
         "src/agent-release"
       ],
-      "fingerprint": "378329990f1f3434accef9fe80d192327a95fbfcae680be2e099ef55ed229d88",
+      "fingerprint": "aaf947f52bf5a7cc905d4fd6ee62d28367f77c03c30883cc84c85dd112743b28",
       "update_number": "1.9.1"
     },
     "proxmox": {
