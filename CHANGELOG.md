@@ -1,7 +1,24 @@
-# HyperX RMM changelog
+# HX RMM changelog
 
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
+
+## 2.0.0-Build016 — 2026-12-19
+
+- HyperX RMM is now HX RMM. The console, documents, server and agents all use the new name. Upgrading from 1.12
+  moves the server in place: `/opt|/etc|/var/lib/hyperx-rmm` become `hxrmm`, services and commands are `hxrmm-*`
+  (for example `hxrmm-upgrade`), and the old paths stay as links. Settings, devices, users and keys are kept.
+- Agents move themselves at their next update (agent update 2.0.0): Linux to `/opt/hxagent`, macOS labels
+  `app.hxrmm.agent.*`, Windows to `C:\ProgramData\HXAgent` with tasks named "HX Agent …" and `HX-Agent.msi` (the
+  same MSI upgrade code, so Intune and Group Policy deployments carry on). Nothing needs to be redeployed.
+- Licensing: HX RMM runs under a license from license.hxrmm.app. A new server starts a 30-day trial for 100
+  devices, then the free tier (50 devices) applies unless a key is entered under Administration › License. The
+  daily check-in sends only the key, instance id, version and device count. Enrolled devices are never cut off.
+- Releases come from the signed HX RMM release feed at releases.hxrmm.app; the install command downloads from there.
+- Webhooks send `X-HX-Event`, `X-HX-Delivery`, `X-HX-Timestamp` and `X-HX-Signature`, plus the old `X-HyperX-*`
+  copies so existing receivers keep working.
+- One server holds up to 2,000 agents: the command channel has a slot for every agent, and waiting agents share
+  one queue read. docs/INSTALL.md lists the server size by device count.
 
 ## 1.12.0-Build015 — 2026-12-19
 
