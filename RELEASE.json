@@ -35,7 +35,7 @@
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "97c1a169a7df5127bae208db802d74f7c4d10e837d33b5c51099759de8471cff"
+      "fingerprint": "19697c3875494ae953cdb0f436d7fe48c6047d19ddfc7d8e894f130a7a1f060c"
     },
     "identity": {
       "title": "Sign-in and users",
@@ -75,7 +75,7 @@
       "paths": [
         "src/agent-release"
       ],
-      "fingerprint": "378329990f1f3434accef9fe80d192327a95fbfcae680be2e099ef55ed229d88",
+      "fingerprint": "aaf947f52bf5a7cc905d4fd6ee62d28367f77c03c30883cc84c85dd112743b28",
       "update_number": "1.9.1"
     },
     "proxmox": {
