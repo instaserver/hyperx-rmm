@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""HyperX RMM first-run setup wizard.
+"""HX RMM first-run setup wizard.
 
 Runs once, right after install, on https://<server>:8440 with a self-signed certificate. The installer prints the
-address with a one-time code. The wizard asks for the HyperX RMM URL, the server and network details and the
+address with a one-time code. The wizard asks for the HX RMM URL, the server and network details and the
 first administrator, then writes the settings, publishes the URL through Nginx Proxy Manager with a self-signed
 certificate, starts the services and publishes the agents. Trusted certificates are managed in Nginx Proxy Manager
 afterwards (docs/CERTIFICATES.md). The wizard then stops itself for good (when the person presses Finish, or after
@@ -76,16 +76,16 @@ def validate(form, client=None):
         url = 'https://' + url
     u = urllib.parse.urlsplit(url)
     need(u.scheme == 'https' and u.hostname and not u.port and not u.username and u.path in ('', '/') and not u.query,
-         'HyperX RMM URL: enter an address such as https://ops.example.com (no path or port)')
+         'HX RMM URL: enter an address such as https://ops.example.com (no path or port)')
     host = u.hostname
-    need(DNS.fullmatch(host), 'HyperX RMM URL: use a DNS name such as ops.example.com, not an IP address')
+    need(DNS.fullmatch(host), 'HX RMM URL: use a DNS name such as ops.example.com, not an IP address')
     try:
         ip = str(ipaddress.IPv4Address(get('server_ip')))
     except ValueError:
         raise Invalid('Server IP address: enter this server\'s IPv4 address on your network') from None
     admin = networks(form.get('admin_networks'), 'Administrator networks')
     if client and not in_networks(admin, client):
-        raise Invalid(f'Administrator networks: your computer ({client}) is not in them, so HyperX RMM would refuse '
+        raise Invalid(f'Administrator networks: your computer ({client}) is not in them, so HX RMM would refuse '
                       f'this browser after setup. Add its network, such as {client_network(client)}.')
     agents = networks(form.get('agent_networks') or form.get('admin_networks'), 'Agent networks', 32)
     domain = get('host_domain').strip('.').lower()
@@ -214,7 +214,7 @@ def apply(plan, job, etc=ETC, var=VAR):
           'generation': secrets.token_hex(16)}, mode=0o600)
     job.finish(i, detail=plan['user'] + ' (two-factor sign-in is set up at the first sign-in)')
 
-    i = job.step('Publish the HyperX RMM URL in Nginx Proxy Manager')
+    i = job.step('Publish the HX RMM URL in Nginx Proxy Manager')
     creds = json.loads((etc / 'npm' / 'admin.json').read_text())
     npm = npm_api.Client()
     for _ in range(60):  # NPM needs a little while after its first start
@@ -226,7 +226,7 @@ def apply(plan, job, etc=ETC, var=VAR):
     else:
         raise RuntimeError('Could not sign in to Nginx Proxy Manager on this server')
     crt, key = self_signed(host)
-    cert_id = npm.upload('HyperX RMM ' + host + ' (self-signed)', crt, key)
+    cert_id = npm.upload('HX RMM ' + host + ' (self-signed)', crt, key)
     import hxtls  # agents and enrollment commands pin this certificate until a trusted one replaces it
     hxtls.save(crt)
     advanced = npm_api.render(OPT / 'npm-templates', host, s['bind'], nets, plan['agent_networks'])
@@ -236,7 +236,7 @@ def apply(plan, job, etc=ETC, var=VAR):
         raise RuntimeError('Nginx rejected the configuration: ' + str(meta.get('nginx_err', ''))[:300])
     job.finish(i, detail='Self-signed certificate for now; a trusted one can be set in Nginx Proxy Manager')
 
-    i = job.step('Start the HyperX RMM services')
+    i = job.step('Start the HX RMM services')
     subprocess.run(['systemctl', 'enable', '--now', *SERVICES], check=True, capture_output=True, timeout=120)
     deadline = time.time() + 60
     while time.time() < deadline and not all(port_open(p) for p in PORTS.values()):
@@ -255,7 +255,7 @@ def apply(plan, job, etc=ETC, var=VAR):
                            capture_output=True, text=True, timeout=120)
         if r.returncode and 'Changed payload requires a new version' not in r.stderr:
             raise RuntimeError('Agent publish failed: ' + (r.stderr or r.stdout)[-300:])
-    job.finish(i, detail='Agent installers are offered in HyperX RMM once agent enrollment is turned on')
+    job.finish(i, detail='Agent installers are offered in HX RMM once agent enrollment is turned on')
 
     i = job.step('Finish')
     # Remote shell, remote desktop, scripts and patching go through the Command service. The proxy host published
@@ -263,7 +263,7 @@ def apply(plan, job, etc=ETC, var=VAR):
     # so commands start turned on. Command Center can still turn them off.
     if not (var / 'command' / 'enabled').exists():
         write(var / 'command' / 'enabled', '', mode=0o600)
-    # Update Center installs HyperX RMM releases from its page (administrators on the administrator networks only).
+    # Update Center installs HX RMM releases from its page (administrators on the administrator networks only).
     if not (etc / 'update-center' / 'enabled').exists():
         write(etc / 'update-center' / 'enabled', '', mode=0o600)
     write(etc / 'setup' / 'complete', time.strftime('%Y-%m-%dT%H:%M:%S%z') + '\n', mode=0o600)
@@ -369,7 +369,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)
         if (SETUP / 'complete').exists() and JOB.state != 'done':
-            self.send(410, b'Setup has finished. Open your HyperX RMM URL.', 'text/plain')
+            self.send(410, b'Setup has finished. Open your HX RMM URL.', 'text/plain')
             return
         given = urllib.parse.parse_qs(u.query).get('code', [''])[0]
         if u.path == '/' and given:
@@ -440,7 +440,7 @@ def main():
     ctx.load_cert_chain(SETUP / 'tls.crt', SETUP / 'tls.key')
     srv = Server(('0.0.0.0', PORT), Handler)
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-    print(f'HyperX RMM setup wizard on port {PORT}', flush=True)
+    print(f'HX RMM setup wizard on port {PORT}', flush=True)
     srv.serve_forever()
 
 

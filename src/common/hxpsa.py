@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""HyperX RMM tickets, time and SLAs (HX PSA 1.0): a light service desk inside the console.
+"""HX RMM tickets, time and SLAs (HX PSA 1.0): a light service desk inside the console.
 
 Built-in tickets per client, with time entries, SLA timers and a monthly billing summary per client. It works next to
 the ticketing integrations (Jira, ServiceNow, Zendesk, webhooks): a ticket can carry the number of the external ticket
 it belongs to, so the time worked here still adds up per client when the conversation happens elsewhere.
 
-HyperX RMM is licensed for non-commercial use. The billing summary is informational: it adds up hours and the rates
+HX RMM is licensed for non-commercial use. The billing summary is informational: it adds up hours and the rates
 you entered, it does not issue invoices or take payments.
 
 Tickets
@@ -144,7 +144,7 @@ def db(write=False):
         c.executescript(SCHEMA)
         _migrate(c)
         if not c.execute('SELECT 1 FROM plans WHERE id=?', (STANDARD,)).fetchone():
-            c.execute("INSERT INTO plans(id, name, business, targets, updated, actor) VALUES(?, 'Standard', 0, ?, ?, 'HyperX RMM')",
+            c.execute("INSERT INTO plans(id, name, business, targets, updated, actor) VALUES(?, 'Standard', 0, ?, ?, 'HX RMM')",
                       (STANDARD, json.dumps(DEFAULT_TARGETS), time.time()))
         if write:
             c.execute('BEGIN IMMEDIATE')
@@ -781,7 +781,7 @@ def billing(month, clients=None):
     return {'month': month, 'currency': st['currency'], 'rounding': st['rounding'], 'clients': out,
             'total': {'minutes': sum(x['minutes'] for x in out), 'billable_minutes': sum(x['billable_minutes'] for x in out),
                       'amount': sum(x['amount'] for x in out)},
-            'note': 'Informational summary of time worked; HyperX RMM does not issue invoices.'}
+            'note': 'Informational summary of time worked; HX RMM does not issue invoices.'}
 
 
 def _sum_by(rows, key):

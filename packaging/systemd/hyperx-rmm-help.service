@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM help requests: take new requests from the HyperX Help app, notify, publish what the apps show
+Description=HX RMM help requests: take new requests from the HX Help app, notify, publish what the apps show
 After=network-online.target
 [Service]
 Type=oneshot

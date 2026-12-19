@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM software library and app policies (HX SOFTWARE 1.0): the rules, without storage or network.
+"""HX RMM software library and app policies (HX SOFTWARE 1.0): the rules, without storage or network.
 
 The Software page (src/command/software.py, served by hxcommand) keeps three things on top of the software inventory
 that agents already send (ops/vuln/hxvuln.py writes /var/lib/hyperx-rmm/ops/inventory.db):

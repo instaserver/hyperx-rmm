@@ -1,4 +1,4 @@
-// HyperX RMM 1.0 Application directory: the page (grouped cards with product logos) and its editor.
+// HX RMM 1.0 Application directory: the page (grouped cards with product logos) and its editor.
 // The list is kept on the server (hxappdir, saved through the Integrations API of hxcommand); the dashboard snapshot
 // carries a copy for the first paint. Icons come from /hx-icons.js (Simple Icons, CC0), loaded when the page opens.
 // Everything is built with DOM nodes and textContent, never from HTML strings.

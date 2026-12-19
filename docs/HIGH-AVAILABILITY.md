@@ -1,10 +1,10 @@
 # High availability
 
-Three parts, all optional, none needed for HyperX RMM to install or run:
+Three parts, all optional, none needed for HX RMM to install or run:
 
 | Part | What it does |
 | --- | --- |
-| **Warm standby** | A second server restores this server's nightly [self-backup](BACKUP.md) every hour and keeps HyperX RMM stopped. If the primary is lost, a person promotes it. |
+| **Warm standby** | A second server restores this server's nightly [self-backup](BACKUP.md) every hour and keeps HX RMM stopped. If the primary is lost, a person promotes it. |
 | **Fallback server addresses** | Every agent carries an ordered list of addresses to reach the server at. When the primary does not answer, it tries the next one, such as the standby. |
 | **Agent relays** | A Linux agent at a remote site carries the SSH connections of that site's agents to the server over one outbound TLS link. |
 
@@ -19,14 +19,14 @@ address list and relays (Settings permission). Pairing, promotion and repointing
 
 ### How it works
 
-- The standby is a normal HyperX RMM install of the same release that never finishes its setup wizard.
+- The standby is a normal HX RMM install of the same release that never finishes its setup wizard.
 - Every hour (`hyperx-rmm-standby.timer`) it logs in to the primary as `hxstandby` over SSH, with the primary's host
   key pinned, and asks for the newest backup. The account's only key carries a forced command; it can read only
   `/var/lib/hxstandby/outbox`, where the backup run puts the newest archive. The archive stays encrypted.
 - When there is a new archive, the standby checks its checksum, decrypts it with the backup key, checks every file and
-  database, and restores it with HyperX RMM **stopped and disabled**. It then sets the agents' SSH keys aside, so no
+  database, and restores it with HX RMM **stopped and disabled**. It then sets the agents' SSH keys aside, so no
   agent can log in to the standby by mistake while the primary lives.
-- On every visit it reports what it restored. The High availability page and the Sentinel incident **HyperX RMM warm
+- On every visit it reports what it restored. The High availability page and the Sentinel incident **HX RMM warm
   standby** show the lag. Sentinel warns when the restored backup is older than 36 hours (change it on the page), when
   the standby has not visited for that long, or when its last sync failed.
 - The standby is as fresh as the newest backup: normally last night's. Click **Back up now** on the Backups page before
@@ -39,7 +39,7 @@ address list and relays (Settings permission). Pairing, promotion and repointing
 You need the primary's backup key (`sudo hyperx-rmm-backup key` on the primary) and a clean Debian 13 server for the
 standby that can reach the primary on port 22.
 
-1. **On the standby**, install HyperX RMM. Do not open its setup wizard.
+1. **On the standby**, install HX RMM. Do not open its setup wizard.
 
    ```
    sudo apt-get update && sudo apt-get install -y curl
@@ -87,7 +87,7 @@ Only when the primary is lost or is being replaced.
 
    `promote` shows which backup it holds and how old it is, and asks you to type the standby's name. It refuses while
    the primary still answers; if you are sure nobody can reach the old primary any more, add `--primary-is-down`.
-   It gives the agents their keys back, starts Nginx Proxy Manager and every HyperX RMM service, stops the hourly
+   It gives the agents their keys back, starts Nginx Proxy Manager and every HX RMM service, stops the hourly
    sync, makes the standby's address the agents' first address and records the promotion in the audit log.
 
 3. **Repoint** people and agents:
@@ -96,7 +96,7 @@ Only when the primary is lost or is being replaced.
    sudo hyperx-rmm-standby repoint
    ```
 
-   It checks where the HyperX RMM URL and the agents' SSH address resolve, and says which DNS records to change to
+   It checks where the HX RMM URL and the agents' SSH address resolve, and says which DNS records to change to
    this server. Agents with the standby in their fallback list reconnect on their own within a minute or two. If you
    cannot change DNS for the agents' SSH address, make the standby's address their first one:
 
@@ -130,7 +130,7 @@ For a remote site whose agents cannot reach the server directly, or should not e
 
 - The relay is an enrolled **Linux** agent at the site. Turning it on sends it a signed `relay_on` job (like any
   Command job): it starts `hxagent-relay.service`, listens on the port you chose (8022 by default) for the **site
-  networks you listed only** (private IPv4 networks), and keeps one outbound HTTPS connection to the HyperX RMM URL,
+  networks you listed only** (private IPv4 networks), and keeps one outbound HTTPS connection to the HX RMM URL,
   `/agents/relay/link`, upgraded to a long-lived link.
 - The relay proves who it is by signing a fresh challenge with its own agent key (`ssh-keygen -Y sign`); the server
   checks it against the key the agent enrolled with, and accepts only relays that are turned on. Turning a relay off
@@ -148,7 +148,7 @@ For a remote site whose agents cannot reach the server directly, or should not e
 - The relay's public address must be in **Settings › Networks › Agent networks**, like every agent. The relay port
   must be open in the relay host's firewall for the site networks.
 - The relay carries the SSH channel (heartbeats, reports, approved jobs, remote sessions). Agent installs and updates
-  still download from the HyperX RMM URL.
+  still download from the HX RMM URL.
 - Sentinel warns (**Agent relay NAME**) when a relay that is on has had no link for 5 minutes.
 
 ## Files

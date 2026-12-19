@@ -1,4 +1,4 @@
-"""HyperX RMM Proxmox: networks, VLANs and guest network identification, cross-checked with UniFi.
+"""HX RMM Proxmox: networks, VLANs and guest network identification, cross-checked with UniFi.
 
 Loaded by hxproxmox.py (init(px) hands over the connector module). Read-only towards Proxmox: it reads each node's
 interfaces (bridges, VLAN-aware bridges and their VLAN ranges, VLAN interfaces, bonds), the SDN zones and VNets, and
@@ -388,7 +388,7 @@ def analyze(raw, labels=None, unifi=None, now=None):
         if strays:
             find('info', 'UniFi', '%d Proxmox virtual NIC%s on the network that belong to no guest of this cluster' % (len(strays), '' if len(strays) == 1 else 's'),
                  ', '.join('%s %s%s' % (c['mac'], c.get('ip') or '', ' (%s)' % c['name'] if c.get('name') else '') for c in strays[:10]),
-                 'They belong to another Proxmox VE host or cluster that HyperX RMM does not know, or to a guest that was copied.')
+                 'They belong to another Proxmox VE host or cluster that HX RMM does not know, or to a guest that was copied.')
     order = {'critical': 0, 'warning': 1, 'info': 2}
     findings.sort(key=lambda f: (order[f['severity']], f['subject']))
     return dict(generated=now, bridges=bridges, vlan_interfaces=vlan_ifaces, sdn=dict(zones=zones, vnets=vnets), vlans=out_vlans, untagged_guests=untagged,

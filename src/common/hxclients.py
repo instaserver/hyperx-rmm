@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM clients and sites: one server, many customers, each seeing only their own devices.
+"""HX RMM clients and sites: one server, many customers, each seeing only their own devices.
 
 A client is a customer (or a department) and a site is one of its locations. Every device belongs to exactly one
 client and at most one of its sites. Devices nobody assigned belong to the Default client (id 1), so a server with
@@ -68,7 +68,7 @@ class _DB:
                 c.execute(stmt)
         if not c.execute('SELECT 1 FROM clients WHERE id=?', (DEFAULT,)).fetchone():
             try:
-                c.execute("INSERT OR IGNORE INTO clients(id, name, notes, created, actor) VALUES(?, 'Default', '', ?, 'HyperX RMM')",
+                c.execute("INSERT OR IGNORE INTO clients(id, name, notes, created, actor) VALUES(?, 'Default', '', ?, 'HX RMM')",
                           (DEFAULT, time.time()))
             except sqlite3.OperationalError:   # a service that only reads the database: Default is implied
                 pass

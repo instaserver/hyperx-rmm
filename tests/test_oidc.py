@@ -80,15 +80,15 @@ META = {'issuer': ISSUER, 'authorization_endpoint': ISSUER + '/protocol/openid-c
 
 def cfg(**kw):
     d = dict(OIDC.DEFAULT, enabled=True, provider='keycloak', issuer=ISSUER, client_id=CLIENT, client_secret=SECRET,
-             groups=[{'value': 'HyperX RMM Administrators', 'name': 'Admins', 'role': 'admin'},
-                     {'value': 'HyperX RMM Read-only', 'name': 'Read-only', 'role': 'viewer'}])
+             groups=[{'value': 'HX RMM Administrators', 'name': 'Admins', 'role': 'admin'},
+                     {'value': 'HX RMM Read-only', 'name': 'Read-only', 'role': 'viewer'}])
     d.update(kw)
     return d
 
 
 def claims(nonce='n1', **kw):
     d = {'iss': ISSUER, 'aud': CLIENT, 'sub': 'f3b1c2d4-0000-4000-8000-000000000001', 'exp': time.time() + 300, 'iat': time.time(),
-         'nonce': nonce, 'preferred_username': 'alice@example.com', 'name': 'Alice', 'groups': ['HyperX RMM Administrators']}
+         'nonce': nonce, 'preferred_username': 'alice@example.com', 'name': 'Alice', 'groups': ['HX RMM Administrators']}
     d.update(kw)
     return d
 
@@ -129,10 +129,10 @@ class Provider:
 class Settings(unittest.TestCase):
     def test_validate(self):
         good = {'provider': 'okta', 'issuer': 'https://example.okta.com', 'client_id': '0oa1', 'client_secret': 'x' * 20,
-                'groups': [{'value': 'HyperX RMM Administrators', 'role': 'admin'}]}
+                'groups': [{'value': 'HX RMM Administrators', 'role': 'admin'}]}
         v = OIDC.validate(good, {})
         self.assertEqual(v['scopes'], 'openid profile email groups')      # Okta needs the groups scope
-        self.assertEqual(v['groups'][0]['name'], 'HyperX RMM Administrators')
+        self.assertEqual(v['groups'][0]['name'], 'HX RMM Administrators')
         self.assertFalse(v['enabled'])
         self.assertEqual(OIDC.validate(dict(good, client_secret=''), v)['client_secret'], 'x' * 20)  # empty keeps the saved one
         for bad in ({'issuer': 'http://example.okta.com'}, {'issuer': 'https://example.okta.com/?x=1'}, {'client_id': ''},
@@ -200,15 +200,15 @@ class Tokens(unittest.TestCase):
 
     def test_roles(self):
         c = cfg()
-        self.assertEqual(OIDC.role_of(c, claims(groups=['HyperX RMM Read-only']))[0], 'viewer')
-        self.assertEqual(OIDC.role_of(c, claims(groups=['HyperX RMM Read-only', 'HyperX RMM Administrators']))[0], 'admin')
-        self.assertEqual(OIDC.role_of(c, claims(groups=['/HyperX RMM Read-only']))[0], 'viewer')   # Keycloak full path
-        self.assertEqual(OIDC.role_of(c, claims(groups='HyperX RMM Read-only'))[0], 'viewer')      # a single string
+        self.assertEqual(OIDC.role_of(c, claims(groups=['HX RMM Read-only']))[0], 'viewer')
+        self.assertEqual(OIDC.role_of(c, claims(groups=['HX RMM Read-only', 'HX RMM Administrators']))[0], 'admin')
+        self.assertEqual(OIDC.role_of(c, claims(groups=['/HX RMM Read-only']))[0], 'viewer')   # Keycloak full path
+        self.assertEqual(OIDC.role_of(c, claims(groups='HX RMM Read-only'))[0], 'viewer')      # a single string
         self.assertIsNone(OIDC.role_of(c, claims(groups=['Staff']))[0])
         k = cfg(group_claim='realm_access.roles', groups=[{'value': 'rmm-admin', 'name': 'rmm-admin', 'role': 'admin'}])
         self.assertEqual(OIDC.role_of(k, claims(realm_access={'roles': ['rmm-admin']}))[0], 'admin')
         u = cfg(group_claim='https://example.com/groups')                                          # a URL claim name with dots
-        self.assertEqual(OIDC.role_of(u, {'https://example.com/groups': ['HyperX RMM Administrators']})[0], 'admin')
+        self.assertEqual(OIDC.role_of(u, {'https://example.com/groups': ['HX RMM Administrators']})[0], 'admin')
 
     def test_multifactor(self):
         self.assertTrue(OIDC.multifactor({'amr': ['mfa']}))
@@ -226,9 +226,9 @@ class Tokens(unittest.TestCase):
         # Groups only in the user info answer (some providers): read from there, but only for the same person.
         self.p.claims = claims(groups=None)
         del self.p.claims['groups']
-        self.p.userinfo = {'sub': claims()['sub'], 'groups': ['HyperX RMM Read-only']}
+        self.p.userinfo = {'sub': claims()['sub'], 'groups': ['HX RMM Read-only']}
         self.assertEqual(OIDC.redeem(c, 'code-123', 'r', 'v', 'n1')['role'], 'viewer')
-        self.p.userinfo = {'sub': 'another-person', 'groups': ['HyperX RMM Administrators']}
+        self.p.userinfo = {'sub': 'another-person', 'groups': ['HX RMM Administrators']}
         with self.assertRaises(OIDC.Denied) as e:
             OIDC.redeem(c, 'code-123', 'r', 'v', 'n1')
         self.assertTrue(e.exception.external.endswith(':' + claims()['sub']))
@@ -265,7 +265,7 @@ class Tokens(unittest.TestCase):
                 mock.patch.object(sys, 'stdin', io.StringIO(SECRET + '\n')), redirect_stdout(io.StringIO()) as out:
             self.p.token_error = 'unauthorized_client'
             rc = OIDC.main(['set', '--provider', 'keycloak', '--issuer', ISSUER, '--client-id', CLIENT,
-                            '--map', 'HyperX RMM Administrators=admin', '--map', 'HyperX RMM Read-only=viewer', '--enable'])
+                            '--map', 'HX RMM Administrators=admin', '--map', 'HX RMM Read-only=viewer', '--enable'])
             self.assertEqual(rc, 0, out.getvalue())
             c = OIDC.load()
             self.assertTrue(c['enabled'])
@@ -324,7 +324,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
     def session(self, token):
         return json.loads((pathlib.Path(self.tmp.name) / 'sessions.json').read_text())[hashlib.sha256(token.encode()).hexdigest()]
 
-    async def sso(self, groups=('HyperX RMM Administrators',)):
+    async def sso(self, groups=('HX RMM Administrators',)):
         r = await self.client.get('/auth/sso/oidc/start', headers=self.headers(), allow_redirects=False)
         self.assertEqual(r.status, 302, await r.text())
         loc = r.headers['Location']
@@ -353,7 +353,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((s['user'], s['role'], s['source']), ('alice', 'admin', 'oidc'))
         self.assertNotIn('salt', self.users()['alice'])
         # Moved to the Read-only group: the next sign-in carries the new role, and the old session ends.
-        ok = await self.sso(['HyperX RMM Read-only'])
+        ok = await self.sso(['HX RMM Read-only'])
         tok2 = ok.cookies[identity_session.COOKIE].value
         self.assertEqual(self.session(tok2)['role'], 'viewer')
         with self.assertRaises(KeyError):
@@ -390,7 +390,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
         sessions[hashlib.sha256(view.encode()).hexdigest()] = {'user': 'viewer1', 'expires': time.time() + 600, 'mfa': True, 'role': 'viewer', 'source': 'local'}
         (pathlib.Path(self.tmp.name) / 'sessions.json').write_text(json.dumps(sessions))
         form = {'provider': 'keycloak', 'issuer': ISSUER, 'client_id': CLIENT, 'client_secret': SECRET,
-                'groups': [{'value': 'HyperX RMM Administrators', 'role': 'admin'}]}
+                'groups': [{'value': 'HX RMM Administrators', 'role': 'admin'}]}
         r = await self.client.post('/auth/api/directory', json={'action': 'oidc_save', 'enabled': True, 'settings': form}, headers=self.headers(view))
         self.assertEqual(r.status, 403)                                     # Read-only cannot change sign-in settings
         self.p.token_error = 'invalid_client'

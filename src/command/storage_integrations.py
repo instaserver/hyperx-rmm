@@ -1,4 +1,4 @@
-"""HyperX RMM integrations, Phase 5: Synology DSM and the package mirror, on the Integrations page.
+"""HX RMM integrations, Phase 5: Synology DSM and the package mirror, on the Integrations page.
 
 Served through integrations.web (hxcommand, after its private-network, workstation and sign-in checks) for the routes
 api/synology/* and api/mirror/*. The clients and settings live in src/common (hxsynology, hxmirror) because the Ops
@@ -8,7 +8,7 @@ import threading, time
 import hxhttp, hxmirror, hxsynology
 
 VERSION = '1.0.0'
-# A test with a two-factor code makes DSM trust HyperX RMM as a device; keep that token for the save that follows,
+# A test with a two-factor code makes DSM trust HX RMM as a device; keep that token for the save that follows,
 # so the administrator does not need a second code. Only in memory, for ten minutes.
 PENDING = {}; PLOCK = threading.Lock(); PENDING_TTL = 600
 

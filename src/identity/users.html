@@ -1,5 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperX RMM · User Management</title><link rel="stylesheet" href="identity.css?v=3.3.0"><script defer src="identity.js?v=3.5.0"></script><script defer src="directory.js?v=1.0.0"></script><script defer src="oidc.js?v=1.0.0"></script><script defer src="roles.js?v=1.0.0"></script><link rel="stylesheet" href="/auth/theme/identity-users.css?v=063e5b6afa"><script src="/auth/readonly.js?v=1.0.0" data-app="users"></script></head><body class="users"><main>
-<header><div><small>IDENTITY & ACCESS</small><h1>Users</h1><p>Manage access to HyperX RMM: the dashboard, Command, Update Center and Remote.</p></div><div><a href="/updates/remote/audit.html" target="_blank" rel="noopener">Remote session audit ↗</a><button id="refresh" type="button">Refresh</button></div></header>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>HX RMM · User Management</title><link rel="stylesheet" href="identity.css?v=3.3.0"><script defer src="identity.js?v=3.5.0"></script><script defer src="directory.js?v=1.0.0"></script><script defer src="oidc.js?v=1.0.0"></script><script defer src="roles.js?v=1.0.0"></script><link rel="stylesheet" href="/auth/theme/identity-users.css?v=aeba6a91a3"><script src="/auth/readonly.js?v=1.0.0" data-app="users"></script></head><body class="users"><main>
+<header><div><small>IDENTITY & ACCESS</small><h1>Users</h1><p>Manage access to HX RMM: the dashboard, Command, Update Center and Remote.</p></div><div><a href="/updates/remote/audit.html" target="_blank" rel="noopener">Remote session audit ↗</a><button id="refresh" type="button">Refresh</button></div></header>
 <nav class="tabs" role="tablist" aria-label="User management"><button type="button" role="tab" aria-selected="true" data-tab="tab-users">Users</button><button type="button" role="tab" aria-selected="false" data-tab="tab-roles">Roles</button><button type="button" role="tab" aria-selected="false" data-tab="tab-approvals">Approvals <span id="appr-count" class="pill" hidden></span></button><button type="button" role="tab" aria-selected="false" data-tab="tab-ad" data-admin>Active Directory</button><button type="button" role="tab" aria-selected="false" data-tab="tab-entra" data-admin>Entra ID</button><button type="button" role="tab" aria-selected="false" data-tab="tab-oidc" data-admin>OpenID Connect</button></nav>
 
 <div id="tab-users">
@@ -37,7 +37,7 @@
 <!-- HX RMM DIRECTORY 1.0.0: Active Directory wizard -->
 <div id="tab-ad" hidden>
 <section class="panel"><div class="status-line"><h2>Active Directory sign-in</h2><span id="ad-state" class="pill">Off</span></div>
-<p>People sign in to HyperX RMM with their Windows user name and password, then the code from their authenticator app. Their role comes from the Active Directory groups you map in step 5, nested groups included. HyperX RMM uses <b>one</b> read-only service account to look people up, and talks to the domain controllers only over LDAPS (port 636) or StartTLS (port 389).</p></section>
+<p>People sign in to HX RMM with their Windows user name and password, then the code from their authenticator app. Their role comes from the Active Directory groups you map in step 5, nested groups included. HX RMM uses <b>one</b> read-only service account to look people up, and talks to the domain controllers only over LDAPS (port 636) or StartTLS (port 389).</p></section>
 
 <section class="panel step"><h2><span>1</span>Create the service account</h2>
 <p>A normal domain user is enough: it only reads the directory. It needs no administrator rights and no extra permissions.</p>
@@ -45,7 +45,7 @@
 <div class="pane" id="ad1-gui"><ol class="howto">
 <li>On a domain controller, or a PC with the Remote Server Administration Tools, open <b>Active Directory Users and Computers</b>.</li>
 <li>Right-click the OU where you keep service accounts (or <b>Users</b>) and choose <b>New › User</b>.</li>
-<li>First name: <code>HyperX RMM</code>. User logon name: <code>svc-hxrmm</code>. Click <b>Next</b>.</li>
+<li>First name: <code>HX RMM</code>. User logon name: <code>svc-hxrmm</code>. Click <b>Next</b>.</li>
 <li>Enter a long random password (24 characters or more, for example from your password manager). Untick <b>User must change password at next logon</b>, tick <b>User cannot change password</b> and <b>Password never expires</b>. Click <b>Next</b>, then <b>Finish</b>.</li>
 <li>Double-click the new account, open the <b>Account</b> tab and tick <b>Account is sensitive and cannot be delegated</b>. Click <b>OK</b>.</li>
 <li>Write down its user principal name, for example <code>svc-hxrmm@example.com</code>. You need it and the password in step 4.</li>
@@ -54,27 +54,27 @@
 <div class="code"><pre id="ad1-code">Import-Module ActiveDirectory
 $domain = (Get-ADDomain).DNSRoot
 $pw = Read-Host -AsSecureString "Password for svc-hxrmm (24+ characters)"
-New-ADUser -Name "HyperX RMM" -SamAccountName "svc-hxrmm" -UserPrincipalName "svc-hxrmm@$domain" `
-  -Description "HyperX RMM sign-in lookups (read only)" -AccountPassword $pw -Enabled $true `
+New-ADUser -Name "HX RMM" -SamAccountName "svc-hxrmm" -UserPrincipalName "svc-hxrmm@$domain" `
+  -Description "HX RMM sign-in lookups (read only)" -AccountPassword $pw -Enabled $true `
   -PasswordNeverExpires $true -CannotChangePassword $true -AccountNotDelegated $true
 "Service account: svc-hxrmm@$domain"
 "Base DN:         $((Get-ADDomain).DistinguishedName)"</pre><button type="button" class="small" data-copy="ad1-code">Copy</button></div></div>
 </section>
 
-<section class="panel step"><h2><span>2</span>Create the HyperX RMM groups</h2>
+<section class="panel step"><h2><span>2</span>Create the HX RMM groups</h2>
 <p>One group per role. Add people, or other groups (nesting works), to them.</p>
 <div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="ad2-gui">Active Directory Users and Computers (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="ad2-cli">PowerShell (CLI)</button></div>
 <div class="pane" id="ad2-gui"><ol class="howto">
 <li>Right-click the OU for your groups and choose <b>New › Group</b>.</li>
-<li>Group name: <code>HyperX RMM Administrators</code>. Group scope: <b>Global</b>. Group type: <b>Security</b>. Click <b>OK</b>.</li>
-<li>Do the same for <code>HyperX RMM Read-only</code>.</li>
+<li>Group name: <code>HX RMM Administrators</code>. Group scope: <b>Global</b>. Group type: <b>Security</b>. Click <b>OK</b>.</li>
+<li>Do the same for <code>HX RMM Read-only</code>.</li>
 <li>Double-click each group, open <b>Members</b>, click <b>Add…</b> and add the people (or groups) who should have that role.</li>
 </ol><p class="muted small">Someone in both groups gets the higher role (Administrator). The primary group (usually <b>Domain Users</b>) cannot be mapped; use a normal group.</p></div>
 <div class="pane" id="ad2-cli" hidden><p>Replace <code>alice</code> and <code>bob</code> with the people's logon names.</p>
-<div class="code"><pre id="ad2-code">New-ADGroup -Name "HyperX RMM Administrators" -GroupScope Global -GroupCategory Security -Description "Full access to HyperX RMM"
-New-ADGroup -Name "HyperX RMM Read-only" -GroupScope Global -GroupCategory Security -Description "Read-only access to HyperX RMM"
-Add-ADGroupMember -Identity "HyperX RMM Administrators" -Members alice
-Add-ADGroupMember -Identity "HyperX RMM Read-only" -Members bob</pre><button type="button" class="small" data-copy="ad2-code">Copy</button></div></div>
+<div class="code"><pre id="ad2-code">New-ADGroup -Name "HX RMM Administrators" -GroupScope Global -GroupCategory Security -Description "Full access to HX RMM"
+New-ADGroup -Name "HX RMM Read-only" -GroupScope Global -GroupCategory Security -Description "Read-only access to HX RMM"
+Add-ADGroupMember -Identity "HX RMM Administrators" -Members alice
+Add-ADGroupMember -Identity "HX RMM Read-only" -Members bob</pre><button type="button" class="small" data-copy="ad2-code">Copy</button></div></div>
 </section>
 
 <section class="panel step"><h2><span>3</span>Check that the domain controllers offer LDAPS</h2>
@@ -90,7 +90,7 @@ Add-ADGroupMember -Identity "HyperX RMM Read-only" -Members bob</pre><button typ
 <div class="code"><pre id="ad3-code">Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.EnhancedKeyUsageList.FriendlyName -contains "Server Authentication" } |
   ForEach-Object { [pscustomobject]@{ Subject = $_.Subject; Issuer = $_.Issuer; Expires = $_.NotAfter;
     SHA256 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($_.RawData)) -replace "-") } } | Format-List</pre><button type="button" class="small" data-copy="ad3-code">Copy</button></div>
-<p>On the HyperX RMM server: check the port is open and see the certificate chain (replace the name with your domain controller).</p>
+<p>On the HX RMM server: check the port is open and see the certificate chain (replace the name with your domain controller).</p>
 <div class="code"><pre id="ad3-code2">timeout 5 bash -c '&lt;/dev/tcp/dc01.example.com/636' &amp;&amp; echo "port 636 open"
 openssl s_client -connect dc01.example.com:636 -showcerts &lt;/dev/null 2&gt;/dev/null | openssl x509 -noout -subject -issuer -enddate</pre><button type="button" class="small" data-copy="ad3-code2">Copy</button></div></div>
 </section>
@@ -129,16 +129,16 @@ openssl s_client -connect dc01.example.com:636 -showcerts &lt;/dev/null 2&gt;/de
 <!-- HX RMM DIRECTORY 1.0.0: Entra ID wizard -->
 <div id="tab-entra" hidden>
 <section class="panel"><div class="status-line"><h2>Microsoft Entra ID sign-in</h2><span id="en-state" class="pill">Off</span></div>
-<p>Adds a <b>Sign in with Microsoft</b> button to the sign-in page. Microsoft checks the password and multifactor authentication; HyperX RMM checks the person's Entra ID groups for the role. You need <b>one</b> app registration and its client secret.</p>
+<p>Adds a <b>Sign in with Microsoft</b> button to the sign-in page. Microsoft checks the password and multifactor authentication; HX RMM checks the person's Entra ID groups for the role. You need <b>one</b> app registration and its client secret.</p>
 <p class="muted small">Redirect URI for this server: <code class="redirect"></code></p>
 <p class="note warn" id="en-secret-warn" hidden></p></section>
 
-<section class="panel step"><h2><span>1</span>Register HyperX RMM as an application</h2>
+<section class="panel step"><h2><span>1</span>Register HX RMM as an application</h2>
 <div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="en1-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="en1-cli">Azure CLI (CLI)</button></div>
 <div class="pane" id="en1-gui"><ol class="howto">
 <li>Open <a href="https://entra.microsoft.com" target="_blank" rel="noopener noreferrer">entra.microsoft.com</a> as an Application Administrator (or Global Administrator).</li>
 <li>Go to <b>Identity › Applications › App registrations</b> and click <b>New registration</b>.</li>
-<li>Name: <code>HyperX RMM</code>. Supported account types: <b>Accounts in this organizational directory only (Single tenant)</b>.</li>
+<li>Name: <code>HX RMM</code>. Supported account types: <b>Accounts in this organizational directory only (Single tenant)</b>.</li>
 <li>Redirect URI: choose platform <b>Web</b> and enter <code class="redirect"></code>. Click <b>Register</b>.</li>
 <li>On the <b>Overview</b> page copy the <b>Application (client) ID</b> and the <b>Directory (tenant) ID</b>. You need both in step 5.</li>
 </ol></div>
@@ -147,16 +147,16 @@ openssl s_client -connect dc01.example.com:636 -showcerts &lt;/dev/null 2&gt;/de
 </section>
 
 <section class="panel step"><h2><span>2</span>Create the client secret</h2>
-<p>This is the one credential HyperX RMM keeps for Entra ID. It is stored only on the RMM server (mode 0600).</p>
+<p>This is the one credential HX RMM keeps for Entra ID. It is stored only on the RMM server (mode 0600).</p>
 <div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="en2-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="en2-cli">Azure CLI (CLI)</button></div>
 <div class="pane" id="en2-gui"><ol class="howto">
 <li>In the app registration open <b>Certificates &amp; secrets › Client secrets</b> and click <b>New client secret</b>.</li>
-<li>Description: <code>HyperX RMM</code>. Expires: <b>24 months</b>. Click <b>Add</b>.</li>
+<li>Description: <code>HX RMM</code>. Expires: <b>24 months</b>. Click <b>Add</b>.</li>
 <li>Copy the <b>Value</b> right away (it is shown only once). Not the <i>Secret ID</i>.</li>
-<li>Note the <b>Expires</b> date and put it in step 5 too: HyperX RMM warns you 30 days before it runs out.</li>
+<li>Note the <b>Expires</b> date and put it in step 5 too: HX RMM warns you 30 days before it runs out.</li>
 </ol></div>
 <div class="pane" id="en2-cli" hidden><div class="code"><pre id="en2-code">EXPIRES=$(date -d '+2 years' +%F)
-SECRET=$(az ad app credential reset --id "$APP" --display-name "HyperX RMM" --end-date "$EXPIRES" --append --query password -o tsv)
+SECRET=$(az ad app credential reset --id "$APP" --display-name "HX RMM" --end-date "$EXPIRES" --append --query password -o tsv)
 echo "Client secret: $SECRET"
 echo "Expires:       $EXPIRES"</pre><button type="button" class="small" data-copy="en2-code">Copy</button></div></div>
 </section>
@@ -166,26 +166,26 @@ echo "Expires:       $EXPIRES"</pre><button type="button" class="small" data-cop
 <div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="en3-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="en3-cli">Azure CLI (CLI)</button></div>
 <div class="pane" id="en3-gui"><ol class="howto">
 <li>In the app registration open <b>Token configuration</b>, click <b>Add groups claim</b>, tick <b>Security groups</b>, and under <b>ID</b> keep <b>Group ID</b>. Click <b>Add</b>.</li>
-<li>Go to <b>Identity › Groups › All groups › New group</b>. Group type: <b>Security</b>. Name: <code>HyperX RMM Administrators</code>. Add members, click <b>Create</b>.</li>
-<li>Do the same for <code>HyperX RMM Read-only</code>.</li>
+<li>Go to <b>Identity › Groups › All groups › New group</b>. Group type: <b>Security</b>. Name: <code>HX RMM Administrators</code>. Add members, click <b>Create</b>.</li>
+<li>Do the same for <code>HX RMM Read-only</code>.</li>
 <li>Open each group and copy its <b>Object ID</b> for step 6. (Groups synced from on-premises Active Directory work too.)</li>
-</ol><p class="muted small">People in more than 200 groups get no group list in the token. For them, use an app role instead: in the app registration open <b>App roles › Create app role</b>, value <code>HyperXRMM.Admin</code>, then assign it in <b>Enterprise applications › HyperX RMM › Users and groups</b>, and map the value in step 6.</p></div>
+</ol><p class="muted small">People in more than 200 groups get no group list in the token. For them, use an app role instead: in the app registration open <b>App roles › Create app role</b>, value <code>HyperXRMM.Admin</code>, then assign it in <b>Enterprise applications › HX RMM › Users and groups</b>, and map the value in step 6.</p></div>
 <div class="pane" id="en3-cli" hidden><p>Replace the user names with the people who should have each role.</p><div class="code"><pre id="en3-code">az ad app update --id "$APP" --set groupMembershipClaims=SecurityGroup
-ADM=$(az ad group create --display-name "HyperX RMM Administrators" --mail-nickname hyperx-rmm-admins --query id -o tsv)
-RO=$(az ad group create --display-name "HyperX RMM Read-only" --mail-nickname hyperx-rmm-readonly --query id -o tsv)
+ADM=$(az ad group create --display-name "HX RMM Administrators" --mail-nickname hyperx-rmm-admins --query id -o tsv)
+RO=$(az ad group create --display-name "HX RMM Read-only" --mail-nickname hyperx-rmm-readonly --query id -o tsv)
 az ad group member add --group "$ADM" --member-id "$(az ad user show --id alice@example.com --query id -o tsv)"
 az ad group member add --group "$RO" --member-id "$(az ad user show --id bob@example.com --query id -o tsv)"
-echo "HyperX RMM Administrators: $ADM"
-echo "HyperX RMM Read-only:      $RO"</pre><button type="button" class="small" data-copy="en3-code">Copy</button></div></div>
+echo "HX RMM Administrators: $ADM"
+echo "HX RMM Read-only:      $RO"</pre><button type="button" class="small" data-copy="en3-code">Copy</button></div></div>
 </section>
 
 <section class="panel step"><h2><span>4</span>Permissions and multifactor authentication</h2>
-<p>HyperX RMM asks only for the person's sign-in name, display name and e-mail address. Grant that once for everyone, and let Entra ID require MFA: HyperX RMM does not ask for its own authenticator code after a Microsoft sign-in.</p>
+<p>HX RMM asks only for the person's sign-in name, display name and e-mail address. Grant that once for everyone, and let Entra ID require MFA: HX RMM does not ask for its own authenticator code after a Microsoft sign-in.</p>
 <div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="en4-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="en4-cli">Azure CLI (CLI)</button></div>
 <div class="pane" id="en4-gui"><ol class="howto">
 <li>In the app registration open <b>API permissions</b>, click <b>Add a permission › Microsoft Graph › Delegated permissions</b>, tick <b>openid</b>, <b>profile</b> and <b>email</b>, then <b>Add permissions</b>.</li>
 <li>Click <b>Grant admin consent for</b> your organization and confirm.</li>
-<li>Require MFA: <b>Protection › Conditional Access › New policy</b>. Users: the two HyperX RMM groups. Target resources: the <b>HyperX RMM</b> app. Grant: <b>Require multifactor authentication</b>. Turn it <b>On</b>. (Without Entra ID P1, turn on <b>Security defaults</b> instead.)</li>
+<li>Require MFA: <b>Protection › Conditional Access › New policy</b>. Users: the two HX RMM groups. Target resources: the <b>HX RMM</b> app. Grant: <b>Require multifactor authentication</b>. Turn it <b>On</b>. (Without Entra ID P1, turn on <b>Security defaults</b> instead.)</li>
 </ol></div>
 <div class="pane" id="en4-cli" hidden><p>Conditional Access has no simple CLI; create the MFA policy in the GUI tab, item 3.</p><div class="code"><pre id="en4-code">az ad app permission add --id "$APP" --api 00000003-0000-0000-c000-000000000000 --api-permissions \
   37f7f235-527c-4136-accd-4a02d197296e=Scope 14dad69e-099b-42c9-810b-d002981feec1=Scope 64a6cdd6-aab1-4aaf-94b8-3cc8405e90d0=Scope
@@ -210,7 +210,7 @@ az ad app permission admin-consent --id "$APP"</pre><button type="button" class=
 </section>
 
 <section class="panel step"><h2><span>7</span>Save</h2>
-<p>After saving, open HyperX RMM in a private browser window and click <b>Sign in with Microsoft</b> to try it.</p>
+<p>After saving, open HX RMM in a private browser window and click <b>Sign in with Microsoft</b> to try it.</p>
 <div class="row"><button type="button" id="en-save-on">Save and turn on</button><button type="button" class="secondary" id="en-save">Save, keep off</button><button type="button" class="secondary danger" id="en-off">Turn off</button></div>
 <p id="en-save-result" role="status"></p>
 </section>
@@ -219,7 +219,7 @@ az ad app permission admin-consent --id "$APP"</pre><button type="button" class=
 <!-- HX RMM OIDC 1.0.0: generic OpenID Connect wizard -->
 <div id="tab-oidc" hidden>
 <section class="panel"><div class="status-line"><h2>OpenID Connect sign-in</h2><span id="oc-state" class="pill">Off</span></div>
-<p>Adds a <b id="oc-button-preview">Sign in with single sign-on</b> button to the sign-in page, for authentik, Keycloak, Okta, Microsoft Entra ID or any other OpenID Connect provider. The provider checks the password and multifactor authentication; HyperX RMM reads the person's groups from the sign-in token for the role. You need <b>one</b> application (client) at the provider and its client secret.</p>
+<p>Adds a <b id="oc-button-preview">Sign in with single sign-on</b> button to the sign-in page, for authentik, Keycloak, Okta, Microsoft Entra ID or any other OpenID Connect provider. The provider checks the password and multifactor authentication; HX RMM reads the person's groups from the sign-in token for the role. You need <b>one</b> application (client) at the provider and its client secret.</p>
 <p class="muted small">Redirect URI for this server: <code class="oidc-redirect"></code></p>
 <p class="note">Local accounts always keep working, so a local administrator with two-factor sign-in is the way in when the provider is unreachable. On the server, <code>python3 /opt/hyperx-rmm/identity/hxoidc.py disable</code> turns this sign-in off.</p></section>
 
@@ -239,7 +239,7 @@ az ad app permission admin-consent --id "$APP"</pre><button type="button" class=
 <div class="pane" id="oc2-gui">
 <ol class="howto" data-prov="authentik">
 <li>Open the authentik <b>Admin interface</b> and go to <b>Applications › Applications</b>. Click <b>Create with provider</b> (called <b>Create with wizard</b> in older versions).</li>
-<li>Application: name <code>HyperX RMM</code>, slug <code>hyperx-rmm</code>. Click <b>Next</b>.</li>
+<li>Application: name <code>HX RMM</code>, slug <code>hyperx-rmm</code>. Click <b>Next</b>.</li>
 <li>Provider type: <b>OAuth2/OpenID Provider</b>. Click <b>Next</b>.</li>
 <li>Authorization flow: <b>default-provider-authorization-implicit-consent</b>. Client type: <b>Confidential</b>.</li>
 <li>Redirect URIs: <b>Strict</b>, <code class="oidc-redirect"></code>.</li>
@@ -258,18 +258,18 @@ az ad app permission admin-consent --id "$APP"</pre><button type="button" class=
 <ol class="howto" data-prov="okta">
 <li>Open the Okta <b>Admin Console</b> and go to <b>Applications › Applications</b>. Click <b>Create App Integration</b>.</li>
 <li>Sign-in method: <b>OIDC - OpenID Connect</b>. Application type: <b>Web Application</b>. Click <b>Next</b>.</li>
-<li>Name: <code>HyperX RMM</code>. Grant type: <b>Authorization Code</b> only.</li>
+<li>Name: <code>HX RMM</code>. Grant type: <b>Authorization Code</b> only.</li>
 <li>Sign-in redirect URIs: <code class="oidc-redirect"></code>. Remove the sign-out redirect URI.</li>
 <li>Assignments: <b>Limit access to selected groups</b> and choose the groups from step 3 (you can add them later). Click <b>Save</b>.</li>
 <li>On the <b>General</b> tab copy the <b>Client ID</b> and the <b>Client secret</b>.</li>
 <li>The issuer URL for step 4 is your Okta address, such as <code>https://example.okta.com</code> (the org authorization server).</li>
 </ol>
 <ol class="howto" data-prov="entra">
-<li>Create the app registration, client secret and API permissions exactly as on the <b>Entra ID</b> tab, steps 1, 2 and 4, but use this redirect URI: <code class="oidc-redirect"></code>. (Adding it to an existing HyperX RMM app registration also works: <b>Authentication › Add URI</b>.)</li>
+<li>Create the app registration, client secret and API permissions exactly as on the <b>Entra ID</b> tab, steps 1, 2 and 4, but use this redirect URI: <code class="oidc-redirect"></code>. (Adding it to an existing HX RMM app registration also works: <b>Authentication › Add URI</b>.)</li>
 <li>The issuer URL for step 4 is <code>https://login.microsoftonline.com/TENANT-ID/v2.0</code>, with your <b>Directory (tenant) ID</b>.</li>
 </ol>
 <ol class="howto" data-prov="other">
-<li>Create a <b>confidential</b> (server-side, web) application or client with the <b>authorization code</b> flow. HyperX RMM always uses PKCE (S256).</li>
+<li>Create a <b>confidential</b> (server-side, web) application or client with the <b>authorization code</b> flow. HX RMM always uses PKCE (S256).</li>
 <li>Redirect URI: <code class="oidc-redirect"></code>.</li>
 <li>Allow the scopes <code>openid profile email</code>, and add the person's groups to the ID token or the user info answer as a claim (usually called <code>groups</code>).</li>
 <li>Copy the <b>client ID</b> and <b>client secret</b>. The issuer URL for step 4 is the address in front of <code>/.well-known/openid-configuration</code>.</li>
@@ -292,7 +292,7 @@ echo "Issuer:        https://keycloak.example.com/realms/$REALM"</pre><button ty
 <div class="code"><pre id="oc2-okta">OKTA=https://example.okta.com
 read -rsp 'Okta API token: ' TOKEN; echo
 H=(-H "Authorization: SSWS $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json')
-APPJSON=$(curl -fsS -X POST "$OKTA/api/v1/apps" "${H[@]}" -d '{"name":"oidc_client","label":"HyperX RMM","signOnMode":"OPENID_CONNECT",
+APPJSON=$(curl -fsS -X POST "$OKTA/api/v1/apps" "${H[@]}" -d '{"name":"oidc_client","label":"HX RMM","signOnMode":"OPENID_CONNECT",
  "credentials":{"oauthClient":{"token_endpoint_auth_method":"client_secret_basic"}},
  "settings":{"oauthClient":{"application_type":"web","grant_types":["authorization_code"],"response_types":["code"],
   "redirect_uris":["<span class="oidc-redirect"></span>"]}}}')
@@ -301,7 +301,7 @@ echo "$APPJSON" | python3 -c 'import json,sys;c=json.load(sys.stdin)["credential
 echo "Issuer:        $OKTA"</pre><button type="button" class="small" data-copy="oc2-okta">Copy</button></div></div>
 <div data-prov="entra"><p>Run in a terminal with the Azure CLI, or in Azure Cloud Shell (Bash). Then run steps 2 and 4 of the <b>Entra ID</b> tab's CLI in the same terminal.</p>
 <div class="code"><pre id="oc2-entra">az login
-APP=$(az ad app create --display-name "HyperX RMM" --sign-in-audience AzureADMyOrg \
+APP=$(az ad app create --display-name "HX RMM" --sign-in-audience AzureADMyOrg \
   --web-redirect-uris "<span class="oidc-redirect"></span>" --query appId -o tsv)
 az ad sp create --id "$APP" >/dev/null
 echo "Client ID: $APP"
@@ -316,19 +316,19 @@ echo "Issuer:    https://login.microsoftonline.com/$(az account show --query ten
 <div class="tabs mini" role="tablist"><button type="button" role="tab" aria-selected="true" data-pane="oc3-gui">Provider console (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="oc3-cli">Command line (CLI)</button></div>
 <div class="pane" id="oc3-gui">
 <ol class="howto" data-prov="authentik">
-<li>Go to <b>Directory › Groups</b> and create <code>HyperX RMM Administrators</code> and <code>HyperX RMM Read-only</code>. Add the people on each group's <b>Users</b> tab.</li>
+<li>Go to <b>Directory › Groups</b> and create <code>HX RMM Administrators</code> and <code>HX RMM Read-only</code>. Add the people on each group's <b>Users</b> tab.</li>
 <li>Nothing else is needed: authentik's <code>profile</code> scope puts the group names in the <code>groups</code> claim. Map them by name in step 5.</li>
-<li>Optional: on the application's <b>Policy / Group / User Bindings</b> tab bind both groups, so nobody else even reaches HyperX RMM.</li>
+<li>Optional: on the application's <b>Policy / Group / User Bindings</b> tab bind both groups, so nobody else even reaches HX RMM.</li>
 </ol>
 <ol class="howto" data-prov="keycloak">
-<li>Go to <b>Groups</b> and create <code>HyperX RMM Administrators</code> and <code>HyperX RMM Read-only</code>. Add people at <b>Users › (person) › Groups › Join group</b>.</li>
+<li>Go to <b>Groups</b> and create <code>HX RMM Administrators</code> and <code>HX RMM Read-only</code>. Add people at <b>Users › (person) › Groups › Join group</b>.</li>
 <li>Go to <b>Clients › hyperx-rmm › Client scopes</b> and open <b>hyperx-rmm-dedicated</b>. Click <b>Configure a new mapper</b> (or <b>Add mapper › By configuration</b>) and choose <b>Group Membership</b>.</li>
 <li>Name and Token Claim Name: <code>groups</code>. <b>Full group path</b>: Off. <b>Add to ID token</b> and <b>Add to userinfo</b>: On. Click <b>Save</b>.</li>
 <li>To use realm roles instead, map the claim <code>realm_access.roles</code> in step 4.</li>
 </ol>
 <ol class="howto" data-prov="okta">
-<li>Go to <b>Directory › Groups › Add group</b> and create <code>HyperX RMM Administrators</code> and <code>HyperX RMM Read-only</code>. Add the people, and assign both groups to the HyperX RMM app (<b>Assignments › Assign › Assign to Groups</b>).</li>
-<li>In the app open <b>Sign On</b>, and under <b>OpenID Connect ID Token</b> click <b>Edit</b>. Groups claim type: <b>Filter</b>. Groups claim filter: <code>groups</code>, <b>Starts with</b>, <code>HyperX RMM</code>. Click <b>Save</b>.</li>
+<li>Go to <b>Directory › Groups › Add group</b> and create <code>HX RMM Administrators</code> and <code>HX RMM Read-only</code>. Add the people, and assign both groups to the HX RMM app (<b>Assignments › Assign › Assign to Groups</b>).</li>
+<li>In the app open <b>Sign On</b>, and under <b>OpenID Connect ID Token</b> click <b>Edit</b>. Groups claim type: <b>Filter</b>. Groups claim filter: <code>groups</code>, <b>Starts with</b>, <code>HX RMM</code>. Click <b>Save</b>.</li>
 <li>Keep the scope <code>groups</code> in step 4 (it is filled in for Okta).</li>
 </ol>
 <ol class="howto" data-prov="entra">
@@ -345,15 +345,15 @@ echo "Issuer:    https://login.microsoftonline.com/$(az account show --query ten
 <div class="code"><pre id="oc3-keycloak">$KC create "clients/$CID/protocol-mappers/models" -r "$REALM" -s name=groups -s protocol=openid-connect \
   -s protocolMapper=oidc-group-membership-mapper -s 'config."claim.name"=groups' -s 'config."full.path"=false' \
   -s 'config."id.token.claim"=true' -s 'config."access.token.claim"=false' -s 'config."userinfo.token.claim"=true'
-ADM=$($KC create groups -r "$REALM" -s 'name=HyperX RMM Administrators' -i)
-RO=$($KC create groups -r "$REALM" -s 'name=HyperX RMM Read-only' -i)
+ADM=$($KC create groups -r "$REALM" -s 'name=HX RMM Administrators' -i)
+RO=$($KC create groups -r "$REALM" -s 'name=HX RMM Read-only' -i)
 add() { U=$($KC get users -r "$REALM" -q username="$1" -q exact=true --fields id --format csv --noquotes)
         $KC update "users/$U/groups/$2" -r "$REALM" -s realm="$REALM" -s userId="$U" -s groupId="$2" -n; }
 add alice "$ADM"
 add bob "$RO"</pre><button type="button" class="small" data-copy="oc3-keycloak">Copy</button></div></div>
 <div data-prov="okta"><p>In the terminal from step 2. Replace the logins with the people who should have each role. Set the groups claim filter in the GUI tab, item 2 (the API has no simple call for it).</p>
 <div class="code"><pre id="oc3-okta">group() { curl -fsS -X POST "$OKTA/api/v1/groups" "${H[@]}" -d "{\"profile\":{\"name\":\"$1\"}}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])'; }
-ADM=$(group "HyperX RMM Administrators"); RO=$(group "HyperX RMM Read-only")
+ADM=$(group "HX RMM Administrators"); RO=$(group "HX RMM Read-only")
 for G in "$ADM" "$RO"; do curl -fsS -X PUT "$OKTA/api/v1/apps/$APP/groups/$G" "${H[@]}" -d '{}' >/dev/null; done
 member() { U=$(curl -fsS "$OKTA/api/v1/users/$1" "${H[@]}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
            curl -fsS -X PUT "$OKTA/api/v1/groups/$2/users/$U" "${H[@]}"; }
@@ -374,7 +374,7 @@ member bob@example.com "$RO"</pre><button type="button" class="small" data-copy=
 <label>Button name<input id="oc-label" maxlength="40" placeholder="Keycloak"><small class="hint">The sign-in page shows "Sign in with" and this name.</small></label>
 <label>Scopes<input id="oc-scopes" spellcheck="false" placeholder="openid profile email"></label>
 <label>Group claim<input id="oc-claim" spellcheck="false" placeholder="groups"><small class="hint">Nested claims with dots, such as realm_access.roles</small></label>
-<label>User name claim<input id="oc-user" spellcheck="false" placeholder="preferred_username"><small class="hint">Gives the HyperX RMM account name (the part before @).</small></label>
+<label>User name claim<input id="oc-user" spellcheck="false" placeholder="preferred_username"><small class="hint">Gives the HX RMM account name (the part before @).</small></label>
 <label class="wide">CA certificate (only for a provider whose certificate is from your own CA)<textarea id="oc-ca" rows="3" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea><small class="hint" id="oc-ca-info"></small></label>
 <label class="wide check"><input type="checkbox" id="oc-mfa"><span>Refuse sign-ins that the provider does not report as multifactor (the <code>amr</code> claim must say <code>mfa</code> or name two kinds of factor). Turn on only after checking that your provider sends <code>amr</code>.</span></label>
 </form>
@@ -393,7 +393,7 @@ member bob@example.com "$RO"</pre><button type="button" class="small" data-copy=
 </section>
 
 <section class="panel step"><h2><span>6</span>Save</h2>
-<p>After saving, open HyperX RMM in a private browser window and click the new sign-in button to try it. People get their HyperX RMM account at their first sign-in.</p>
+<p>After saving, open HX RMM in a private browser window and click the new sign-in button to try it. People get their HX RMM account at their first sign-in.</p>
 <div class="row"><button type="button" id="oc-save-on">Save and turn on</button><button type="button" class="secondary" id="oc-save">Save, keep off</button><button type="button" class="secondary danger" id="oc-off">Turn off</button></div>
 <p id="oc-save-result" role="status"></p>
 </section>

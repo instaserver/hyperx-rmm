@@ -1,8 +1,8 @@
-"""HyperX RMM Synology integration 1.0.0 (port of HyperX Ops' DSM capacity card, generalised).
+"""HX RMM Synology integration 1.0.0 (port of HyperX Ops' DSM capacity card, generalised).
 
 Optional. Added on Administration -> Integrations (wizard) or with `hxsynology add` on the RMM server. Any number of
 Synology NAS; each uses one DSM account in the administrators group (DSM's storage API answers administrators only).
-Two-factor sign-in is supported: the wizard asks for one code and DSM then trusts HyperX RMM as a device.
+Two-factor sign-in is supported: the wizard asks for one code and DSM then trusts HX RMM as a device.
 
 Settings: /etc/hyperx-rmm/integrations/synology.json (root only, 0600)
     {"systems": {"NAS01": {"url": "https://nas01.example.com:5001", "username": "hx-rmm", "password": "...",
@@ -27,7 +27,7 @@ OTP = re.compile(r'\d{6}\Z')
 FPR = re.compile(r'[0-9a-f]{64}\Z')
 MAX_SYSTEMS = 20
 SESSION = 'HyperXRMM'
-DEVICE = 'HyperX RMM'
+DEVICE = 'HX RMM'
 EXAMPLE = 'https://nas01.example.com:5001'
 
 AUTH_ERRORS = {
@@ -105,7 +105,7 @@ class DSM:
         d = self.http.json('/webapi/query.cgi?' + q)
         need(isinstance(d, dict) and d.get('success') is True and isinstance(d.get('data'), dict), 'This address does not answer like Synology DSM (no /webapi/query.cgi)')
         self.info = d['data']
-        need('SYNO.API.Auth' in self.info and 'SYNO.Core.System' in self.info, 'This DSM does not offer the APIs HyperX RMM needs. DSM 6.2 or later is needed.')
+        need('SYNO.API.Auth' in self.info and 'SYNO.Core.System' in self.info, 'This DSM does not offer the APIs HX RMM needs. DSM 6.2 or later is needed.')
         p = dict(account=self.username, passwd=self.password, session=SESSION, format='sid', device_name=DEVICE)
         if otp:
             p.update(otp_code=otp, enable_device_token='yes')
@@ -203,7 +203,7 @@ def check(d, current=None):
     device_id = current.get('device_id') if same else None
     dsm = DSM(url, user.strip(), password, pin, device_id)
     with dsm.session(otp): info = dsm.read()
-    if otp: need(dsm.device_id, 'DSM accepted the code but did not trust HyperX RMM as a device, so the next sign-in would ask again. Update DSM, or use an account without two-factor sign-in that is limited as described in the wizard.')
+    if otp: need(dsm.device_id, 'DSM accepted the code but did not trust HX RMM as a device, so the next sign-in would ask again. Update DSM, or use an account without two-factor sign-in that is limited as described in the wizard.')
     return dict(url=url, username=user.strip(), password=password, pin=pin, device_id=dsm.device_id, info=info)
 
 
@@ -325,7 +325,7 @@ def _cli_check(d, current=None):
 
 def main(argv=None):
     import argparse, getpass
-    ap = argparse.ArgumentParser(prog='hxsynology', description='HyperX RMM Synology integration (same as Administration -> Integrations -> Synology).')
+    ap = argparse.ArgumentParser(prog='hxsynology', description='HX RMM Synology integration (same as Administration -> Integrations -> Synology).')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('list', help='list the Synology systems')
     a = sub.add_parser('add', help='add a NAS, or sign in again (asks for everything)')

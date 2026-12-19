@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM endpoint file backup: the program that runs on a Linux device.
+"""HX RMM endpoint file backup: the program that runs on a Linux device.
 
 The server never copies this file to a device. hxfilebackup.py puts its text inside a generated Bash script, with the
 job (what to back up, where to) as JSON, and the Remote broker runs that script the way it runs every Script Library
@@ -21,7 +21,7 @@ Operations (job "op")
 Archive format (.hxfb, the same on Linux and Windows)
   "HXFB1\\n"  4-byte big-endian header length  JSON header {"v":1,"format":"tar.gz","iter":N,"salt":<base64 16 bytes>}
   body       exactly what `openssl enc -aes-256-cbc -pbkdf2 -iter N -md sha256` writes for the tar.gz ("Salted__", an
-             8-byte salt, AES-256-CBC): readable by hand with openssl and the passphrase, without HyperX RMM
+             8-byte salt, AES-256-CBC): readable by hand with openssl and the passphrase, without HX RMM
   trailer    32 bytes HMAC-SHA256 over everything before it, keyed with PBKDF2-HMAC-SHA256(passphrase, "hxfb-mac" + salt, N)
 A restore checks the trailer over the whole file before anything is decrypted or written.
 
@@ -73,7 +73,7 @@ def header(salt, iterations=ITER):
 
 def read_header(f):
     """(header dict, bytes read) from an open archive."""
-    need(f.read(len(MAGIC)) == MAGIC, 'This is not a HyperX RMM file backup archive')
+    need(f.read(len(MAGIC)) == MAGIC, 'This is not an HX RMM file backup archive')
     n = int.from_bytes(f.read(4), 'big')
     need(0 < n <= 4096, 'The archive header is damaged')
     h = json.loads(f.read(n))
@@ -552,7 +552,7 @@ def s3_test(job, secret, passphrase, clock=time.time):
     need(passphrase, 'The encryption key from the vault is empty')
     s3 = S3(job['target'], secret, clock)
     probe = job['key']
-    s3.put(probe, b'HyperX RMM file backup write test\n')
+    s3.put(probe, b'HX RMM file backup write test\n')
     found = s3.keys(probe)
     s3.delete(probe)
     need(any(k == probe for k, _ in found), 'The test object did not appear in the bucket listing')

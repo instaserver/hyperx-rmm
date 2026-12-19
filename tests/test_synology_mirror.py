@@ -207,7 +207,7 @@ class MirrorStatusService(unittest.TestCase):
         self.assertEqual({r['id']: r['status'] for r in raw['repositories']}, {'debian-main': 'CURRENT', 'pve-no-sub': 'STALE'})
         self.assertEqual(raw['sync'], 'Idle'); self.assertEqual(raw['storage']['state'] in ('OK', 'LOW SPACE'), True)
         self.assertIn('192.0.2.10', S.CFG['allowed']); self.assertIn('127.0.0.1', S.CFG['allowed'])
-        status, storage = hxmirror.parse(raw)  # what HyperX RMM reads from it
+        status, storage = hxmirror.parse(raw)  # what HX RMM reads from it
         self.assertEqual(status['state'], 'ATTENTION'); self.assertEqual(status['current'], '1 / 2'); self.assertIsNotNone(storage['total'])
 
     def test_installer_and_units_ship(self):

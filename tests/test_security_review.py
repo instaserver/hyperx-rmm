@@ -92,7 +92,7 @@ class StoredSecrets(unittest.TestCase):
 
     def test_oidc_secret_stays_with_its_issuer(self):
         good = {'provider': 'okta', 'issuer': 'https://example.okta.com', 'client_id': '0oa1', 'client_secret': 'x' * 20,
-                'groups': [{'value': 'HyperX RMM Administrators', 'role': 'admin'}]}
+                'groups': [{'value': 'HX RMM Administrators', 'role': 'admin'}]}
         v = OIDC.validate(good, {})
         self.assertEqual(OIDC.validate(dict(good, client_secret=''), v)['client_secret'], 'x' * 20)
         for change in ({'issuer': 'https://sso.attacker.example.net'}, {'client_id': '0oa2'}):

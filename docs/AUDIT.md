@@ -1,7 +1,7 @@
 # Audit log
 
-**Administration › Audit log** lists every change made in HyperX RMM, by every service, in one place: who (the
-HyperX RMM user), from which workstation, which service, what action, on which device or account, and the result.
+**Administration › Audit log** lists every change made in HX RMM, by every service, in one place: who (the
+HX RMM user), from which workstation, which service, what action, on which device or account, and the result.
 Filter by period, service, user, result and free text, open a record for its details, and download what you see
 as CSV. Read-only users can look at it; nobody can change it.
 

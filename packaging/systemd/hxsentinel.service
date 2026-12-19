@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX Sentinel read-only incident and historical telemetry collector
+Description=HX Sentinel read-only incident and historical telemetry collector
 After=network-online.target
 [Service]
 Type=oneshot

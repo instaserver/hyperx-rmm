@@ -85,7 +85,7 @@ Device page › **Backup** › **Backups you can restore** › **Restore…**:
 Restores need the **File backup** permission on that device and can need [four-eyes approval](ROLES.md). A restore
 onto another device needs the permission on both devices, and both must be devices your role sees.
 
-### Without HyperX RMM
+### Without HX RMM
 
 An S3 archive opens with openssl and tar, given the passphrase:
 

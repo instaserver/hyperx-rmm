@@ -71,7 +71,7 @@ function sections(){
     done:pols===null?null:pols>0,detail:pols?pols+(pols===1?' policy':' policies')+' set up.':''}]},
   {key:'backups',title:'Backups',about:'Protect this server and the devices it manages.',steps:[
    {id:'server-backup',title:'Copy the server backup off this server',href:'#backups',go:'Server backups',
-    text:'HyperX RMM backs up its own settings, keys and databases every night. Add a copy target (S3, a Synology NAS or a Proxmox Backup Server) so a lost disk does not take the backups with it.',
+    text:'HX RMM backs up its own settings, keys and databases every night. Add a copy target (S3, a Synology NAS or a Proxmox Backup Server) so a lost disk does not take the backups with it.',
     done:copies===null?null:b.settings.enabled===true&&copies.length>0,
     detail:b?(b.settings.enabled===false?'The nightly backup is turned off. ':'')+(copies.length?'Copied to '+copies.length+' target'+(copies.length===1?'':'s')+'. ':'')+(b.health?.message||''):''},
    {id:'device-backup',title:'Back up your devices',optional:true,href:plans?'#device-backups':deviceLink,go:plans?'Device backups':first?'Open '+first.name:'All devices',
@@ -83,7 +83,7 @@ function sections(){
     done:admins===null?null:admins>1,detail:admins?plural(admins,'administrator')+'.':''},
    {id:'certificate',title:'Use a trusted certificate',href:'https://github.com/instaserver/hyperx-rmm/blob/main/docs/CERTIFICATES.md',go:'Step-by-step guide',external:true,
     text:'Nginx Proxy Manager can get a Let\'s Encrypt certificate (HTTP or Cloudflare DNS validation) or use your own. Agents follow the change by themselves.',
-    done:D.cert?!D.cert.pinned:null,detail:D.cert&&!D.cert.pinned?'The HyperX RMM address has a publicly trusted certificate.':''},
+    done:D.cert?!D.cert.pinned:null,detail:D.cert&&!D.cert.pinned?'The HX RMM address has a publicly trusted certificate.':''},
    {id:'integrations',title:'Connect integrations',optional:true,href:'#integrations',go:'Integrations',
     text:'All optional, each with a wizard: Proxmox, Hyper-V, VMware, Portainer and Docker, Synology and TrueNAS, firewalls, a UPS, Microsoft 365 and more.',
     done:connected===null?null:connected.length>0,detail:connected&&connected.length?connected.join(', ')+' connected.':''}]},
@@ -110,7 +110,7 @@ async function post(body){
  try{const r=await fetch('/api/onboarding',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-HX-Onboarding':'1'},body:JSON.stringify(body)});
   let j={};try{j=await r.json();}catch(e){/* not JSON */}
   if(!r.ok)msg=j.error||('Could not save ('+r.status+')');else S={...S,...j};
- }catch(e){msg='Could not reach HyperX RMM. Try again.';}
+ }catch(e){msg='Could not reach HX RMM. Try again.';}
  finally{saving=false;render();}
 }
 
@@ -162,7 +162,7 @@ function renderDash(sum){
  const show=!!S&&!S.hidden&&sum.left.length>0&&!(typeof window.hxReadOnly==='function'&&window.hxReadOnly()===true);
  box.hidden=!show;if(!show){box.replaceChildren();return;}
  const enrolled=Number(D.fleet?.counts?.enrolled)||0;
- box.replaceChildren(h('div',{class:'ob-dash-text'},h('b',{text:enrolled?'Finish setting up HyperX RMM':'Welcome to HyperX RMM'}),
+ box.replaceChildren(h('div',{class:'ob-dash-text'},h('b',{text:enrolled?'Finish setting up HX RMM':'Welcome to HX RMM'}),
    h('span',{text:`${sum.done} of ${sum.all.length} setup steps done.`+(sum.next?' Next: '+sum.next.title+'.':'')})),
   h('div',{class:'ob-dash-track','aria-hidden':'true'},h('div',{class:'ob-fill',style:`width:${Math.round(100*sum.done/Math.max(1,sum.all.length))}%`})),
   h('a',{class:'button',href:'#onboarding',text:'Continue setup'}));

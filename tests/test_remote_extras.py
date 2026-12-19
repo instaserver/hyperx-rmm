@@ -373,7 +373,7 @@ class CommandRelay(unittest.TestCase):
         self.c.consent_request(a, {'op': 'consent', 'host': 'FS01', 'actor': 'admin', 'timeout': 30, 'recorded': True})
         t.join()
         self.assertEqual(json.loads(b.recv(4096)), {'answer': 'declined'})
-        with self.assertRaises(self.c.Error):   # a name that is not a HyperX user name never reaches the agent
+        with self.assertRaises(self.c.Error):   # a name that is not an HX user name never reaches the agent
             self.c.consent_request(a, {'op': 'consent', 'host': 'FS01', 'actor': 'x; reboot', 'timeout': 30, 'recorded': True})
 
     def test_wake(self):

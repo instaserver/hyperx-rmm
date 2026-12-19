@@ -17,7 +17,7 @@ window.hxUpsRender=function(){
   box.append(table(['UPS','NUT server','Status','Model',''],sys.map(x=>{const l=live[x.name]||{},st=l.status;
    const s=l.error&&l.failures?el('span','',(l.failures>=3?'Unreachable: ':'Retrying: ')+l.error):st?tag(upsLine(st),LEVEL_TAG[st.level]):el('span','muted','Waiting for the first reading');
    const b=el('span','row');
-   b.append(btn('Change','secondary small',()=>openUps(x)),btn('Remove','secondary small',r=>{if(confirm(`Remove ${x.name}? HyperX RMM stops reading it. Nothing changes on the NUT server.`))guard(r,async()=>{await api('ups/remove',{name:x.name});msg(x.name+' removed.');await load();});}));
+   b.append(btn('Change','secondary small',()=>openUps(x)),btn('Remove','secondary small',r=>{if(confirm(`Remove ${x.name}? HX RMM stops reading it. Nothing changes on the NUT server.`))guard(r,async()=>{await api('ups/remove',{name:x.name});msg(x.name+' removed.');await load();});}));
    return [x.name,`${x.ups}@${x.host}:${x.port}`,s,[x.info?.mfr,x.info?.model].filter(Boolean).join(' ')||'—',b];})));
  }else box.append(el('p','small muted','No UPS yet.'));
  const ps=$('ups-plan-summary');ps.replaceChildren();const p=U.plan;
@@ -97,7 +97,7 @@ function renderPlanState(){const U=S.ups,p=U.plan,box=$('up-state');box.replaceC
   r.append(table(['Device','Type','Now','Command'],s.devices.map(d=>[d.name,d.kind||'—',d.online==null?'?':d.online?'online':'offline',d.command])));}
  const row=el('div','row');
  if(p.armed)row.append(btn('Disarm','secondary',b=>guard(b,async()=>{await api('ups/disarm',{});msg('Shutdown plan disarmed: it now only notifies.');await load();})));
- else row.append(btn('Arm the plan…','',b=>{const v=prompt('Arming lets HyperX RMM shut down every device in this plan on its own, in this order, when the conditions are met. It approves exactly this plan; any change disarms it.\n\nType ARM to arm it:');if(v==null)return;guard(b,async()=>{await api('ups/arm',{digest:p.digest,confirm:v.trim()});msg('Shutdown plan armed.');await load();});}));
+ else row.append(btn('Arm the plan…','',b=>{const v=prompt('Arming lets HX RMM shut down every device in this plan on its own, in this order, when the conditions are met. It approves exactly this plan; any change disarms it.\n\nType ARM to arm it:');if(v==null)return;guard(b,async()=>{await api('ups/arm',{digest:p.digest,confirm:v.trim()});msg('Shutdown plan armed.');await load();});}));
  const running=U.run&&U.run.state==='running';
  if(!running)row.append(btn('Run the plan now…','secondary',b=>{const v=prompt('This shuts down every device in the plan NOW, step by step, whatever the UPS reports.\n\nType SHUT DOWN to run it:');if(v==null)return;guard(b,async()=>{await api('ups/run',{digest:p.digest,confirm:v.trim()});msg('Shutdown plan started.');await load();});}));
  else row.append(btn('Cancel the run','',b=>{if(confirm('Stop the plan? Steps not started yet are not run. Devices already shut down stay off.'))guard(b,async()=>{await api('ups/cancel',{});msg('Cancel requested.');await load();});}));

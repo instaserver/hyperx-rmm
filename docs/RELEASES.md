@@ -1,6 +1,6 @@
 # Releases and updates
 
-HyperX RMM ships as **one cumulative release**. Each release carries every component. Installing it from Update
+HX RMM ships as **one cumulative release**. Each release carries every component. Installing it from Update
 Center brings all of them up to date at once. Nobody installs components one by one.
 
 ## Versions
@@ -14,7 +14,7 @@ A version reads `MAJOR.MINOR.PATCH-BuildNNN`, for example `1.0.0-Build001`.
   components under the installed version and under every offered update.
 - The **RMM version moves at least as far as its largest component change**. If the agent gets a minor bump, RMM
   gets at least a minor bump too.
-- HyperX RMM 1.0 starts every component at `1.0.0-Build001`.
+- HX RMM 1.0 starts every component at `1.0.0-Build001`.
 
 The agent also has an internal **update number** (`VERSION` in `linux-agent.py`, `version` in `windows-agent.ps1`;
 `1.0.0` in RMM 1.0). Installed agents accept a new payload only when this number is higher than their own, and
@@ -60,7 +60,7 @@ Update Center downloads the archive and checks it three ways: the size and SHA-2
 `installer/upgrade.py` in its own systemd unit (`hyperx-rmm-upgrade-<job>`), which keeps running when the install
 restarts Update Center itself:
 
-1. **Checks**: the archive is a HyperX RMM release newer than the installed one, and every Python file compiles.
+1. **Checks**: the archive is an HX RMM release newer than the installed one, and every Python file compiles.
    Command and Patch Center pause until the install ends.
 2. **Backup**: program files, units and commands that the install replaces go to `/var/lib/hyperx-rmm/backups`.
    The newest three backups are kept. Settings, keys, accounts and data are never replaced, so they are not part

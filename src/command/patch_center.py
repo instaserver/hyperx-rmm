@@ -1,4 +1,4 @@
-"""HyperX Patch Center 1.7.0: Windows, Linux and macOS patch management inside HyperX Command.
+"""HX Patch Center 1.7.0: Windows, Linux and macOS patch management inside HX Command.
 
 Approve updates, group hosts into rings with maintenance windows, install through the unified agent (Windows: native
 Windows Update Agent, agent 1.7.0+; Linux: APT, DNF, Zypper and
@@ -30,7 +30,7 @@ from contextlib import contextmanager
 
 VERSION = '1.7.0'; MARK = 'HX PATCH CENTER 1.7.0'
 MIN_AGENT = {'windows': (1, 0, 0), 'linux': (1, 0, 0), 'macos': (1, 4, 0)}; MAX_UPDATES = 40; MAX_LINUX = 100; KINDS = ('windows', 'linux', 'macos'); MAX_RINGS = 8; MAX_HOSTS = 500
-# HyperX Ops matched its lab Proxmox nodes by name here. HyperX RMM agents refuse patch actions on Proxmox VE themselves.
+# HyperX Ops matched its lab Proxmox nodes by name here. HX RMM agents refuse patch actions on Proxmox VE themselves.
 LIFECYCLE_HOSTS = re.compile(r'(?!)')
 HOOK = pathlib.Path('/usr/local/libexec/hyperx-rmm/pre-patch-snapshot'); HOOK_TIMEOUT = 900
 # Ops Proxmox 1.1.0+: told the final state of each run that took a pre-patch snapshot, so it can delete that snapshot later.
@@ -549,7 +549,7 @@ def notify_action(rid):
             if run: lines.append(f'Patch run: {run["kind"]} {run["state"]}' + (f' ({run["error"]})' if run['error'] else ''))
             lines += [f'{s["phase"].capitalize()} restart · {s["label"]}: {s["state"]}' + (f' ({s["message"]})' if s['message'] else '') for s in ar['steps']]
             lines.append(HXS.OPS_URL + '/updates/command/patches/#view=actions')
-            out = hxnotify.send(f'HyperX RMM: patching action failed on {ar["host"]}', '\n'.join(lines), severity='warning') if hxnotify.configured() else 'No notification channels configured'
+            out = hxnotify.send(f'HX RMM: patching action failed on {ar["host"]}', '\n'.join(lines), severity='warning') if hxnotify.configured() else 'No notification channels configured'
         except Exception as e: out = 'Notification error: ' + type(e).__name__
         with PLOCK, db() as c:
             save_arun(c, rid, notified=out[:200]); event(c, ACTOR, None, f'Patching action failure notice for run {rid[:8]}: {out[:200]}')
@@ -564,7 +564,7 @@ def advance_action(c, run, ar, hs, now):
             if rid in DEPS_BUSY: return
             # hxcommand restarted during the before steps: the host is not restarted; what was stopped is started again.
             for s in ar['steps']:
-                if s['state'] == 'running': s.update(state='failed', message='Interrupted by a restart of HyperX Command', finished=now)
+                if s['state'] == 'running': s.update(state='failed', message='Interrupted by a restart of HX Command', finished=now)
             save_arun(c, rid, steps=ar['steps']); before_done(c, run, arun(c, rid), False); return
         if ar['phase'] != 'waiting': return
         if now - run['changed'] > DEP_WAIT_MAX:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Cloudflare Tunnel: reach HyperX RMM from the internet without opening a port, behind Cloudflare Access.
+"""Cloudflare Tunnel: reach HX RMM from the internet without opening a port, behind Cloudflare Access.
 
-HyperX RMM normally answers only the private administrator networks, and every service refuses requests that
+HX RMM normally answers only the private administrator networks, and every service refuses requests that
 carry Cloudflare headers. With the tunnel turned on (Integrations › Cloudflare Tunnel, or this command), one more
 way in is accepted, and only this one:
 
@@ -9,7 +9,7 @@ way in is accepted, and only this one:
                                                    (127.0.0.1)                   (same proxy host)
 
 Two modes. Without Cloudflare Access (access: false) the dashboard and the client portal are public: only the
-HyperX RMM sign-in (and two-factor) protects them. With Cloudflare Access, the checks below apply as well.
+HX RMM sign-in (and two-factor) protects them. With Cloudflare Access, the checks below apply as well.
 
 - cloudflared runs as hyperx-rmm-tunnel.service with the tunnel token from /etc/hyperx-rmm/tunnel/token.env
   (root, 0600). The token is never written anywhere else and never shown again.
@@ -17,7 +17,7 @@ HyperX RMM sign-in (and two-factor) protects them. With Cloudflare Access, the c
   server (127.0.0.1); it then passes the visitor's address (CF-Connecting-IP) as X-HX-Client.
 - Behind Cloudflare Access, every service checks, on every request, the Cloudflare Access token (Cf-Access-Jwt-Assertion: RS256, signed by
   the team's current keys, for this Access application's AUD tag, not expired) with edge_client() below. Without a
-  valid token the request is refused, whatever its address. The normal HyperX RMM sign-in (and two-factor) follows.
+  valid token the request is refused, whatever its address. The normal HX RMM sign-in (and two-factor) follows.
 - The client portal (/portal/) may optionally skip Cloudflare Access, so customers sign in with their portal account.
 - Agents and their downloads never use the tunnel: they keep their SSH channel and the agent networks.
 
@@ -361,7 +361,7 @@ def read_conf():
 def setup(team, aud, token=None, portal_open=False, step=print, runner=subprocess.run, publish=_publish,
           fetch=_fetch, wait=30, access=True):
     """Turn the tunnel on, or change its settings. token may be None to keep the saved one. access=False publishes
-    the sign-in pages to everyone: only the HyperX RMM sign-in protects them."""
+    the sign-in pages to everyone: only the HX RMM sign-in protects them."""
     team, aud = (team_name(team), aud_tag(aud)) if access else ('', '')
     token = tunnel_token(token) if token else None
     if not token and not TOKEN.exists():
@@ -388,7 +388,7 @@ def setup(team, aud, token=None, portal_open=False, step=print, runner=subproces
     # A connector installed by hand with "cloudflared service install" would run the same tunnel twice.
     if pathlib.Path('/etc/systemd/system/' + OWN_UNIT).exists():
         runner(['systemctl', 'disable', '--now', OWN_UNIT], capture_output=True, text=True, timeout=120)
-        step('Stopped the cloudflared service that was installed by hand; HyperX RMM runs the tunnel now')
+        step('Stopped the cloudflared service that was installed by hand; HX RMM runs the tunnel now')
     timer = ['systemctl', 'enable', '--now', TIMER] if access else ['systemctl', 'disable', '--now', TIMER]
     for cmd in (['systemctl', 'daemon-reload'], timer, ['systemctl', 'enable', UNIT], ['systemctl', 'restart', UNIT]):
         r = runner(cmd, capture_output=True, text=True, timeout=120)
@@ -489,7 +489,7 @@ def start_job(action, data, operator, client, var=VAR, launch=None):
         _write(path.with_suffix('.token'), token, 0o600)   # never in the job record, which the page reads back
     _save_job(path, job)
     cmd = ['systemd-run', '--quiet', '--collect', '--unit=hyperx-rmm-tunnel-setup-' + job['id'],
-           '--description=HyperX RMM Cloudflare Tunnel change', '/usr/bin/python3', '-I', str(OPT / 'common' / 'hxtunnel.py'),
+           '--description=HX RMM Cloudflare Tunnel change', '/usr/bin/python3', '-I', str(OPT / 'common' / 'hxtunnel.py'),
            'run', job['id']]
     r = (launch or subprocess.run)(cmd, capture_output=True, text=True, timeout=60)
     if r.returncode:
@@ -530,7 +530,7 @@ def run_job(job_id, var=VAR, **kw):
 # ---------------------------------------------------------------------------------------------------- console
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='hyperx-rmm-tunnel', description='Cloudflare Tunnel for HyperX RMM.')
+    p = argparse.ArgumentParser(prog='hyperx-rmm-tunnel', description='Cloudflare Tunnel for HX RMM.')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('status', help='show the tunnel state')
     s = sub.add_parser('setup', help='turn the tunnel on or change it; the token is read from standard input')
@@ -560,7 +560,7 @@ def main(argv=None):
             print(json.dumps(setup(a.team, a.aud, token, a.portal_open, step=lambda t: print('• ' + t), access=not a.no_access), indent=2))
         elif a.cmd == 'disable':
             disable(step=lambda t: print('• ' + t))
-            print('Cloudflare Tunnel is off. HyperX RMM answers only the administrator networks again.')
+            print('Cloudflare Tunnel is off. HX RMM answers only the administrator networks again.')
         elif a.cmd == 'keys':
             c = settings()
             if not c:

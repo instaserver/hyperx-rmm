@@ -1,4 +1,4 @@
-/* HyperX RMM 1.0 Application directory and its editor. */
+/* HX RMM 1.0 Application directory and its editor. */
 .ad-head .ad-tools{display:flex;align-items:flex-end;gap:10px;width:100%;flex-wrap:wrap}
 .ad-head .ad-tools .searchlabel{flex:1;min-width:220px;width:auto}
 .ad-msg{margin:0 0 10px;color:var(--healthy);font-size:13px;min-height:0}.ad-msg:empty{display:none}.ad-msg.ad-bad{color:var(--critical)}

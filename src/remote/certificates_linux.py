@@ -273,7 +273,7 @@ def discover(a):
         add('certbot', {'cert': p, 'names': [os.path.basename(os.path.dirname(p))]}, 'certbot (renews itself)')
     for p in sorted(glob.glob('/etc/ssl/hyperx/*/*.pem'))[:200]:
         if 'privkey' not in p and 'combined' not in p:
-            add('hyperx', {'cert': p, 'names': [os.path.basename(os.path.dirname(p))]}, 'Installed by HyperX RMM')
+            add('hyperx', {'cert': p, 'names': [os.path.basename(os.path.dirname(p))]}, 'Installed by HX RMM')
     return {'found': found, 'servers': servers, 'platform': 'linux'}
 
 

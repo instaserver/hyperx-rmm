@@ -1,4 +1,4 @@
-// HyperX RMM Proxmox 2.0.0 (port of HyperX Ops Proxmox 1.0.0-1.4.0): Proxmox VM status, snapshots, Backup now,
+// HX RMM Proxmox 2.0.0 (port of HyperX Ops Proxmox 1.0.0-1.4.0): Proxmox VM status, snapshots, Backup now,
 // recent backups and Verify Backup Now (newest backup never verified by Proxmox Backup Server) on the device page; VM and open-snapshot badges in All Devices (refreshed every 12 s); Proxmox VMs
 // without the agent in All Devices, with Install Agent. Connecting Proxmox is done in the wizard (pxsetup.js).
 (()=>{'use strict';
@@ -10,7 +10,7 @@ function bytes(n){if(typeof n!=='number')return '—';const u=['B','KB','MB','GB
 function dur(s){if(typeof s!=='number'||s<=0)return '—';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m`;}
 function when(t){return typeof t==='number'?new Date(t*1000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'—';}
 async function api(path){const r=await fetch('/api/proxmox/'+path,{credentials:'same-origin',cache:'no-store'});let d={};try{d=await r.json();}catch{}if(r.status===401){location.replace('/auth/');throw Error('Signed out');}if(!r.ok)throw Error(d.error||('Request failed ('+r.status+')'));return d;}
-async function post(body){const r=await fetch('/api/proxmox',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-HX-Proxmox':'1'},body:JSON.stringify(body)});let d={};try{d=await r.json();}catch{}if(!r.ok)throw Error(d.error||(r.status===403?'Refused (403): use HyperX RMM from an administrator workstation':'Request failed ('+r.status+')'));return d;}
+async function post(body){const r=await fetch('/api/proxmox',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-HX-Proxmox':'1'},body:JSON.stringify(body)});let d={};try{d=await r.json();}catch{}if(!r.ok)throw Error(d.error||(r.status===403?'Refused (403): use HX RMM from an administrator workstation':'Request failed ('+r.status+')'));return d;}
 const statusTone={running:'good',stopped:'muted',paused:'warn',suspended:'warn'};
 
 // ------------------------------------------------------------------ device page card
@@ -24,7 +24,7 @@ function render(){const p=panel();if(!p)return;const d=detail;p.replaceChildren(
  const off=document.body.classList.contains('hx-no-proxmox');p.hidden=d?(d.configured===false||!!d.error&&off):off;if(p.hidden)return;
  if(!d){p.append(head('Proxmox VM'),note('Loading…'));return;}
  if(d.error){p.append(head('Proxmox VM',button('Retry',()=>load(true))),note(d.error,'px-bad'));return;}
- if(!d.configured){p.append(head('Proxmox VM',el('a',{class:'button px-btn',href:'#int-proxmox',text:'Connect Proxmox…'})),note('Connect HyperX RMM to Proxmox to see this host’s VM status, take snapshots (also automatically before patching) and back it up.'));return;}
+ if(!d.configured){p.append(head('Proxmox VM',el('a',{class:'button px-btn',href:'#int-proxmox',text:'Connect Proxmox…'})),note('Connect HX RMM to Proxmox to see this host’s VM status, take snapshots (also automatically before patching) and back it up.'));return;}
  const vm=d.vm;
  if(!vm){const msg={not_a_vm:'Marked as not a Proxmox VM.',ambiguous:`More than one Proxmox VM is named ${d.host}. Pick the right one.`,missing:'The linked VM no longer exists in Proxmox. Pick another one.',none:`No Proxmox VM named ${d.host}. If this host is a VM with another name, link it here.`}[d.match]||'Not linked to a Proxmox VM.';
   const sel=el('select',{class:'px-select','aria-label':'Proxmox VM'},el('option',{value:'',text:'Choose a VM…'}),...(d.candidates||[]).map(c=>el('option',{value:String(c.vmid),text:`${c.vmid} · ${c.name||'(no name)'} · ${c.node}${c.type==='lxc'?' · container':''}`})));
@@ -109,14 +109,14 @@ function snapBadge(b,h){let s=b.nextElementSibling;if(!s||!s.classList.contains(
 
 // ------------------------------------------------------------------ 1.4.0 All Devices: Proxmox VMs without the agent
 let showHidden=false,installWatch=null;
-const STEP_TEXT=['','Creating the agent identity','Registering on the HyperX RMM server','Copying the installer','Running the installer','Linking the VM'];
+const STEP_TEXT=['','Creating the agent identity','Registering on the HX RMM server','Copying the installer','Running the installer','Linking the VM'];
 function unPanel(){let p=$('px-unmanaged');if(p)return p;const rows=$('af-rows');const host=rows&&rows.closest('.af-panel');if(!host)return null;
  p=el('section',{class:'af-panel px-unmanaged',id:'px-unmanaged','aria-live':'polite'});host.after(p);return p;}
 function renderUnmanaged(){const u=vms&&vms.unmanaged;const p=unPanel();if(!p)return;if(!u){p.hidden=true;return;}
  if(p.contains(document.activeElement)&&document.activeElement.tagName==='BUTTON'&&!installWatch)return; // do not steal focus while someone is about to click
  const all=u.vms||[],hidden=all.filter(v=>v.hidden&&!v.job),list=all.filter(v=>showHidden||!v.hidden||v.job);
  p.hidden=!all.length;if(!all.length){p.replaceChildren();return;}
- const head=el('div',{class:'px-head'},el('h2',{text:`Proxmox VMs without the HyperX Agent (${all.length-hidden.length})`}),el('div',{class:'px-actions'},
+ const head=el('div',{class:'px-head'},el('h2',{text:`Proxmox VMs without the HX Agent (${all.length-hidden.length})`}),el('div',{class:'px-actions'},
   hidden.length?button(showHidden?'Hide hidden VMs':`Show ${hidden.length} hidden`,()=>{showHidden=!showHidden;renderUnmanaged();},'secondary'):null));
  const rows=list.map(v=>el('tr',{class:v.hidden?'px-hiddenrow':null},
   el('td',{},el('span',{class:'px-mono',text:String(v.vmid)})),
@@ -126,7 +126,7 @@ function renderUnmanaged(){const u=vms&&vms.unmanaged;const p=unPanel();if(!p)re
   el('td',{},el('span',{class:'px-pill px-'+(statusTone[v.status]||'muted'),text:v.status+(v.lock?' · '+v.lock:'')})),
   el('td',{class:'px-uncell'},...installCell(v))));
  const table=el('table',{class:'af-table px-untable'},el('thead',{},el('tr',{},el('th',{text:'VM ID'}),el('th',{text:'Name'}),el('th',{text:'Type'}),el('th',{text:'Node'}),el('th',{text:'Status'}),el('th',{text:''}))),el('tbody',{},...rows));
- const kids=[head,note('These VMs and containers in Proxmox have no HyperX Agent reporting to HyperX RMM. Install Agent installs it inside the guest through the QEMU guest agent; nothing has to be copied or typed in the VM.')];
+ const kids=[head,note('These VMs and containers in Proxmox have no HX Agent reporting to HX RMM. Install Agent installs it inside the guest through the QEMU guest agent; nothing has to be copied or typed in the VM.')];
  if(u.rights===false)kids.push(note(`Install Agent needs one more Proxmox right for the token (${u.privilege}). The button shows the commands.`,'px-warn'));
  kids.push(el('div',{class:'af-table-wrap'},table));p.replaceChildren(...kids);}
 function installCell(v){const j=v.job,out=[];
@@ -142,25 +142,25 @@ function installCell(v){const j=v.job,out=[];
  else if(v.status!=='running')out.push(el('small',{class:'px-unwhy',text:'Start the VM first'}));
  return out;}
 function installDialog(){let d=$('px-install');if(!d){d=el('dialog',{id:'px-install',class:'px-dialog','aria-labelledby':'px-install-title'});document.body.append(d);}return d;}
-async function openInstall(v){const dlg=installDialog();const title=el('h2',{id:'px-install-title',text:`Install the HyperX Agent on VM ${v.vmid}?`});
+async function openInstall(v){const dlg=installDialog();const title=el('h2',{id:'px-install-title',text:`Install the HX Agent on VM ${v.vmid}?`});
  const body=el('div',{class:'px-installbody'},note(`Checking ${v.name||'the VM'} through Proxmox…`,'px-busy'));
  const close=button('Cancel',()=>dlg.close());const acts=el('div',{class:'px-dlgactions'},close);
  dlg.replaceChildren(title,body,acts);if(!dlg.open)dlg.showModal();
  let r;try{r=await post({action:'snapshot',guest:'check',vmid:v.vmid});}catch(e){body.replaceChildren(note(e.message,'px-bad'));acts.replaceChildren(button('Check again',()=>openInstall(v)),button('Close',()=>dlg.close()));return;}
  const facts=el('dl',{class:'px-facts px-installfacts'},el('div',{},el('dt',{text:'VM'}),el('dd',{text:`${r.vmid} · ${r.name||'—'}`})),el('div',{},el('dt',{text:'Node'}),el('dd',{text:r.node})),
   r.os?el('div',{},el('dt',{text:'Guest'}),el('dd',{text:r.os,title:r.os})):null,r.host?el('div',{},el('dt',{text:'Host name'}),el('dd',{text:r.host})):null);
- if(!r.ok){const pr=r.problems[0]||{};title.textContent=`HyperX RMM can’t install the agent on VM ${r.vmid} yet`;
+ if(!r.ok){const pr=r.problems[0]||{};title.textContent=`HX RMM can’t install the agent on VM ${r.vmid} yet`;
   const kids=[facts,note(pr.text||'Unknown problem','px-warn')];if(pr.fix)kids.push(note(pr.fix));
   if(pr.code==='rights'&&r.rights)kids.push(...rightsBlock(r.rights));
   body.replaceChildren(...kids);acts.replaceChildren(button('Close',()=>dlg.close()),r.type!=='lxc'?button('Check again',()=>openInstall(v),''):null);return;}
- if(r.already){title.textContent=`The agent is already installed on VM ${r.vmid}`;body.replaceChildren(facts,note(`It reports to HyperX RMM as ${r.host}. HyperX RMM links the VM to that host so it shows with its VM badge.`));
+ if(r.already){title.textContent=`The agent is already installed on VM ${r.vmid}`;body.replaceChildren(facts,note(`It reports to HX RMM as ${r.host}. HX RMM links the VM to that host so it shows with its VM badge.`));
   acts.replaceChildren(button('Cancel',()=>dlg.close()),button('Link VM',()=>{dlg.close();startInstall(v);},'px-okbtn'));return;}
- body.replaceChildren(facts,note(`HyperX RMM installs the HyperX Agent for ${r.kind==='windows'?'Windows':'Linux'} inside the VM through the Proxmox QEMU guest agent and waits for its first heartbeat. It appears in All Devices as ${r.host}. This takes one to three minutes; progress shows in this list.`),
-  note('The agent creates its own key inside the VM and HyperX RMM registers it directly, so no enrollment key is copied into the VM.','px-foot'));
+ body.replaceChildren(facts,note(`HX RMM installs the HX Agent for ${r.kind==='windows'?'Windows':'Linux'} inside the VM through the Proxmox QEMU guest agent and waits for its first heartbeat. It appears in All Devices as ${r.host}. This takes one to three minutes; progress shows in this list.`),
+  note('The agent creates its own key inside the VM and HX RMM registers it directly, so no enrollment key is copied into the VM.','px-foot'));
  const ok=el('button',{type:'button',class:'button px-btn px-okbtn',text:'Install Agent',onclick:()=>{dlg.close();startInstall(v);}});
  acts.replaceChildren(button('Cancel',()=>dlg.close()),ok);ok.focus();}
 function rightsBlock(rt){return [note(`Install Agent is part of the ${rt.role||'HyperXRMM'} role, but this role was made before it had ${rt.privilege}. Run on a Proxmox node shell (Datacenter › node › Shell) to update it:`),el('pre',{class:'px-cmd',text:rt.give}),
- note('This right lets the token run commands as root/SYSTEM in VMs through the guest agent. Every HyperX RMM feature uses this one token.','px-foot')];}
+ note('This right lets the token run commands as root/SYSTEM in VMs through the guest agent. Every HX RMM feature uses this one token.','px-foot')];}
 async function startInstall(v){try{const j=await post({action:'snapshot',guest:'install',vmid:v.vmid});vmsAt=0;await loadVms();if(j.id)watchInstall(j.id);}catch(e){alert(e.message);}}
 function watchInstall(id){clearTimeout(installWatch);const tick=async()=>{let j=null;try{j=await api('job?id='+encodeURIComponent(id));}catch{}
  vmsAt=0;await loadVms();if(j&&j.state==='running'){installWatch=setTimeout(tick,2500);}else{installWatch=null;setTimeout(()=>{vmsAt=0;loadVms();},20000);}};installWatch=setTimeout(tick,1500);}

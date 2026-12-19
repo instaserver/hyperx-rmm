@@ -3,7 +3,7 @@
    The box sits inside the page's own header; the results are a plain list under it, not a second card. */
 (()=>{'use strict';
 const SETTINGS=[
- ['Administrator networks','settings','who may open HyperX RMM, allowed networks, lockout, ip ranges'],
+ ['Administrator networks','settings','who may open HX RMM, allowed networks, lockout, ip ranges'],
  ['Agent networks','settings','where agents may download from, allowed networks'],
  ['Extra compact, reduce animations','settings','appearance, density, motion, interface defaults'],
  ['Data kept on this server','settings','disk space, free space, retention, how long, cleanup, size'],

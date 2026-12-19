@@ -1,6 +1,6 @@
 # Server backups (self-backup)
 
-HyperX RMM backs itself up every night: one encrypted archive with everything a replacement server needs to take
+HX RMM backs itself up every night: one encrypted archive with everything a replacement server needs to take
 over, so agents keep working without being enrolled again.
 
 It lives under **Backups → Server backups**, next to the device and VM backups.
@@ -38,7 +38,7 @@ last backup, the copies, the backups kept on the server, and has **Back up now**
 
 ## Alerts
 
-Sentinel opens an incident **HyperX RMM self-backup** when:
+Sentinel opens an incident **HX RMM self-backup** when:
 
 - the last backup failed (critical);
 - the newest backup is older than 36 hours (critical; change the age on the Backups page);
@@ -80,7 +80,7 @@ Restores run on the server console only, never from the browser.
 
 1. Give the new Debian 13 server the old server's IP address and name if you can (agents and Nginx Proxy Manager
    expect them). The restore warns when the address differs.
-2. Install the same HyperX RMM release, or a newer one, with the normal install command. Do not finish the setup
+2. Install the same HX RMM release, or a newer one, with the normal install command. Do not finish the setup
    wizard: the restore brings the old settings back.
 3. Copy the backup file to the new server (for example to `/root`) and restore it. It asks for the backup key:
 
@@ -88,7 +88,7 @@ Restores run on the server console only, never from the browser.
 sudo hyperx-rmm-backup restore /root/hyperx-rmm-YYYYMMDD-HHMMSS.hxbak
 ```
 
-The restore checks the whole archive first, stops HyperX RMM, keeps the current folders as
+The restore checks the whole archive first, stops HX RMM, keeps the current folders as
 `<folder>.pre-restore-<time>`, puts the backup in place, and starts everything again. Delete the `.pre-restore`
 folders once everything works. A backup made by a newer release than the one installed is refused.
 

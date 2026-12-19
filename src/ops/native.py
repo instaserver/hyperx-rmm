@@ -1,7 +1,7 @@
 """Independent Ops sources; no legacy collector, Homepage, or Glances runtime reads."""
 import json, pathlib, time, re, urllib.parse, urllib.request, concurrent.futures, math
 CONFIG=pathlib.Path('/etc/hyperx-rmm/ops/native-integrations.json')
-# HyperX RMM: the cluster's node names are read from the cluster itself on every collection (HyperX Ops listed its two
+# HX RMM: the cluster's node names are read from the cluster itself on every collection (HyperX Ops listed its two
 # lab nodes here). Empty until a Proxmox VE endpoint is configured.
 NODES=()
 NPM_ADMIN=pathlib.Path('/etc/hyperx-rmm/npm/admin.json')
@@ -17,7 +17,7 @@ def config():
     return d
 
 def api(o,e,path):
-    # HyperX RMM: through the Proxmox connector's read-only relay; the token stays in the connector.
+    # HX RMM: through the Proxmox connector's read-only relay; the token stays in the connector.
     return o.proxmox_read('pve',path)
 
 def replication(rows,guests,configured,ha,now,policy=None):
@@ -135,7 +135,7 @@ def cluster(o,e):
 
 def npm_hosts(o):
     c=config()['npm']; u=urllib.parse.urlsplit(c['url'])
-    # The Nginx Proxy Manager that the HyperX RMM installer runs on this server answers its API on http://127.0.0.1:81.
+    # The Nginx Proxy Manager that the HX RMM installer runs on this server answers its API on http://127.0.0.1:81.
     if c.get('allow_private_http') is True and u.scheme=='http' and u.hostname in ('127.0.0.1','localhost') and not any((u.username,u.password,u.query,u.fragment)):
         base=c['url'].rstrip('/')+'/api'
     else:base=o.httpsbase(c['url']).rstrip('/')+'/api'
@@ -155,8 +155,8 @@ def source(o):
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
         pc=ex.submit(cluster,o,e); np=ex.submit(npm,o)
         p,err=pc.result();errors+=err
-        m={}  # HyperX Ops showed a lab package mirror (POM) here; HyperX RMM has none
+        m={}  # HyperX Ops showed a lab package mirror (POM) here; HX RMM has none
         try:n=np.result()
         except Exception:n={};errors.append('NPM direct API unavailable')
     stamp=time.time()
-    return dict(summary=dict(state='Partial' if errors else 'OK',online='Agent inventory',updated='HyperX RMM'),servers=[],pve=p,pom=m,npm=n),stamp,errors
+    return dict(summary=dict(state='Partial' if errors else 'OK',online='Agent inventory',updated='HX RMM'),servers=[],pve=p,pom=m,npm=n),stamp,errors

@@ -2,7 +2,7 @@
 
 A sleeping or powered-off device cannot be reached by the server, but another online agent on its network can send
 the magic packet. Every heartbeat (Linux and Windows agents) reports the device's network adapters: MAC address and
-IPv4 networks. To wake HOST, HyperX RMM picks an online, ready agent that has an address in one of HOST's last
+IPv4 networks. To wake HOST, HX RMM picks an online, ready agent that has an address in one of HOST's last
 reported IPv4 networks and sends it a signed command job
 
     wake_on_lan:<12 hex MAC>:<IPv4 broadcast address of that network>

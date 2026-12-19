@@ -1,5 +1,5 @@
-"""HyperX Anti-Virus (HX ANTIVIRUS 1.0): the receiver's validation, the server store (policy, signatures, ingest,
-notices, publish, dashboard changes), roles, HyperX Command's ticket checks, the Linux engine's pure parts and the
+"""HX Anti-Virus (HX ANTIVIRUS 1.0): the receiver's validation, the server store (policy, signatures, ingest,
+notices, publish, dashboard changes), roles, HX Command's ticket checks, the Linux engine's pure parts and the
 dashboard wiring."""
 import hashlib, importlib, importlib.util, json, os, pathlib, re, shutil, tempfile, unittest
 from unittest import mock
@@ -421,7 +421,7 @@ class Dashboard(unittest.TestCase):
         self.assertIn('<div id="hd-laps"></div><div id="hd-av"></div>', html)
         self.assertIn('src="/av.js', html)
         group = re.search(r'<div class="hx-group-content" id="hx-group-protection">(.*?)</div></div></div>', html).group(1)
-        self.assertIn('<a href="#antivirus" data-tab="antivirus"><span>HyperX Anti-Virus</span></a>', group)
+        self.assertIn('<a href="#antivirus" data-tab="antivirus"><span>HX Anti-Virus</span></a>', group)
         page = re.search(r'<section id="antivirus".*?</section>', html).group(0)
         self.assertEqual(page.count('class="pagehead"'), 1)   # one header card only
         self.assertEqual(page.count('<h1>'), 1)

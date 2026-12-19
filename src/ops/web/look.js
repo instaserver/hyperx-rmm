@@ -1,4 +1,4 @@
-/* HyperX RMM look 4.0: the theme switch in the header and under Settings -> Appearance. /auth/theme.js keeps the
+/* HX RMM look 4.0: the theme switch in the header and under Settings -> Appearance. /auth/theme.js keeps the
  * choice (Dark, Light or System) and applies it to this page and to every console page in its frames. */
 (() => {
  'use strict';

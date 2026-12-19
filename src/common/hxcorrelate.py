@@ -1,4 +1,4 @@
-"""HyperX RMM alert grouping: related incidents, flapping and outage storms, so one problem is one notice.
+"""HX RMM alert grouping: related incidents, flapping and outage storms, so one problem is one notice.
 
 Sentinel opens an incident after two bad checks in a row and resolves it after two good ones. That alone still lets
 some problems turn into a stream of notices. This module, called by the Sentinel collector on every run, adds:
@@ -30,7 +30,7 @@ import re
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 STABLE = 600          # seconds without a change before a flapping incident counts as stable again
 MAX_LINES = 40
-CATEGORY = {'collector': 'HyperX RMM', 'rmm': 'HyperX RMM', 'ops': 'HyperX RMM', 'cluster': 'Cluster', 'rep': 'Replication',
+CATEGORY = {'collector': 'HX RMM', 'rmm': 'HX RMM', 'ops': 'HX RMM', 'cluster': 'Cluster', 'rep': 'Replication',
             'storage': 'Storage', 'tls': 'Certificates', 'backup': 'Backups', 'https': 'Endpoints', 'probe': 'Uptime probes',
             'netdev': 'Network devices', 'automation': 'Automation'}
 SCHEMA = 'CREATE TABLE IF NOT EXISTS flapping(key TEXT PRIMARY KEY, subject TEXT, since REAL, opens INTEGER)'
@@ -278,5 +278,5 @@ def compose(left, notes, held, hosts, cfg=None):
     opened = sum(1 for c in shown if c[3].startswith('Opened'))
     resolved = sum(1 for c in shown if c[3].startswith('Resolved'))
     parts = [p for p in ('%d opened' % opened if opened else '', '%d resolved' % resolved if resolved else '') if p]
-    subject = 'HyperX Sentinel: ' + (', '.join(parts) if parts else 'incident changes')
+    subject = 'HX Sentinel: ' + (', '.join(parts) if parts else 'incident changes')
     return subject, body, severity

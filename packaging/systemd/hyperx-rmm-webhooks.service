@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM outbound webhooks: deliver signed incident, finding and patch run events
+Description=HX RMM outbound webhooks: deliver signed incident, finding and patch run events
 After=network-online.target
 [Service]
 Type=oneshot

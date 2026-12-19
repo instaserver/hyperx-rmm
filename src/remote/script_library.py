@@ -278,9 +278,9 @@ class Library:
                     return 'bash', None
                 return None, 'No SSH trust and no agent channel (update the agent to 1.9.0, or check that scripts are not turned off on the device)'
             if kind == 'windows' and g['eligible'](host, data, now, 'windows'):
-                return ('powershell', None) if g['agent_shell_ready'](host, data) else (None, 'Needs HyperX agent 1.0.0 or later with PowerShell enabled in HyperX RMM')
+                return ('powershell', None) if g['agent_shell_ready'](host, data) else (None, 'Needs HX agent 1.0.0 or later with PowerShell enabled in HX RMM')
             if kind == 'macos' and g['eligible'](host, data, now, 'macos'):
-                return ('bash', None) if g['mac_script_ready'](host, data) else (None, 'Needs the HyperX agent with its command channel (update the Mac\'s agent), and macOS scripts on in HyperX RMM')
+                return ('bash', None) if g['mac_script_ready'](host, data) else (None, 'Needs the HX agent with its command channel (update the Mac\'s agent), and macOS scripts on in HX RMM')
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             pass
         return None, 'Offline or not reporting'

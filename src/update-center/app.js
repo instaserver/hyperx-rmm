@@ -1,5 +1,5 @@
 'use strict';
-// HyperX RMM Update Center 2.0: one cumulative release. Text from releases is always set with textContent.
+// HX RMM Update Center 2.0: one cumulative release. Text from releases is always set with textContent.
 const $=id=>document.getElementById(id);
 let state=null,logJob=null,logOffset=0,busy=false,armed=null,armTimer=null;
 const STEP={pending:'○',active:'●',done:'✓',failed:'✕',skipped:'–'};
@@ -59,7 +59,7 @@ function components(list,open){
 function offerCard(o,pre){
   const card=el('article','offer'+(pre?' pre':''));
   const head=el('div','row');const title=el('div');
-  title.append(el('h2','',(pre?'Pre-release ':'HyperX RMM ')+o.version));
+  title.append(el('h2','',(pre?'Pre-release ':'HX RMM ')+o.version));
   const meta=o.source==='upload'?`Uploaded ${when(o.uploaded)}${o.by?' by '+o.by:''} · ${size(o.bytes)}`:`Published ${when(o.published)} · ${size(o.bytes)}`;
   title.append(el('p','muted',meta));head.append(title);
   const btns=el('div','row');
@@ -77,7 +77,7 @@ function running(){const j=state&&state.job;return j&&(j.state==='running'||j.st
 
 function render(){
   if(!state)return;const s=state,g=s.github;
-  $('installed').textContent='HyperX RMM '+(s.installed.version||s.installed.raw||'(version unknown)');
+  $('installed').textContent='HX RMM '+(s.installed.version||s.installed.raw||'(version unknown)');
   const status=running()?'Installing '+(s.job.to||'')+'…':s.update?`Update available: ${s.update.version}`:g.error?g.error:g.checked?'Up to date':'Not checked yet';
   $('status').textContent=status+(g.checked&&!running()?` · checked ${ago(g.checked)}`:'')+(s.enabled?'':' · Installs are turned off on this server (hxupdate-center enable --confirm-private)');
   $('status').className=g.error&&!s.update?'warn':'';
@@ -85,7 +85,7 @@ function render(){
   $('installed-list').replaceChildren(...Object.entries(s.installed.components).map(([n,c])=>{const tr=el('tr');tr.append(el('td','',c.title||n),el('td','',c.version||'—'));return tr}));
   // Roll back
   const rb=$('rollback');rb.replaceChildren();rb.hidden=!s.rollback;
-  if(s.rollback){rb.append(`Backup of HyperX RMM ${s.rollback.version} from ${when(s.rollback.created)}. `);const b=el('button','secondary small');confirmClick(b,'Roll back to '+s.rollback.version,'Confirm: roll back to '+s.rollback.version,()=>api('rollback',{backup:s.rollback.name,confirm:'ROLLBACK '+s.rollback.version}));b.disabled=busy||!s.enabled||!!running();rb.append(b)}
+  if(s.rollback){rb.append(`Backup of HX RMM ${s.rollback.version} from ${when(s.rollback.created)}. `);const b=el('button','secondary small');confirmClick(b,'Roll back to '+s.rollback.version,'Confirm: roll back to '+s.rollback.version,()=>api('rollback',{backup:s.rollback.name,confirm:'ROLLBACK '+s.rollback.version}));b.disabled=busy||!s.enabled||!!running();rb.append(b)}
   // Update
   const up=$('update');up.hidden=!s.update;up.replaceChildren();if(s.update)up.append(offerCard(s.update,false));
   // Job

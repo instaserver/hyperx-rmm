@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail if lab-specific data from the private HyperX Ops build reaches this repository.
 
-HyperX RMM is the public product. Nothing in it may name the original lab: its hosts, addresses, domain, Docker
+HX RMM is the public product. Nothing in it may name the original lab: its hosts, addresses, domain, Docker
 stacks or file shares. Run by CI on every pull request, and locally with:  python3 tools/check_lab_data.py
 
 Rules
@@ -93,7 +93,7 @@ def main():
         for no, why in scan(f):
             print(f'{shown}:{no}: {why}'); bad += 1
     if bad:
-        print(f'\n{bad} lab-data finding(s). HyperX RMM must not contain the private lab\'s names, addresses or paths.')
+        print(f'\n{bad} lab-data finding(s). HX RMM must not contain the private lab\'s names, addresses or paths.')
         return 1
     print('No lab data found.')
     return 0

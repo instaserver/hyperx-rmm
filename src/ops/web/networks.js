@@ -11,7 +11,7 @@ function job(j){
   const steps=(j.steps||[]).join(' · ');
   if(j.state==='queued'||j.state==='running'){show('Changing the networks… '+steps,'unknown');save.disabled=true;return true;}
   if(j.state==='failed')show('The last change failed: '+(j.error||'unknown error')+' The old networks are still in use.','warn');
-  else if(j.state==='done'&&Date.now()/1000-(j.finished||0)<600)show('Saved. HyperX RMM now uses these networks.','good');
+  else if(j.state==='done'&&Date.now()/1000-(j.finished||0)<600)show('Saved. HX RMM now uses these networks.','good');
   save.disabled=false;return false;}
 async function load(){
   try{const r=await fetch('/updates/api/networks',{headers:H,cache:'no-store',credentials:'same-origin'});

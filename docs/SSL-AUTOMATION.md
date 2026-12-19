@@ -1,30 +1,30 @@
 # Certificate Management: SSL/TLS automation
 
-HyperX RMM issues, renews and installs SSL/TLS certificates for the servers and workstations it manages, finds the
+HX RMM issues, renews and installs SSL/TLS certificates for the servers and workstations it manages, finds the
 certificates already installed on them and scans your network for what it serves. Everything lives in its own
 sidebar section, **Certificate Management**:
 
 | Page | What it is for |
 | --- | --- |
 | **Certificates** | Managed certificates: issue from Let's Encrypt and other ACME authorities, from your Windows Server CA, from the internal CA or from any other CA by CSR, import existing ones, renew, install on devices, export and revoke |
-| **Expiry monitoring** | Every certificate HyperX RMM knows, soonest expiry first: managed, discovered on devices, found by SSL scans, served by Nginx Proxy Manager and on watched endpoints |
+| **Expiry monitoring** | Every certificate HX RMM knows, soonest expiry first: managed, discovered on devices, found by SSL scans, served by Nginx Proxy Manager and on watched endpoints |
 | **Discovery** | Certificates installed on devices (web servers, mail servers, IIS, Remote Desktop, certificate stores), with their problems and a **Manage** button to take them over |
 | **SSL scans** | Host names, addresses and ranges checked from the server: certificate, trust, name, TLS versions and cipher |
 | **Setup** | ACME accounts, Windows Server CAs, DNS providers, the internal CA and the schedule |
 
 ![Certificates page: eight managed certificates from ACME, the internal CA, a CSR and an import, with expiry, renewal and install status](assets/screenshot-certificates.png)
 
-The certificate of the HyperX RMM URL itself is still served by Nginx Proxy Manager; see
+The certificate of the HX RMM URL itself is still served by Nginx Proxy Manager; see
 [CERTIFICATES.md](CERTIFICATES.md). This page is about the certificates of *your* devices and services.
 
 ## Where certificates come from
 
 | Source | Use it for | How it validates |
 | --- | --- | --- |
-| **ACME** | Public names, from any of the [certificate authorities below](#acme-certificate-authorities) or any other ACME server | **DNS-01** through a DNS provider (wildcards, servers not reachable from the internet), **DNS-01 by hand** (you add the TXT record, HyperX RMM waits) or **HTTP-01** on a managed web server |
+| **ACME** | Public names, from any of the [certificate authorities below](#acme-certificate-authorities) or any other ACME server | **DNS-01** through a DNS provider (wildcards, servers not reachable from the internet), **DNS-01 by hand** (you add the TXT record, HX RMM waits) or **HTTP-01** on a managed web server |
 | **Windows Server CA** | Names in your domain, from your own Active Directory Certificate Services CA and templates, trusted by every domain computer already | The template's own rules (and a CA manager's approval when the template asks for it). See [Windows Server CA](#windows-server-ca-active-directory-certificate-services) |
-| **Internal CA** | Short names, private names and IP addresses (`fs01`, `intranet.example.com`, `192.0.2.5`) | None needed: HyperX RMM signs with its own CA. Trust the CA on devices from the Setup page or by group policy |
-| **Commercial CA (CSR)** | EV/OV certificates you buy | HyperX RMM makes the key and the CSR; paste the CA's answer back and it is installed like any other |
+| **Internal CA** | Short names, private names and IP addresses (`fs01`, `intranet.example.com`, `192.0.2.5`) | None needed: HX RMM signs with its own CA. Trust the CA on devices from the Setup page or by group policy |
+| **Commercial CA (CSR)** | EV/OV certificates you buy | HX RMM makes the key and the CSR; paste the CA's answer back and it is installed like any other |
 | **Import** | Certificates you already have | PEM (certificate, chain, key) or a PFX with its password |
 
 Key types: ECDSA P-256 (default) and P-384, RSA 2048, 3072 and 4096. Private keys never leave the server
@@ -35,7 +35,7 @@ same channel as remote tools.
 
 Choose the CA when you add an ACME account on the Setup page. CAs marked *EAB* need External Account Binding: a key
 ID and an HMAC key from the CA's dashboard, entered with the account. CAs that give each customer an own directory URL
-ask for it, and HyperX RMM checks that it belongs to that CA.
+ask for it, and HX RMM checks that it belongs to that CA.
 
 | Kind | Certificate authorities |
 | --- | --- |
@@ -64,22 +64,22 @@ from the Setup page). **Test** checks the credentials before the first order.
   server's clock must be within five minutes of this server's.
 
 For other DNS hosts, choose **By hand**: the certificate waits with the TXT records to add and continues when you press **Continue**.
-Before telling the CA to check, HyperX RMM looks the records up itself on the resolvers set in Settings.
+Before telling the CA to check, HX RMM looks the records up itself on the resolvers set in Settings.
 
 ## Windows Server CA (Active Directory Certificate Services)
 
-HyperX RMM issues certificates from your own enterprise CA, with your own templates, so every domain computer trusts
+HX RMM issues certificates from your own enterprise CA, with your own templates, so every domain computer trusts
 them without anything else to install. The private key is made on this server and never leaves it, as for every other
 source: only the certificate request goes to the CA.
 
-Requests go through a **domain-joined Windows device with the HyperX agent**: the CA server itself or any member
+Requests go through a **domain-joined Windows device with the HX agent**: the CA server itself or any member
 server that can reach it. The device sends the request with `CertificateAuthority.Request` as `NT AUTHORITY\SYSTEM`,
 so the CA sees the device's **computer account**. Nothing else is installed on the device or the CA.
 
 Before you add the CA, in the Certification Authority and Certificate Templates consoles:
 
 1. Duplicate a template for servers (the built-in **Web Server** works), and on its **Subject Name** tab choose
-   **Supply in the request**: the names come from the certificate in HyperX RMM.
+   **Supply in the request**: the names come from the certificate in HX RMM.
 2. On its **Security** tab give the device's computer account (or **Domain Computers**) **Read** and **Enroll**.
 3. Publish it on the CA (**Certificate Templates > New > Certificate Template to Issue**).
 4. Optional: on the template's **Issuance Requirements** tab, **CA certificate manager approval** holds every request
@@ -92,7 +92,7 @@ and says whether the template is among them.
 
 A new certificate with **Issued by: Windows Server CA** takes any names, including short names and IP addresses, as
 the template allows. It is valid as long as the template says. When the template needs approval, the certificate
-waits as **Waiting for approval** with the request ID, and HyperX RMM asks the CA again every five minutes; it is
+waits as **Waiting for approval** with the request ID, and HX RMM asks the CA again every five minutes; it is
 installed on its devices as soon as it is issued. A denied request is shown with the CA's reason and tried again
 later. Renewal makes a new key and a new request, like the first time. A certificate valid for less time than its
 renew days renews when a third of its life is left.
@@ -103,7 +103,7 @@ message gives the serial number to revoke in the Certification Authority console
 
 ## Installing on devices
 
-Every certificate has a list of places to install it. After each renewal HyperX RMM installs the new certificate
+Every certificate has a list of places to install it. After each renewal HX RMM installs the new certificate
 everywhere by itself (unless automatic install is turned off for that certificate), and **Install now** and
 **Install everywhere** do it on demand.
 
@@ -115,11 +115,11 @@ everywhere by itself (unless automatic install is turned off for that certificat
 | Files | Linux | PEM files and/or a PFX in the paths you choose, with an optional service to reload |
 | IIS site binding | Windows | Imported to `LocalMachine\My` and bound to the site (IP, port, host name, SNI); the old binding is restored if binding fails |
 | Remote Desktop | Windows | Imported and set on the RDP listener, with read access to the key for NETWORK SERVICE |
-| Certificate store | Windows | Imported into the store you choose, optionally removing older HyperX copies |
+| Certificate store | Windows | Imported into the store you choose, optionally removing older HX copies |
 | Files | Windows | A password-protected PFX and/or PEM files in the paths you choose, for any other program |
 
 Default paths on Linux are `/etc/ssl/hyperx/<certificate>/fullchain.pem` and `privkey.pem`. Installing needs the
-device online with a working remote channel (Linux: the device SSH account; Windows: the HyperX agent).
+device online with a working remote channel (Linux: the device SSH account; Windows: the HX agent).
 
 ![One certificate opened: facts, export buttons, installed on nginx and IIS, and where it was seen](assets/screenshot-cert-detail.png)
 

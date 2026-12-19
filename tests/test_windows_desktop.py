@@ -32,7 +32,7 @@ class Source(unittest.TestCase):
 
 
 HARNESS = r'''
-using System; using System.Collections.Generic; using HyperX;
+using System; using System.Collections.Generic; using HX;
 static class T {
     static AgentDesktop.SessionRow R(uint id, bool active, string user) {
         AgentDesktop.SessionRow r = new AgentDesktop.SessionRow(); r.Id = id; r.Active = active; r.User = user; r.Json = ""; return r;

@@ -1,6 +1,6 @@
 # Proxmox VE and Proxmox Backup Server
 
-The Proxmox integration is optional. HyperX RMM installs and runs without it; connect it at any time from
+The Proxmox integration is optional. HX RMM installs and runs without it; connect it at any time from
 **Integrations › Proxmox VE & Backup Server** (also linked from the getting-started page). **Administration › Proxmox
 status** shows the same connection read-only: versions, nodes, token rights and whether the connector is running.
 **Virtualization → Hosts** lists every node next to the VMware and Hyper-V hosts; its **Add host** wizard opens the
@@ -16,7 +16,7 @@ Proxmox wizard too.
 | Backup now to Proxmox Backup Server | VM card |
 | Verify Backup Now: verify the newest backup when Proxmox Backup Server never verified it | VM card |
 | Open-snapshot badge in All Devices, refreshed about every 12 seconds | All Devices |
-| Proxmox VMs without the HyperX Agent, with **Install Agent** through the QEMU guest agent | All Devices |
+| Proxmox VMs without the HX Agent, with **Install Agent** through the QEMU guest agent | All Devices |
 | Backup compliance: last good backup of each VM and container, failed backup tasks of the last 7 days | Backups › VM & container backups |
 | Rolling node maintenance: update and restart the nodes one at a time while the guests keep running | Virtualization › Node maintenance |
 
@@ -30,9 +30,9 @@ Proxmox VE 9 (on Proxmox VE 8 the wizard uses `VM.Monitor` instead of the two `V
 
 ```
 pveum role add HyperXRMM -privs "Sys.Audit,VM.Audit,VM.Snapshot,VM.Backup,Datastore.Audit,Datastore.AllocateSpace,VM.GuestAgent.Audit,VM.GuestAgent.Unrestricted,VM.Migrate,SDN.Audit"
-pveum user add hyperx-rmm@pve --comment "HyperX RMM"
+pveum user add hyperx-rmm@pve --comment "HX RMM"
 pveum acl modify / -user hyperx-rmm@pve -role HyperXRMM
-pveum user token add hyperx-rmm@pve rmm --privsep 0 --comment "HyperX RMM"
+pveum user token add hyperx-rmm@pve rmm --privsep 0 --comment "HX RMM"
 ```
 
 | Privilege | Used for |
@@ -49,7 +49,7 @@ The wizard refuses a token with more than it needs (for example `Sys.Modify`, `V
 Proxmox Backup Server (read-only, built-in `Audit` role):
 
 ```
-proxmox-backup-manager user create hyperx-rmm@pbs --comment "HyperX RMM"
+proxmox-backup-manager user create hyperx-rmm@pbs --comment "HX RMM"
 proxmox-backup-manager acl update / Audit --auth-id hyperx-rmm@pbs
 proxmox-backup-manager user generate-token hyperx-rmm@pbs rmm
 proxmox-backup-manager acl update / Audit --auth-id 'hyperx-rmm@pbs!rmm'
@@ -87,7 +87,7 @@ that point at another backup server are listed but not checked.
 ## Rolling node maintenance
 
 **Virtualization › Node maintenance** updates and restarts the nodes of a cluster of two or more nodes one at a time.
-It needs the HyperX Linux agent 1.10.0 or later on every node (install it with **Add an agent**; agents update
+It needs the HX Linux agent 1.10.0 or later on every node (install it with **Add an agent**; agents update
 themselves) and Command execution turned on.
 
 1. **Readiness checks** (read only): quorum and every node online, the token can migrate, an agent on every node,
@@ -115,12 +115,12 @@ themselves) and Command execution turned on.
    Portainer stacks". The node's run is then: stop the stacks, HA guests drain, other guests move, the file server
    shuts down, update, restart, guests come back and the file server starts, port 445 answers, the stacks start.
 3. **Abort safely** finishes and restores the node in progress, then stops. Any stop (abort, failure, restart of
-   HyperX RMM) needs **Acknowledge** (type `INSPECTED`) after checking the cluster before another run.
+   HX RMM) needs **Acknowledge** (type `INSPECTED`) after checking the cluster before another run.
 
 A weekly schedule (day, time, start window, nodes) runs the readiness checks and starts only if they pass. Notices
 for start, end and stop go through Administration › Notifications. Every step is in the run's activity log.
 
-The agent accepts the node actions only on Proxmox VE hosts, and HyperX RMM sends each one only while a run is
+The agent accepts the node actions only on Proxmox VE hosts, and HX RMM sends each one only while a run is
 waiting for it. Nothing is rolled back automatically.
 
 ## Health & recommendations and ZFS pools
@@ -134,14 +134,14 @@ and nothing on Proxmox changes. The result is kept for five minutes; **Check aga
 | Area | What is checked |
 | --- | --- |
 | IP addressing | Each node's cluster address is valid (not loopback such as `127.0.1.1`, not link-local), unique, configured on an interface, static (not DHCP); one default gateway; unapplied network changes; nodes in one subnet |
-| DNS records | Forward record of the node name (with the node's search domain) points to the cluster address; reverse (PTR) record names the node; `/etc/hosts` maps the node name to the cluster address, not to loopback; DNS servers set, more than one, the same on every node. Lookups are made from the HyperX RMM server |
-| Cluster, quorum and corosync | Quorum, offline nodes, two-node clusters without a QDevice, even node counts, QDevice state, quorum votes, redundant corosync links, nodes missing from `corosync.conf`, and whether HyperX RMM knows every node's address |
+| DNS records | Forward record of the node name (with the node's search domain) points to the cluster address; reverse (PTR) record names the node; `/etc/hosts` maps the node name to the cluster address, not to loopback; DNS servers set, more than one, the same on every node. Lookups are made from the HX RMM server |
+| Cluster, quorum and corosync | Quorum, offline nodes, two-node clusters without a QDevice, even node counts, QDevice state, quorum votes, redundant corosync links, nodes missing from `corosync.conf`, and whether HX RMM knows every node's address |
 | High availability | HA manager active, HA resources in error, fence or recovery, HA guests on local storage (and replicated local ZFS), clusters with no HA guests |
 | Capacity and failover reserve | N+1: whether the other nodes have the memory for any one node's running guests; memory, swap and vCPU overcommit per node; storage usage |
 | ZFS pools | Health, allocation (80% / 90%), fragmentation, deduplication, data and device errors, redundancy of every vdev, scrub age (35 days) and repairs, available pool features |
 | Physical disks | SMART health and SSD wear-out |
 | Versions, updates, repositories | Same Proxmox VE version and kernel on every node, end-of-life majors, pending updates, enterprise repository without a subscription, pvetest |
-| Certificates, time | Node certificates expiring in 30 / 14 days; clocks more than 5 s (warning) or 60 s (critical) off the HyperX RMM server; one time zone |
+| Certificates, time | Node certificates expiring in 30 / 14 days; clocks more than 5 s (warning) or 60 s (critical) off the HX RMM server; one time zone |
 | Backup coverage | Guests in no backup job, no enabled backup job, Proxmox Backup Server not connected |
 
 Rights that a token lacks, or endpoints an older Proxmox VE does not have, never stop the check: the page lists
@@ -154,7 +154,7 @@ what it could not read. Roles limited to clients do not see these pages (they co
 
 **Virtualization › Networks & VLANs** shows the network side of the cluster:
 
-- **VLANs**: every VLAN in use, with its name. Click **Label** to name a VLAN in HyperX RMM (Proxmox permission;
+- **VLANs**: every VLAN in use, with its name. Click **Label** to name a VLAN in HX RMM (Proxmox permission;
   saved in the connector settings). Until you do, the UniFi network name or the SDN VNet alias is used. For each
   VLAN: the bridges and VLAN interfaces that carry it, SDN VNets, the UniFi network, and how many guests use it.
 - **Bridges and VLAN interfaces** on every node (VLAN aware and its `bridge-vids`, ports, address, comment), and
@@ -175,14 +175,14 @@ marked stale.
 
 ## Proxmox management: ZFS pools, VLAN networks and cluster wizards
 
-**Virtualization › Proxmox management** makes changes on Proxmox VE. HyperX RMM's everyday token cannot change
+**Virtualization › Proxmox management** makes changes on Proxmox VE. HX RMM's everyday token cannot change
 anything on the nodes, so changes run with a second, optional **management token** (tab *Management token*):
 
 ```
 pveum role add HyperXRMM-Manage -privs "Sys.Audit,Sys.Modify,SDN.Audit,SDN.Allocate,Datastore.Allocate,Datastore.Audit"
-pveum user add hyperx-rmm-manage@pve --comment "HyperX RMM changes"
+pveum user add hyperx-rmm-manage@pve --comment "HX RMM changes"
 pveum acl modify / -user hyperx-rmm-manage@pve -role HyperXRMM-Manage
-pveum user token add hyperx-rmm-manage@pve manage --privsep 0 --comment "HyperX RMM changes"
+pveum user token add hyperx-rmm-manage@pve manage --privsep 0 --comment "HX RMM changes"
 ```
 
 The wizard refuses root, the everyday token, and tokens that can manage users, permissions, consoles or VMs.

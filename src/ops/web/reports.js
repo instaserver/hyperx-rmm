@@ -50,7 +50,7 @@ async function post(body) {
  const r = await fetch('/api/reports', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-HX-Reports': '1'}, body: JSON.stringify(body)});
  let j = {};
  try { j = await r.json(); } catch (e) { /* not JSON */ }
- if (!r.ok) throw Error(j.error || (r.status === 403 ? 'Read-only access: ask a HyperX RMM administrator to make this change' : 'The change was not saved (HTTP ' + r.status + ')'));
+ if (!r.ok) throw Error(j.error || (r.status === 403 ? 'Read-only access: ask an HX RMM administrator to make this change' : 'The change was not saved (HTTP ' + r.status + ')'));
  return j;
 }
 async function act(msg, body, done) {

@@ -3,10 +3,10 @@
 Saved PowerShell and Bash scripts with typed parameters and a version history, run on one device or up to 100 at
 once, with the results of every device gathered in one place. It is in **Automation › Script Library**.
 
-- Windows scripts run as `NT AUTHORITY\SYSTEM` through the HyperX agent (PowerShell must be on for the device).
-- Linux scripts run as root over the managed SSH trust, or through the HyperX agent (1.9.0 or later) on a device that
+- Windows scripts run as `NT AUTHORITY\SYSTEM` through the HX agent (PowerShell must be on for the device).
+- Linux scripts run as root over the managed SSH trust, or through the HX agent (1.9.0 or later) on a device that
   refuses root SSH logins. The script reaches bash through a pipe there, never a file.
-- macOS scripts (Bash) run as root through the HyperX agent's command channel ([macOS](MACOS.md)). macOS has bash
+- macOS scripts (Bash) run as root through the HX agent's command channel ([macOS](MACOS.md)). macOS has bash
   3.2 and BSD tools, and `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`; a script meant for both Linux and macOS can
   branch on `uname -s`.
 - Nothing extra is installed on devices, and no new port is opened.
@@ -108,7 +108,7 @@ echo "HX_RESULT updates=$total"
 
 ## Starter scripts
 
-**Starter scripts** lists ready-made scripts that ship with HyperX RMM, for Windows and Linux: free disk space,
+**Starter scripts** lists ready-made scripts that ship with HX RMM, for Windows and Linux: free disk space,
 pending restarts, recent and pending updates, restarting a service, failed services, event log errors, uptime,
 busiest processes, local administrators, BitLocker, Microsoft Defender, expiring certificates, TLS certificate
 expiry, recent logins, TCP connection tests, clearing temporary files, shrinking the journal and flushing DNS. Each

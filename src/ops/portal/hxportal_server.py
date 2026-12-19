@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM client portal (HX PORTAL 1.0): /portal/ for the people at your clients. See docs/PORTAL.md.
+"""HX RMM client portal (HX PORTAL 1.0): /portal/ for the people at your clients. See docs/PORTAL.md.
 
 Runs as hxportal.service (a dynamic user in groups hxops-portal, hxops-psa, hxops-groups and hxaudit) on
 127.0.0.1:8452, published by Nginx Proxy Manager at https://<ops host>/portal/ for the portal networks
@@ -328,7 +328,7 @@ class Server(http.server.ThreadingHTTPServer):
 
 def main():
     os.umask(0o007)
-    print('HyperX RMM client portal %s on %s:%d' % (VERSION, HXS.BIND, PORT), flush=True)
+    print('HX RMM client portal %s on %s:%d' % (VERSION, HXS.BIND, PORT), flush=True)
     Server((HXS.BIND, PORT), Handler).serve_forever()
 
 

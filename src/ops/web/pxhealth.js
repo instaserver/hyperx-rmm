@@ -1,4 +1,4 @@
-/* HyperX RMM Proxmox health & ZFS 1.0: host health checks (IP addressing, forward and reverse DNS, /etc/hosts, cluster,
+/* HX RMM Proxmox health & ZFS 1.0: host health checks (IP addressing, forward and reverse DNS, /etc/hosts, cluster,
    quorum and corosync links, time, certificates, repositories), cluster analysis with recommendations, and ZFS pool
    monitoring. Read-only: the connector only reads Proxmox VE. Every value is rendered as text (CSP: no inline script).
    Self-contained: it fills #pve-health and #zfs wherever those sections live. */
@@ -13,7 +13,7 @@ async function load(force){if(busy)return;busy=true;const st=$('ph-state');if(st
  try{const r=await fetch('/api/proxmox/health'+(force?'?force=1':''),{credentials:'same-origin',cache:'no-store'});let d={};try{d=await r.json();}catch{}
   if(r.status===401){location.replace('/auth/');return;}
   if(!r.ok){err=d.error||('Request failed ('+r.status+')');D=null;}else if(d.configured===false){err='Proxmox VE is not connected.';D=null;}else{D=d;err=null;}}
- catch(e){err='HyperX RMM cannot reach the Proxmox connector.';}finally{busy=false;at=Date.now();render();}}
+ catch(e){err='HX RMM cannot reach the Proxmox connector.';}finally{busy=false;at=Date.now();render();}}
 function kpi(label,value,detail,level){const c=n('article','card kpi');if(level)c.dataset.level=level;add(c,n('div','label',label),n('div','value',value),n('div','detail',detail));return c;}
 function empty(box,msg,link){box.replaceChildren(add(n('div','panel empty'),n('p','',msg),link?(()=>{const a=n('a','button','Connect Proxmox…');a.href='#int-proxmox';return a;})():null));}
 function item(f){const d=n('details','ph-item');d.dataset.level=f.severity==='info'?'info':f.severity==='ok'?'ok':f.severity;
@@ -43,7 +43,7 @@ function renderHealth(){const root=$('ph-body');if(!root)return;const st=$('ph-s
   const rows=D.findings.filter(f=>(!area||f.area===area)&&(m==='all'||f.severity!=='ok')&&(m!=='problems-only'||f.severity==='critical'||f.severity==='warning')&&(!t||(f.subject+' '+f.title+' '+f.check+' '+f.detail).toLowerCase().includes(t)));
   list.replaceChildren(...rows.map(item));if(!rows.length)list.append(n('p','empty','Nothing to show. Every check here passed.'));};
  q.addEventListener('input',draw);show.addEventListener('change',draw);draw();
- const foot=n('p','muted','DNS is looked up from the HyperX RMM server. Nothing on Proxmox is changed from this page.'+(D.unreadable&&D.unreadable.length?' Not readable with the current token: '+D.unreadable.slice(0,6).join(', ')+(D.unreadable.length>6?' …':'')+'.':''));
+ const foot=n('p','muted','DNS is looked up from the HX RMM server. Nothing on Proxmox is changed from this page.'+(D.unreadable&&D.unreadable.length?' Not readable with the current token: '+D.unreadable.slice(0,6).join(', ')+(D.unreadable.length>6?' …':'')+'.':''));
  root.replaceChildren(kp,nodes,add(n('div','sectionhead'),n('h2','','Areas'),n('span','','Choose an area to filter')),areas,add(n('div','sectionhead'),n('h2','','Findings')),ctl,list,foot);}
 function tree(p){const t=n('table');const h=n('tr');for(const x of ['Device','State','Read','Write','Checksum',''])h.append(n('th','',x));t.append(add(n('thead'),h));const b=n('tbody');
  for(const v of p.tree){const r=n('tr');const bad=(v.read||0)+(v.write||0)+(v.cksum||0)>0||(v.state&&v.state!=='ONLINE');

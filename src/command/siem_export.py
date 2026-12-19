@@ -1,7 +1,7 @@
-"""HyperX RMM SIEM export 1.0.0: audit and security events to a SIEM over syslog, as CEF or JSON (Wazuh, Splunk,
+"""HX RMM SIEM export 1.0.0: audit and security events to a SIEM over syslog, as CEF or JSON (Wazuh, Splunk,
 Graylog, Elastic, QRadar, Sentinel through a syslog collector).
 
-Optional, off until an administrator saves the wizard on the Integrations page. Read only: it reads HyperX RMM's own
+Optional, off until an administrator saves the wizard on the Integrations page. Read only: it reads HX RMM's own
 records and sends copies; nothing on a device changes.
 
 What is sent
@@ -396,9 +396,9 @@ def send(cfg, lines, connect=None):
 
 def test_event(now=None):
     now = now or time.time()
-    return dict(kind='test', signature='hyperx.test', name='HyperX RMM test event', severity=3, ts=now,
-                ext=dict(rt=int(now * 1000), msg='Test message from the HyperX RMM SIEM wizard. You can ignore it.', deviceExternalId='test:%d' % now),
-                fields=dict(message='Test message from the HyperX RMM SIEM wizard. You can ignore it.'))
+    return dict(kind='test', signature='hyperx.test', name='HX RMM test event', severity=3, ts=now,
+                ext=dict(rt=int(now * 1000), msg='Test message from the HX RMM SIEM wizard. You can ignore it.', deviceExternalId='test:%d' % now),
+                fields=dict(message='Test message from the HX RMM SIEM wizard. You can ignore it.'))
 
 
 def sample(cfg, now=None, audit_db=None):
@@ -466,7 +466,7 @@ def handle(r, d, who, log, connect=None):
     if r == 'test':
         cfg = clean(d)
         send(cfg, [line(test_event(), cfg)], connect)
-        return dict(ok=True, sample=sample(cfg), note='A test message was sent. Search the SIEM for "HyperX RMM test event".' + (' UDP cannot confirm delivery.' if cfg['transport'] == 'udp' else ''))
+        return dict(ok=True, sample=sample(cfg), note='A test message was sent. Search the SIEM for "HX RMM test event".' + (' UDP cannot confirm delivery.' if cfg['transport'] == 'udp' else ''))
     if r == 'save':
         old = settings() or {}; cfg = clean(d, old)
         if cfg['transport'] == 'tls' and not cfg['pin'] and d.get('pin') is None and old.get('pin') and old.get('host') == cfg['host']: cfg['pin'] = old['pin']

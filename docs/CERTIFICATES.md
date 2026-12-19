@@ -1,11 +1,11 @@
-# Use a trusted certificate for HyperX RMM
+# Use a trusted certificate for HX RMM
 
-A new HyperX RMM server publishes its URL (for example `https://rmm.example.com`) with a **self-signed
+A new HX RMM server publishes its URL (for example `https://rmm.example.com`) with a **self-signed
 certificate**. Everything works with it: agents and the enrollment commands trust exactly that certificate. Browsers
 show a warning, though, until you give the URL a trusted certificate.
 
-**Nginx Proxy Manager (NPM) manages the certificates.** HyperX RMM never asks you for one. Whatever certificate NPM
-serves for the HyperX RMM URL, HyperX RMM notices within a minute and passes it on to its agents over their own
+**Nginx Proxy Manager (NPM) manages the certificates.** HX RMM never asks you for one. Whatever certificate NPM
+serves for the HX RMM URL, HX RMM notices within a minute and passes it on to its agents over their own
 secure SSH channel. Nothing needs to be reinstalled, and agents never lose contact during the change.
 
 You have three options:
@@ -19,7 +19,7 @@ You have three options:
 NPM also supports DNS validation with many other DNS providers. They work like option A; only the token step
 differs.
 
-This page is about the HyperX RMM URL itself. To issue, renew and install certificates on the devices you manage
+This page is about the HX RMM URL itself. To issue, renew and install certificates on the devices you manage
 (web servers, IIS, Remote Desktop and more), see [Certificate Management](SSL-AUTOMATION.md).
 
 ## Before you start
@@ -31,10 +31,10 @@ This page is about the HyperX RMM URL itself. To issue, renew and install certif
    sudo cat /etc/hyperx-rmm/npm/admin.json
    ```
 
-2. **Find the HyperX RMM proxy host.** In NPM, open **Hosts → Proxy Hosts**. There is one entry with your HyperX RMM
+2. **Find the HX RMM proxy host.** In NPM, open **Hosts → Proxy Hosts**. There is one entry with your HX RMM
    name (for example `rmm.example.com`). This is the one you will change.
 
-3. **Never change its Advanced tab.** The setup wizard put the HyperX RMM routing there. Only the SSL tab changes.
+3. **Never change its Advanced tab.** The setup wizard put the HX RMM routing there. Only the SSL tab changes.
 
 ## A. Let's Encrypt with Cloudflare DNS (recommended)
 
@@ -54,7 +54,7 @@ No port needs to be open to the internet, so this also works for a server that i
 
 ### Step 2: Make sure the name exists in DNS
 
-Your HyperX RMM name (for example `rmm.example.com`) must resolve to the server for your computers and agents.
+Your HX RMM name (for example `rmm.example.com`) must resolve to the server for your computers and agents.
 Most setups use an internal DNS record that points to the server's LAN address. A Cloudflare record is **not**
 needed for this option; Let's Encrypt only checks a temporary TXT record. If you do add the name in Cloudflare,
 set it to **DNS only** (grey cloud), never **Proxied** (orange cloud).
@@ -62,7 +62,7 @@ set it to **DNS only** (grey cloud), never **Proxied** (orange cloud).
 ### Step 3: Request the certificate in NPM
 
 1. In NPM, open **SSL Certificates**, then **Add Certificate** (or **Add SSL Certificate**) → **Let's Encrypt**.
-2. **Domain Names:** type your HyperX RMM name exactly (for example `rmm.example.com`) and press Enter.
+2. **Domain Names:** type your HX RMM name exactly (for example `rmm.example.com`) and press Enter.
 3. Turn on **Use a DNS Challenge**.
 4. **DNS Provider:** choose **Cloudflare**.
 5. **Credentials File Content:** replace the example with your token:
@@ -77,11 +77,11 @@ set it to **DNS only** (grey cloud), never **Proxied** (orange cloud).
 8. Wait up to two minutes. The certificate then appears in the list with its expiry date. If NPM shows an error,
    see [Troubleshooting](#troubleshooting).
 
-### Step 4: Use the certificate for HyperX RMM
+### Step 4: Use the certificate for HX RMM
 
-Continue with [Switch the HyperX RMM URL to the new certificate](#switch-the-hyperx-rmm-url-to-the-new-certificate).
+Continue with [Switch the HX RMM URL to the new certificate](#switch-the-hyperx-rmm-url-to-the-new-certificate).
 
-NPM renews Let's Encrypt certificates by itself before they expire. HyperX RMM follows each renewal.
+NPM renews Let's Encrypt certificates by itself before they expire. HX RMM follows each renewal.
 
 ## B. Let's Encrypt with HTTP validation
 
@@ -89,42 +89,42 @@ Let's Encrypt connects to `http://YOUR-NAME/` from the internet to check that yo
 
 Requirements:
 
-- The HyperX RMM name is in **public** DNS and points to your public IP address.
-- Port **80** of that public address is forwarded to the HyperX RMM server.
+- The HX RMM name is in **public** DNS and points to your public IP address.
+- Port **80** of that public address is forwarded to the HX RMM server.
 
 Steps:
 
 1. In NPM, open **SSL Certificates**, then **Add Certificate** → **Let's Encrypt**.
-2. **Domain Names:** type your HyperX RMM name (for example `rmm.example.com`) and press Enter.
+2. **Domain Names:** type your HX RMM name (for example `rmm.example.com`) and press Enter.
 3. Leave **Use a DNS Challenge** off.
 4. Enter an e-mail address if asked, agree to the terms and select **Save**.
-5. Continue with [Switch the HyperX RMM URL to the new certificate](#switch-the-hyperx-rmm-url-to-the-new-certificate).
+5. Continue with [Switch the HX RMM URL to the new certificate](#switch-the-hyperx-rmm-url-to-the-new-certificate).
 
-Port 80 only answers the Let's Encrypt check and redirects to HTTPS. HyperX RMM itself still answers only the
+Port 80 only answers the Let's Encrypt check and redirects to HTTPS. HX RMM itself still answers only the
 administrator and agent networks chosen in setup. Close the port forward again if you prefer option A.
 
 ## C. Your own certificate
 
 1. In NPM, open **SSL Certificates**, then **Add Certificate** → **Custom Certificate**.
-2. **Name:** for example `HyperX RMM`.
+2. **Name:** for example `HX RMM`.
 3. Upload the **Certificate Key** (private key), the **Certificate** and, if you have one, the
-   **Intermediate Certificate** (the chain). The certificate must include your HyperX RMM name.
+   **Intermediate Certificate** (the chain). The certificate must include your HX RMM name.
 4. Select **Save**, then continue below.
 
 A certificate from your company's internal CA works too. Agents receive and trust it automatically. Browsers trust it
 once your computers trust that CA (usually through group policy).
 
-## Switch the HyperX RMM URL to the new certificate
+## Switch the HX RMM URL to the new certificate
 
 1. In NPM, open **Hosts → Proxy Hosts**.
-2. On the HyperX RMM host (for example `rmm.example.com`), open the menu (**⋮**) and select **Edit**.
+2. On the HX RMM host (for example `rmm.example.com`), open the menu (**⋮**) and select **Edit**.
 3. Open the **SSL** tab.
 4. **SSL Certificate:** choose the new certificate.
 5. Keep **Force SSL** and **HTTP/2 Support** on. Leave the other settings as they are.
 6. Select **Save**. Do not change the **Details** or **Advanced** tabs.
-7. Reload HyperX RMM in your browser. The certificate warning is gone.
+7. Reload HX RMM in your browser. The certificate warning is gone.
 
-Within a minute, HyperX RMM sees the new certificate:
+Within a minute, HX RMM sees the new certificate:
 
 - Under **Workspace › Getting started**, the step **Use a trusted certificate** shows as done.
 - On **Add an agent**, the install commands go back to normal certificate checks (no pinned key).
@@ -134,11 +134,11 @@ You can delete the old self-signed certificate from **SSL Certificates** afterwa
 
 ## Changing or renewing certificates later
 
-Renewals and replacements need no steps in HyperX RMM. About once a minute, HyperX RMM reads the certificate that
+Renewals and replacements need no steps in HX RMM. About once a minute, HX RMM reads the certificate that
 NPM serves for its URL:
 
 - **Publicly trusted** (Let's Encrypt or a commercial CA): agents use normal certificate checks.
-- **Not publicly trusted** (self-signed or internal CA): HyperX RMM pins exactly that certificate and sends it to
+- **Not publicly trusted** (self-signed or internal CA): HX RMM pins exactly that certificate and sends it to
   every agent over its authenticated SSH channel. Only this server's own proxy can set the pin.
 
 ## Troubleshooting
@@ -150,7 +150,7 @@ with **Propagation Seconds** set to `120`.
 **NPM says the HTTP challenge failed.** Let's Encrypt could not reach port 80. Check the public DNS record and the
 port forward, or use option A instead.
 
-**The browser still warns after the switch.** Make sure you chose the new certificate on the HyperX RMM proxy
+**The browser still warns after the switch.** Make sure you chose the new certificate on the HX RMM proxy
 host's **SSL** tab and saved it, then reload the page. For an internal-CA certificate, your computer must trust that
 CA.
 

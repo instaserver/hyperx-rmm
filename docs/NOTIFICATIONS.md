@@ -1,6 +1,6 @@
 # Notifications
 
-HyperX RMM sends a notice when something needs a person: a Sentinel incident opens, changes or clears, a patching
+HX RMM sends a notice when something needs a person: a Sentinel incident opens, changes or clears, a patching
 action fails, or node maintenance starts, finishes or stops. Notices go to any of eight channels. Each channel decides
 for itself which severities it sends, whether it stays quiet at night and whether it waits for one daily digest.
 
@@ -90,11 +90,11 @@ Alerts that a [policy](POLICIES.md) routes to chosen channels only do not page a
 
 ## Signed webhook
 
-HyperX RMM posts JSON to your address:
+HX RMM posts JSON to your address:
 
 ```json
 {"source": "hyperx-rmm", "id": "3f2a9c1d0b7e4a65", "event": "notification", "time": 1765872000,
- "severity": "warning", "subject": "HyperX Sentinel incident changes", "body": "WARNING | FS01 | ...", "count": 1}
+ "severity": "warning", "subject": "HX Sentinel incident changes", "body": "WARNING | FS01 | ...", "count": 1}
 ```
 
 `event` is `notification`, `test`, `quiet` (a quiet-hours summary) or `digest`; `count` is how many notices a
@@ -145,14 +145,14 @@ unchanged: a channel without routing settings sends everything at once.
 
 ## Browser push and approvals
 
-HyperX RMM sends push notifications to phones and computers through the browser's own push service (Google for
+HX RMM sends push notifications to phones and computers through the browser's own push service (Google for
 Chrome, Edge and Android, Mozilla for Firefox, Apple for Safari, iPhone and iPad, Microsoft for Edge on Windows). There
 is no app store app and no account to create.
 
-**Turn it on for a device.** Open HyperX RMM on the device, go to **Administration → Notifications** (or the
+**Turn it on for a device.** Open HX RMM on the device, go to **Administration → Notifications** (or the
 **Approvals** page) and tap **Turn on push on this device**, then **Send a test**. Every signed-in person can do this
 for their own devices, Read-only users included. On iPhone and iPad, push works only in the installed app (iOS 16.4 or
-later): in Safari tap **Share → Add to Home Screen**, open HyperX RMM from the Home Screen, and turn push on there.
+later): in Safari tap **Share → Add to Home Screen**, open HX RMM from the Home Screen, and turn push on there.
 Administrators see every device with push on and can remove any of them.
 
 **What arrives.**
@@ -178,14 +178,14 @@ Approval requests are pushed to Administrators' devices. Each decision is
 written to the audit log (`approvals.decide`, with what was decided and that it was confirmed), and each code check
 too (`step-up`).
 
-The notification itself never approves anything: approving needs the code, and the code is entered in HyperX RMM.
-The device must reach HyperX RMM as usual to approve (an administrator network, for example over your VPN); the
+The notification itself never approves anything: approving needs the code, and the code is entered in HX RMM.
+The device must reach HX RMM as usual to approve (an administrator network, for example over your VPN); the
 notification itself arrives anywhere.
 
 **How it is protected.**
 
 - The server's push key (VAPID, RFC 8292) is made on first use in `/etc/hyperx-rmm/webpush/vapid.json` (root only,
-  mode 0600). Its public half identifies HyperX RMM to the push services; the private half never leaves the server.
+  mode 0600). Its public half identifies HX RMM to the push services; the private half never leaves the server.
 - Each message is encrypted for one device (RFC 8291): the push service carries it but cannot read it.
 - The devices are kept in `/var/lib/hyperx-rmm/notify/webpush.json` (root only). The server only ever posts to the
   push services listed above, and drops a device when its push service says it is gone.

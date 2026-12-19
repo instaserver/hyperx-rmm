@@ -36,7 +36,7 @@
   }
   function adRow(g = {}) {
     const row = document.createElement('div'); row.className = 'map';
-    const name = Object.assign(document.createElement('input'), {placeholder: 'HyperX RMM Administrators', value: g.name || '', spellcheck: false});
+    const name = Object.assign(document.createElement('input'), {placeholder: 'HX RMM Administrators', value: g.name || '', spellcheck: false});
     const dn = Object.assign(document.createElement('small'), {className: 'hint dn', textContent: g.dn || 'Not found yet: click Find'});
     row.dataset.dn = g.dn || '';
     const role = roleSelect(g.role || 'admin');
@@ -59,7 +59,7 @@
   function enRow(g = {}) {
     const row = document.createElement('div'); row.className = 'map';
     const id = Object.assign(document.createElement('input'), {placeholder: 'Group object ID or app role value', value: g.id || '', spellcheck: false});
-    const name = Object.assign(document.createElement('input'), {placeholder: 'Name, e.g. HyperX RMM Administrators', value: g.name || ''});
+    const name = Object.assign(document.createElement('input'), {placeholder: 'Name, e.g. HX RMM Administrators', value: g.name || ''});
     const del = Object.assign(document.createElement('button'), {type: 'button', className: 'secondary small', textContent: 'Remove'});
     del.onclick = () => row.remove();
     row.append(id, name, roleSelect(g.role || 'admin'), del); $('en-groups').append(row);
@@ -96,7 +96,7 @@
     for (const e of document.querySelectorAll('.redirect')) e.textContent = en.redirect_uri;
     $('en1-code').textContent = [
       'az login',
-      'APP=$(az ad app create --display-name "HyperX RMM" --sign-in-audience AzureADMyOrg \\',
+      'APP=$(az ad app create --display-name "HX RMM" --sign-in-audience AzureADMyOrg \\',
       '  --web-redirect-uris "' + en.redirect_uri + '" --query appId -o tsv)',
       'az ad sp create --id "$APP" >/dev/null',
       'echo "Application (client) ID: $APP"',

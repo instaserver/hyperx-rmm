@@ -1,4 +1,4 @@
-"""HyperX RMM uptime probes: checks this server runs against websites, services and certificates.
+"""HX RMM uptime probes: checks this server runs against websites, services and certificates.
 
 Sentinel (root, every ~30 s) runs the probes that are due and turns their results into Sentinel incidents, so a
 failure is confirmed by two checks in a row, appears on Sentinel health and is sent through the notification channels

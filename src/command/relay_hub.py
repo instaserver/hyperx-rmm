@@ -2,7 +2,7 @@
 """HX RELAY 1.0: the server end of agent relays (hxrelay.service, 127.0.0.1:8451, published as /agents/relay/link).
 
 A relay is a Linux agent at a remote site that an administrator turned on (High availability page, a signed relay_on
-job). It opens one outbound TLS connection to the HyperX RMM URL, through Nginx Proxy Manager, and upgrades it to the
+job). It opens one outbound TLS connection to the HX RMM URL, through Nginx Proxy Manager, and upgrades it to the
 hx-relay-1 protocol. Agents at the site connect to the relay's port as if it were this server's SSH port; the relay
 carries each connection as a stream over that one link, and this hub connects the stream to the local SSH server.
 
@@ -210,7 +210,7 @@ async def handle(reader, writer, key_of=agent_key, verifier=verify, relay_of=all
             writer.write(b'HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); await writer.drain(); return
         rec = relay_of(host); key = key_of(host) if rec else None
         if rec and key and not fenced():
-            print('Relay %s refused: the sshd drop-in %s is missing; run the HyperX RMM installer again' % (host, SSHD_DROPIN), flush=True)
+            print('Relay %s refused: the sshd drop-in %s is missing; run the HX RMM installer again' % (host, SSHD_DROPIN), flush=True)
             rec = None
         if not rec or not key:
             writer.write(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); await writer.drain(); return

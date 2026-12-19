@@ -1,4 +1,4 @@
-/* HyperX RMM getting started (HX ONBOARDING 1.0) and sections that wait for data. */
+/* HX RMM getting started (HX ONBOARDING 1.0) and sections that wait for data. */
 body.hx-no-proxmox [data-needs~=proxmox],body.hx-no-agents [data-needs~=agents],body.hx-no-storage [data-needs~=storage],body.hx-no-compliance [data-needs~=compliance],body.hx-no-backups [data-needs~=backups],body.hx-no-mirror [data-needs~=mirror]{display:none!important}
 body.hx-no-proxmox #kpis{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))!important}
 .hx-devices{padding:6px 14px 10px;overflow-x:auto}.hx-devices table{width:100%;border-collapse:collapse;font-size:13px}

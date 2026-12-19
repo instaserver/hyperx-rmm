@@ -1,4 +1,4 @@
-/* HyperX RMM Vulnerability Intelligence 1.1 and Software inventory 1.0. Every value is rendered as text (CSP: no
+/* HX RMM Vulnerability Intelligence 1.1 and Software inventory 1.0. Every value is rendered as text (CSP: no
    inline script). Nothing on these pages changes a device: fixes are approved in Patch management. The only thing
    saved from here is an accepted risk (who, why, until when), through the Integrations service. */
 (()=>{'use strict';const $=id=>document.getElementById(id);if(!$('vulnerabilities')||!$('inventory'))return;
@@ -17,7 +17,7 @@ function csv(name,rows){const q=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s
 async function getJSON(url){const r=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000)});let d={};try{d=await r.json();}catch(e){}if(!r.ok)throw Error(d.error||('HTTP '+r.status));return d;}
 async function postVuln(route,body){const r=await fetch('/updates/command/integrations/api/vuln/'+route,{method:'POST',cache:'no-store',credentials:'same-origin',
  headers:{'Content-Type':'application/json','X-HX-Integrations':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});let d={};try{d=await r.json();}catch(e){}
- if(!r.ok)throw Error(d.error||(r.status===403?'Only a HyperX RMM administrator can accept a risk.':'HTTP '+r.status));return d;}
+ if(!r.ok)throw Error(d.error||(r.status===403?'Only an HX RMM administrator can accept a risk.':'HTTP '+r.status));return d;}
 const untilText=t=>t?(t<Date.now()/1000?'overdue since '+day(t):'by '+day(t)):'';
 const patchLink=host=>{const a=n('a','button secondary vx-copy','Patch');a.href='?host='+encodeURIComponent(host)+'#patches';a.title='Open '+host+' in Patch management';return a;};
 const safeUrl=u=>typeof u==='string'&&/^https:\/\//.test(u)?u:null;
@@ -30,7 +30,7 @@ function vState(){const s=$('vx-state');if(!V){s.textContent='Waiting for the co
  const bad=Object.values(V.feeds||{}).filter(f=>!f.ok).length,stale=Object.values(V.feeds||{}).filter(f=>f.stale).length;s.textContent=(stale?stale+' feed'+(stale>1?'s':'')+' out of date · ':bad?bad+' feed'+(bad>1?'s':'')+' failed · ':'')+'Checked '+when(V.sampled)+(V.offline?(V.bundle?' · offline, bundle of '+day(V.bundle.created):' · offline, no bundle imported'):'');s.className='tag'+(bad?' vx-tag-warn':'');}
 function vOff(){const box=$('vx-body');box.replaceChildren();const c=n('div','panel vx-off');
  add(c,n('h2','',V&&V.waiting?'Waiting for the first run':'Vulnerability Intelligence is off'),
-  n('p','',V&&V.waiting?'The collector runs every 15 minutes. Software inventory arrives from each agent after its next patch scan (every 6 hours).':'Turn it on under Integrations > Vulnerability feeds. HyperX RMM then downloads public vulnerability feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS) and compares them with the software your agents report. Device names and package lists never leave this server.'));
+  n('p','',V&&V.waiting?'The collector runs every 15 minutes. Software inventory arrives from each agent after its next patch scan (every 6 hours).':'Turn it on under Integrations > Vulnerability feeds. HX RMM then downloads public vulnerability feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS) and compares them with the software your agents report. Device names and package lists never leave this server.'));
  const a=n('a','button','Open Vulnerability feeds');a.href='#int-vuln';c.append(a);box.append(c);}
 function statusOk(c,st){return st==='all'||(st==='open'&&!c.accepted)||(st==='overdue'&&c.overdue)||(st==='accepted'&&c.hosts.some(h=>h.accepted));}
 function filtered(){const q=$('vx-search').value.trim().toLowerCase(),lv=$('vx-level').value,fx=$('vx-fix').value,host=$('vx-host').value,kev=$('vx-kev').checked,st=$('vx-status').value;
@@ -51,7 +51,7 @@ function cveCard(c){const d=n('details','vx-cve');d.dataset.level=TONE[c.level]|
   if(c.fix.command){const pre=n('pre','vx-code',c.fix.command);add(fix,pre);}
   if(c.hosts.some(h=>!h.image&&h.kind!=='nas')){const go=n('a','button','Review updates in Patch management');go.href='?view=updates&approval=unreviewed#patches';fix.append(go);}
   if(c.fix.url&&safeUrl(c.fix.url)){const kb=n('a','button secondary','Update catalog');kb.href=c.fix.url;kb.target='_blank';kb.rel='noopener noreferrer';fix.append(kb);}
-  fix.append(n('p','muted small',c.hosts.every(h=>h.image||h.kind==='nas')?'Nothing runs automatically. HyperX RMM does not pull images, recreate containers or update DSM: do it when it suits you, and the next check closes the finding.':'Nothing runs automatically. Review the fix, then approve it in Patch management (a Proxmox snapshot is taken first when that integration is connected).'));body.append(fix);
+  fix.append(n('p','muted small',c.hosts.every(h=>h.image||h.kind==='nas')?'Nothing runs automatically. HX RMM does not pull images, recreate containers or update DSM: do it when it suits you, and the next check closes the finding.':'Nothing runs automatically. Review the fix, then approve it in Patch management (a Proxmox snapshot is taken first when that integration is connected).'));body.append(fix);
   body.append(n('h4','','Affected devices'),table(['Device','Package','Installed','Fixed in','Exposure','Fix by','Actions'],c.hosts.map(h=>{let dev;if(h.kind==='nas'){dev=n('span','',h.host);}else{dev=n('a','',h.host);dev.href='#device/'+encodeURIComponent(h.host)+'/agents';}
    const acts=n('span','vx-acts');if(!h.accepted&&!h.image&&h.kind!=='nas')acts.append(patchLink(h.host));if(h.fix&&h.fix.command)acts.append(copyButton(h.fix.command,'Copy command'));
    if(h.fix&&h.fix.kind==='nas'&&safeUrl(h.fix.url)){const a=n('a','button secondary vx-copy','Advisory');a.href=h.fix.url;a.target='_blank';a.rel='noopener noreferrer';acts.append(a);}

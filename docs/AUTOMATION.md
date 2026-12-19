@@ -1,6 +1,6 @@
 # Automation workflows
 
-**Automation › Workflows** reacts to what HyperX RMM sees. A workflow is a trigger, optional conditions and up to five
+**Automation › Workflows** reacts to what HX RMM sees. A workflow is a trigger, optional conditions and up to five
 actions. Workflows tell people, record what happened and prepare the next step. A script, a patch install or a
 snapshot runs only when an administrator approves the request. The one exception is an
 [auto-fix playbook](SMART-ALERTING.md#auto-fix-playbooks) that an administrator made automatic while auto-fix is
@@ -24,7 +24,7 @@ what you like; nothing is saved until **Save workflow**.
 | Device joins a group | A device becomes a member of a static or rule-based [device group](GROUPS.md) |
 | Schedule | Hourly at a minute, or daily at a time on chosen weekdays, in the workflow's time zone. Optionally once for each device of a group |
 | New vulnerability finding | A new [vulnerability finding](VULNERABILITIES.md) on a device at or above a risk level, optionally known exploited only. Accepted risks are ignored |
-| Something happens on the server | A device goes offline, a new device enrolls, a patch run finishes (by default only failed, partial or timed-out runs), a user asks for help, a certificate is about to expire, a certificate renewal or install fails, or HyperX Anti-Virus finds a threat. These are the same events [webhooks](API.md#webhooks) send; a workflow sees them whether or not a webhook receiver is set up |
+| Something happens on the server | A device goes offline, a new device enrolls, a patch run finishes (by default only failed, partial or timed-out runs), a user asks for help, a certificate is about to expire, a certificate renewal or install fails, or HX Anti-Virus finds a threat. These are the same events [webhooks](API.md#webhooks) send; a workflow sees them whether or not a webhook receiver is set up |
 
 When a workflow is turned on (or its trigger changes) the first run only takes note of what already exists: old
 incidents, findings, group members and server events do not fire. A schedule fires at most 30 minutes late, for example after a
@@ -44,7 +44,7 @@ the device is false when the event has no device (a cluster or certificate incid
 | --- | --- |
 | Send a notification | Through the [notification channels](NOTIFICATIONS.md), with a severity (info, warning, critical) that each channel's routing respects. Optional extra text |
 | Open an incident | An automation incident, also shown in Sentinel's Incident center, until an administrator closes it on the Automation page |
-| Tag the device | Adds a tag (created if needed). This is HyperX RMM data, not a change on the device |
+| Tag the device | Adds a tag (created if needed). This is HX RMM data, not a change on the device |
 | Add to a static group | Adds the device to a static group |
 | Run a read-only check | Device health from Sentinel (status, CPU, memory, fullest disk, open incidents), or an [uptime probe](UPTIME-PROBES.md) run now |
 | Ask for approval | An approval request to run a Script Library script, install the approved pending updates (Patch management) or take a Proxmox snapshot of the device |

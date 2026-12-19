@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HyperX RMM software inventory and Vulnerability Intelligence.
+# HX RMM software inventory and Vulnerability Intelligence.
 #   hyperx-rmm-vuln run        collect the inventory and check for vulnerabilities now (as the timer does)
 #   hyperx-rmm-vuln images     the same, and read the container images on every Docker host again now
 #   hyperx-rmm-vuln status     show the state of each feed from the last check

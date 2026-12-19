@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM self-backup (settings, keys and databases)
+Description=HX RMM self-backup (settings, keys and databases)
 After=network-online.target
 Wants=network-online.target
 [Service]

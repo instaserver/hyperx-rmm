@@ -1,6 +1,6 @@
-# HyperX RMM: rules for contributors and coding agents
+# HX RMM: rules for contributors and coding agents
 
-HyperX RMM is a source-available remote monitoring and management server, free for non-commercial use (PolyForm
+HX RMM is a source-available remote monitoring and management server, free for non-commercial use (PolyForm
 Noncommercial 1.0.0).
 
 ## Non-negotiable

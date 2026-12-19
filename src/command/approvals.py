@@ -116,7 +116,7 @@ def web(h, post, path, actor, prefix, host):
         return
     need(post and sub in ('api/decide', 'api/decide_many'), 'Unknown route')
     if not can_decide(actor):
-        h.reply(403, {'error': 'Read-only access: ask a HyperX RMM administrator to decide this'}); return
+        h.reply(403, {'error': 'Read-only access: ask an HX RMM administrator to decide this'}); return
     need(h.headers.get('Origin') == 'https://' + host, 'Invalid origin')
     d = h.data(); src, item, decision = d.get('source'), d.get('id'), d.get('decision')
     who = actor.get('user', '') + ' @ ' + h.headers.get('X-HX-Client', '?')

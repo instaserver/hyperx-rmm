@@ -1,5 +1,5 @@
 /* HX API ACCESS 1.1.0: Administration › API & webhooks (#api).
- * Approval requests sent by API tokens, the tokens themselves and outbound webhook receivers. HyperX Command (root)
+ * Approval requests sent by API tokens, the tokens themselves and outbound webhook receivers. HX Command (root)
  * keeps them: GET/POST /updates/command/api-access/api/*. A token's secret and a receiver's signing secret are shown
  * once, right after they are made, and never again. Read-only users see everything; the change controls carry
  * data-hx-change (hidden by the shared Read-only view) and Command refuses their changes anyway. */

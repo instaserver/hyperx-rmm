@@ -35,7 +35,7 @@ later round.
 Not covered:
 
 - **Domain controllers** have no local accounts; they are skipped and listed as such.
-- **Macs**: HyperX RMM has no remote path for this on macOS yet.
+- **Macs**: HX RMM has no remote path for this on macOS yet.
 - A built-in Administrator that is **disabled** stays disabled. Its password is still managed, so it is ready when
   you turn it on (`net user Administrator /active:yes` from a remote PowerShell session).
 

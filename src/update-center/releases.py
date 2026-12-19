@@ -1,4 +1,4 @@
-"""HyperX RMM releases for Update Center: check GitHub, show the cumulative changes, install, roll back.
+"""HX RMM releases for Update Center: check GitHub, show the cumulative changes, install, roll back.
 
 One release carries every component. Update Center shows the newest general release that is newer than the
 installed one, every changelog entry in between, and which components change. Pre-releases (marked as such on
@@ -178,7 +178,7 @@ def get_asset(repo, asset_id, token, cap):
 
 
 def check_manifest(m, label):
-    need(isinstance(m, dict) and m.get('schema') == 2 and m.get('product') in PRODUCTS, 'Not a HyperX RMM release manifest')
+    need(isinstance(m, dict) and m.get('schema') == 2 and m.get('product') in PRODUCTS, 'Not an HX RMM release manifest')
     need(m.get('version') == label, 'Manifest does not match its release tag')
     p = m.get('package')
     need(isinstance(p, dict) and p.get('name') == f'{m["product"]}-{label}.tar.gz' and HEX.fullmatch(str(p.get('sha256', '')))
@@ -430,7 +430,7 @@ def read_archive(path):
     try:
         info = up.read_release(path)
     except (up.Failed, tarfile.TarError, OSError, ValueError, UnicodeDecodeError) as e:
-        raise uc.Error(f'Not a HyperX RMM release archive: {e}')
+        raise uc.Error(f'Not an HX RMM release archive: {e}')
     rel = info['release']
     comps = {n: {'title': c.get('title', n), 'version': c.get('version')} for n, c in (rel.get('components') or {}).items() if isinstance(c, dict)}
     log = parse_changelog(info['changelog'])
@@ -567,7 +567,7 @@ def launch(kind, operator, client, **spec):
     spec.update(id=j, kind=kind, created=time.time(), operator=operator, client=client, from_version=cur['raw'],
                 from_components={n: c['version'] for n, c in cur['components'].items()})
     uc.atomic(d / 'job.json', spec)
-    r = subprocess.run(['systemd-run', '--quiet', '--collect', '--unit=' + unit(j), '--description=HyperX RMM upgrade',
+    r = subprocess.run(['systemd-run', '--quiet', '--collect', '--unit=' + unit(j), '--description=HX RMM upgrade',
                         '--property=KillMode=mixed', '/usr/bin/python3', '-I', str(UPGRADE), 'run', j], capture_output=True, text=True, timeout=60)
     if r.returncode:
         shutil.rmtree(d, ignore_errors=True)
@@ -602,7 +602,7 @@ def install(source, version, confirm, actor, client):
     need(key(version), 'Invalid version')
     need(confirm == 'INSTALL ' + version, 'Confirmation does not match the version')
     cur = installed()
-    need(not cur['version'] or key(version) > key(cur['version']), f'HyperX RMM {cur["version"]} is installed; pick a newer release or use Roll back')
+    need(not cur['version'] or key(version) > key(cur['version']), f'HX RMM {cur["version"]} is installed; pick a newer release or use Roll back')
     if not INSTALL_LOCK.acquire(blocking=False):
         raise uc.Error('Another install is being prepared')
     try:

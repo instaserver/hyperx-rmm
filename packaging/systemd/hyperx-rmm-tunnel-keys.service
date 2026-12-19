@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM Cloudflare Tunnel: refresh the Cloudflare Access signing keys
+Description=HX RMM Cloudflare Tunnel: refresh the Cloudflare Access signing keys
 After=network-online.target
 [Service]
 Type=oneshot

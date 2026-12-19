@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""HyperX RMM outbound webhooks: signed JSON events for incidents, vulnerability findings and patch runs.
+"""HX RMM outbound webhooks: signed JSON events for incidents, vulnerability findings and patch runs.
 
-Administration > API & webhooks adds receivers (through HyperX Command, root). Everything lives in one root-only
+Administration > API & webhooks adds receivers (through HX Command, root). Everything lives in one root-only
 SQLite file, /var/lib/hyperx-rmm/webhooks/webhooks.sqlite3 (folder 0700): the receivers with their signing secrets,
 and an outbox of events waiting to be delivered.
 
@@ -10,15 +10,15 @@ Events
   alert.acknowledged                                       a person acknowledged an open alert on the Alerts page
   device.offline, device.online                            an agent stopped reporting, or reports again (its
                                                            "agent:<name>" incident opened or resolved)
-  device.enrolled, device.removed                          a device joined HyperX RMM, or was removed from it
+  device.enrolled, device.removed                          a device joined HX RMM, or was removed from it
   finding.opened, finding.resolved                         Vulnerability Intelligence findings (one per device and CVE)
   patch_run.queued, patch_run.finished                     Patch management install and restart runs
   approval.requested                                       an API token asked for an action (see hxapi.py); queued by
-                                                           HyperX Command within a minute of the request
-  help.requested                                           a person sent a help request from the HyperX Help app
+                                                           HX Command within a minute of the request
+  help.requested                                           a person sent a help request from the HX Help app
   certificate.expiring, certificate.renewed,               Certificate Management (hxcerts.py alerts): a certificate
   certificate.deployed, certificate.failed                 expires soon, was issued or renewed, installed, or failed
-  av.detection                                             HyperX Anti-Virus found malware or suspicious behaviour on a
+  av.detection                                             HX Anti-Virus found malware or suspicious behaviour on a
                                                            device (hxav.py)
   ping                                                     the Test button
 A receiver subscribes to some of them and to every device or to device groups. An event about devices outside a
@@ -36,7 +36,7 @@ Delivery
   Only https:// addresses; redirects are not followed; the address must not resolve to a loopback, link-local,
   multicast, unspecified or cloud metadata address (checked on every attempt, and the connection goes to the address
   that was checked). Answers other than 2xx are retried with a growing pause for 24 hours. The answer's body is never
-  read into HyperX RMM or shown.
+  read into HX RMM or shown.
 
 Sending services call emit(); it never raises and never waits for the network. Every event is also kept for seven
 days in a journal that automation workflows read (journal()), whether or not a receiver wants it. hyperx-rmm-webhooks.timer runs
@@ -284,7 +284,7 @@ def test_hook(hid, actor, post_fn=None):
         r = c.execute('SELECT * FROM hooks WHERE id=?', (hid,)).fetchone()
     need(r, 'Unknown receiver')
     did = secrets.token_hex(16)
-    body = envelope(did, 'ping', time.time(), {'message': 'Test from HyperX RMM', 'requested_by': actor})
+    body = envelope(did, 'ping', time.time(), {'message': 'Test from HX RMM', 'requested_by': actor})
     ok, status = (post_fn or post)(r['url'], r['secret'], 'ping', did, body)
     with db(True) as c:
         c.execute('UPDATE hooks SET last_at=?, last_status=?' + (', last_ok=?' if ok else '') + ' WHERE id=?',

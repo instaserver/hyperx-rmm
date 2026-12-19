@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM asset lifecycle: warranties, software licenses, hardware age and refresh planning.
+"""HX RMM asset lifecycle: warranties, software licenses, hardware age and refresh planning.
 
 One SQLite file (/var/lib/hyperx-rmm/docs/lifecycle.sqlite3, in the device documentation folder that the dashboard
 shares through group hxops-docs) holds:
@@ -571,10 +571,10 @@ def remind(now=None, send=None, force=False):
             lines += ['Ending within %d days:' % o['settings']['warn_days']] + ['  ' + t for t in expiring] + ['']
         try:
             import hxsettings
-            lines.append('Open HyperX RMM: ' + hxsettings.OPS_URL + '/#lifecycle')
+            lines.append('Open HX RMM: ' + hxsettings.OPS_URL + '/#lifecycle')
         except Exception:
             pass
-        subject = 'HyperX RMM: %d warrant%s and license%s need%s attention' % (
+        subject = 'HX RMM: %d warrant%s and license%s need%s attention' % (
             len(fresh), 'y' if len(fresh) == 1 else 'ies', '' if len(fresh) == 1 else 's', 's' if len(fresh) == 1 else '')
         outcome = send(subject, '\n'.join(lines), severity='critical' if expired else 'warning') or ''
         sent = not str(outcome).startswith(('No notification channels', 'Notification error'))

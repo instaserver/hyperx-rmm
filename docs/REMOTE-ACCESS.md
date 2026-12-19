@@ -27,7 +27,7 @@ Requirements:
 
 - Windows: any current agent. The terminal needs Windows 10 1809 or Server 2019 or later; remote desktop needs
   64-bit Windows 8 or Server 2012 or later.
-- Linux: either way works, and HyperX RMM picks it for you.
+- Linux: either way works, and HX RMM picks it for you.
   - **SSH** when the device's SSH server allows root key logins (`PermitRootLogin prohibit-password`, the Debian and
     Ubuntu default). The agent renews the key every few minutes; it only works from this server's address.
   - **Through the agent** (agent 1.9.0 or later) when it does not, for example on a hardened server with
@@ -43,7 +43,7 @@ Requirements:
 
 Windows terminal, remote desktop, scripts and patching all need **Automation → Command Center → Enable private commands**, which setup turns on. Turning it off there stops them all.
 
-Run these on the HyperX RMM server as root. Changes apply to open sessions within seconds.
+Run these on the HX RMM server as root. Changes apply to open sessions within seconds.
 
 ```bash
 # Windows terminal
@@ -70,7 +70,7 @@ sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/macos-s
 
 ## Session recording
 
-Off on a new installation. When it is on, HyperX RMM keeps what the operator saw in each new session:
+Off on a new installation. When it is on, HX RMM keeps what the operator saw in each new session:
 
 - Windows remote desktop: the screen pictures, as sent to the browser.
 - Linux SSH and Windows PowerShell: the terminal output.
@@ -94,7 +94,7 @@ period and status. Each recording can also be played from **Remote session audit
   deletes a kept recording and nobody can delete it until an administrator clicks **Release**. Kept recordings still
   count toward the total size limit, so the oldest other recordings go first.
 - **Share** lets the people at the device's client play it in the [client portal](PORTAL.md) under **Recordings**,
-  for 7, 30 or 90 days or a year, with an optional note. HyperX RMM copies the recording to
+  for 7, 30 or 90 days or a year, with an optional note. HX RMM copies the recording to
   `/var/lib/hyperx-rmm/shared-recordings` for the portal, which never reads the recordings folder itself.
   **Stop sharing** removes the copy at once. A share also ends when it expires, when the recording is deleted, and when the
   device moves to another client. Copies are left out of the server backup (the recording itself is not).
@@ -126,18 +126,18 @@ Off on a new installation. When it is on, the person at the device must click **
   to another signed-in user's session, that user is asked too.
 - **Linux terminal**: when someone is signed in at the computer's graphical desktop, the agent shows the same
   question with `zenity` (GNOME and most desktops) or `kdialog` (KDE). Servers without a desktop have nobody to ask.
-- **Windows PowerShell**: the [HyperX Help app](HELP.md) asks the person signed in at the console (it must be turned
+- **Windows PowerShell**: the [HX Help app](HELP.md) asks the person signed in at the console (it must be turned
   on under Help requests > Settings). Enter and Esc choose Deny. Only an answer file owned by that person's account
   counts. Without the app running, the device "cannot show a prompt" and `unattended` decides.
 
 No answer within the timeout refuses the session. When nobody is signed in, the screen is locked or the device
-cannot show a prompt (Linux without a dialog tool, Windows without the HyperX Help app), the `unattended` setting decides: `allow` (the default) starts the session, `deny` refuses
+cannot show a prompt (Linux without a dialog tool, Windows without the HX Help app), the `unattended` setting decides: `allow` (the default) starts the session, `deny` refuses
 it. The answer is shown to the operator and written to Remote session audit and the audit log.
 
 ```bash
 sudo hxremote-session consent windows-desktop on
 sudo hxremote-session consent linux-terminal on
-sudo hxremote-session consent windows-terminal on   # PowerShell, through the HyperX Help app
+sudo hxremote-session consent windows-terminal on   # PowerShell, through the HX Help app
 sudo hxremote-session consent timeout 45          # seconds to answer, 10-90 (default 30)
 sudo hxremote-session consent unattended deny     # refuse when nobody is there to answer
 sudo hxremote-session consent windows-desktop off
@@ -148,7 +148,7 @@ off and consent is asked everywhere, with unattended sessions refused, until it 
 
 ## Wake-on-LAN
 
-A device that is asleep or switched off shows **Wake up** next to Refresh on its device page. HyperX RMM picks
+A device that is asleep or switched off shows **Wake up** next to Refresh on its device page. HX RMM picks
 another online agent on the same IPv4 network as the sleeping device (Linux agents first) and has it send the
 Wake-on-LAN packet to that network's broadcast address. The server itself does not need to be on that network.
 

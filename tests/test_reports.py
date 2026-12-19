@@ -523,7 +523,7 @@ class ClientSchedules(ClientBase):
         acme = got['Example IT IT report for Acme (November 2026)']
         self.assertEqual(acme[3], ['it@example.com', 'ops@example.com'])
         self.assertEqual(acme[2], ['example-it-it-report-acme-2026-12-16.pdf'])
-        self.assertNotIn('HyperX RMM', acme[1])                        # a client e-mail does not link into the RMM
+        self.assertNotIn('HX RMM', acme[1])                        # a client e-mail does not link into the RMM
         self.assertIn('support@example.com', acme[1])
         self.assertEqual(got['Example IT IT report for Beta (November 2026)'][3], ['ops@example.com'])
 
@@ -537,7 +537,7 @@ class ClientSchedules(ClientBase):
         self.assertIn('Sent 1 of 2 client reports. Failed: Beta: Mailbox full', s['last_message'])
         self.assertEqual(s['retry_clients'], [self.beta])
         hxreports.run(s['next_run'], sender=self.sender(), tz=UTC)
-        self.assertEqual([x[0] for x in self.sent], ['HyperX RMM IT report for Beta (December 2026)'])
+        self.assertEqual([x[0] for x in self.sent], ['HX RMM IT report for Beta (December 2026)'])
         s = hxreports.schedules()[0]
         self.assertTrue(s['last_ok'])
         self.assertIsNone(s['retry_clients'])

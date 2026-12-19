@@ -1,7 +1,7 @@
-"""HyperX RMM hypervisors 1.0.0: one virtual-machine model for every hypervisor integration.
+"""HX RMM hypervisors 1.0.0: one virtual-machine model for every hypervisor integration.
 
 VMware vSphere (read through vCenter) and Microsoft Hyper-V (reported by the Windows agent on each Hyper-V host) both
-describe their virtual machines with vm() below, and use the same rules to say which HyperX agent runs inside which
+describe their virtual machines with vm() below, and use the same rules to say which HX agent runs inside which
 VM (match()) and which problems a VM inventory shows (problems()). The Proxmox integration keeps its own service; its
 matching rules are the same (a manual link wins, otherwise a unique VM whose name is the agent's host name), so it can
 move onto this module without changing what users see.
@@ -83,13 +83,13 @@ def agent_of(vms, agents, overrides=None):
 
 
 def problems(vms, agents=(), overrides=None, stale_checkpoint_days=7, now=None):
-    """[(level, text)] for an inventory: a VM that runs a HyperX agent and is not running is a warning (the device is
+    """[(level, text)] for an inventory: a VM that runs an HX agent and is not running is a warning (the device is
     down because its VM is), a stopped VM with no agent is only counted. Checkpoints (snapshots) older than
     stale_checkpoint_days are a note, unhealthy Hyper-V heartbeats or replication a warning."""
     out = []
     linked = agent_of(vms, agents, overrides)
     down = [f'{v["name"]} ({linked[v["id"]]})' for v in vms if v['id'] in linked and v['state'] not in ('running', 'starting')]
-    if down: out.append(('warning', f'{len(down)} VM{"" if len(down) == 1 else "s"} with a HyperX agent not running: ' + ', '.join(down[:6])))
+    if down: out.append(('warning', f'{len(down)} VM{"" if len(down) == 1 else "s"} with an HX agent not running: ' + ', '.join(down[:6])))
     hb = [v['name'] for v in vms if v['state'] == 'running' and v.get('heartbeat') in ('error', 'lost', 'no_contact')]
     if hb: out.append(('warning', f'{len(hb)} VM{"" if len(hb) == 1 else "s"} without a guest heartbeat: ' + ', '.join(hb[:6])))
     rep = [v['name'] for v in vms if v.get('replication') in ('critical', 'warning')]
@@ -123,4 +123,4 @@ def rows(vms, agents=(), overrides=None):
     return out
 
 
-ROW_HEAD = ['VM', 'Host', 'State', 'vCPU', 'Memory', 'Guest', 'HyperX agent']
+ROW_HEAD = ['VM', 'Host', 'State', 'vCPU', 'Memory', 'Guest', 'HX agent']

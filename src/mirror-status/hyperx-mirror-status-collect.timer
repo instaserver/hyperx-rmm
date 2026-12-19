@@ -1,5 +1,5 @@
 [Unit]
-Description=Refresh the HyperX mirror status every 15 seconds
+Description=Refresh the HX mirror status every 15 seconds
 [Timer]
 OnBootSec=15s
 OnUnitInactiveSec=15s

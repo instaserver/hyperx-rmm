@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""HyperX Anti-Virus: malware protection built into the HyperX RMM agent (Windows and Linux).
+"""HX Anti-Virus: malware protection built into the HX RMM agent (Windows and Linux).
 
 The agent itself is the anti-virus. Nothing else is installed on a device and no third-party product is needed. When an
-administrator turns HyperX Anti-Virus on (Security > HyperX Anti-Virus > Policy), every Windows and Linux agent in the
+administrator turns HX Anti-Virus on (Security > HX Anti-Virus > Policy), every Windows and Linux agent in the
 policy's scope starts its protection engine ("agent.py av" as hxagent-av.service on Linux, "agent.ps1 -Mode av" as the
-scheduled task "HyperX Anti-Virus" on Windows). The engine:
+scheduled task "HX Anti-Virus" on Windows). The engine:
 
   * scans files when they are written (real-time protection) and on demand or on a schedule (quick and full scans),
     against SHA-256 hashes of known malware and content rules (byte and text patterns, like a small YARA);
@@ -27,7 +27,7 @@ them in /var/lib/hxsentinel/inbox/av. hyperx-rmm-av.timer (root, every 30 second
      device) and /var/lib/hxsentinel/av/<DEVICE>.json (whether protection is on for it, and its policy).
 
 Response actions on a device (scan now, quarantine, restore, delete a file, end a process, isolate and release) are
-signed HyperX Command tickets (src/command/antivirus.py); the browser names a detection or a device, never a path.
+signed HX Command tickets (src/command/antivirus.py); the browser names a detection or a device, never a path.
 
 Command line (root):
 
@@ -592,7 +592,7 @@ def ingest(now=None):
 # ---- notices -------------------------------------------------------------------------------------------------------
 
 def _notice(r):
-    lines = ['HyperX Anti-Virus on %s: %s (%s).' % (r['host'], r['name'] or r['rule'], SEVERITY_LABEL.get(r['severity'], r['severity'])), '',
+    lines = ['HX Anti-Virus on %s: %s (%s).' % (r['host'], r['name'] or r['rule'], SEVERITY_LABEL.get(r['severity'], r['severity'])), '',
              'What: ' + TYPE_LABEL.get(r['type'], r['type'])]
     for label, k in (('File', 'path'), ('SHA-256', 'sha256'), ('Process', 'process'), ('Command line', 'cmdline'), ('User', 'user'),
                      ('MITRE ATT&CK', 'technique'), ('Details', 'detail')):
@@ -603,7 +603,7 @@ def _notice(r):
                                      'isolated': 'device isolated from the network', 'failed': 'the automatic action failed'}.get(r['action'], r['action']))
     try:
         import hxsettings
-        lines += ['', 'Open in HyperX RMM: ' + hxsettings.OPS_URL + '/#antivirus']
+        lines += ['', 'Open in HX RMM: ' + hxsettings.OPS_URL + '/#antivirus']
     except Exception:
         pass
     return '\n'.join(lines)
@@ -629,7 +629,7 @@ def announce(now=None, send=None, emit=None):
         if floor is not None and SEVERITIES.index(r['severity']) >= floor:
             if recent.get(r['host'], 0) < NOTIFY_PER_HOUR:
                 try:
-                    (send or _send)('HyperX Anti-Virus: %s on %s' % (r['name'] or r['rule'], r['host']), _notice(r), NOTIFY_SEVERITY[r['severity']])
+                    (send or _send)('HX Anti-Virus: %s on %s' % (r['name'] or r['rule'], r['host']), _notice(r), NOTIFY_SEVERITY[r['severity']])
                 except Exception as e:
                     print('AV notice not sent:', type(e).__name__, file=sys.stderr)
             else:
@@ -637,8 +637,8 @@ def announce(now=None, send=None, emit=None):
             recent[r['host']] = recent.get(r['host'], 0) + 1
     for h, n in held.items():
         try:
-            (send or _send)('HyperX Anti-Virus: %d more detections on %s' % (n, h),
-                            '%d more detections on %s in the last hour were not sent one by one. See Security > HyperX Anti-Virus.' % (n, h), 'critical')
+            (send or _send)('HX Anti-Virus: %d more detections on %s' % (n, h),
+                            '%d more detections on %s in the last hour were not sent one by one. See Security > HX Anti-Virus.' % (n, h), 'critical')
         except Exception:
             pass
     if rows:
@@ -1098,7 +1098,7 @@ def apply(action, d, actor, now=None):
 
 
 def note(h, det, by, text, now=None):
-    """A line in a detection's (or, with det '', the device's) history; used by HyperX Command for response actions."""
+    """A line in a detection's (or, with det '', the device's) history; used by HX Command for response actions."""
     with db(True) as c:
         _event(c, h, det, by, text, now)
         if det:
@@ -1122,7 +1122,7 @@ def main(argv):
     if cmd == 'sync':
         new = sync()
         if new:
-            print('HyperX Anti-Virus detections received:', len(new))
+            print('HX Anti-Virus detections received:', len(new))
     elif cmd == 'status':
         s = snapshot()
         p = s['policy']

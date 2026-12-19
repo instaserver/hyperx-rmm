@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""HyperX RMM release versions: one cumulative release, with a version per component.
+"""HX RMM release versions: one cumulative release, with a version per component.
 
-Every HyperX RMM release carries every component. A component keeps its own version (shown under "Components" in
+Every HX RMM release carries every component. A component keeps its own version (shown under "Components" in
 Update Center); the product version moves with it. Versions read  MAJOR.MINOR.PATCH-BuildNNN : the build number
 counts every release, pre-releases included, and a component's build number is the release it last changed in.
 
@@ -10,7 +10,7 @@ Rules (checked here, in CI and before a release is published)
   * Each component's files are recorded by a fingerprint. A component whose files changed gets a new version in the
     same release (strict check, run by the release workflow).
   * The product bump is at least the largest component bump: an agent minor bump means at least an RMM minor bump.
-  * The agent's update number (VERSION in linux-agent.py, version in windows-agent.ps1) only ever grows (1.0.0 in HyperX RMM 1.0). Installed
+  * The agent's update number (VERSION in linux-agent.py, version in windows-agent.ps1) only ever grows (1.0.0 in HX RMM 1.0). Installed
     agents accept a payload only when that number is higher than their own, and feature gates compare it. It is
     internal: screens show the agent's label (for example 1.0.0-Build001) through RELEASE.json's agent_labels.
 
@@ -306,13 +306,13 @@ def main(argv=None):
     try:
         if a.cmd == 'check':
             m = check(a.strict)
-            print(f'HyperX RMM {m["version"]}: release versions are consistent' + (' (fingerprints match)' if a.strict else ''))
+            print(f'HX RMM {m["version"]}: release versions are consistent' + (' (fingerprints match)' if a.strict else ''))
         elif a.cmd == 'changed':
             print('\n'.join(changed()) or 'No component changed since the last release')
         else:
             ov = dict(x.split('=', 1) for x in a.component)
             m, moved = bump(a.level, ov)
-            print(f'HyperX RMM {m["version"]}: ' + ', '.join(f'{n} {m["components"][n]["version"]}' for n in moved))
+            print(f'HX RMM {m["version"]}: ' + ', '.join(f'{n} {m["components"][n]["version"]}' for n in moved))
             print('Now describe the release in CHANGELOG.md.')
     except Bad as e:
         print(e, file=sys.stderr)

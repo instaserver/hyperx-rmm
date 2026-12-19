@@ -46,7 +46,7 @@ const rule=k=>cfg?.rules?.[k];
 function span(sec){if(sec==null)return 'never';const h=sec/3600;if(h<1)return `${Math.round(sec/60)} min`;if(h<48)return `${+h.toFixed(1)} h`;const d=h/24;return d%1?`${+d.toFixed(1)} days`:`${d} days`;}
 function vmHref(j){const vmid=String(j.vmid||'');const host=vmHosts&&vmHosts.get(vmid);
  if(host)return {href:`#device/${encodeURIComponent(host)}/agents`,title:`Open ${host}`};
- if(/^[1-9][0-9]{2,8}$/.test(vmid))return {href:`${location.pathname}?vm=${vmid}#agents`,title:`VM ${vmid} has no HyperX Agent: show it under Proxmox VMs without the agent`};
+ if(/^[1-9][0-9]{2,8}$/.test(vmid))return {href:`${location.pathname}?vm=${vmid}#agents`,title:`VM ${vmid} has no HX Agent: show it under Proxmox VMs without the agent`};
  return null;}
 function vmCell(j){const t=vmHref(j);if(!t)return String(j.name||'—');return el('a',{class:'hxa-vm',href:t.href,title:t.title,'data-vmid':String(j.vmid),'data-name':String(j.name||''),text:String(j.name||'VM '+j.vmid)});}
 // The VM list arrives after the table was drawn: point the links that are already there at the device pages.
@@ -88,12 +88,12 @@ function intervalDialog(vmid,name){
   try{await save({vm:{vmid,hours:h,note:note.value.trim()}});msg.textContent='Saved. The Cluster & replication view uses it at the next collection (within a minute).';setTimeout(()=>dlg.open&&dlg.close(),1500);}
   catch(e){msg.textContent=e.message;}finally{ok.disabled=false;}});
  dlg.replaceChildren(el('h2',{id:'hxa-dlg-title',text:`Expected replication of ${name||'VM '+vmid}`}),
-  el('p',{text:`How old the last successful replication of VM ${vmid} may get before HyperX RMM warns. A failed job always alerts.`}),
+  el('p',{text:`How old the last successful replication of VM ${vmid} may get before HX RMM warns. A failed job always alerts.`}),
   el('label',{for:'hxa-int',text:'Replicates'}),sel,hoursBox,el('label',{for:'hxa-note',text:'Note (shown in the list)'}),note,msg,el('div',{class:'hxa-bar'},cancel,ok));
  dlg.showModal();}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-hxa-vm]');if(!b)return;
  if(await readOnly())return;try{await load(true);}catch{}intervalDialog(b.dataset.hxaVm,b.dataset.hxaName);});
-// A link from the replication list to a VM without the agent: mark its row in "Proxmox VMs without the HyperX Agent".
+// A link from the replication list to a VM without the agent: mark its row in "Proxmox VMs without the HX Agent".
 function markVm(){const vm=new URLSearchParams(location.search).get('vm');if(!vm||!/^#agents/.test(location.hash))return;
  const box=$('px-unmanaged');if(!box)return;for(const tr of box.querySelectorAll('tr')){const id=tr.querySelector('td .px-mono')?.textContent?.trim();
   if(id===vm&&!tr.classList.contains('hxa-target')){tr.classList.add('hxa-target');tr.scrollIntoView({block:'center'});}}}
@@ -107,7 +107,7 @@ async function render(){
  const p=pane();if(!p)return;if(dirty&&p.contains(document.activeElement))return;
  let d;try{d=await load(true);}catch(e){p.replaceChildren(el('h2',{text:'Warnings & thresholds'}),el('p',{'data-state':'warn',text:e.message}));return;}
  const view=await readOnly();dirty=false;
- const head=[el('h2',{text:'Warnings & thresholds'}),el('p',{text:'Choose what raises a warning or a critical alert in every part of HyperX RMM, and at which threshold. “Don’t warn” still shows the condition, but it counts as healthy: no warning, no Sentinel incident and no notification. Notifications use the same critical and warning levels. Changes apply at the next collection (certificates and backups within 5 minutes).'})];
+ const head=[el('h2',{text:'Warnings & thresholds'}),el('p',{text:'Choose what raises a warning or a critical alert in every part of HX RMM, and at which threshold. “Don’t warn” still shows the condition, but it counts as healthy: no warning, no Sentinel incident and no notification. Notifications use the same critical and warning levels. Changes apply at the next collection (certificates and backups within 5 minutes).'})];
  if(view)head.push(el('p',{'data-state':'warn',text:'Read-only access: you can see these settings but not change them.'}));
  const rows=[];let group='';
  for(const c of d.catalog){
@@ -124,7 +124,7 @@ async function render(){
  saveB.addEventListener('click',async()=>{const ch={},sm={};for(const i of p.querySelectorAll('[data-key]')){const k=i.dataset.key;ch[k]=ch[k]||{};ch[k][i.dataset.f]=i.dataset.f==='value'?Number(i.value):i.value;}
   for(const i of p.querySelectorAll('[data-smart]'))sm[i.dataset.smart]=i.tagName==='SELECT'?i.value:Number(i.value);
   saveB.disabled=true;status.dataset.state='';status.textContent='Saving…';
-  try{await save({rules:ch,smart:sm});dirty=false;await render();const s=$('hxa-status');if(s){s.dataset.state='good';s.textContent='Saved. HyperX RMM uses these settings from the next collection.';}}
+  try{await save({rules:ch,smart:sm});dirty=false;await render();const s=$('hxa-status');if(s){s.dataset.state='good';s.textContent='Saved. HX RMM uses these settings from the next collection.';}}
   catch(e){status.dataset.state='warn';status.textContent=e.message;saveB.disabled=false;}});
  resetB.addEventListener('click',async()=>{resetB.disabled=true;try{await save({reset:true});dirty=false;await render();const s=$('hxa-status');if(s){s.dataset.state='good';s.textContent='Every warning and the smart alerting settings are back to their defaults. VM replication intervals are kept.';}}catch(e){status.dataset.state='warn';status.textContent=e.message;resetB.disabled=false;}});
  // HX SMART ALERTING 1.0: how learned baselines judge "unusual" and how incidents are grouped (hxbaselines, hxcorrelate).

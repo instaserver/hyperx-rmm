@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM agent distribution (behind Nginx Proxy Manager)
+Description=HX RMM agent distribution (behind Nginx Proxy Manager)
 After=network-online.target
 [Service]
 User=hxagent-release

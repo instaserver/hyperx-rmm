@@ -1,4 +1,4 @@
-"""HyperX RMM data kept on this server (HX DATA 1.0): what takes disk space, how long each kind is kept, and where that
+"""HX RMM data kept on this server (HX DATA 1.0): what takes disk space, how long each kind is kept, and where that
 is set. Shown on Administration › Settings › Data kept on this server, from Update Center (root, read-only here).
 
 Sizes are counted by walking the directories (no symlinks followed) with a file and time budget, so a huge tree is

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM roles and permissions: who may change what, on which devices.
+"""HX RMM roles and permissions: who may change what, on which devices.
 
 Built-in roles
   admin    Administrator: every permission, on every device. Manages users, roles and sign-in.
@@ -47,10 +47,10 @@ PERMISSIONS = {
     'security': ('Antivirus and encryption', 'device', 'See live antivirus and disk encryption details of devices and which recovery keys are stored'),
     'security.manage': ('Antivirus and encryption actions', 'device', 'Start antivirus scans, update signatures, turn real-time protection on, remove threats, store and rotate recovery keys'),
     'security.keys': ('Show recovery keys', 'device', 'Reveal stored BitLocker, FileVault and LUKS recovery keys (each one is written to the audit log first)'),
-    # HX ANTIVIRUS 1.0: HyperX Anti-Virus, the agent's own protection engine (src/command/antivirus.py, hxav)
-    'av': ('HyperX Anti-Virus', 'device', 'See HyperX Anti-Virus detections, quarantined files and device protection, and ask a device for its live state'),
+    # HX ANTIVIRUS 1.0: HX Anti-Virus, the agent's own protection engine (src/command/antivirus.py, hxav)
+    'av': ('HX Anti-Virus', 'device', 'See HX Anti-Virus detections, quarantined files and device protection, and ask a device for its live state'),
     'av.respond': ('Anti-Virus response', 'device', 'Scan devices, quarantine, restore and delete detected files, end processes, isolate devices from the network and release them, and work detections'),
-    'av.manage': ('Manage HyperX Anti-Virus', 'server', 'Turn HyperX Anti-Virus on, change its policy, custom hashes and rules, and the allow list'),
+    'av.manage': ('Manage HX Anti-Virus', 'server', 'Turn HX Anti-Virus on, change its policy, custom hashes and rules, and the allow list'),
     # HX SSL AUTOMATION 1.0.0: Certificate Management (src/remote/certificates.py)
     'certs': ('Certificates', 'server', 'See Certificate Management: managed certificates, expiry, discovered certificates and SSL scans'),
     'certs.manage': ('Manage certificates', 'server', 'Request, renew, import, revoke certificates; ACME accounts, DNS providers, the internal CA, SSL scans and settings'),
@@ -63,7 +63,7 @@ PERMISSIONS = {
     'commands': ('Device commands', 'device', 'Run Command actions: diagnostics, inventories, service and process control, agent updates, patch scans'),
     'patch.install': ('Install patches', 'device', 'Start and cancel patch installations'),
     'software.deploy': ('Deploy software', 'device', 'Install and remove library packages on devices and fix app policy violations'),
-    'helpdesk': ('Help requests', 'device', 'Reply to, take, close and open tickets for help requests sent from the HyperX Help app'),
+    'helpdesk': ('Help requests', 'device', 'Reply to, take, close and open tickets for help requests sent from the HX Help app'),
     'restart': ('Restart devices', 'device', 'Restart devices from Patch Center'),
     # HX PSA 1.0: a device permission so that a role limited to clients can work its own clients' tickets; hxpsa checks
     # the ticket's client and device against the role (the request names a ticket, not devices).
@@ -80,7 +80,7 @@ PERMISSIONS = {
     'devices': ('Device groups and docs', 'server', 'Edit device groups, tags, custom fields and device documentation'),
     'proxmox': ('Proxmox', 'server', 'Proxmox snapshots, backups, guest agents and node maintenance'),
     'proxmox.manage': ('Proxmox changes', 'server', 'Create and destroy ZFS pools, create and delete VLAN networks (SDN) and set up the Proxmox management token'),
-    'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HyperX RMM updates'),
+    'settings': ('Settings', 'server', 'Integrations, notifications, probes, alerts, policies and maintenance windows, backups, enrollment, networks and HX RMM updates'),
 }
 APPROVABLE = ('scripts', 'commands', 'patch.install', 'restart', 'backup', 'software.deploy', 'proxmox.manage', 'tools.change',
               'security.manage', 'security.keys', 'passwords', 'certs.manage', 'certs.deploy', 'certs.keys', 'laps.rotate', 'laps.reveal',
@@ -581,7 +581,7 @@ def gate(session, service, path, body=None, query=None, client='', resolve=None,
     this permission, an approved request for exactly this body is used up (and the request runs), or a new approval
     request is filed and a 409 Refusal says so."""
     if not isinstance(session, dict) or not session.get('user'):
-        return Refusal(401, 'Sign in to HyperX RMM')
+        return Refusal(401, 'Sign in to HX RMM')
     perm, hosts = classify(service, path, body, query)
     try:
         d = load()
@@ -591,14 +591,14 @@ def gate(session, service, path, body=None, query=None, client='', resolve=None,
         return None if is_admin(session) else Refusal(403, ADMIN_ONLY)
     role = role_of(session, d)
     if not role['permissions']:
-        return Refusal(403, 'Read-only access: ask a HyperX RMM administrator to make this change')
+        return Refusal(403, 'Read-only access: ask an HX RMM administrator to make this change')
     if not can(session, perm, hosts, resolve, d):
         label = PERMISSIONS[perm][0]
         if perm in role['permissions']:
             return Refusal(403, 'Your role (%s) may use %s only on its %s%s' % (
                 role['name'], label, 'clients\' devices' if role.get('clients') is not None and role['groups'] is None else 'device groups',
                 '' if hosts else '; choose the devices explicitly'))
-        return Refusal(403, 'Your role (%s) does not include %s. Ask a HyperX RMM administrator.' % (role['name'], label))
+        return Refusal(403, 'Your role (%s) does not include %s. Ask an HX RMM administrator.' % (role['name'], label))
     if perm not in role['approval']:
         return None
     if approvals is None:

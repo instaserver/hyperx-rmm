@@ -1,4 +1,4 @@
-// Administration › Backups: HyperX RMM's own nightly backup. Update Center (root) serves the data and starts backups.
+// Administration › Backups: HX RMM's own nightly backup. Update Center (root) serves the data and starts backups.
 (()=>{'use strict';
 const get=id=>document.getElementById(id);
 if(!get('backups'))return;
@@ -28,7 +28,7 @@ function render(d){
   if(document.activeElement?.closest('#hx-bk-settings')==null){get('hx-bk-enabled').checked=s.enabled;get('hx-bk-keep').value=s.keep;get('hx-bk-age').value=s.max_age_hours;}
   get('hx-bk-run').disabled=d.running;get('hx-bk-keyid').textContent=d.key_id||'not created yet';get('hx-bk-dir').textContent=s.directory;
   const rows=d.archives.map(a=>el('tr',{},el('td',{},el('code',{text:a.name})),el('td',{text:when(a.created)}),el('td',{text:size(a.size)}),el('td',{text:a.damaged?'Damaged header':a.version||'-'})));
-  get('hx-bk-list').replaceChildren(rows.length?el('table',{},el('thead',{},el('tr',{},...['File','Made','Size','HyperX RMM'].map(t=>el('th',{text:t})))),el('tbody',{},...rows)):el('div',{class:'empty',text:'No backups yet. Back up now, or wait for the nightly run.'}));
+  get('hx-bk-list').replaceChildren(rows.length?el('table',{},el('thead',{},el('tr',{},...['File','Made','Size','HX RMM'].map(t=>el('th',{text:t})))),el('tbody',{},...rows)):el('div',{class:'empty',text:'No backups yet. Back up now, or wait for the nightly run.'}));
   get('hx-bk-targets').replaceChildren(...d.kinds.map(k=>{
     const t=s.targets[k.kind],c=ok&&ok.copies&&ok.copies[k.kind];
     return el('div',{class:'card hx-bk-target','data-level':t?(c?(c.ok?'healthy':'critical'):'unknown'):undefined},

@@ -311,7 +311,7 @@ class Scan(unittest.TestCase):
             d = N.load_discovery(path)
             self.assertTrue(d['hosts']['172.16.10.5']['missing']); self.assertNotIn('missing', d['hosts']['172.16.10.1'])
             N.record_scan(dict(job, id='c' * 32), 'failed', {'error': 'ValueError'}, 400, path)
-            self.assertIn('next HyperX RMM release', N.load_discovery(path)['scans'][0]['error'])
+            self.assertIn('next HX RMM release', N.load_discovery(path)['scans'][0]['error'])
 
 
 class SentinelIncidents(unittest.TestCase):

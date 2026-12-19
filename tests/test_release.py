@@ -21,7 +21,7 @@ UP = load('hx_upgrade_test', ROOT / 'installer' / 'upgrade.py')
 
 
 def make_repo(tmp):
-    """A small git repository shaped like HyperX RMM, at release 1.0.0-Build001."""
+    """A small git repository shaped like HX RMM, at release 1.0.0-Build001."""
     r = pathlib.Path(tmp)
     for rel, text in {'installer/install.sh': '#!/bin/sh\n', 'packaging/systemd/hxx.service': '[Unit]\n', 'packaging/bin/hxx': '#!/bin/sh\n',
                       'src/common/hxsettings.py': 'X=1\n', 'src/ops/ops.py': 'A=1\n',
@@ -29,7 +29,7 @@ def make_repo(tmp):
         (r / rel).parent.mkdir(parents=True, exist_ok=True)
         (r / rel).write_text(text)
     L = '1.0.0-Build001'
-    m = {'schema': 1, 'product': 'HyperX RMM', 'version': L, 'previous': None, 'agent_labels': {'1.0.0': L},
+    m = {'schema': 1, 'product': 'HX RMM', 'version': L, 'previous': None, 'agent_labels': {'1.0.0': L},
          'components': {'platform': {'title': 'Platform', 'version': L, 'paths': ['installer', 'packaging', 'src/common'], 'fingerprint': ''},
                         'ops': {'title': 'Ops', 'version': L, 'paths': ['src/ops'], 'fingerprint': ''},
                         'agent': {'title': 'Agent', 'version': L, 'paths': ['src/agent-release'], 'fingerprint': '', 'update_number': '1.0.0'}}}

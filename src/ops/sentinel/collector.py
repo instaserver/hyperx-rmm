@@ -104,7 +104,7 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backu
     except Exception as e:bl=None;print('Learned baselines not read:',type(e).__name__)
     expected={**cfg['expected'],**registered}
     def add(key,subject,lev,msg,s=False):obs[key]=(subject,lev,msg,s or incident_host(key,expected) in suppress)
-    add('collector:ops','HyperX RMM telemetry','healthy' if ops.get('fresh') else 'critical','Source fresh' if ops.get('fresh') else 'HyperX RMM telemetry stale or unavailable')
+    add('collector:ops','HX RMM telemetry','healthy' if ops.get('fresh') else 'critical','Source fresh' if ops.get('fresh') else 'HX RMM telemetry stale or unavailable')
     for h,kind in sorted(expected.items()):
         hcfg=host_alerts(pol,h,cfg)  # HX POLICIES 1.0: thresholds from the device's policies
         r=reports.get(h) or {}; age=now-r.get('received',0); fresh=h in registered and 0<=age<=hcfg['heartbeat_seconds'] and -300<=now-r.get('sampled',0)<=hcfg['heartbeat_seconds']+300
@@ -140,7 +140,7 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backu
             if r['level'] not in ('disabled','unconfigured'):add('rep:'+str(r['id']),r['name'],r['level'],'Replication '+r['status'])
         for r in ops.get('storage',[]):add('storage:'+r['kind']+':'+r['name'],r['name'],r['level'],r['kind']+' '+str(r['status'])+(f" · {r['percent']}%" if r.get('percent') is not None else ''))
         for name in ('pom','npm'):
-            if not ops.get(name):continue  # HyperX RMM: the package mirror is an optional integration
+            if not ops.get(name):continue  # HX RMM: the package mirror is an optional integration
             v=ops.get(name,{}).get('state','Unknown'); l=str(v).lower();lev='critical' if any(x in l for x in ('offline','failed','critical','unavailable')) else 'healthy' if any(x in l for x in ('healthy','online','ok','active','current')) else 'unknown';add('ops:'+name,name.upper(),lev,str(v))
     if not comp.get('stale') and 0<=now-comp.get('sampled',0)<=1800:
         for r in comp.get('certificates',{}).get('rows',[]):add('tls:'+r['name'],r['name'],r['level'],r['status'])
@@ -155,13 +155,13 @@ def build(con,cfg,registered,reports,ops,comp,lc,endpoints,now,probes=None,backu
         r['maintenance']=muted; add('https:'+r['name'],r['name'],r['level'],r['status'],muted)
     record_probes(con,probes,add,now)
     record_netdev(con,netdev,add)
-    # HyperX RMM's own backup (hxbackup): critical when the last run failed or the newest backup is too old.
-    if backup:add('rmm:self-backup','HyperX RMM self-backup',backup[0],backup[1])
+    # HX RMM's own backup (hxbackup): critical when the last run failed or the newest backup is too old.
+    if backup:add('rmm:self-backup','HX RMM self-backup',backup[0],backup[1])
     # HX HIGH AVAILABILITY 1.0: the warm standby's lag and agent relays that lost their link (warnings only).
     try:
         import hxha
         sb=hxha.standby_health(now=now)
-        if sb:add('rmm:standby','HyperX RMM warm standby',sb[0],sb[1])
+        if sb:add('rmm:standby','HX RMM warm standby',sb[0],sb[1])
         for key,subject,lev,msg in hxha.relay_health(now=now):add(key,subject,lev,msg)
     except Exception as e:print('High availability status not read:',type(e).__name__)
     # Incidents opened by automation workflows (hxautomation), until an administrator closes them on the Automation page.
@@ -337,7 +337,7 @@ def notify(changes,routing=None,smart=None):
     outcomes=[]
     for channels,batch in route(changes,routing):
         if channels==[]: outcomes.append(f'{len(batch)} change(s) not notified (policy routing: no channels)'); continue
-        subject='HyperX Sentinel incident changes'; body='\n'.join(f'{lev.upper()} | {subject} | {message}' for _,subject,lev,message in batch[:30])+'\n'+HXS.OPS_URL+'/#sentinel'
+        subject='HX Sentinel incident changes'; body='\n'.join(f'{lev.upper()} | {subject} | {message}' for _,subject,lev,message in batch[:30])+'\n'+HXS.OPS_URL+'/#sentinel'
         levels={lev for _,_,lev,_ in batch}
         severity='critical' if 'critical' in levels else 'warning' if levels-{'healthy'} else 'info'
         outcomes.append(hxnotify.send(subject,body,severity=severity,only=channels))

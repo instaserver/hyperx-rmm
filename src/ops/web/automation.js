@@ -29,7 +29,7 @@ const TRIGGERS = {incident: 'A Sentinel incident opens', metric: 'A metric cross
 // HX AUTOMATION 1.1: server events (the same ones webhooks send) that can start a workflow
 const EVENTS = {'device.offline': 'A device goes offline', 'device.enrolled': 'A new device enrolls', 'patch_run.finished': 'A patch run finishes',
  'help.requested': 'A user asks for help', 'certificate.expiring': 'A certificate is about to expire', 'certificate.failed': 'A certificate renewal or install fails',
- 'av.detection': 'HyperX Anti-Virus finds a threat'};
+ 'av.detection': 'HX Anti-Virus finds a threat'};
 const ACTIONS = {notify: 'Send a notification', incident: 'Open an incident', tag: 'Tag the device', group: 'Add the device to a static group',
  check: 'Run a read-only check', approval: 'Ask an administrator to approve…', playbook: 'Run an auto-fix playbook', ticket: 'Open a ticket'};
 // HX AUTOMATION 1.1: ready-made workflows. Choosing one fills in the editor; nothing is saved until Save workflow.
@@ -40,9 +40,9 @@ const TEMPLATES = [
   trigger: {type: 'event', event: 'patch_run.finished', failed_only: true}, actions: [{type: 'check', check: 'device_health'}, {type: 'notify', severity: 'warning', message: ''}], cooldown: 60},
  {name: 'Certificate about to expire', description: 'A critical notice when a certificate is close to its end date.',
   trigger: {type: 'event', event: 'certificate.expiring'}, actions: [{type: 'notify', severity: 'critical', message: 'Renew or replace this certificate.'}], cooldown: 1440},
- {name: 'Threat found by Anti-Virus', description: 'A critical incident and a ticket for every HyperX Anti-Virus detection.',
+ {name: 'Threat found by Anti-Virus', description: 'A critical incident and a ticket for every HX Anti-Virus detection.',
   trigger: {type: 'event', event: 'av.detection'}, actions: [{type: 'incident', level: 'critical'}, {type: 'ticket', priority: 'urgent', subject: ''}, {type: 'notify', severity: 'critical', message: ''}], cooldown: 60},
- {name: 'Help request becomes a ticket', description: 'Every help request from the HyperX Help app opens a ticket.',
+ {name: 'Help request becomes a ticket', description: 'Every help request from the HX Help app opens a ticket.',
   trigger: {type: 'event', event: 'help.requested'}, actions: [{type: 'ticket', priority: 'normal', subject: ''}], cooldown: 0},
  {name: 'New device enrolled', description: 'Tag new devices so someone reviews them, and tell the team.',
   trigger: {type: 'event', event: 'device.enrolled'}, actions: [{type: 'tag', tag: 'new'}, {type: 'notify', severity: 'info', message: ''}], cooldown: 0},
@@ -88,7 +88,7 @@ async function post(body) {
  const r = await fetch('/api/automation', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-HX-Automation': '1'}, body: JSON.stringify(body)});
  let j = {};
  try { j = await r.json(); } catch (e) { /* not JSON */ }
- if (!r.ok) throw Error(j.error || (r.status === 403 ? 'Read-only access: ask a HyperX RMM administrator to make this change' : 'The change was not saved (HTTP ' + r.status + ')'));
+ if (!r.ok) throw Error(j.error || (r.status === 403 ? 'Read-only access: ask an HX RMM administrator to make this change' : 'The change was not saved (HTTP ' + r.status + ')'));
  return j;
 }
 async function act(msg, body, done) {

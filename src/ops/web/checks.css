@@ -1,4 +1,4 @@
-/* HyperX RMM Configuration checks 1.0 */
+/* HX RMM Configuration checks 1.0 */
 #checks .ck-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .ck-views{display:flex;gap:6px;margin:14px 0 4px;flex-wrap:wrap}
 .ck-views button[aria-pressed=true]{background:var(--accent);color:#04121c;border-color:var(--accent)}

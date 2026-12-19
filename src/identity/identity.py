@@ -63,7 +63,7 @@ def directory_name(u,info,src):
     base=DIR.local_name(info['sam'])
     for n in (base,(base[:28]+'-'+src)[:32]):
         if n not in u and shared.USER.fullmatch(n):return n
-    raise DIR.Denied('The account name %s is already used in HyperX RMM. Ask an administrator.'%base)
+    raise DIR.Denied('The account name %s is already used in HX RMM. Ask an administrator.'%base)
 class Store:
     def __init__(self):self.lock=asyncio.Lock();self.fail_until=0;self.pending={};self.code_fail={};self.sso={};self.pk={}
     def users(self):return read(P/'users.json')
@@ -72,8 +72,8 @@ class Store:
     def current(self,r):return shared.identity(r.headers)
     def require(self,r,admin=True):
         s=self.current(r)
-        if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
-        if admin and not hxrbac.is_admin(s):raise web.HTTPForbidden(text=hxrbac.ADMIN_ONLY if not shared.read_only(s) else 'Read-only access: ask a HyperX RMM administrator to make this change')
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
+        if admin and not hxrbac.is_admin(s):raise web.HTTPForbidden(text=hxrbac.ADMIN_ONLY if not shared.read_only(s) else 'Read-only access: ask an HX RMM administrator to make this change')
         return s['user']
     async def data(self,r):
         if r.content_type!='application/json':raise web.HTTPBadRequest(text='JSON required')
@@ -90,7 +90,7 @@ class Store:
         t=secrets.token_urlsafe(32);s[hashlib.sha256(t.encode()).hexdigest()]={'user':name,'expires':time.time()+TTL,'mfa':True,**session_role(role(row)),'source':source(row),'issued':time.time()};self.save_sessions(s);return t
     def revoke_external(self,src,external):
         for n,v in self.users().items():
-            if external and source(v)==src and v.get('external')==external:self.revoke(n);LOG.info('Sessions ended user=%s reason=no longer in a HyperX RMM group',n);audit(None,'sessions.end','system',n,reason='no longer in a HyperX RMM group')
+            if external and source(v)==src and v.get('external')==external:self.revoke(n);LOG.info('Sessions ended user=%s reason=no longer in an HX RMM group',n);audit(None,'sessions.end','system',n,reason='no longer in an HX RMM group')
     def revoke(self,name):
         s=self.sessions();self.save_sessions({k:v for k,v in s.items() if v['user']!=name})
     async def directory_login(self,r,name,p):
@@ -101,7 +101,7 @@ class Store:
         except DIR.BadCredentials:return None,None
         except DIR.Denied as e:
             self.fail_until=time.monotonic()+3;LOG.warning('Directory sign-in refused client=%s reason=%s',r.headers.get('X-HX-Client'),e);audit(r,'sign-in',name,result='refused',source='ad',reason=str(e))
-            # Someone removed from every HyperX RMM group loses their open sessions as well.
+            # Someone removed from every HX RMM group loses their open sessions as well.
             self.revoke_external('ad',getattr(e,'external',None));raise web.HTTPForbidden(text=str(e))
         except hxldap.Error as e:
             LOG.warning('Active Directory unavailable: %s',e);raise web.HTTPServiceUnavailable(text='Active Directory cannot be reached right now. Local accounts still work.')
@@ -112,7 +112,7 @@ class Store:
         if row is None:
             if len(u)>=MAX_USERS:raise DIR.Denied('Account limit reached')
             row=u[n]={'source':src,'external':info['external'],'enabled':True,'created':int(time.time())}
-        if row.get('enabled') is not True:raise DIR.Denied('Your HyperX RMM account is disabled. Ask an administrator.')
+        if row.get('enabled') is not True:raise DIR.Denied('Your HX RMM account is disabled. Ask an administrator.')
         changed=row.get('role')!=info['role']
         row.update({'role':info['role'],'display':info.get('display',''),'email':info.get('email',''),'upn':info.get('upn',''),'groups':info.get('groups',[])[:20],'last_login':int(time.time())})
         atomic(P/'users.json',u,0o600)
@@ -210,9 +210,9 @@ class Store:
         d=await self.data(r)
         async with self.lock:
             s=self.current(r)
-            if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
             name=s['user'];u=self.users();row=u.get(name)
-            if not row or row.get('enabled') is not True:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            if not row or row.get('enabled') is not True:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
             if source(row) not in ('local','ad'):raise web.HTTPBadRequest(text='Accounts that sign in with Microsoft or single sign-on use their provider\'s passkeys')
             mfa=row.get('totp')
             if not isinstance(mfa,dict):raise web.HTTPBadRequest(text='Set up two-factor sign-in first')
@@ -231,7 +231,7 @@ class Store:
         d=await self.data(r);label=' '.join(str(d.get('name') or '').split())[:40] or 'Passkey'
         async with self.lock:
             s=self.current(r)
-            if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
             name=s['user'];u=self.users();row=u.get(name);chal=self.pk_take('add:'+name)
             if not row or not chal:raise web.HTTPBadRequest(text='The request expired; start again')
             try:cred=await asyncio.to_thread(WA.register,d.get('credential'),chal,HOST,ORIGIN)
@@ -247,7 +247,7 @@ class Store:
         d=await self.data(r)
         async with self.lock:
             s=self.current(r)
-            if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
             name=s['user'];u=self.users();row=u.get(name) or {}
             keys=row.get('passkeys') or [];gone=[c for c in keys if c['id']==d.get('id')]
             if not gone:raise web.HTTPBadRequest(text='Unknown passkey')
@@ -264,7 +264,7 @@ class Store:
         a=web.json_response({'ok':True});a.set_cookie(shared.COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Strict',path='/');return a
     async def me(self,r):
         s=self.current(r)
-        if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
         return web.json_response({'user':s['user'],'role':s.get('role_id') or s.get('role','admin'),'read_only':shared.read_only(s),'admin':hxrbac.is_admin(s),'source':s.get('source','local'),**hxrbac.summary(s),'stepup_until':s.get('stepup') if isinstance(s.get('stepup'),(int,float)) and s['stepup']>time.time() else None})
     async def stepup(self,r):
         """HX RMM PUSH 1.0.0: confirm it is still you before an approval (Approvals page, phone or desktop). An account with
@@ -274,12 +274,12 @@ class Store:
         d=await self.data(r);code=d.get('code');now=time.time()
         async with self.lock:
             s=self.current(r)
-            if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
             name=s['user']
             if shared.read_only(s):audit(r,'step-up',name,result='refused',reason='read-only access');raise web.HTTPForbidden(text='Read-only access: only administrators approve requests')
             if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
             u=self.users();row=u.get(name)
-            if not row or row.get('enabled') is not True:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            if not row or row.get('enabled') is not True:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
             mfa=row.get('totp')
             if isinstance(mfa,dict):
                 if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
@@ -293,7 +293,7 @@ class Store:
                 used='recent single sign-on'
             else:raise web.HTTPForbidden(text='Set up two-factor sign-in for this account first')
             ss=self.sessions();k=hashlib.sha256(shared.token(r.headers).encode()).hexdigest()
-            if k not in ss:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+            if k not in ss:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
             ss[k]['stepup']=now+STEPUP;self.save_sessions(ss)
         LOG.info('Step-up user=%s client=%s method=%s',name,r.headers.get('X-HX-Client'),used);audit(r,'step-up',name,method=used)
         return web.json_response({'ok':True,'until':now+STEPUP,'method':used})
@@ -411,7 +411,7 @@ class Store:
         return web.json_response({'ok':True})
     async def approvals(self,r):
         s=self.current(r)
-        if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
         try:rows=await asyncio.to_thread(hxapprovals.listing,200)
         except Exception:raise web.HTTPServiceUnavailable(text='The approvals store cannot be read right now')
         limited=hxrbac.role_of(s).get('clients')
@@ -423,7 +423,7 @@ class Store:
         return web.json_response({'user':s['user'],'requests':rows})
     async def approvals_decide(self,r):
         s=self.current(r)
-        if not s:raise web.HTTPUnauthorized(text='Sign in to HyperX RMM')
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
         d=await self.data(r)
         try:out=await asyncio.to_thread(hxapprovals.decide,d.get('id'),d.get('decision'),s,d.get('note',''))
         except hxapprovals.Error as e:audit(r,'approval.'+str(d.get('decision'))[:20],s['user'],'#'+str(d.get('id'))[:12],'refused',reason=str(e));raise web.HTTPBadRequest(text=str(e))
@@ -531,7 +531,7 @@ class Store:
         LOG.info('Login user=%s source=%s role=%s client=%s',name,kind,row['role'],r.headers.get('X-HX-Client'));audit(r,'sign-in',name,source=kind,role=row['role'])
         # A page, not a redirect: the session cookie is SameSite=Strict, and the browser only sends it on a navigation
         # that starts on this site.
-        a=web.Response(text='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>HyperX RMM</title></head><body><p>Signed in as '+html.escape(name)+'. <a href="/">Continue to HyperX RMM</a></p></body></html>',content_type='text/html')
+        a=web.Response(text='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>HX RMM</title></head><body><p>Signed in as '+html.escape(name)+'. <a href="/">Continue to HX RMM</a></p></body></html>',content_type='text/html')
         a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return self.cookie(a,t)
     async def asset(self,r):
         name=r.match_info.get('name','login.html')

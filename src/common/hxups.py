@@ -1,6 +1,6 @@
-"""HyperX RMM UPS integration 1.0.0: UPS status from Network UPS Tools (NUT), alerts and an approved shutdown plan.
+"""HX RMM UPS integration 1.0.0: UPS status from Network UPS Tools (NUT), alerts and an approved shutdown plan.
 
-Optional. Added on Integrations -> UPS (wizard) or with `hxups add` on the RMM server. HyperX RMM is a NUT *client*: it
+Optional. Added on Integrations -> UPS (wizard) or with `hxups add` on the RMM server. HX RMM is a NUT *client*: it
 connects to a NUT server (upsd, TCP 3493) that already talks to the UPS (a Linux host with the UPS on USB, a Synology
 NAS with "Enable network UPS server", a firewall appliance, ...) and only reads variables (LIST UPS, LIST VAR). It
 never logs in to upsd, never sends instant commands and never sets a variable, so no NUT password is needed or stored.
@@ -188,7 +188,7 @@ FLAG_TEXT = {'OL': 'On line power', 'OB': 'On battery', 'LB': 'Low battery', 'HB
 
 
 def parse_status(v, now=None):
-    """The fields HyperX RMM shows and alerts on, from a LIST VAR answer. Pure: no network."""
+    """The fields HX RMM shows and alerts on, from a LIST VAR answer. Pure: no network."""
     flags = [f for f in str(v.get('ups.status', '')).upper().split() if f in FLAG_TEXT or re.fullmatch(r'[A-Z]{2,8}', f)][:12]
     fs = set(flags)
     on_battery = 'OB' in fs or 'FSD' in fs
@@ -370,12 +370,12 @@ def duration(s):
 
 # Shutdown commands. Linux: a transient systemd timer powers off 10 seconds later, so the audited SSH run that issues it
 # ends cleanly first. On a Proxmox VE node, a normal power-off stops its guests first (pve-guests.service), so VMs
-# without the HyperX agent are shut down cleanly too. Windows: shutdown.exe with the "power failure" reason code.
+# without the HX agent are shut down cleanly too. Windows: shutdown.exe with the "power failure" reason code.
 LINUX_SHUTDOWN = ("if command -v systemd-run >/dev/null 2>&1 && systemd-run --quiet --on-active=10 --timer-property=AccuracySec=1s "
                   "/bin/systemctl poweroff; then echo 'HXUPS-OK power-off in 10 seconds'; "
-                  "elif /sbin/shutdown -h +1 'HyperX RMM: UPS shutdown plan'; then echo 'HXUPS-OK power-off in 1 minute'; "
+                  "elif /sbin/shutdown -h +1 'HX RMM: UPS shutdown plan'; then echo 'HXUPS-OK power-off in 1 minute'; "
                   "else echo 'HXUPS-ERR shutdown refused'; exit 1; fi\n")
-WINDOWS_SHUTDOWN = ("& shutdown.exe /s /f /t 15 /d u:6:12 /c 'HyperX RMM: UPS shutdown plan'\n"
+WINDOWS_SHUTDOWN = ("& shutdown.exe /s /f /t 15 /d u:6:12 /c 'HX RMM: UPS shutdown plan'\n"
                     "if ($LASTEXITCODE -eq 0) { 'HXUPS-OK shutdown in 15 seconds' } else { \"HXUPS-ERR shutdown.exe exit $LASTEXITCODE\"; exit 1 }\n")
 
 
@@ -435,7 +435,7 @@ def _print_status(name, st):
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog='hxups', description='HyperX RMM UPS integration (Network UPS Tools). Read only: HyperX RMM never sends commands to the UPS.')
+    ap = argparse.ArgumentParser(prog='hxups', description='HX RMM UPS integration (Network UPS Tools). Read only: HX RMM never sends commands to the UPS.')
     sub = ap.add_subparsers(dest='cmd', required=True)
     a = sub.add_parser('add', help='add a UPS (asks for the NUT server and checks it)'); a.add_argument('name', nargs='?'); a.add_argument('--host'); a.add_argument('--port', type=int); a.add_argument('--ups')
     sub.add_parser('list', help='list the UPS and the shutdown plan')
@@ -449,7 +449,7 @@ def main(argv=None):
     who = 'root (command line)'
     try:
         if o.cmd == 'add':
-            name = clean_name(o.name or _ask('Name in HyperX RMM', 'UPS01'))
+            name = clean_name(o.name or _ask('Name in HX RMM', 'UPS01'))
             host = o.host or _ask('NUT server (host name or IP address)')
             port = o.port or _ask('Port', str(PORT))
             ups = o.ups if o.ups is not None else _ask('UPS name on the NUT server (empty: the only one it has)')
@@ -488,7 +488,7 @@ def main(argv=None):
             print('State: ' + ('ARMED by ' + str(p['armed_by']) if p['armed'] else 'not armed: notifies only'))
             if o.cmd == 'plan': return 0
             if p['armed']: print('Already armed.'); return 0
-            if input('\nType ARM to let HyperX RMM run exactly this plan on its own when the conditions are met: ').strip() != 'ARM': print('Not armed.'); return 1
+            if input('\nType ARM to let HX RMM run exactly this plan on its own when the conditions are met: ').strip() != 'ARM': print('Not armed.'); return 1
             arm(p['digest'], who); print('Armed. Any change to the plan disarms it.'); return 0
         if o.cmd == 'disarm':
             disarm(); print('Disarmed. The plan now only notifies.'); return 0

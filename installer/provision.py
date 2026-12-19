@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM provisioning: lay out a Debian 13 server for HyperX RMM. Run as root by install.sh.
+"""HX RMM provisioning: lay out a Debian 13 server for HX RMM. Run as root by install.sh.
 
 Idempotent: running it again (for example after an upgrade) keeps keys, accounts, settings and data, and only
 replaces program files and unit files. Nothing here asks questions; the browser setup wizard does that.
@@ -72,10 +72,10 @@ DIRS = {
     VAR / 'psa': ('root', 'hxops-psa', 0o2770),       # tickets, time entries, SLA plans and rates (written by the dashboard)
     VAR / 'itdocs': ('root', 'hxops-itdocs', 0o2770),  # IT documentation: articles, checklists, encrypted passwords (dashboard)
     ETC / 'itdocs': ('root', 'hxops-itdocs', 0o750),   # IT documentation password vault key (itdocs.key, 0640)
-    VAR / 'help': ('root', 'hxops-help', 0o2770),     # help requests from the HyperX Help app (dashboard and the root timer)
+    VAR / 'help': ('root', 'hxops-help', 0o2770),     # help requests from the HX Help app (dashboard and the root timer)
     VAR / 'portal': ('root', 'hxops-portal', 0o2770),
-    VAR / 'av': ('root', 'root', 0o700),              # HyperX Anti-Virus: detections, policy, signatures (hxav.py, Command)
-    ETC / 'av': ('root', 'root', 0o700),              # HyperX Anti-Virus hash feed settings, with any feed API key (feeds.json, 0600)  # client portal accounts and sessions (portal service and the dashboard)
+    VAR / 'av': ('root', 'root', 0o700),              # HX Anti-Virus: detections, policy, signatures (hxav.py, Command)
+    ETC / 'av': ('root', 'root', 0o700),              # HX Anti-Virus hash feed settings, with any feed API key (feeds.json, 0600)  # client portal accounts and sessions (portal service and the dashboard)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
     VAR / 'approvals': ('root', 'hxapprovals', 0o2770),  # four-eyes approval requests (Command and Remote file, identity decides)
     VAR / 'audit': ('hxaudit', 'hxaudit', 0o700),
@@ -102,7 +102,7 @@ DIRS = {
     pathlib.Path('/var/lib/hxsentinel/inbox'): ('hxsentinel', 'hxsentinel', 0o700),
     pathlib.Path('/var/lib/hxsentinel/inbox/help'): ('hxsentinel', 'hxsentinel', 0o700),  # help requests waiting for hxhelp
     pathlib.Path('/var/lib/hxsentinel/help'): ('hxsentinel', 'hxsentinel', 0o700),        # what each device's Help app shows
-    pathlib.Path('/var/lib/hxsentinel/inbox/av'): ('hxsentinel', 'hxsentinel', 0o700),    # HyperX Anti-Virus reports waiting for hxav
+    pathlib.Path('/var/lib/hxsentinel/inbox/av'): ('hxsentinel', 'hxsentinel', 0o700),    # HX Anti-Virus reports waiting for hxav
     pathlib.Path('/var/lib/hxsentinel/av'): ('hxsentinel', 'hxsentinel', 0o700),          # signatures and each device's policy
     LIBEXEC: ('root', 'root', 0o755),
     ETC / 'backup': ('root', 'root', 0o700),                       # self-backup key and settings
@@ -131,7 +131,7 @@ NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 
 def need(ok, msg):
     if not ok:
-        raise SystemExit('HyperX RMM install: ' + msg)
+        raise SystemExit('HX RMM install: ' + msg)
 
 
 def run(*args, **kw):
@@ -162,7 +162,7 @@ def write(path, data, owner='root', group='root', mode=0o644):
 
 def compose_yaml(image=NPM_IMAGE):
     """Docker Compose file for Nginx Proxy Manager. Host networking, so the RMM services stay on 127.0.0.1."""
-    return f"""# HyperX RMM: Nginx Proxy Manager. Written by the installer; changes are replaced on upgrade.
+    return f"""# HX RMM: Nginx Proxy Manager. Written by the installer; changes are replaced on upgrade.
 services:
   npm:
     image: '{image}'
@@ -375,7 +375,7 @@ def setup_url():
         return
     code = (SETUP / 'code').read_text().strip()
     print()
-    print('HyperX RMM is installed. Finish setup in a browser on your network:')
+    print('HX RMM is installed. Finish setup in a browser on your network:')
     print()
     print(f'    https://{primary_ip() or "<this-server-ip>"}:{SETUP_PORT}/?code={code}')
     print()
@@ -415,7 +415,7 @@ def ensure_packages():
 # only log in as hxsentinel with a key and get no shell, forwarding or terminal, so a relay carries agents and nothing
 # else: nobody at a relay's site can try a password or another account on this server through it.
 RELAY_SSHD_FILE = pathlib.Path('/etc/ssh/sshd_config.d/hyperx-rmm-relay.conf')
-RELAY_SSHD = """# Written by the HyperX RMM installer. Connections from the agent relay hub (hxrelay.service) arrive on 127.0.0.2:
+RELAY_SSHD = """# Written by the HX RMM installer. Connections from the agent relay hub (hxrelay.service) arrive on 127.0.0.2:
 # only enrolled agents (hxsentinel, key login) may use them. Remove hxrelay.service before removing this file.
 Match LocalAddress 127.0.0.2
     AllowUsers hxsentinel
@@ -476,8 +476,8 @@ def install(src):
     subprocess.run(['/usr/bin/python3', '-I', '-c', 'import sys; sys.path.insert(0, %r); import hxwebpush; hxwebpush.available() or hxwebpush.public_key()'
                     % str(OPT / 'common')], capture_output=True)
     if standby():
-        # A warm standby keeps HyperX RMM stopped until a person promotes it (hxstandby.py); an upgrade leaves it so.
-        print('This server is a warm standby: HyperX RMM stays stopped. Promote it with: sudo hyperx-rmm-standby promote', flush=True)
+        # A warm standby keeps HX RMM stopped until a person promotes it (hxstandby.py); an upgrade leaves it so.
+        print('This server is a warm standby: HX RMM stays stopped. Promote it with: sudo hyperx-rmm-standby promote', flush=True)
         return
     ensure_npm()
     if (SETUP / 'complete').exists():

@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM audit log check, daily
+Description=HX RMM audit log check, daily
 [Timer]
 OnCalendar=*-*-* 03:40
 RandomizedDelaySec=20m

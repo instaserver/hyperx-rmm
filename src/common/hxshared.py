@@ -1,4 +1,4 @@
-"""HyperX RMM shared stores: keep a SQLite database in a group-shared folder writable by the whole group.
+"""HX RMM shared stores: keep a SQLite database in a group-shared folder writable by the whole group.
 
 Several stores live in a setgid folder shared by two services, for example the automation store in
 /var/lib/hyperx-rmm/automation (root's automation engine and the dashboard, group hxops-automation). The services run

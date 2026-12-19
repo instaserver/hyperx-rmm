@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""HyperX RMM client portal (HX PORTAL 1.0): the people at a client sign in and see their own devices and tickets.
+"""HX RMM client portal (HX PORTAL 1.0): the people at a client sign in and see their own devices and tickets.
 
-A portal account belongs to exactly one client (hxclients). It is not a HyperX RMM user: it has no role, cannot reach
+A portal account belongs to exactly one client (hxclients). It is not an HX RMM user: it has no role, cannot reach
 the console, Command, Remote or any agent, and its session cookie (__Host-hxportal) is checked only by the portal
 service (hxportal.service, /portal/). Administrators create accounts on the dashboard's Client portal page; the
 person gets a one-time invitation link, chooses a password and sets up an authenticator app (two-factor sign-in is
@@ -281,7 +281,7 @@ def invitation(token, now=None):
         c.execute('UPDATE accounts SET invite_secret=? WHERE id=?', (secret, r['id']))
         title = settings(c)['title']
     return {'email': r['email'], 'name': r['name'], 'client': _client_names().get(r['client'], ''), 'secret': secret,
-            'uri': _totp().uri(secret, r['email'], issuer=title[:40] or 'HyperX RMM')}
+            'uri': _totp().uri(secret, r['email'], issuer=title[:40] or 'HX RMM')}
 
 
 def activate(token, password, code, now=None):
@@ -505,7 +505,7 @@ def main(argv):
                 import hxsettings as HXS
                 base = HXS.OPS_URL
             except Exception:
-                base = 'https://<HyperX RMM address>'
+                base = 'https://<HX RMM address>'
             print('Invitation link (works once, for 3 days): %s/portal/#invite=%s' % (base, out['invite']))
         else:
             print(out['summary'])

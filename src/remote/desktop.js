@@ -1,5 +1,5 @@
 'use strict';
-// HX WINDOWS AGENT DESKTOP 2.5.0: browser viewer for the HyperX agent remote desktop stream.
+// HX WINDOWS AGENT DESKTOP 2.5.0: browser viewer for the HX agent remote desktop stream.
 // Agent -> browser: [type][payload]; 1 info JSON, 2 JPEG tile (x,y,w,h u16 BE + JPEG), 3 frame end (seq u32), 4 status text, 5 sessions JSON.
 // Browser -> broker: small JSON messages validated by the broker before they reach the agent.
 const $=id=>document.getElementById(id);
@@ -126,7 +126,7 @@ $('connect').onclick=connect;$('disconnect').onclick=disconnect;window.addEventL
  if(!/^[A-Z0-9][A-Z0-9-]{0,62}$/.test(host)){status('Invalid device');overlay('Invalid device');return;}
  $('host').textContent=host+' · Remote desktop';
  try{const r=await api('status?host='+encodeURIComponent(host));if(!r.authenticated){window.top.location.href='/auth/';return;}
-  if(r.desktop!==true){status('Remote desktop not available');overlay('Remote desktop needs the HyperX agent online on '+host+' and the desktop policy enabled on the RMM server.');$('connect').disabled=false;return;}
+  if(r.desktop!==true){status('Remote desktop not available');overlay('Remote desktop needs the HX agent online on '+host+' and the desktop policy enabled on the RMM server.');$('connect').disabled=false;return;}
   connect();
  }catch{status('Remote broker unavailable');overlay('Remote broker unavailable');$('connect').disabled=false;}
 })();

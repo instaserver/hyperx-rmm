@@ -1,4 +1,4 @@
-"""HyperX RMM UPS integration 1.0.0 inside hxcommand: the UPS monitor, the shutdown plan runner and the wizard's routes.
+"""HX RMM UPS integration 1.0.0 inside hxcommand: the UPS monitor, the shutdown plan runner and the wizard's routes.
 
 The monitor reads every configured UPS from its NUT server every POLL seconds (read only, see src/common/hxups.py),
 writes the live state for the dashboard, logs every change in the Activity log and sends a notification (hxnotify:
@@ -44,7 +44,7 @@ def _event(text, notify=None):
         def body():
             try:
                 import hxnotify
-                if hxnotify.configured(): hxnotify.send('HyperX RMM UPS: ' + notify, text)
+                if hxnotify.configured(): hxnotify.send('HX RMM UPS: ' + notify, text)
             except Exception: pass
         threading.Thread(target=body, daemon=True, name='ups-notify').start()
 

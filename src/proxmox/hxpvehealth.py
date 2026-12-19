@@ -1,8 +1,8 @@
-"""HyperX RMM Proxmox: host health checks, ZFS monitoring and cluster analysis with recommendations.
+"""HX RMM Proxmox: host health checks, ZFS monitoring and cluster analysis with recommendations.
 
 Loaded by hxproxmox.py (init(px) hands over the connector module). Read-only: it only sends GET requests with the
 token the connector already holds (Sys.Audit on /, the inventory feature), and looks names and addresses up in DNS from
-the HyperX RMM server. Nothing on Proxmox is changed here.
+the HX RMM server. Nothing on Proxmox is changed here.
 
   collect(get)          every API answer the checks need, as one dict (each failed path is listed in 'errors')
   analyze(raw, ...)     the findings: one per check and subject, each with a severity, what was found and what to do
@@ -148,7 +148,7 @@ def _bounded(fn, *a):
 
 
 class Resolver:
-    """Forward and reverse lookups from the HyperX RMM server. Tests replace it with a dict-backed one."""
+    """Forward and reverse lookups from the HX RMM server. Tests replace it with a dict-backed one."""
 
     def forward(self, name):
         rows = _bounded(socket.getaddrinfo, name, None, 0, socket.SOCK_STREAM)
@@ -287,7 +287,7 @@ def analyze(raw, endpoints=(), now=None, resolver=None, pbs=False):
         f.add('cluster', 'cluster.single', 'info', nodes[0]['name'], 'Single node, not in a cluster',
               'Guests cannot move to another node for maintenance or after a failure.',
               'For high availability, add at least two more nodes (or two nodes and a QDevice) and create a cluster: '
-              'Proxmox VE > Datacenter > Cluster, or the Cluster wizard in HyperX RMM.')
+              'Proxmox VE > Datacenter > Cluster, or the Cluster wizard in HX RMM.')
     else:
         cname = _txt(cluster.get('name'), 63)
         if cluster.get('quorate') in (1, '1', True):
@@ -346,15 +346,15 @@ def analyze(raw, endpoints=(), now=None, resolver=None, pbs=False):
                       'The cluster status and the corosync configuration disagree.', 'Check /etc/pve/corosync.conf on a quorate node.')
         elif '/cluster/config/nodes' in err:
             f.add('cluster', 'cluster.config', 'info', cname, 'Could not read the corosync configuration', err['/cluster/config/nodes'],
-                  'Give the HyperX RMM token Sys.Audit on / to check corosync links.')
-    # HyperX RMM itself should reach every node
+                  'Give the HX RMM token Sys.Audit on / to check corosync links.')
+    # HX RMM itself should reach every node
     ep_hosts = {str(e).rsplit(':', 1)[0].lower() for e in endpoints or ()}
     ips = {r['name']: _txt(r.get('ip'), 45) for r in nodes}
     absent = [r['name'] for r in nodes if r['name'].lower() not in ep_hosts and _short(r['name']) not in {_short(h) for h in ep_hosts}
               and (ips.get(r['name']) or '').lower() not in ep_hosts]
     if len(nodes) > 1 and absent:
-        f.add('cluster', 'cluster.endpoints', 'info', 'HyperX RMM', 'HyperX RMM does not know every node address',
-              'Not in the connection list: %s. When the listed nodes are down, HyperX RMM loses the whole cluster.' % ', '.join(absent),
+        f.add('cluster', 'cluster.endpoints', 'info', 'HX RMM', 'HX RMM does not know every node address',
+              'Not in the connection list: %s. When the listed nodes are down, HX RMM loses the whole cluster.' % ', '.join(absent),
               'Add these nodes under Integrations > Proxmox VE (node addresses).')
 
     # ------------------------------------------------------------------ per node: addressing, DNS, time, versions
@@ -450,7 +450,7 @@ def analyze(raw, endpoints=(), now=None, resolver=None, pbs=False):
                 f.ok('dns', 'dns.servers', name, '%d DNS servers' % len(servers))
             if any(_ip(s) is not None and _ip(s).is_loopback for s in servers) and not any(_ip(s) is not None and not _ip(s).is_loopback for s in servers):
                 f.add('dns', 'dns.servers', 'info', name, 'Only a local resolver', 'The node relies on a resolver running on itself.', 'Make sure it forwards to reachable servers.')
-        # forward and reverse records, as the HyperX RMM server sees them
+        # forward and reverse records, as the HX RMM server sees them
         if ip is not None and not ip.is_loopback:
             fqdns = [name + '.' + search.split()[0]] if search else []
             fwd, tried = None, None
@@ -462,7 +462,7 @@ def analyze(raw, endpoints=(), now=None, resolver=None, pbs=False):
                     continue
             if fwd is None:
                 f.add('dns', 'dns.forward', 'warning', name, 'No forward DNS record for %s' % (fqdns[0] if fqdns else name),
-                      'The HyperX RMM server cannot resolve the node name.', 'Add an A%s record %s -> %s.' % ('AAAA' if ip.version == 6 else '', fqdns[0] if fqdns else name, ip))
+                      'The HX RMM server cannot resolve the node name.', 'Add an A%s record %s -> %s.' % ('AAAA' if ip.version == 6 else '', fqdns[0] if fqdns else name, ip))
             elif str(ip) not in fwd:
                 f.add('dns', 'dns.forward', 'warning', name, '%s resolves to %s, not %s' % (tried, ', '.join(fwd[:4]), ip),
                       'The DNS record and the cluster address disagree.', 'Correct the A record of %s to %s.' % (tried, ip))
@@ -489,7 +489,7 @@ def analyze(raw, endpoints=(), now=None, resolver=None, pbs=False):
             tzs[name] = _txt(t.get('timezone'), 64)
             lvl = 'critical' if drift >= 60 else 'warning' if drift >= 5 else 'ok'
             if lvl == 'ok':
-                f.ok('time', 'time.drift', name, 'Clock within %d s of the HyperX RMM server' % max(1, round(drift)))
+                f.ok('time', 'time.drift', name, 'Clock within %d s of the HX RMM server' % max(1, round(drift)))
             else:
                 f.add('time', 'time.drift', lvl, name, 'Clock is %d s off' % round(drift),
                       'Corosync, Ceph, TOTP sign-in and certificate checks need synchronized clocks.',
@@ -789,7 +789,7 @@ def _backup(f, raw, guests, pbs):
     if isinstance(jobs, list) and guests and not [j for j in jobs if isinstance(j, dict) and j.get('enabled') not in (0, '0', False)]:
         f.add('backup', 'backup.jobs', 'warning', 'Cluster', 'No enabled backup job', '', 'Create a scheduled backup job, ideally to Proxmox Backup Server.')
     if not pbs and guests:
-        f.add('backup', 'backup.pbs', 'info', 'HyperX RMM', 'Proxmox Backup Server is not connected to HyperX RMM',
+        f.add('backup', 'backup.pbs', 'info', 'HX RMM', 'Proxmox Backup Server is not connected to HX RMM',
               'Backup verification and recent-backup checks need it.', 'Connect it under Integrations > Proxmox VE & Backup Server.')
 
 

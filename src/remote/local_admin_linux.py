@@ -94,7 +94,7 @@ def set_password(a):
     except KeyError:
         need(create, 'There is no account named %s on this device. Create it, or turn on "Create the account when it is missing".' % name)
         group = admin_group()
-        code, out, err = run(['useradd', '--create-home', '--shell', '/bin/bash', '--comment', 'Local administrator managed by HyperX RMM',
+        code, out, err = run(['useradd', '--create-home', '--shell', '/bin/bash', '--comment', 'Local administrator managed by HX RMM',
                               '--groups', group, name])
         need(code == 0, text(err or out, 300) or 'useradd failed')
         made = True

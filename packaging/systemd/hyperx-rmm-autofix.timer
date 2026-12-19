@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM auto-fix playbooks, every minute
+Description=HX RMM auto-fix playbooks, every minute
 [Timer]
 OnBootSec=120s
 OnUnitInactiveSec=60s

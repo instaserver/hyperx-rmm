@@ -1,10 +1,10 @@
-"""HyperX RMM warning settings: which conditions raise a warning or a critical alert, and at what thresholds.
+"""HX RMM warning settings: which conditions raise a warning or a critical alert, and at what thresholds.
 
 One file for every feature, /etc/hyperx-rmm/alerts.json (root-owned, world-readable, no secrets in it), written by
 Update Center when an administrator saves Settings -> Warnings & thresholds. Read-only users can view it. Every
 collector reads it through this module on each run (cached by modification time), so a change applies at the next
 collection without a restart. A missing or damaged file means the built-in defaults below, which are the values
-HyperX RMM used before this setting existed.
+HX RMM used before this setting existed.
 
 {
   "schema": 1,
@@ -21,7 +21,7 @@ replication_vms sets the expected replication interval of single VMs or containe
 last successful replication may get before the "replication.stale" rule applies; 0 means never warn about its age
 (templates and VMs that are replicated by hand). Failed jobs still alert.
 
-smart tunes the smart alerting of HyperX RMM 1.5 (SMART below): how unusual a value must be against a device's learned
+smart tunes the smart alerting of HX RMM 1.5 (SMART below): how unusual a value must be against a device's learned
 normal (hxbaselines), and when incidents count as flapping or are folded into one notice (hxcorrelate).
 """
 import json, os, pathlib, re, tempfile

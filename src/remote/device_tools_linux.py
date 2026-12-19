@@ -63,7 +63,7 @@ def unfenced(path, whole=False):
     real = os.path.realpath(path)
     inside = any(real == f or real.startswith(f + '/') for f in FENCED)
     above = whole and any(f.startswith(real.rstrip('/') + '/') for f in FENCED)
-    need(not inside and not above, "The HyperX agent's own folder cannot be read or changed from here")
+    need(not inside and not above, "The HX agent's own folder cannot be read or changed from here")
     return path
 
 

@@ -243,7 +243,7 @@ class Certs(device_tools.Tools):
             first = pending.get('request_id') != rid
             pending.update({'adcs': conn['id'], 'request_id': rid})
             pending.setdefault('since', time.time())
-            msg = 'Request %s waits for a CA manager to issue it on %s; HyperX RMM checks again every few minutes' % (rid, conn['config'])
+            msg = 'Request %s waits for a CA manager to issue it on %s; HX RMM checks again every few minutes' % (rid, conn['config'])
             await asyncio.to_thread(hxcerts.set_pending, cid, None, pending, None, 'waiting_approval', msg)
             if first:
                 await asyncio.to_thread(hxcerts.set_state, cid, 'waiting_approval', msg, operator or 'system', 'waiting', 'Request %s is pending on %s' % (rid, conn['config']))

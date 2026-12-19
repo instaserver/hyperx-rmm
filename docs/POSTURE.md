@@ -5,7 +5,7 @@ Select a row for the details. **Export CSV** saves what the filters show.
 
 To act on antivirus and encryption findings (scans, signature updates, real-time protection, BitLocker recovery keys), use the device page's Security tab; see [Antivirus and disk encryption](ENDPOINT-SECURITY.md).
 
-The page is read-only. Agents only read the state below; nothing on a device is changed, and HyperX RMM never fixes a
+The page is read-only. Agents only read the state below; nothing on a device is changed, and HX RMM never fixes a
 finding by itself. Fix findings on the device, or install updates through Patch management.
 
 ![Security posture of every device](assets/screenshot-security-posture.png)

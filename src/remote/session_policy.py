@@ -16,7 +16,7 @@ recording  Windows remote desktop pictures and terminal output (Linux SSH, Windo
 consent    The person signed in on the device must click Allow before the session starts. "unattended" decides
            what happens when nobody is signed in (or the screen is locked): "allow" starts the session, "deny"
            refuses it. No answer within "timeout" seconds refuses it. windows_terminal (HX HELP 1.0.0) asks through
-           the HyperX Help app, which must be turned on (Help requests > Settings): the prompt appears in the session
+           the HX Help app, which must be turned on (Help requests > Settings): the prompt appears in the session
            of the person signed in at the console. A device where the app is not running counts as "cannot show a
            prompt", which "unattended" decides like a Linux desktop without zenity.
 

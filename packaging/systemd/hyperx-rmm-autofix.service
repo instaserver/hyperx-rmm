@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM auto-fix playbooks: run the steps of approved or automatic playbook runs
+Description=HX RMM auto-fix playbooks: run the steps of approved or automatic playbook runs
 After=network-online.target
 [Service]
 Type=oneshot

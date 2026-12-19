@@ -1,10 +1,10 @@
 # Tickets, time and SLAs
 
-HyperX RMM has a light service desk built in: tickets per client, the time spent on them, SLA timers, and a monthly
+HX RMM has a light service desk built in: tickets per client, the time spent on them, SLA timers, and a monthly
 billing summary per client. Open it from **Workspace › Tickets**. The sidebar badge counts tickets that are past an
 SLA target.
 
-It is not an invoicing system. HyperX RMM is licensed for non-commercial use, and the billing summary only adds up
+It is not an invoicing system. HX RMM is licensed for non-commercial use, and the billing summary only adds up
 the hours and the rates you entered so you can see where the time went.
 
 ## Tickets

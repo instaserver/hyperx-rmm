@@ -44,7 +44,7 @@ $('m365w-test').addEventListener('click',()=>guard($('m365w-test'),async()=>{$('
   if((i.facts||[]).length)r.append(table(['',''],i.facts.map(f=>[f[0],f[1]])));
   $('m365w-result').append(r);m365wOk=true;$('m365w-save').disabled=false;}
  catch(e){const r=el('div','result bad');r.append(el('h3','','Not connected'),el('p','',e.message));$('m365w-result').append(r);}}));
-$('m365w-save').addEventListener('click',()=>guard($('m365w-save'),async()=>{if(!m365wOk)return;const b=m365wBody();await api('m365/save',b);$('m365w').hidden=true;$('m365w-secret').value='';msg(`${b.name} added. HyperX RMM reads it every hour.`);await load();}));
+$('m365w-save').addEventListener('click',()=>guard($('m365w-save'),async()=>{if(!m365wOk)return;const b=m365wBody();await api('m365/save',b);$('m365w').hidden=true;$('m365w-secret').value='';msg(`${b.name} added. HX RMM reads it every hour.`);await load();}));
 function openM365(x){if(!S)return;m365wEditing=x||null;
  const sel=$('m365w-client');sel.replaceChildren(el('option','','None'));sel.firstChild.value='';
  for(const [id,name] of (S.m365?.clients||[])){const o=el('option','',name);o.value=id;sel.append(o);}

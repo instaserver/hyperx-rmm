@@ -1,7 +1,7 @@
 {
  "openapi": "3.1.0",
  "info": {
-  "title": "HyperX RMM API",
+  "title": "HX RMM API",
   "version": "1.2.0",
   "description": "Read devices, alerts, vulnerabilities and patches, and ask for approved actions. Every call is in the audit log. See docs/API.md.",
   "license": {
@@ -12,7 +12,7 @@
  "servers": [
   {
    "url": "/api/v1",
-   "description": "This HyperX RMM server"
+   "description": "This HX RMM server"
   }
  ],
  "security": [
@@ -717,7 +717,7 @@
     "tags": [
      "Approval requests"
     ],
-    "description": "Needs a token with \"Read and request approval\". The action runs only after a person approves it in HyperX RMM. Answers 202 with the request in state pending.",
+    "description": "Needs a token with \"Read and request approval\". The action runs only after a person approves it in HX RMM. Answers 202 with the request in state pending.",
     "requestBody": {
      "required": true,
      "content": {

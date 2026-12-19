@@ -1,4 +1,4 @@
-# HyperX RMM endpoint file backup: the program that runs on a Windows device (see src/common/hxfilebackup_device.py
+# HX RMM endpoint file backup: the program that runs on a Windows device (see src/common/hxfilebackup_device.py
 # for the Linux side and the archive format, which is the same here, and docs/FILE-BACKUP.md).
 # The server fills in the job (Base64 JSON) and two lines that name the vault secrets (placeholders below),
 # and the Remote broker runs the result like any Script Library script: as NT AUTHORITY\SYSTEM in the agent's
@@ -391,7 +391,7 @@ public class Engine {
                 s3.Get(location, f);
                 long size = f.Length; if (size < 100) throw new Fail("The archive is empty or damaged");
                 f.Position = 0; var head = new byte[10];
-                if (!ReadFull(f, head, 10) || Encoding.ASCII.GetString(head, 0, 6) != "HXFB1\n") throw new Fail("This is not a HyperX RMM file backup archive");
+                if (!ReadFull(f, head, 10) || Encoding.ASCII.GetString(head, 0, 6) != "HXFB1\n") throw new Fail("This is not an HX RMM file backup archive");
                 int hl = (head[6] << 24) | (head[7] << 16) | (head[8] << 8) | head[9];
                 if (hl <= 0 || hl > 4096) throw new Fail("The archive header is damaged");
                 var hb = new byte[hl]; ReadFull(f, hb, hl); string hj = Encoding.UTF8.GetString(hb);
@@ -509,7 +509,7 @@ public class Bounded : Stream {
     $t = $job.target
     $s3 = New-Object HxFileBackup.S3 -ArgumentList ([string]$t.endpoint), ([string]$t.region), ([string]$t.bucket), ([string]$t.access_key), $hxfbSecret
     if ($job.op -eq 'test') {
-        $s3.Put($job.key, [Text.Encoding]::UTF8.GetBytes("HyperX RMM file backup write test`n"))
+        $s3.Put($job.key, [Text.Encoding]::UTF8.GetBytes("HX RMM file backup write test`n"))
         $found = $s3.Keys($job.key)
         $s3.Delete($job.key)
         if (-not ($found -contains $job.key)) { throw 'The test object did not appear in the bucket listing' }

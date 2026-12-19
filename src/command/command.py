@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX Command: authenticated, fixed-action dispatch. Never executes operator shell input."""
+"""HX Command: authenticated, fixed-action dispatch. Never executes operator shell input."""
 from contextlib import contextmanager
 import base64, hashlib, hmac, http.server, ipaddress, json, os, pathlib, pwd, re, secrets, socket, socketserver, sqlite3, struct, subprocess, sys, threading, time, urllib.parse
 ROOT=pathlib.Path('/var/lib/hyperx-rmm/command'); APP=pathlib.Path(__file__).resolve().parent
@@ -178,7 +178,7 @@ import network_discovery  # HX NETWORK DISCOVERY 1.0
 import high_availability, hxha  # HX HIGH AVAILABILITY 1.0: fallback servers, agent relays, warm standby status
 import software  # HX SOFTWARE 1.0: software inventory changes, package library, deployments and app policies
 import file_backup  # HX FILE BACKUP 1.0: endpoint file backup to S3 or Proxmox Backup Server, restore from the device page
-import antivirus  # HX ANTIVIRUS 1.0: HyperX Anti-Virus page and response actions (scan, quarantine, isolate)
+import antivirus  # HX ANTIVIRUS 1.0: HX Anti-Virus page and response actions (scan, quarantine, isolate)
 SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
 SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; SCRIPT_CAPS={}; SOFTWARE_CAPS={}; AV_CAPS={}; HANDED=set(); SHELL_WAIT=60
 def shell_request(conn,broker_uid):
@@ -236,7 +236,7 @@ def consent_request(conn,d):
     with LOCK,db() as c:
         now=time.time();clean(c,now)
         need(available(),'Command execution disabled or maintenance/update active')
-        kind=registered().get(host);need(kind in ('linux','windows'),'Not an enrolled agent')   # Windows asks through the HyperX Help app (HX HELP 1.0.0)
+        kind=registered().get(host);need(kind in ('linux','windows'),'Not an enrolled agent')   # Windows asks through the HX Help app (HX HELP 1.0.0)
         need(channel_ready(host,kind),'Agent command channel not connected')
         need(not c.execute("SELECT 1 FROM jobs WHERE host=? AND state IN ('queued','dispatched','running')",(host,)).fetchone(),'The agent on '+host+' is busy with another job; try again in a minute')
         need(c.execute('SELECT count(*) FROM jobs').fetchone()[0]<5000,'Command archive full')
@@ -485,7 +485,7 @@ class Agent(socketserver.StreamRequestHandler):
                 SOFTWARE_CAPS[(host,kind)]=r.get('software_capable') is True  # HX SOFTWARE 1.0: the agent takes sw_* tickets
                 AV_CAPS[(host,kind)]=r.get('av_capable') is True  # HX ANTIVIRUS 1.0: the agent takes av_* tickets
                 out=wait_job(host,kind,r.get('agent_version'),r.get('watch_updates',True) is True)
-                out['tls']=tls_hint()  # the HyperX RMM URL's certificate, delivered over the authenticated SSH channel
+                out['tls']=tls_hint()  # the HX RMM URL's certificate, delivered over the authenticated SSH channel
                 out['servers']=servers_hint(host)  # HX HIGH AVAILABILITY 1.0: site relay, primary, fallback servers
             elif r.get('mode')=='remote_trust':
                 import remote_trust
@@ -534,7 +534,7 @@ class Web(http.server.BaseHTTPRequestHandler):
     def route(self,post):
         if not admin_client(self.client_address[0],self.headers):self.reply(403,{'error':'Private administrator workstation required'});return
         actor=ops_identity(self.headers)
-        if not actor:self.reply(401,{'error':'Sign in to HyperX RMM'});return
+        if not actor:self.reply(401,{'error':'Sign in to HX RMM'});return
         # HX RMM PUSH 1.0.0: an approval decision is checked by its source (the permission it needs) after a step-up.
         if post and urllib.parse.urlsplit(self.path).path not in (PREFIX+'approvals/api/decide',PREFIX+'approvals/api/decide_many'): # HX RMM ROLES 1.0.0: the role's permissions, device scope and four-eyes approval decide every change
             refusal=hxrbac.gate(actor,'command',urllib.parse.urlsplit(self.path).path,hxrbac.peek_json(self),client=self.headers.get('X-HX-Client',''))

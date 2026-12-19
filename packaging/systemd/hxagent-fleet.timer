@@ -1,5 +1,5 @@
 [Unit]
-Description=Collect HyperX Agent Fleet status every 15 seconds
+Description=Collect HX Agent Fleet status every 15 seconds
 [Timer]
 OnBootSec=15s
 OnUnitInactiveSec=15s

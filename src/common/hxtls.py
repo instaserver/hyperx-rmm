@@ -1,4 +1,4 @@
-"""The certificate that the HyperX RMM URL serves, while it is the installer's self-signed one.
+"""The certificate that the HX RMM URL serves, while it is the installer's self-signed one.
 
 A new install publishes its URL with a self-signed certificate. Agents, the enrollment commands and the release
 probe then trust exactly that certificate (pinned), next to the normal public CAs. When the URL switches to a

@@ -7,7 +7,7 @@ import hxsettings as HXS
 ROOT=pathlib.Path(os.getenv('HX4_STATE','/var/lib/hyperx-rmm/ops'))
 APP=pathlib.Path(__file__).resolve().parent
 CONF=pathlib.Path('/etc/hyperx-rmm/ops/config.json')
-# HyperX RMM: the optional Proxmox integration keeps its tokens in the hxproxmox connector only. The collector reads
+# HX RMM: the optional Proxmox integration keeps its tokens in the hxproxmox connector only. The collector reads
 # cluster, HA, host, storage and backup data through the connector's read-only relay (root only, fixed paths).
 PROXMOX_SOCK='/run/hyperx-proxmox/control.sock'
 def proxmox_request(data,timeout=45):
@@ -166,7 +166,7 @@ def scrub(d,ts,now):
     jobs=[]
     for r in p.get('replication_jobs',[]):
         lev=r.get('level'); lev=lev if lev in ('healthy','warning','critical','disabled','unknown','unconfigured') else 'unknown'
-        # HyperX V4: routine replication is activity, not a warning
+        # HX V4: routine replication is activity, not a warning
         # Only the exact normal runtime state qualifies; late, initial, failed,
         # retrying, missing failure counters and unknown recovery points do not.
         if (lev == 'warning' and r.get('status') == 'Syncing'
@@ -203,18 +203,18 @@ def record(con,s,now):
         value=str(value); old=con.execute('SELECT value FROM observed WHERE key=?',(key,)).fetchone()
         if (old and old[0]!=value) or (not old and first): event(sev,subject,msg)
         con.execute('INSERT OR REPLACE INTO observed VALUES(?,?)',(key,value))
-    if initial: event('unknown','HyperX RMM','Monitoring started; history begins now')
-    change('collector','online' if s['source_epoch'] else 'offline','healthy' if s['source_epoch'] else 'critical','HyperX RMM collector','Telemetry restored' if s['source_epoch'] else 'Telemetry unavailable or stale')
+    if initial: event('unknown','HX RMM','Monitoring started; history begins now')
+    change('collector','online' if s['source_epoch'] else 'offline','healthy' if s['source_epoch'] else 'critical','HX RMM collector','Telemetry restored' if s['source_epoch'] else 'Telemetry unavailable or stale')
     if fresh:
         stamp=int(s['source_epoch'])
-        # HyperX fast refresh: history cadence independent of live events
+        # HX fast refresh: history cadence independent of live events
         last_sample=con.execute("SELECT value FROM meta WHERE key='history_last_sample_epoch'").fetchone()
         # On first upgrade, honor the newest existing server history sample.
         previous=int(last_sample[0]) if last_sample else con.execute("SELECT max(ts) FROM metrics WHERE metric IN ('cpu','memory','disk')").fetchone()[0]
         sample_due=previous is None or stamp-previous>=60
         sampled=False
         for r in s['servers']:
-            if r.get('telemetry_source')=='HyperX RMM Agent': continue
+            if r.get('telemetry_source') in ('HX RMM Agent','HyperX RMM Agent'): continue
             for metric in ('cpu','memory','disk'):
                 if sample_due and r[metric] is not None:
                     con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(stamp,r['name'],metric,r[metric]))
@@ -233,7 +233,7 @@ def record(con,s,now):
     # Use actual agent receipt time, independently of the source snapshot cadence.
     for r in s['servers']:
         io=r.pop('_io',None) or {}  # disk performance goes to the history only, never into the snapshot
-        if r.get('telemetry_source')!='HyperX RMM Agent': continue
+        if r.get('telemetry_source') not in ('HX RMM Agent','HyperX RMM Agent'): continue
         if r.get('metric_epoch') is not None:
             for metric in ('cpu','memory','disk'):
                 if r[metric] is not None: con.execute('INSERT OR IGNORE INTO metrics VALUES(?,?,?,?)',(int(r['metric_epoch']),r['name'],metric,r[metric]))
@@ -252,23 +252,23 @@ def record(con,s,now):
     con.execute("INSERT OR REPLACE INTO meta VALUES('snapshot',?)",(json.dumps(s,ensure_ascii=False,allow_nan=False),)); con.commit()
 
 def follow_certificate():
-    # Certificates are managed in Nginx Proxy Manager. Pin whatever this server's proxy serves for the HyperX RMM
+    # Certificates are managed in Nginx Proxy Manager. Pin whatever this server's proxy serves for the HX RMM
     # URL while it is not publicly trusted; agents receive changes over their SSH channel.
     try:
         import hxtls
         state=hxtls.refresh(urllib.parse.urlsplit(HXS.OPS_URL).hostname)
-        if state in ('changed','public'): print('HyperX RMM certificate: '+state)
+        if state in ('changed','public'): print('HX RMM certificate: '+state)
     except Exception as e: print('Certificate check skipped: '+type(e).__name__)
 
 def collect():
     follow_certificate()
-    d,ts,errors=native_snapshot(); now=time.time(); s=scrub(d,ts,now); s['native_errors']=errors; s['source']='HyperX RMM Agent'; s['integrations']={'proxmox':bool(pve_endpoints()),'pbs':proxmox_state()['pbs']}
+    d,ts,errors=native_snapshot(); now=time.time(); s=scrub(d,ts,now); s['native_errors']=errors; s['source']='HX RMM Agent'; s['integrations']={'proxmox':bool(pve_endpoints()),'pbs':proxmox_state()['pbs']}
     from sentinel.resource_bridge import overlay, config_threshold
     overlay(s,now,config_threshold(pathlib.Path('/etc/hyperx-rmm/ops/sentinel.json')))
     from native import config as native_config
     existing={r['name'] for r in s['servers']}
     for name in native_config()['expected']:
-        if name not in existing: s['servers'].append(dict(name=name,status='Agent not reporting',level='critical',cpu=None,memory=None,disk=None,disk_mount='Unknown',telemetry_source='HyperX RMM Agent'))
+        if name not in existing: s['servers'].append(dict(name=name,status='Agent not reporting',level='critical',cpu=None,memory=None,disk=None,disk_mount='Unknown',telemetry_source='HX RMM Agent'))
     try: e=env(); widgets,links=homepage(e); s['links']=links; s['links_state']='OK'
     except Exception: e={}; widgets={}; s['links']=[]; s['links_state']='Unknown'
     cfg=json.loads(CONF.read_text()) if CONF.exists() else {}
@@ -308,7 +308,7 @@ def collect():
         import compliance  # Protection & compliance page: certificates and agent patch scans
         compliance.collect(ROOT,sys.modules[__name__],bool(pve_endpoints()))
     except Exception as x: print('Compliance collection failed: '+type(x).__name__)
-    print('HyperX RMM collection: '+s['overall']+'; direct source issues: '+str(len(errors)))
+    print('HX RMM collection: '+s['overall']+'; direct source issues: '+str(len(errors)))
 
 def snapshot():
     with closing(dbopen(True)) as con:
@@ -320,7 +320,7 @@ def snapshot():
             s['overall']='critical'; s['servers']=[]; s['replication']=[]; s['replication_counts']={}; s['cluster']={}; s['ha']=[]; s['pom']={}; s['npm']={}; s['summary']={}; s['storage']=[]; s['guests']=None; s['containers']=None; s['ups']=None
         elif not s.get('storage_epoch') or not 0<=now-s['storage_epoch']<=600: s['storage']=[]; s['guests']=None; s['containers']=None; s['overall']=worst([s['overall'],'unknown'])
         for r in s['servers']:
-            if r.get('telemetry_source')=='HyperX RMM Agent' and r.get('metric_epoch') is not None and not 0<=now-r['metric_epoch']<=s.get('agent_heartbeat_seconds',240):
+            if r.get('telemetry_source') in ('HX RMM Agent','HyperX RMM Agent') and r.get('metric_epoch') is not None and not 0<=now-r['metric_epoch']<=s.get('agent_heartbeat_seconds',240):
                 import hxalerts
                 lev=hxalerts.level('agent.offline'); r.update(cpu=None,memory=None,disk=None,disk_mount='Unknown',level=lev,status='Agent stale',metric_epoch=None)
                 if lev!='healthy': s['overall']=worst([s['overall'],lev])
@@ -540,18 +540,18 @@ FILES['/certs.css']=('certs.css','text/css; charset=utf-8')
 # HX LOCAL ADMIN PASSWORDS 1.0.0: Security > Local admin passwords and the device card (data from the Remote broker, /updates/remote/laps/api/).
 FILES['/laps.js']=('laps.js','application/javascript; charset=utf-8')
 FILES['/laps.css']=('laps.css','text/css; charset=utf-8')
-# HX ANTIVIRUS 1.0: Security > HyperX Anti-Virus and the device card (data from HyperX Command, /updates/command/av/api/).
+# HX ANTIVIRUS 1.0: Security > HX Anti-Virus and the device card (data from HX Command, /updates/command/av/api/).
 FILES['/av.js']=('av.js','application/javascript; charset=utf-8')
 FILES['/av.css']=('av.css','text/css; charset=utf-8')
 FILES['/recordings.js']=('recordings.js','application/javascript; charset=utf-8') # HX SESSION RECORDINGS 1.0
 FILES['/recordings.css']=('recordings.css','text/css; charset=utf-8')
-# HX FILE BACKUP 1.0: the device page's Backup tab (data from HyperX Command, src/command/file_backup.py).
+# HX FILE BACKUP 1.0: the device page's Backup tab (data from HX Command, src/command/file_backup.py).
 FILES['/filebackup.js']=('filebackup.js','application/javascript; charset=utf-8')
 FILES['/filebackup.css']=('filebackup.css','text/css; charset=utf-8')
 # HX RMM LAYOUT 2.1: Virtualization › Hosts (every platform, Add host wizard) and Backups › Device backups.
 FILES['/navhubs.js']=('navhubs.js','application/javascript; charset=utf-8')
 FILES['/navhubs.css']=('navhubs.css','text/css; charset=utf-8')
-# HX HELP 1.0.0: help requests from the HyperX Help app on devices (src/common/hxhelp.py).
+# HX HELP 1.0.0: help requests from the HX Help app on devices (src/common/hxhelp.py).
 FILES['/help.js']=('help.js','application/javascript; charset=utf-8')
 FILES['/help.css']=('help.css','text/css; charset=utf-8')
 # HX ASSET LIFECYCLE 1.0: warranties, licenses, hardware age and refresh planning (src/common/hxlifecycle.py).
@@ -571,7 +571,7 @@ def lifecycle_view(view,ident,local):
 def groups_meta():
     import hxgroups
     return {'colors':list(hxgroups.COLORS),'field_types':list(hxgroups.FIELD_TYPES),'ops':{k:list(v) for k,v in hxgroups.OPS.items()}}
-# HX API ACCESS 1.0.0: Administration > API & webhooks (served data comes from HyperX Command).
+# HX API ACCESS 1.0.0: Administration > API & webhooks (served data comes from HX Command).
 FILES['/api.js']=('api.js','application/javascript; charset=utf-8')
 FILES['/api.css']=('api.css','text/css; charset=utf-8')
 # HX AUTOMATION 1.0: workflows (src/common/hxautomation.py). The engine runs as root on hyperx-rmm-automation.timer;
@@ -963,7 +963,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u=urllib.parse.urlsplit(self.path)
         if u.path=='/api/client-probe' and self.client_address[0]==self.server.lifecycle_proxy: self.lifecycle_reply(client_probe(self.headers)); return
         local=self.client_address[0] in ('127.0.0.1',HXS.BIND) and self.client_address[0]!=self.server.lifecycle_proxy
-        if not local and not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403,'HyperX RMM is limited to the administrator workstations'); return
+        if not local and not admin_access(self.client_address[0],self.server.lifecycle_proxy,self.headers): self.send_error(403,'HX RMM is limited to the administrator workstations'); return
         if not local and not ops_identity(self.headers):
             if u.path in ('/','/index.html','/m','/m/'):
                 self.send_response(303);self.send_header('Location','/auth/?next=m' if u.path.startswith('/m') else '/auth/');self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers()

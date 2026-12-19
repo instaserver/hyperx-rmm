@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX mirror status service (read-only HTTP API for HyperX RMM)
+Description=HX mirror status service (read-only HTTP API for HX RMM)
 After=network.target hyperx-mirror-status-collect.service
 [Service]
 Type=simple

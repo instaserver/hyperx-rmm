@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM held notifications: quiet-hours summaries and the daily digest
+Description=HX RMM held notifications: quiet-hours summaries and the daily digest
 After=network-online.target
 [Service]
 Type=oneshot

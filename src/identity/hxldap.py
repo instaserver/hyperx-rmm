@@ -1,6 +1,6 @@
 """Minimal LDAP v3 client for Active Directory sign-in (standard library only).
 
-Covers exactly what HyperX RMM needs: LDAPS or StartTLS, simple bind, subtree/base search and unbind. Filters are
+Covers exactly what HX RMM needs: LDAPS or StartTLS, simple bind, subtree/base search and unbind. Filters are
 built from tuples, never parsed from strings, so a user name can never change the meaning of a filter:
 
     ('and', [f, ...])  ('or', [f, ...])  ('not', f)

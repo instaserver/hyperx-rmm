@@ -81,7 +81,7 @@ damaged or moved to another name is refused. The vault records which key it was 
 key says so plainly.
 
 Only the Remote service (`hxremote-native`), which runs scripts, can read the key. The dashboard, the console pages
-and Read-only users never see a value; there is no way to read one back through HyperX RMM.
+and Read-only users never see a value; there is no way to read one back through HX RMM.
 
 ## Backups and restore
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM audit log check: verify the hash chain and the journal checkpoints, notify when broken
+Description=HX RMM audit log check: verify the hash chain and the journal checkpoints, notify when broken
 After=hxaudit.service
 [Service]
 Type=oneshot

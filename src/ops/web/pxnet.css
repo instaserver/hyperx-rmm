@@ -1,4 +1,4 @@
-/* HyperX RMM Proxmox networks & VLANs 1.0 (findings reuse pxhealth.css) */
+/* HX RMM Proxmox networks & VLANs 1.0 (findings reuse pxhealth.css) */
 .pn-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .pn-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 .pn-controls input[type=search]{min-width:220px;flex:1 1 220px}

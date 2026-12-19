@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM image backup: the Linux device program, and the recovery kit that puts an image back on bare metal.
+"""HX RMM image backup: the Linux device program, and the recovery kit that puts an image back on bare metal.
 
 Like the file backup program (hxfilebackup_device.py), this file is never copied to a device. hximagebackup.py puts
 the file backup program (for its S3 client, multipart uploader and seal) and this text into one generated script,
@@ -25,7 +25,7 @@ Storage (S3 only; Proxmox Backup Server has no way to put an image back on bare 
                                        /manifest.hxfb             the layout (JSON), so a kit can restore any image
   Every object is the file backup's sealed container (see hxfilebackup_device.py) with "format" "hximg.gz" (or
   "json.gz" for the manifest): openssl -d and gunzip give the plain stream below, so an image is readable without
-  HyperX RMM too.
+  HX RMM too.
 
 Plain image stream
   "HXIMG1\\n"  4-byte big-endian length  JSON {"v":1,"size":<bytes the offsets are within>,"what":...}
@@ -71,7 +71,7 @@ def box_header(salt, fmt):
 
 def parse_box_header(data):
     """(header, length) from the first bytes of a sealed object."""
-    need(data[:len(MAGIC)] == MAGIC, 'This is not a HyperX RMM backup object')
+    need(data[:len(MAGIC)] == MAGIC, 'This is not an HX RMM backup object')
     n = int.from_bytes(data[6:10], 'big')
     need(0 < n <= 4096 and len(data) >= 10 + n, 'The object header is damaged')
     h = json.loads(data[10:10 + n])
@@ -580,7 +580,7 @@ def test(job, secret, passphrase, clock=time.time):
         for p in d['parts']:
             say('  %d %s %s %s %s' % (p['n'], p['fs'] or '-', human(p['size']), p['method'], p['mount'] or ''))
     s3 = S3(job['target'], secret, clock)
-    s3.put(job['base'] + '.hyperx-write-test', b'HyperX RMM image backup write test\n'); s3.delete(job['base'] + '.hyperx-write-test')
+    s3.put(job['base'] + '.hyperx-write-test', b'HX RMM image backup write test\n'); s3.delete(job['base'] + '.hyperx-write-test')
     return dict(disks=len(disks))
 
 
@@ -599,7 +599,7 @@ class Parser:
             if self.meta is None:
                 if len(self.buf) < len(IMG) + 4:
                     return
-                need(self.buf[:len(IMG)] == IMG, 'This is not a HyperX RMM image')
+                need(self.buf[:len(IMG)] == IMG, 'This is not an HX RMM image')
                 n = int.from_bytes(self.buf[len(IMG):len(IMG) + 4], 'big')
                 need(n <= 65536, 'The image header is damaged')
                 if len(self.buf) < len(IMG) + 4 + n:
@@ -826,7 +826,7 @@ def partition_device(disk, n):
 
 
 # ---------------------------------------------------------------------------------------------- the recovery kit
-KIT_HELP = '''HyperX RMM recovery kit: puts a full-machine image back on a disk.
+KIT_HELP = '''HX RMM recovery kit: puts a full-machine image back on a disk.
 
 Run it as root on the computer to restore, started from a Linux live USB with python3 and openssl
 (Ubuntu Desktop "Try Ubuntu", Debian live or SystemRescue), with network access to the storage:
@@ -877,7 +877,7 @@ def kit_main(kit, argv, env=os.environ, ask=input, secret_ask=getpass.getpass):
     try:
         need(os.path.exists('/usr/bin/openssl'), 'openssl is not installed on this live system')
         t = kit['target']
-        say('HyperX RMM recovery kit for %s · storage %s at %s' % (kit['host'], t['bucket'], t.get('endpoint') or 'Amazon S3'))
+        say('HX RMM recovery kit for %s · storage %s at %s' % (kit['host'], t['bucket'], t.get('endpoint') or 'Amazon S3'))
         secret = env.get('HXIMG_S3_SECRET') or secret_ask('S3 secret access key for %s: ' % t['access_key'])
         s3 = S3(t, secret)
         if a.list:

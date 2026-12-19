@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""HyperX pre-patch hook (Ops Proxmox 1.0.0): snapshot the Proxmox VM of HOSTNAME before patches install.
+"""HX pre-patch hook (Ops Proxmox 1.0.0): snapshot the Proxmox VM of HOSTNAME before patches install.
 Exit 0: snapshot taken, host is not a Proxmox VM, or Proxmox is not connected in Ops (first line says which).
 Exit 1: snapshot failed (do not patch this host). Exit 2: bad usage. Exit 3: connector not reachable."""
 import json, os, re, socket, sys

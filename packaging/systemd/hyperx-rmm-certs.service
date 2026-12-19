@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM certificate notifications: expiring certificates and failed renewals or installs (Certificate Management)
+Description=HX RMM certificate notifications: expiring certificates and failed renewals or installs (Certificate Management)
 After=network-online.target
 [Service]
 Type=oneshot

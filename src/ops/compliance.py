@@ -1,13 +1,13 @@
 """Protection & compliance data, written to /var/lib/hyperx-rmm/ops/compliance.json by the root collector.
 
-- Certificates: every certificate in this server's Nginx Proxy Manager (the HyperX RMM URL's own included), plus any
+- Certificates: every certificate in this server's Nginx Proxy Manager (the HX RMM URL's own included), plus any
   extra TLS endpoints added on the compliance page (saved in /etc/hyperx-rmm/compliance/endpoints.json).
 - Windows Update and Linux patches: the agents' own patch scans (Sentinel patch reports).
 - Backups: once the Proxmox integration is set up, the newest recovery point of every VM and container on each Proxmox
   Backup Server datastore that a Proxmox VE 'pbs' storage points at (read through the Proxmox connector with the
   read-only PBS token), plus non-OK backup tasks of the last 7 days. Until then the section says so.
 
-HyperX Ops built this file with a lab script and a fixed list of the lab's domains; HyperX RMM reads everything from the
+HyperX Ops built this file with a lab script and a fixed list of the lab's domains; HX RMM reads everything from the
 installed server and its settings.
 """
 import concurrent.futures, datetime, json, os, pathlib, re, socket, ssl, subprocess, tempfile, time, urllib.parse
@@ -56,7 +56,7 @@ def npm_rows(certs, now):
 
 
 def not_after(der):
-    """Expiry of a DER certificate (openssl is part of every HyperX RMM install)."""
+    """Expiry of a DER certificate (openssl is part of every HX RMM install)."""
     r = subprocess.run(['/usr/bin/openssl', 'x509', '-inform', 'DER', '-noout', '-enddate'], input=der,
                        capture_output=True, timeout=10, check=True)
     text = r.stdout.decode().strip().split('=', 1)[1]
@@ -110,7 +110,7 @@ def certificates(npm_hosts, opener_module, now):
 
 
 # ---------------------------------------------------------------------------------------------- backups (Phase 4)
-# Port of HyperX Ops' direct PBS inventory. Ops mapped its one PBS storage to a fixed host and datastore; HyperX RMM
+# Port of HyperX Ops' direct PBS inventory. Ops mapped its one PBS storage to a fixed host and datastore; HX RMM
 # maps every Proxmox VE storage of type pbs whose server is the connected Proxmox Backup Server, with the datastore and
 # namespace from that storage's own configuration. Nothing is written anywhere; the tokens stay in the connector.
 def _num(v):

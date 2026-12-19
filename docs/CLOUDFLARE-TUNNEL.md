@@ -1,14 +1,14 @@
-# Cloudflare Tunnel: reach HyperX RMM from the internet
+# Cloudflare Tunnel: reach HX RMM from the internet
 
-HyperX RMM normally answers only your private administrator networks. **Integrations › Cloudflare Tunnel** opens the
+HX RMM normally answers only your private administrator networks. **Integrations › Cloudflare Tunnel** opens the
 dashboard and the client portal to the internet without opening a port on your router. You choose who reaches the
 sign-in pages:
 
-- **Everyone on the internet.** Only the HyperX RMM sign-in protects the dashboard: password plus two-factor or a
-  passkey, which HyperX RMM requires for every local and Active Directory account (single sign-on accounts rely on
+- **Everyone on the internet.** Only the HX RMM sign-in protects the dashboard: password plus two-factor or a
+  passkey, which HX RMM requires for every local and Active Directory account (single sign-on accounts rely on
   your identity provider's MFA). Customers sign in to the client portal with their
   portal accounts.
-- **Only people Cloudflare Access lets in.** Cloudflare signs every visitor in first, and HyperX RMM checks
+- **Only people Cloudflare Access lets in.** Cloudflare signs every visitor in first, and HX RMM checks
   Cloudflare's proof of that sign-in on every request, before its own sign-in. Attackers never reach your sign-in
   page. This is the safer choice, and the client portal can still be left open to customers.
 
@@ -17,7 +17,7 @@ browser ── [Cloudflare Access] ── Cloudflare ── cloudflared on the R
 ```
 
 - **Optional.** Nothing changes until you turn it on, and turning it off closes everything again.
-- **Same address.** The public hostname is the hostname of your HyperX RMM URL. Inside your network, your DNS keeps
+- **Same address.** The public hostname is the hostname of your HX RMM URL. Inside your network, your DNS keeps
   pointing that name at the server's LAN address. Outside, Cloudflare's DNS points it at the tunnel.
 - **Agents do not use the tunnel.** Agents keep their signed SSH channel to the server on port 22, and agent
   downloads, updates and relays still refuse requests that come through Cloudflare. Devices outside your network need
@@ -28,7 +28,7 @@ browser ── [Cloudflare Access] ── Cloudflare ── cloudflared on the R
 
 | Path | Everyone on the internet | Behind Cloudflare Access |
 | --- | --- | --- |
-| Dashboard, sign-in, Command, remote tools, Update Center, `/api/v1` | Yes, then the HyperX RMM sign-in | Only with a valid Cloudflare Access token |
+| Dashboard, sign-in, Command, remote tools, Update Center, `/api/v1` | Yes, then the HX RMM sign-in | Only with a valid Cloudflare Access token |
 | Client portal `/portal/` | Yes, then the portal sign-in | Cloudflare Access too, unless you tick **Customers reach the client portal without Cloudflare Access** |
 | Agent downloads `/deploy/`, updates `/agents/stable/`, relays `/agents/relay/link` | Never | Never |
 
@@ -37,7 +37,7 @@ These checks happen in two places:
 1. **Nginx Proxy Manager** accepts requests that carry Cloudflare headers only from cloudflared on the server itself
    (`127.0.0.1`). From anywhere else they are refused with 403, as before. It passes the visitor's address
    (`CF-Connecting-IP`) on as the client address, so the audit log shows the real address.
-2. **Every service** accepts a tunnel request only from cloudflared on the server, for the HyperX RMM hostname. Behind
+2. **Every service** accepts a tunnel request only from cloudflared on the server, for the HX RMM hostname. Behind
    Cloudflare Access it also checks the `Cf-Access-Jwt-Assertion` header on every request: an RS256 signature by your team's
    current Access signing keys, the issuer `https://<team>.cloudflareaccess.com`, your application's AUD tag, and the
    expiry. A request without a valid token is refused, whatever its address. The keys are refreshed every hour
@@ -50,7 +50,7 @@ browser, never written to a job record, and never recorded in the audit log. clo
 ## Before you start
 
 - A domain whose DNS is hosted at Cloudflare, and a Cloudflare Zero Trust account. The free plan is enough.
-- **Strong, unique passwords** for every HyperX RMM account. HyperX RMM already requires two-factor or a passkey for
+- **Strong, unique passwords** for every HX RMM account. HX RMM already requires two-factor or a passkey for
   local and Active Directory sign-ins; make sure your single sign-on provider requires MFA too. Without Cloudflare Access, anyone on the internet can reach the sign-in page.
 - The server must be able to reach Cloudflare on outbound port 7844 (TCP and UDP).
 
@@ -63,7 +63,7 @@ with your own hostname filled in and copy buttons.
 
 1. In the Cloudflare dashboard, open **Zero Trust › Networks › Tunnels** and choose **Create a tunnel ›
    Cloudflared**. Name it, for example `hyperx-rmm`.
-2. Under **Install and run a connector**, copy the command that ends in a long token. You don't have to run it: HyperX
+2. Under **Install and run a connector**, copy the command that ends in a long token. You don't have to run it: HX
    RMM installs cloudflared from Cloudflare's Debian repository and runs it. If you already ran
    `cloudflared service install`, the wizard switches that service off so the tunnel doesn't run twice.
 
@@ -73,7 +73,7 @@ On the tunnel's **Public Hostname** tab, add a public hostname:
 
 | Field | Value |
 | --- | --- |
-| Hostname | The hostname of your HyperX RMM URL, for example `rmm.example.com` |
+| Hostname | The hostname of your HX RMM URL, for example `rmm.example.com` |
 | Service | `HTTPS` and `127.0.0.1:443` (use the IP address, not `localhost`) |
 | Additional application settings › TLS › Origin Server Name | The same hostname |
 | No TLS Verify | On, while the URL still uses the installer's self-signed certificate |
@@ -128,7 +128,7 @@ journalctl -u hyperx-rmm-tunnel
 | What you see | What to do |
 | --- | --- |
 | Cloudflare error 1033 or 502 | cloudflared is not connected, or the public hostname's service is wrong. Check `journalctl -u hyperx-rmm-tunnel` and that the service is `HTTPS` `127.0.0.1:443`. |
-| 403 from HyperX RMM without Cloudflare Access | The public hostname differs from the HyperX RMM URL's hostname, or the service is not `127.0.0.1:443`. |
+| 403 from HX RMM without Cloudflare Access | The public hostname differs from the HX RMM URL's hostname, or the service is not `127.0.0.1:443`. |
 | 403 after the Cloudflare Access sign-in | The AUD tag or the team name differs from the Access application, or the Access application does not cover the hostname. Check both on the page, or run `hyperx-rmm-tunnel status`. |
 | Cloudflare error 526 or a TLS error | The URL still uses the self-signed certificate: turn on **No TLS Verify** for the public hostname, and set **Origin Server Name** to the hostname. |
 | "Not connected" on the page | The token doesn't belong to this tunnel, or outbound port 7844 is blocked. |

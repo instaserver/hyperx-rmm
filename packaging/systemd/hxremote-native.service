@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX Native Remote SSH broker
+Description=HX Native Remote SSH broker
 After=network-online.target
 Wants=network-online.target
 [Service]

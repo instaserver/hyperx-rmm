@@ -1,4 +1,4 @@
-"""HyperX Help (HX HELP 1.0.0): help requests from the end-user app, the receiver, the help store and sync, the
+"""HX Help (HX HELP 1.0.0): help requests from the end-user app, the receiver, the help store and sync, the
 dashboard wiring and the agents' drop-folder pickup."""
 import base64, importlib.util, json, os, pathlib, re, subprocess, sys, tempfile, unittest
 from unittest import mock

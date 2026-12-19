@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM client portal (/portal/): client accounts, their devices and tickets
+Description=HX RMM client portal (/portal/): client accounts, their devices and tickets
 After=network-online.target hxaudit.service
 Wants=network-online.target
 [Service]

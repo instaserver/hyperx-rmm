@@ -1,4 +1,4 @@
-"""HyperX RMM learned baselines: what is normal for each device, and when a device leaves its normal.
+"""HX RMM learned baselines: what is normal for each device, and when a device leaves its normal.
 
 Fixed thresholds ("CPU reaches 90 %") miss a database server that idles at 5 % and suddenly runs at 60 % all night,
 and they shout about a build server that is busy every afternoon. Sentinel therefore also learns each device's normal:

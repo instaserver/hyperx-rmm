@@ -35,7 +35,7 @@ widely: `winget search <name>` or `choco search <name>` on a test device, `apt-c
 ## Deploying
 
 **Deploy** (or **Remove from devices**) on a library row opens the device picker. Filter by client or device group,
-tick devices and confirm. HyperX RMM then:
+tick devices and confirm. HX RMM then:
 
 1. Gives each device one signed Command ticket that names the operation, the source and the package (and, for an
    install, the pinned version): `sw_install:<deployment>:<source>:<package>[=<version>]` or `sw_remove:...`. Nothing
@@ -58,7 +58,7 @@ time and none while Patch management installs updates on it.
   New applications install machine-wide where the installer allows it (`-Scope SystemOrUnknown`), silently.
 - **Chocolatey** is used only where it is already installed (`C:\ProgramData\chocolatey\bin\choco.exe`). Exit codes
   1641 and 3010 count as success with a restart needed.
-- HyperX RMM never installs winget or Chocolatey and never restarts a device for a deployment: a needed restart shows on
+- HX RMM never installs winget or Chocolatey and never restarts a device for a deployment: a needed restart shows on
   the device's result, and Patch management's restart actions apply.
 
 ### Linux
@@ -71,7 +71,7 @@ time and none while Patch management installs updates on it.
 
 ### What is never removed
 
-On both platforms the agent refuses to remove the HyperX agent, OpenSSH and `sudo`, the package managers (`apt`,
+On both platforms the agent refuses to remove the HX agent, OpenSSH and `sudo`, the package managers (`apt`,
 `dpkg`, Chocolatey, WinGet and the App Installer), Python, systemd, the kernel and boot loader, core libraries and
 network configuration, Proxmox, Ceph, ZFS and Docker packages, and Windows' own components (`Microsoft.Windows*`,
 `Microsoft.VCLibs*`, `Microsoft.UI.Xaml*`, `Microsoft.PowerShell`, `Microsoft.DotNet*`, Defender). The server applies the
@@ -79,7 +79,7 @@ same list before it sends a ticket. Devices marked as infrastructure under Setti
 tickets at all.
 
 To turn software deployment off on one device, create `software.disabled` in the agent folder
-(`/opt/hyperx-agent` or `C:\ProgramData\HyperX Agent`). The device then refuses every ticket and says why.
+(`/opt/hyperx-agent` or `C:\ProgramData\HX Agent`). The device then refuses every ticket and says why.
 
 ## App policies
 
@@ -96,7 +96,7 @@ shows the device, the application and the fix.
 | Enforcement | What happens |
 | --- | --- |
 | Report only (default) | Violations are listed. **Remove** or **Install** on a row queues the fix as a deployment, with the same permission and four-eyes approval |
-| Automatic | HyperX RMM queues the fixes itself, at most once a day per device and application, and records each one in the audit log (`software.policy_remove`, `software.policy_install`). Only an Administrator can save, change or turn on such a policy |
+| Automatic | HX RMM queues the fixes itself, at most once a day per device and application, and records each one in the audit log (`software.policy_remove`, `software.policy_install`). Only an Administrator can save, change or turn on such a policy |
 
 ## Permissions, clients and audit
 
@@ -121,6 +121,6 @@ the request; deployments name the person (or the policy) on each device's Comman
 
 ## Requirements
 
-Devices take software tickets once they run the agent of the HyperX RMM release that brings this page; agents update
+Devices take software tickets once they run the agent of the HX RMM release that brings this page; agents update
 themselves within a few minutes of the server update. Until then the device waits on the Deployments tab with
 *Waiting for the agent to update*.

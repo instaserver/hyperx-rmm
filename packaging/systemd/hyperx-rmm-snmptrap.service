@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM SNMP trap receiver (optional; idles until SNMP traps are turned on under Network devices)
+Description=HX RMM SNMP trap receiver (optional; idles until SNMP traps are turned on under Network devices)
 After=network-online.target
 Wants=network-online.target
 [Service]

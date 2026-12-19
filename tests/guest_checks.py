@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused checks for the HyperX RMM Proxmox Install Agent (port of the HyperX Ops Proxmox 1.4.0 checks), run by
+"""Focused checks for the HX RMM Proxmox Install Agent (port of the HyperX Ops Proxmox 1.4.0 checks), run by
 tests/test_proxmox.py.
 
 Starts a mock Proxmox VE API with QEMU guest agent endpoints, a mock Linux guest that runs the connector's real guest
@@ -80,7 +80,7 @@ os.environ.update(HXPV_SOCK=str(TMP / 'prov.sock'), HXPV_RELEASE_BASE=str(REL), 
 
 # ------------------------------------------------------------------------------------------- provisioning helper
 pv = load('hxprovision_under_test', HERE / 'hxprovision.py')
-for kind, guard in (('linux', "HyperX RMM Install Agent: the prepared agent identity is missing"), ('windows', 'HyperX RMM Install Agent: the prepared agent identity is missing')):
+for kind, guard in (('linux', "HX RMM Install Agent: the prepared agent identity is missing"), ('windows', 'HX RMM Install Agent: the prepared agent identity is missing')):
     inst = pv.installer(kind)
     t = inst['text']
     check('%s installer: every template marker filled' % kind, not re.search(r'__[A-Z]+__', t))
@@ -193,7 +193,7 @@ def run_linux(script):
     s = map_guest(script).replace('export PATH=', 'export PATH=%s:' % STUB, 1)
     if 'bash Install-HyperXAgent.sh' in s:
         fake = ("echo 'Installer stopped for this test'; false" if GUEST['install_fail'] else
-                "bash -n Install-HyperXAgent.sh && grep -q 'HyperX RMM Install Agent: the prepared agent identity' Install-HyperXAgent.sh "
+                "bash -n Install-HyperXAgent.sh && grep -q 'HX RMM Install Agent: the prepared agent identity' Install-HyperXAgent.sh "
                 "&& echo 'HyperX Operations Agent enrolled. Heartbeat accepted. Patch scan scheduled.'")
         s = s.replace('bash Install-HyperXAgent.sh 2>&1', fake)
     p = subprocess.run(['bash', '-s'], input=s.encode(), capture_output=True, timeout=60)
@@ -497,7 +497,7 @@ px.GUEST.PROVISION_SOCK = str(TMP / 'prov.sock')
 
 # ------------------------------------------------------------------------------------------- UI and the Ops web server
 js = (WEB / 'proxmox.js').read_text()
-check('UI: Install Agent section present', 'Proxmox VMs without the HyperX Agent' in js and "guest:'install'" in js and "guest:'check'" in js)
+check('UI: Install Agent section present', 'Proxmox VMs without the HX Agent' in js and "guest:'install'" in js and "guest:'check'" in js)
 check('UI makes no external requests and no innerHTML', not re.search(r'https?://', js) and 'innerHTML' not in js and 'eval(' not in js)
 check('UI calls only /api/proxmox', set(re.findall(r"'/api/[a-z-]+", js)) == {"'/api/proxmox"})
 if True:

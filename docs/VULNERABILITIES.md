@@ -1,6 +1,6 @@
 # Software inventory and Vulnerability Intelligence
 
-HyperX RMM knows what software runs on every device, and with the vulnerability feeds turned on it tells you which
+HX RMM knows what software runs on every device, and with the vulnerability feeds turned on it tells you which
 CVEs affect which devices, how urgent each one is and how to fix it. Nothing is ever changed on a device by this
 feature: fixes are proposed, and an administrator approves and runs them in **Patch management**.
 
@@ -37,7 +37,7 @@ is downloaded and lets you choose the feeds and when to send alerts. The setting
 ### What leaves the server
 
 Nothing about your devices. Every feed is downloaded whole from its public address and the comparison runs on the
-HyperX RMM server. Device names, package lists and findings are never sent anywhere. The only exception is the
+HX RMM server. Device names, package lists and findings are never sent anywhere. The only exception is the
 optional NVD feed, which looks up CVE numbers that have no score yet. A server without internet access can use
 [signed offline bundles](#offline-sites-signed-feed-bundles) instead.
 
@@ -87,7 +87,7 @@ not closed.
 ## Container images on Docker hosts
 
 With **Container images on Docker hosts** on (step 2 of the wizard, on by default) and at least one host under
-Integrations › Docker hosts, HyperX RMM reads the operating system packages inside the images that the containers
+Integrations › Docker hosts, HX RMM reads the operating system packages inside the images that the containers
 on that host use, and checks them with OSV.dev like a Linux device.
 
 - **How an image is read.** Through the Script Library's audited path (root SSH with the managed trust), the same as
@@ -107,12 +107,12 @@ on that host use, and checks them with OSV.dev like a Linux device.
   example `openssl in nginx:1.27-alpine`), with the containers that use the image. **Container images** on the same
   page lists every image, whether it was checked and why not.
 - **Proposed fix.** Use a newer image (a new tag, or rebuild yours on an updated base image) and recreate the
-  containers. HyperX RMM never pulls images or restarts containers on its own; the next scan after the new image is
+  containers. HX RMM never pulls images or restarts containers on its own; the next scan after the new image is
   in use closes the finding.
 
 ## Offline sites: signed feed bundles
 
-A HyperX RMM server without internet access can still check for vulnerabilities. Turn on **Offline mode** in step 2
+An HX RMM server without internet access can still check for vulnerabilities. Turn on **Offline mode** in step 2
 of **Integrations › Vulnerability feeds**: the server then downloads nothing (the NVD lookup is off), and the feeds come
 from a bundle that you make on a computer with internet access and copy over (USB drive, file transfer).
 
@@ -123,7 +123,7 @@ older than the one already imported. Only then are the files used. The request f
 names, package lists or findings: only the list of operating system releases in use (for example `Debian:12`,
 `Alpine:v3.20`) and which feeds are on.
 
-**1. On the offline HyperX RMM server**, write down what the bundle must hold:
+**1. On the offline HX RMM server**, write down what the bundle must hold:
 
 ```
 sudo hyperx-rmm-vuln bundle request > request.json
@@ -180,7 +180,7 @@ Each CVE gets one level, shown with the reasons:
 ### Fix-by targets
 
 Each finding that has a fix (or is known exploited) gets a **fix-by date**: the target for its level, counted from
-when HyperX RMM first found it. The defaults are 7 days for critical, 30 for high, 90 for medium and 180 for low;
+when HX RMM first found it. The defaults are 7 days for critical, 30 for high, 90 for medium and 180 for low;
 change them in step 3 of **Integrations › Vulnerability feeds**. For a CVE in the CISA KEV catalog, the CISA due
 date is used when it is sooner. Findings past their date are marked **Overdue** and counted on the page. Nothing is
 installed when a date passes.
@@ -255,7 +255,7 @@ Advisories (synology.com). This product uses the NVD API but is not endorsed or 
 shown on the Vulnerabilities page and in the wizard.
 
 Each feed is used under its provider's terms: downloaded from the provider's public address with a `User-Agent` that
-names HyperX RMM, refreshed no more often than the table above, with conditional requests so unchanged files are not
+names HX RMM, refreshed no more often than the table above, with conditional requests so unchanged files are not
 sent again. The Proxmox and Synology pages are read at most every 12 hours and a few pages at a time. An offline bundle
 is made by you, for your own servers, from the same public sources, and carries the attribution above; it is not a
 redistribution of the feeds.

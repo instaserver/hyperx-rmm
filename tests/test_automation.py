@@ -239,7 +239,7 @@ class Approvals(Base):
         src = (ROOT / 'src/common/hxautomation.py').read_text()
         for word in ('scripts/api/start', 'patches/api/install', 'proxmox_request', 'subprocess', 'urllib.request'):
             self.assertNotIn(word, src)
-        # A ticket (HX AUTOMATION 1.1) is HyperX RMM data, like a tag or an incident: it never reaches the device.
+        # A ticket (HX AUTOMATION 1.1) is HX RMM data, like a tag or an incident: it never reaches the device.
         self.assertEqual(A.ACTIONS, ('notify', 'incident', 'tag', 'group', 'check', 'approval', 'playbook', 'ticket'))
         run = src[src.index('def run(now=None'):src.index('def log_run(')]
         self.assertNotIn('run_fixes', run); self.assertNotIn('broker', run)

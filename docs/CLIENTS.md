@@ -1,6 +1,6 @@
 # Clients and sites (multi-tenancy)
 
-One HyperX RMM server can look after several customers, or several departments, while each of them sees only its own
+One HX RMM server can look after several customers, or several departments, while each of them sees only its own
 devices. A **client** is a customer and a **site** is one of its locations. Every device belongs to exactly one
 client and at most one of its sites.
 

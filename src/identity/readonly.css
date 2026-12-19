@@ -1,4 +1,4 @@
-/* HyperX RMM Read-only view 1.0.0: what a Read-only user does not see. Loaded by readonly.js on every console page.
+/* HX RMM Read-only view 1.0.0: what a Read-only user does not see. Loaded by readonly.js on every console page.
    <html> carries data-hx-app (which console) and, for a Read-only user, the class hx-readonly. Any page can mark a
    control with data-hx-change (hidden from Read-only users) or data-hx-ro (shown only to them). */
 html.hx-readonly [data-hx-change] { display: none !important; }
@@ -6,7 +6,7 @@ html:not(.hx-readonly) [data-hx-ro] { display: none !important; }
 
 /* A console opened on its own (not inside the dashboard) says why its buttons are missing. */
 html.hx-readonly.hx-top:not([data-hx-app="ops"]):not([data-hx-app="remote-session"]) body::before {
-  content: "Read-only access: you can see everything here, but changes need a HyperX RMM administrator.";
+  content: "Read-only access: you can see everything here, but changes need an HX RMM administrator.";
   display: block; margin: 0; padding: 8px 16px; font: 600 13px/1.4 system-ui, sans-serif;
   background: #12324a; color: #d6ecff; border-bottom: 1px solid #1f4f73;
 }
@@ -69,7 +69,7 @@ html.hx-readonly[data-hx-app="updates"] :is(#check, .offer button, #rollback but
 /* ---- Remote desktop and terminal: a Read-only user cannot open a session ---- */
 html.hx-readonly[data-hx-app="remote-session"] body > * { display: none !important; }
 html.hx-readonly[data-hx-app="remote-session"] body::before {
-  content: "Read-only access: remote sessions need a HyperX RMM administrator.";
+  content: "Read-only access: remote sessions need an HX RMM administrator.";
   display: block; margin: 15vh auto 0; max-width: 32em; padding: 0 16px; text-align: center;
   font: 600 16px/1.5 system-ui, sans-serif; color: #d6ecff;
 }

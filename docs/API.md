@@ -1,6 +1,6 @@
 # REST API and webhooks
 
-HyperX RMM has a small REST API at `https://<your HyperX RMM address>/api/v1/` for reporting tools, ticket systems
+HX RMM has a small REST API at `https://<your HX RMM address>/api/v1/` for reporting tools, ticket systems
 and scripts, and outbound webhooks that push alerts, device changes, vulnerability findings and patch runs to your own
 services.
 Both are set up in **Administration › API & webhooks**.
@@ -104,11 +104,11 @@ made (or when you choose **Make a new signing secret**). The address is kept on 
 | `incident.opened`, `incident.changed`, `incident.resolved` | A Sentinel incident opens, changes severity or resolves (two checks in a row, as on the Sentinel page) |
 | `alert.acknowledged` | A person acknowledges an open alert on the Alerts page (sent within a minute, once per acknowledgement) |
 | `device.offline`, `device.online` | A device's agent stops reporting, or reports again (its `agent:<name>` incident opens or resolves) |
-| `device.enrolled`, `device.removed` | A device joins HyperX RMM, or is removed from it. Counted from the moment the first receiver is added, so existing devices are not announced |
+| `device.enrolled`, `device.removed` | A device joins HX RMM, or is removed from it. Counted from the moment the first receiver is added, so existing devices are not announced |
 | `finding.opened`, `finding.resolved` | Vulnerability Intelligence finds a CVE on a device, or no longer finds it |
 | `patch_run.queued`, `patch_run.finished` | A Patch management install or restart run is queued, or ends (succeeded, partial, failed, ...) |
-| `approval.requested` | An API token asks for an action (receivers that cover every device only; queued by HyperX Command within a minute) |
-| `help.requested` | A person sends a help request from the [HyperX Help app](HELP.md) on a device |
+| `approval.requested` | An API token asks for an action (receivers that cover every device only; queued by HX Command within a minute) |
+| `help.requested` | A person sends a help request from the [HX Help app](HELP.md) on a device |
 | `ping` | The **Test** button |
 
 An event about a device goes only to receivers whose devices include it; an event about no device (a cluster
@@ -158,10 +158,10 @@ example after the receiver was down for a day). A retry starts a fresh 24-hour b
 | --- | --- |
 | `hxapi.service` | `/opt/hyperx-rmm/ops/api/hxapi_server.py` on `127.0.0.1:8450`, a dynamic user in groups `hxapi`, `hxaudit` and `hxops-groups`. Reads the files the dashboard reads; writes only `/var/lib/hyperx-rmm/api` (folder `root:hxapi` 2770). Cannot read the webhook secrets. |
 | Tokens and requests | `/var/lib/hyperx-rmm/api/api.sqlite3` (`hxapi.py`): token hashes, approval requests |
-| Patch summary | `/var/lib/hyperx-rmm/api/patches.json`, written by HyperX Command every minute |
-| Console | HyperX Command, `/updates/command/api-access/` (tokens, decisions, webhooks); every change is in the audit log, without token secrets or webhook addresses |
+| Patch summary | `/var/lib/hyperx-rmm/api/patches.json`, written by HX Command every minute |
+| Console | HX Command, `/updates/command/api-access/` (tokens, decisions, webhooks); every change is in the audit log, without token secrets or webhook addresses |
 | Webhooks | `/var/lib/hyperx-rmm/webhooks/webhooks.sqlite3` (root only, `hxwebhooks.py`): receivers, secrets and the outbox. Sentinel, Vulnerability Intelligence, the Help service and Command queue events; `hyperx-rmm-webhooks.timer` delivers them |
-| Proxy | `location ^~ /api/v1` in the HyperX RMM proxy host (`packaging/npm/api.conf.tmpl`), administrator networks only, cookies removed |
+| Proxy | `location ^~ /api/v1` in the HX RMM proxy host (`packaging/npm/api.conf.tmpl`), administrator networks only, cookies removed |
 
 Upgrades add the `/api/v1` location to Nginx Proxy Manager automatically (`hyperx-rmm-networks publish`, which keeps
 the networks already in use). If Nginx Proxy Manager was not reachable during the upgrade, run that command again.

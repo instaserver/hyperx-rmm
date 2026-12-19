@@ -1,4 +1,4 @@
-/* HX PORTAL 1.0: HyperX RMM Mobile (/m/), the technicians' phone app. An installable page over the same servers as the
+/* HX PORTAL 1.0: HX RMM Mobile (/m/), the technicians' phone app. An installable page over the same servers as the
  * dashboard: the same sign-in cookie, the same role checks (every change is decided by the server, never here) and the
  * same audit log. Views: Home, Devices (with quick actions), Alerts (acknowledge), Approvals (fresh two-factor code),
  * Help requests (reply) and Tickets.
@@ -199,7 +199,7 @@ async function help(id) {
  const conv = r.messages.filter(x => x.kind !== 'event');
  if (conv.length) kids.push(card(h('ol', {class: 'm-conv'}, ...conv.map(x => h('li', {'data-kind': x.kind}, h('p', {class: 'm-muted', text: (x.kind === 'note' ? 'Internal note · ' : '') + (x.by || '').split(' @ ')[0] + ' · ' + ago(x.at)}), h('p', {class: 'm-pre', text: x.text}))))));
  if (!d.read_only && r.state !== 'resolved') {
-  const text = h('textarea', {rows: 4, maxlength: 4000, required: true, placeholder: 'Your answer appears in the HyperX Help app on ' + r.host});
+  const text = h('textarea', {rows: 4, maxlength: 4000, required: true, placeholder: 'Your answer appears in the HX Help app on ' + r.host});
   const m = msgLine();
   const form = h('form', {class: 'm-form'}, text, h('div', {class: 'm-actions'}, h('button', {type: 'submit', class: 'm-button', text: 'Send reply'}),
    h('button', {type: 'button', class: 'm-button secondary', text: 'Mark resolved', onclick: async () => {
@@ -239,7 +239,7 @@ function pushCard() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const m = msgLine();
-  if (!supported) { box.replaceChildren(h('h2', {text: 'Push on this phone'}), h('p', {class: 'm-muted', text: ios && !standalone ? 'On iPhone and iPad, add HyperX RMM to the Home Screen first (Share › Add to Home Screen), open it from there and turn push on here (iOS 16.4 or later).' : 'This browser cannot receive push notifications.'})); return; }
+  if (!supported) { box.replaceChildren(h('h2', {text: 'Push on this phone'}), h('p', {class: 'm-muted', text: ios && !standalone ? 'On iPhone and iPad, add HX RMM to the Home Screen first (Share › Add to Home Screen), open it from there and turn push on here (iOS 16.4 or later).' : 'This browser cannot receive push notifications.'})); return; }
   let info;
   try { info = await get('/updates/api/push', H.up); } catch (x) { box.replaceChildren(h('h2', {text: 'Push on this phone'}), h('p', {class: 'm-muted', text: x.message})); return; }
   const reg = (await navigator.serviceWorker.getRegistration('/')) || await navigator.serviceWorker.register('/sw.js', {scope: '/'});

@@ -1,4 +1,4 @@
-"""HyperX RMM Custom Patching Actions 1.0.0: workflows that wrap a device's restart in Patch Center.
+"""HX RMM Custom Patching Actions 1.0.0: workflows that wrap a device's restart in Patch Center.
 
 An action has a name, the devices it covers (one action per device) and two step lists: Before restart and After
 restart. Patch Center runs it around every restart of those devices: after an install that needs a restart, a
@@ -130,7 +130,7 @@ def clean_step(d, devices, kinds, scripts, portainer=None, docker=None):
         out.update(path=p.rstrip('/'), server=srv.lower())
     elif t == 'service':
         n = d.get('name'); need(isinstance(n, str) and SERVICE.fullmatch(n), 'Start or stop a service: invalid service name')
-        need(not SERVICE_DENY.search(n), 'Start or stop a service: SSH and the HyperX agent cannot be stopped by an action')
+        need(not SERVICE_DENY.search(n), 'Start or stop a service: SSH and the HX agent cannot be stopped by an action')
         op = d.get('op'); need(op in ('start', 'stop'), 'Start or stop a service: choose start or stop')
         out.update(name=n, op=op)
         if op == 'start': out['only_if_was_running'] = d.get('only_if_was_running', True) is not False

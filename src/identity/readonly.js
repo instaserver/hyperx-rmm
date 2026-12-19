@@ -1,4 +1,4 @@
-/* HyperX RMM Read-only view 1.0.0
+/* HX RMM Read-only view 1.0.0
  * Loaded by every console page (<script src="/auth/readonly.js" data-app="NAME">). For a Read-only user it marks
  * <html> with the class hx-readonly; readonly.css then hides the controls that change something, and the form
  * fields listed in LOCK below become view-only. The servers refuse every change from a Read-only session anyway:

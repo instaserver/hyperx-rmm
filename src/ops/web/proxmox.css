@@ -1,4 +1,4 @@
-/* HyperX RMM Proxmox 2.0.0 (port of Ops Proxmox 1.4.0): compact Proxmox VM card, agent badges and connection dialog (UI 3.0 density) */
+/* HX RMM Proxmox 2.0.0 (port of Ops Proxmox 1.4.0): compact Proxmox VM card, agent badges and connection dialog (UI 3.0 density) */
 .px-panel{padding:13px!important}
 .px-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .px-head h2{margin:0!important;font-size:15px!important}

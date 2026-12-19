@@ -261,7 +261,7 @@ function billingPanel() {
    h('td', {}, h('b', {text: money(bill.total.amount, bill.currency)}))))));
  return h('article', {class: 'panel tk-panel'},
   h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'Billing summary'}),
-   h('p', {text: `Time worked per client in a month. Billable entries are rounded up to ${bill && bill.rounding ? bill.rounding : 15} minutes; contract hours are included first, the rest is charged at the client's rate. Informational only: HyperX RMM does not issue invoices.`})),
+   h('p', {text: `Time worked per client in a month. Billable entries are rounded up to ${bill && bill.rounding ? bill.rounding : 15} minutes; contract hours are included first, the rest is charged at the client's rate. Informational only: HX RMM does not issue invoices.`})),
    h('div', {class: 'tk-actions'}, month, csv)),
   content);
 }
@@ -329,7 +329,7 @@ function plansPanel() {
 
 // ------------------------------------------------------------ getting started: connect an ITSM (HX TICKETS START 1.0)
 // Shown on a fresh install (no ticket yet and no ticketing system connected) and from "Connect an ITSM". The choice
-// opens the ticketing wizard of Integrations > Ticketing on that system; "HyperX RMM only" keeps the built-in tickets.
+// opens the ticketing wizard of Integrations > Ticketing on that system; "HX RMM only" keeps the built-in tickets.
 const ITSM = [
  {k: 'jira', name: 'Jira', sub: 'Jira Cloud or Data Center · Jira Service Management',
   need: ['The address of your site, for example https://example.atlassian.net', 'An account e-mail and an API token (Cloud), or a personal access token (Data Center)', 'The key of the project that receives the tickets, for example OPS']},
@@ -338,8 +338,8 @@ const ITSM = [
  {k: 'zendesk', name: 'Zendesk', sub: 'Zendesk Support · API token',
   need: ['The address of your account, for example https://example.zendesk.com', 'The e-mail address of an agent: tickets are created as that agent', 'An API token from Admin Center → Apps and integrations → APIs']},
  {k: 'webhook', name: 'Other system', sub: 'Any ITSM that takes a signed JSON webhook',
-  need: ['An https:// address that accepts a POST with JSON', 'A signing secret: HyperX RMM signs every request with HMAC-SHA256', 'An answer with id and url, if you want the ticket number shown here']},
- {k: 'builtin', name: 'HyperX RMM only', sub: 'Built-in tickets, time and SLA timers · no ITSM'},
+  need: ['An https:// address that accepts a POST with JSON', 'A signing secret: HX RMM signs every request with HMAC-SHA256', 'An answer with id and url, if you want the ticket number shown here']},
+ {k: 'builtin', name: 'HX RMM only', sub: 'Built-in tickets, time and SLA timers · no ITSM'},
 ];
 const START_KEY = 'hx-tickets-start';
 let itsm = null, itsmAsked = false, starting = false, startStep = 1, startPick = '';
@@ -385,7 +385,7 @@ function startPanel() {
    logo(x.k, 'hx-os-icon tk-itsm-icon'), h('span', {}, h('strong', {text: x.name}), h('small', {text: x.sub})), h('span', {class: 'hx-os-indicator', 'aria-hidden': 'true'})));
   body = h('div', {},
    h('h2', {text: 'Where does your team work its tickets?'}),
-   h('p', {text: 'Connect your ITSM and HyperX RMM opens tickets there for Sentinel incidents and vulnerabilities, by hand or automatically. Time, SLA timers and the billing summary stay here either way: note the external ticket number on a ticket and the time still adds up.'}),
+   h('p', {text: 'Connect your ITSM and HX RMM opens tickets there for Sentinel incidents and vulnerabilities, by hand or automatically. Time, SLA timers and the billing summary stay here either way: note the external ticket number on a ticket and the time still adds up.'}),
    h('div', {class: 'hx-os-grid tk-itsm-grid'}, ...tiles));
   footer = h('div', {class: 'hx-wizard-footer'},
    h('button', {type: 'button', class: 'button secondary', text: 'Skip for now', onclick: () => { startFinish(); render(); }}), next);
@@ -412,7 +412,7 @@ function startPanel() {
    h('p', {text: 'Have these ready. The setup on the next page explains where to find each one, tests the connection without creating a ticket, and only then saves it.'}),
    h('ul', {class: 'tk-start-list'}, ...pick.need.map(n => h('li', {text: n}))),
    h('p', {class: 'tk-muted', text: 'The credential is stored on the RMM server only (root, mode 0600) and never goes back to the browser. Creating a ticket writes only to ' + (pick.k === 'webhook' ? 'your system' : pick.name) + '; nothing changes on a device.'}),
-   admin ? null : h('p', {class: 'tk-msg tk-bad', text: 'Connecting a ticketing system needs a HyperX RMM administrator. Ask one to open Integrations > Ticketing, or sign in as an administrator.'}));
+   admin ? null : h('p', {class: 'tk-msg tk-bad', text: 'Connecting a ticketing system needs an HX RMM administrator. Ask one to open Integrations > Ticketing, or sign in as an administrator.'}));
   footer = h('div', {class: 'hx-wizard-footer'},
    h('button', {type: 'button', class: 'button secondary', text: 'Back', onclick: () => { startStep = 1; render(); }}),
    h('button', {type: 'button', class: 'button', text: 'Open the ' + (pick.k === 'webhook' ? 'webhook' : pick.name) + ' setup', disabled: !admin, onclick: () => { startFinish(); openIntegration(pick.k); }}));

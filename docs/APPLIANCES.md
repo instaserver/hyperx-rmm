@@ -3,9 +3,9 @@
 Four optional, **read-only** integrations for the appliances around your devices. Each has a card on
 **Integrations** and its own page in the Integrations menu, and is added with a five-step wizard (before you start,
 create the account, name and address, credentials, test and save) with a **GUI** tab and, where the product allows it,
-a **CLI** tab. None is needed for HyperX RMM to install or run.
+a **CLI** tab. None is needed for HX RMM to install or run.
 
-| Integration | What HyperX RMM reads | Account it asks for | API |
+| Integration | What HX RMM reads | Account it asks for | API |
 | --- | --- | --- | --- |
 | Home Assistant | Version, entities, unavailable entities, pending updates (`update.*` entities), batteries at 20 % or less, safe or recovery mode | A user that is **not** an administrator, and a long-lived access token of that user | REST: `GET /api/config`, `GET /api/states` |
 | OPNsense | Version, firmware update status, gateway status (online, delay, loss, down), host name | A user with only *Lobby: Dashboard*, *System: Gateways* and (optional) *System: Firmware*, and an API key | `GET /api/diagnostics/system/system_information`, `/api/core/firmware/status`, `/api/routes/gateway/status` |
@@ -13,9 +13,9 @@ a **CLI** tab. None is needed for HyperX RMM to install or run.
 | UniFi Network | Every device of every site: state, model, IP address, firmware and available update; devices waiting for adoption; client count | An API key, ideally created by an admin whose Network role is *View Only* | UniFi Network API (9.0 and later): `GET …/integration/v1/info`, `sites`, `sites/{id}/devices`, `sites/{id}/clients` |
 | TrueNAS | Version, host name, uptime, pools (status, capacity), active alerts | A user in `truenas_readonly_administrators` (*Read-only Administrator*), and an API key of that user | JSON-RPC 2.0 over WebSocket (`/api/current`, TrueNAS 25.04 and later): `auth.login_ex`, `system.info`, `pool.query`, `alert.list` |
 
-HyperX RMM never calls anything that changes these systems: no service calls in Home Assistant, no firmware checks or
+HX RMM never calls anything that changes these systems: no service calls in Home Assistant, no firmware checks or
 updates on the firewalls, no adoption or restart in UniFi, no changes in TrueNAS. TrueNAS 26 removed the old REST API,
-so HyperX RMM uses the WebSocket API that TrueNAS 25.04 and later have.
+so HX RMM uses the WebSocket API that TrueNAS 25.04 and later have.
 
 ![Integration cards for Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS](assets/screenshot-appliances.png)
 

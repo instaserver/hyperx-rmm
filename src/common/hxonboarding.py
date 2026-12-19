@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM onboarding checklist: the first-run guide under Workspace › Getting started (HX ONBOARDING 1.0).
+"""HX RMM onboarding checklist: the first-run guide under Workspace › Getting started (HX ONBOARDING 1.0).
 
 The checklist walks a new installation through clients, agents, alerts and backups. Most steps tick themselves: the
 page reads what is already configured (clients, enrolled agents, notification channels, policies, backup targets and
@@ -102,7 +102,7 @@ def apply(action, d, actor, now=None, path=None):
             if action == 'skip' and step in REQUIRED:
                 raise Error('This step cannot be skipped')
             if action == 'done' and step not in MANUAL:
-                raise Error('This step is ticked when HyperX RMM sees it configured')
+                raise Error('This step is ticked when HX RMM sees it configured')
             if action == 'undo':
                 s['steps'].pop(step, None)
             else:

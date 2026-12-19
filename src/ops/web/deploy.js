@@ -51,7 +51,7 @@ function stepMethod(){
   b.addEventListener('click',()=>{method=id;prefs.method=id;save();render();});grid.append(b);}
  const reqs=[['Windows 10 1809, Windows 11, or Windows Server 2019 or later (64-bit)','Older versions need OpenSSH Client installed first.'],
   ['Windows OpenSSH Client','Built in since Windows 10 1809. The recipes show how to add it where it was removed.'],
-  ['Each computer reaches this server like any agent does','Agents talk to HyperX RMM over SSH. Off-site computers need a relay or VPN.'],
+  ['Each computer reaches this server like any agent does','Agents talk to HX RMM over SSH. Off-site computers need a relay or VPN.'],
   ['Agent enrollment is on','The MSI carries the same enrollment key as the one-line installer.']];
  return [h('h2',{text:'How will you deploy the agent?'}),h('p',{class:'hx-dp-lead',text:'One MSI enrolls every Windows computer it reaches: no command to type, no one at the keyboard. Pick the tool you already manage these computers with.'}),grid,
   h('div',{class:'hx-dp-reqs'},h('h3',{text:'Every computer needs'}),h('ul',{},reqs.map(([t,s])=>h('li',{},icon(I.check),h('span',{},h('strong',{text:t}),h('small',{text:s}))))))];
@@ -71,14 +71,14 @@ async function download(btn,status){
  finally{busy=false;btn.disabled=false;}
 }
 function stepPackage(){
- const out=[h('h2',{text:'Download the agent MSI'}),h('p',{class:'hx-dp-lead',text:'HyperX RMM builds this MSI for your server every time it publishes the agent. It installs silently as SYSTEM, enrolls the computer, and then the agent keeps itself up to date.'})];
+ const out=[h('h2',{text:'Download the agent MSI'}),h('p',{class:'hx-dp-lead',text:'HX RMM builds this MSI for your server every time it publishes the agent. It installs silently as SYSTEM, enrolls the computer, and then the agent keeps itself up to date.'})];
  if(!loaded){out.push(h('div',{class:'hx-enroll-status',role:'status',text:'Checking the current agent release…'}));return out;}
  if(enabled!==true){out.push(note('warn','Agent enrollment is off','Turn it on in the One computer tab first. Computers enroll with the key inside the MSI only while enrollment is on.'));return out;}
- if(!info){out.push(note('warn','This server has no MSI yet','The MSI is built with wixl. Run these two commands on the HyperX RMM server, then reload this page.',code('sudo apt install -y wixl\nsudo hxagent-release refresh-installers','Server shell (root)')));return out;}
+ if(!info){out.push(note('warn','This server has no MSI yet','The MSI is built with wixl. Run these two commands on the HX RMM server, then reload this page.',code('sudo apt install -y wixl\nsudo hxagent-release refresh-installers','Server shell (root)')));return out;}
  const status=h('div',{class:'hx-enroll-status hx-dp-status',role:'status',text:downloaded?'Downloaded HyperX-Agent.msi.':'Not downloaded yet.'});if(downloaded)status.dataset.state='good';
  const btn=h('button',{type:'button',class:'button hx-dp-download','data-hx-change':''},icon(I.down),' Download HyperX-Agent.msi');btn.addEventListener('click',()=>download(btn,status));
  out.push(h('div',{class:'hx-dp-package'},
-  h('div',{class:'hx-dp-file'},h('span',{class:'hx-dp-file-icon'},icon(I.msi),h('b',{text:'MSI'})),h('div',{},h('strong',{text:'HyperX-Agent.msi'}),h('small',{text:`HyperX RMM Agent ${info.version} · ${size(info.size)} · Windows x64`})),btn),
+  h('div',{class:'hx-dp-file'},h('span',{class:'hx-dp-file-icon'},icon(I.msi),h('b',{text:'MSI'})),h('div',{},h('strong',{text:'HyperX-Agent.msi'}),h('small',{text:`HX RMM Agent ${info.version} · ${size(info.size)} · Windows x64`})),btn),
   h('div',{class:'hx-dp-fields'},field('SHA-256',info.sha256),field('Product code',info.product_code,'Changes with every agent publish. Intune Win32 detection and msiexec /x use it.'),field('Upgrade code',info.upgrade_code,'Never changes. A newer MSI replaces an older one without touching the agent.'))),status,
   note('warn','Treat this file like a password','It contains this server\'s enrollment key: anyone who runs it on a computer that can reach the server enrolls that computer. Keep it in Intune or on a share only computers and administrators can read. If a copy leaks, give the server a new enrollment key (this stops every older MSI and install command), then download the MSI again:',code('sudo hxsentinelctl rotate-enrollment\nsudo hxagent-release refresh-installers','Server shell (root)')));
  return out;
@@ -94,7 +94,7 @@ function stepIntune(){
  const assign={title:'Assign it',text:'Assignments › Required › add your device group. Start with a small pilot group, check the Track step, then widen it. Intune installs within its next check-in (usually under an hour; Sync in Company Portal speeds it up).'};
  const steps=intune==='lob'?[
   {title:'Add a line-of-business app',text:'In the Intune admin center: Apps › Windows › Create (or Add) › App type: Line-of-business app › Select.',extra:[link('https://intune.microsoft.com/#view/Microsoft_Intune_DeviceSettings/AppsWindowsMenu/~/windowsApps','Open Intune › Apps › Windows')]},
-  {title:'Upload HyperX-Agent.msi and fill in the app information',extra:[h('div',{class:'hx-dp-fields'},field('Name','HyperX RMM Agent'),field('Publisher','HyperX RMM'),field('App install context','Device'),field('Ignore app version','Yes','The agent updates itself; Intune should not try to.'),field('Command-line arguments','/qn /norestart'))]},
+  {title:'Upload HyperX-Agent.msi and fill in the app information',extra:[h('div',{class:'hx-dp-fields'},field('Name','HX RMM Agent'),field('Publisher','HX RMM'),field('App install context','Device'),field('Ignore app version','Yes','The agent updates itself; Intune should not try to.'),field('Command-line arguments','/qn /norestart'))]},
   assign,pre]:[
   {title:'Wrap the MSI with the Microsoft Win32 Content Prep Tool',text:'Put HyperX-Agent.msi alone in a folder, then run IntuneWinAppUtil.exe (from Microsoft\'s GitHub). It writes HyperX-Agent.intunewin.',extra:[code('.\\IntuneWinAppUtil.exe -c C:\\HyperX -s HyperX-Agent.msi -o C:\\HyperX\\out -q'),link('https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool','Download the Content Prep Tool')]},
   {title:'Add a Windows app (Win32) and upload HyperX-Agent.intunewin',text:'Apps › Windows › Create › Windows app (Win32). Intune reads most fields from the MSI; check these:',extra:[h('div',{class:'hx-dp-fields'},field('Install command','msiexec /i "HyperX-Agent.msi" /qn /norestart'),field('Uninstall command',`msiexec /x ${pc()} /qn /norestart`,'Uninstalling removes the agent from the computer.'),field('Install behavior','System'),field('Device restart behavior','No specific action'),field('Detection rule','MSI · product code '+pc()),field('Requirements','64-bit · Windows 10 1809 or later'))]},
@@ -107,13 +107,13 @@ function stepGpo(){
   `New-SmbShare -Name ${q(gpo.share)} -Path ${q(gpo.folder)} -ReadAccess 'Domain Computers','Domain Admins'`,
   `icacls ${q(gpo.folder)} /inheritance:r /grant:r 'Domain Computers:(OI)(CI)RX' 'Domain Admins:(OI)(CI)F' 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F'`,
   `Copy-Item "$env:USERPROFILE\\Downloads\\HyperX-Agent.msi" ${q(gpo.folder)}`].join('\n');
- const policy=["Import-Module GroupPolicy",`New-GPO -Name 'HyperX RMM Agent' -Comment 'Installs the HyperX RMM agent at startup' | New-GPLink -Target ${q(gpo.ou)}`,
+ const policy=["Import-Module GroupPolicy",`New-GPO -Name 'HX RMM Agent' -Comment 'Installs the HX RMM agent at startup' | New-GPLink -Target ${q(gpo.ou)}`,
   "# Wait for the network at startup, so the install can reach the share and the server",
-  "Set-GPRegistryValue -Name 'HyperX RMM Agent' -Key 'HKLM\\Software\\Policies\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -ValueName 'SyncForegroundPolicy' -Type DWord -Value 1"].join('\n');
+  "Set-GPRegistryValue -Name 'HX RMM Agent' -Key 'HKLM\\Software\\Policies\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -ValueName 'SyncForegroundPolicy' -Type DWord -Value 1"].join('\n');
  const steps=[
   {title:'Share the MSI with the computers',text:'On the file server, in an elevated Windows PowerShell. Only domain computers and administrators can read the share, because the MSI carries the enrollment key.',extra:[code(share)]},
   {title:'Create the policy and link it to the computers\' OU',text:'On a domain controller or a computer with RSAT Group Policy tools.',extra:[code(policy)]},
-  {title:'Add the package (Group Policy Management)',text:'Edit the HyperX RMM Agent policy › Computer Configuration › Policies › Software Settings › Software installation › New › Package. Enter the network path below (never a local path), then choose Assigned.',extra:[h('div',{class:'hx-dp-fields'},field('Package path',unc()),field('Deployment method','Assigned'))]},
+  {title:'Add the package (Group Policy Management)',text:'Edit the HX RMM Agent policy › Computer Configuration › Policies › Software Settings › Software installation › New › Package. Enter the network path below (never a local path), then choose Assigned.',extra:[h('div',{class:'hx-dp-fields'},field('Package path',unc()),field('Deployment method','Assigned'))]},
   {title:'Restart the computers',text:'Assigned software installs at the next startup. To try one computer first, run this on it and restart when asked:',extra:[code('gpupdate /force\ngpresult /r /scope computer','Command Prompt (administrator)')]}];
  return [h('div',{class:'hx-dp-recipe-head'},h('span',{class:'hx-dp-method-icon',tone:METHODS.gpo.tone},icon(I.gpo)),h('div',{},h('h2',{text:'Deploy with Group Policy'}),h('p',{text:'Every computer in the OU installs the agent at its next startup. Computers that already run the agent are left as they are.'}))),
   h('div',{class:'hx-dp-inputs'},input('server','File server','Short name, for example FS01'),input('share','Share name','A $ hides it from browsing'),input('folder','Folder on that server','Where the MSI is kept'),input('ou','Organizational unit','Distinguished name of the computers\' OU')),recipe(steps)];
@@ -159,7 +159,7 @@ function stepTrack(){
   h('div',{class:'hx-dp-trouble'},
    h('div',{},h('strong',{text:'Read the setup log'}),h('p',{text:'Every run writes what happened, and why it stopped, to'}),field('Log',log)),
    h('div',{},h('strong',{text:'Exit code 1603'}),h('p',{text:'The installer stopped: most often OpenSSH Client is missing, or the computer cannot reach the server over SSH. The log names the reason.'})),
-   h('div',{},h('strong',{text:'Installed but no heartbeat'}),h('p',{text:'The agent keeps trying every minute through the "HyperX Agent Heartbeat" scheduled task. Check that the computer reaches the server, then wait.'})))];
+   h('div',{},h('strong',{text:'Installed but no heartbeat'}),h('p',{text:'The agent keeps trying every minute through the "HX Agent Heartbeat" scheduled task. Check that the computer reaches the server, then wait.'})))];
 }
 
 function can(n){return n===1?!!method:n===2?loaded&&enabled===true&&!!info:true;}

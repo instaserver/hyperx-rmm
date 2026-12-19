@@ -1,4 +1,4 @@
-"""HyperX RMM node maintenance 1.0.0: rolling Proxmox VE node updates (port of HyperX Ops Lifecycle, generalized).
+"""HX RMM node maintenance 1.0.0: rolling Proxmox VE node updates (port of HyperX Ops Lifecycle, generalized).
 
 Patches the nodes of a Proxmox VE cluster of two or more nodes one at a time, so the guests keep running:
 
@@ -12,10 +12,10 @@ run before the node's guests move (for example stop Portainer stacks that use a 
 restart steps once the node and its guests are back (check SMB, start the stacks). A failed before step leaves the
 node untouched; a failed after step stops the run before the next node.
 
-Two channels, both already part of HyperX RMM:
+Two channels, both already part of HX RMM:
   * the Proxmox connector (hxproxmox, the one Proxmox VE token from the setup wizard) for every cluster read and for
     migrations (VM.Migrate);
-  * the HyperX Linux agent (1.10.0+) on each node for what the Proxmox API cannot do with that token: node health
+  * the HX Linux agent (1.10.0+) on each node for what the Proxmox API cannot do with that token: node health
     (services, ZFS, dpkg, quorum), the APT plan and upgrade, HA node maintenance mode on and off, the restart and a
     guest shutdown or start. Each is a signed Command ticket that this module issues only while its run is waiting to
     send it (allowed()); the agent accepts these only on Proxmox VE hosts.
@@ -399,7 +399,7 @@ def agents_for(nodes):
     out, problems = {}, []
     for n in nodes:
         a = fleet.get(n.upper())
-        if not a: problems.append('%s: no HyperX agent. Install the Linux agent on this node (Add an agent)' % n); continue
+        if not a: problems.append('%s: no HX agent. Install the Linux agent on this node (Add an agent)' % n); continue
         v = tuple(int(x) for x in (a.get('version') or '0.0.0').split('.')[:3] if x.isdigit())
         if not a.get('online') or v < MIN_AGENT: problems.append('%s: agent %s, needs %s or later and online' % (n, a.get('version') or 'unknown', '.'.join(map(str, MIN_AGENT)))); continue
         out[n] = a['name']
@@ -447,7 +447,7 @@ def readiness(scope, cfg):
 
     def ag():
         m, p = agents_for(ctx['nodes']); ctx['agents'] = m; return p, ', '.join('%s → %s' % kv for kv in sorted(m.items()))
-    run('HyperX agent on every node', ag)
+    run('HX agent on every node', ag)
     for n in sorted(ctx['nodes']):
         def hl(n=n):
             if n not in ctx.get('agents', {}): return ['no usable agent'], ''
@@ -656,7 +656,7 @@ def notify(subject, body, severity='info'):
     try:
         if not settings().get('notify'): return
         import hxnotify
-        if hxnotify.configured(): hxnotify.send('HyperX RMM node maintenance: ' + subject, body, severity=severity)
+        if hxnotify.configured(): hxnotify.send('HX RMM node maintenance: ' + subject, body, severity=severity)
     except Exception as e:
         print('Node maintenance: notice not sent: ' + type(e).__name__, flush=True)
 
@@ -688,7 +688,7 @@ def worker(mode, scope, force):
             event('Readiness failed: ' + msg, status='failed', phase='done')
         else:
             event('STOPPED: %s. Inspect the cluster (HA maintenance mode, guest placement, packages), then acknowledge.' % msg, status='aborted', phase='aborted')
-            notify('stopped', 'Rolling maintenance stopped: %s\n\nInspect the cluster in Proxmox, then acknowledge in HyperX RMM.' % msg, 'critical')
+            notify('stopped', 'Rolling maintenance stopped: %s\n\nInspect the cluster in Proxmox, then acknowledge in HX RMM.' % msg, 'critical')
         if not isinstance(e, (Error, RuntimeError)): traceback.print_exc()
 
 
@@ -788,7 +788,7 @@ def scheduler():
                     with LOCK: atomic(STATE, dict(read(), last_slot=slot))
                     launch('start', s.get('scope'), cfg['force_reboot'], 'schedule', 'schedule')
                 else:
-                    notify('not started', 'The scheduled maintenance did not start: the readiness checks failed. Review them in HyperX RMM.', 'warning')
+                    notify('not started', 'The scheduled maintenance did not start: the readiness checks failed. Review them in HX RMM.', 'warning')
         except Exception as e:
             print('Node maintenance scheduler: ' + str(e)[:200], flush=True)
         time.sleep(30)

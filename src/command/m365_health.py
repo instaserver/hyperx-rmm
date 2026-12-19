@@ -1,4 +1,4 @@
-"""HyperX RMM Microsoft 365 tenant health 1.0.0: licenses, MFA registration and risky sign-ins of one or more
+"""HX RMM Microsoft 365 tenant health 1.0.0: licenses, MFA registration and risky sign-ins of one or more
 Microsoft 365 tenants, read through Microsoft Graph.
 
 Optional and read only. Each tenant is added on the Integrations page with an app registration in that tenant that
@@ -13,11 +13,11 @@ has only these Microsoft Graph *application* permissions (admin consent):
                                                                          last 7 days (Entra ID P1 or P2)
 
 A permission without consent, or a tenant without the licence a report needs, only hides that part (the card says
-which). HyperX RMM never writes to Microsoft 365: it does not dismiss risks, assign licences or change a user.
+which). HX RMM never writes to Microsoft 365: it does not dismiss risks, assign licences or change a user.
 
 Settings (/etc/hyperx-rmm/integrations/m365.json, root only, 0600). Client secrets never go back to the browser.
     {"tenants": {"CONTOSO": {"tenant_id": "<GUID or domain>", "client_id": "<GUID>", "client_secret": "...",
-                             "client": "<HyperX client id>"|null, "alerts": true, "added": ..., "added_by": ...}}}
+                             "client": "<HX client id>"|null, "alerts": true, "added": ..., "added_by": ...}}}
 Last readings (/var/lib/hyperx-rmm/command/m365.json, no secrets):
     {"tenants": {"CONTOSO": {"level": ..., "info": {...}, "error": null, "failures": 0, "checked": ..., "problems": [...]}},
      "events": [...]}
@@ -102,7 +102,7 @@ def config(d, old=None):
     old = old or {}
     cfg = G.clean(dict(tenant_id=d.get('tenant_id'), client_id=d.get('client_id'), client_secret=d.get('client_secret')), old)
     client = d.get('client') or None
-    need(client is None or isinstance(client, str) and CLIENT_REF.fullmatch(client), 'Choose a HyperX client or none')
+    need(client is None or isinstance(client, str) and CLIENT_REF.fullmatch(client), 'Choose an HX client or none')
     return dict(tenant_id=cfg['tenant_id'], client_id=cfg['client_id'], client_secret=cfg['client_secret'], client=client)
 
 
@@ -299,7 +299,7 @@ def _event(text_, notify, alerts=True):
         def body():
             try:
                 import hxnotify
-                if hxnotify.configured(): hxnotify.send('HyperX RMM: ' + text_[:120], text_)
+                if hxnotify.configured(): hxnotify.send('HX RMM: ' + text_[:120], text_)
             except Exception: pass
         threading.Thread(target=body, daemon=True, name='m365-notify').start()
 
@@ -368,7 +368,7 @@ def handle(r, d, who, log, fetch_fn=None):
         set_alerts(name, d.get('on') is True); log(who, f'Microsoft 365 {name}: alerts {"on" if d.get("on") is True else "off"}'); return dict(ok=True)
     if r == 'client':
         c = d.get('client') or None
-        need(c is None or isinstance(c, str) and CLIENT_REF.fullmatch(c), 'Choose a HyperX client or none')
+        need(c is None or isinstance(c, str) and CLIENT_REF.fullmatch(c), 'Choose an HX client or none')
         s = settings(); s['tenants'][name]['client'] = c; _write(FILE, s)
         log(who, f'Microsoft 365 {name}: client {c or "none"}'); return dict(ok=True)
     if r == 'remove':

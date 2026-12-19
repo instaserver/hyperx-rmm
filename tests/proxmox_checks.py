@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused checks for the HyperX RMM Proxmox connector (port of the HyperX Ops Proxmox 1.0.0-1.4.0 checks), run by
+"""Focused checks for the HX RMM Proxmox connector (port of the HyperX Ops Proxmox 1.0.0-1.4.0 checks), run by
 tests/test_proxmox.py. Starts a mock Proxmox VE and Proxmox Backup Server API (HTTPS, self-signed certificate) and the
 connector on loopback / temporary sockets, then drives it directly, through the pre- and post-patch hooks and through
 the Ops web server code in src/ops. Never touches live state or a real Proxmox.
@@ -115,7 +115,7 @@ class PVEHandler(http.server.BaseHTTPRequestHandler):
             vmid = int(form['vmid']); vm = next(v for v in VMS if v['vmid'] == vmid)
             if not allowed('/vms/%d' % vmid, 'VM.Backup') or not allowed('/storage/' + form['storage'], 'Datastore.AllocateSpace'):
                 return self.out(403, 'Permission check failed')
-            check('vzdump runs on the VM node in snapshot mode with notes', m[1] == vm['node'] and form['mode'] == 'snapshot' and 'HyperX RMM backup now by' in form['notes-template'], form)
+            check('vzdump runs on the VM node in snapshot mode with notes', m[1] == vm['node'] and form['mode'] == 'snapshot' and 'HX RMM backup now by' in form['notes-template'], form)
             fail = PVE['fail_next']; PVE['fail_next'] = False; hold = PVE.get('bhold', 2.0)
             LOCKS[vmid] = 'backup'
             upid = 'UPID:%s:%08X:vzdump:%d:%s:' % (m[1], secrets.randbits(32), vmid, TOKEN)
@@ -240,7 +240,7 @@ check('Feature report: snapshots ready, backup/install/migrate missing', fr['inv
 check('One command updates the role', r['commands']['update'].startswith('pveum role modify HyperXRMM -privs "Sys.Audit,VM.Audit,VM.Snapshot,VM.Backup,Datastore.Audit,Datastore.AllocateSpace,VM.GuestAgent.Audit,VM.GuestAgent.Unrestricted,VM.Migrate,SDN.Audit"'), r['commands'])
 r = call({'action': 'setup', 'token_id': TOKEN, 'secret': SECRET, 'endpoints': DEAD + ',' + EP, 'trust': {EP: FP}})
 check('Connect works with a dead first node (reported)', r.get('ok') is True and r['vms'] == len(VMS) and DEAD in r['offline'][0], r)
-check('Over-privileged token warned', r['too_much'] == ['Sys.Modify', 'VM.PowerMgmt'] and 'more than HyperX RMM needs' in r['warning'], r)
+check('Over-privileged token warned', r['too_much'] == ['Sys.Modify', 'VM.PowerMgmt'] and 'more than HX RMM needs' in r['warning'], r)
 PVE['perms'] = {'/': dict(FULL)}
 r = call({'action': 'setup', 'token_id': TOKEN, 'secret': SECRET, 'endpoints': EP + ',' + DEAD, 'trust': {EP: FP}})
 check('One role, every feature ready, no warning', r.get('ok') is True and r['warning'] is None and r['too_much'] == [] and all(f['ok'] for f in r['features']), r)
@@ -298,7 +298,7 @@ for _ in range(60):
 check('Background job completes', jj['state'] == 'done' and jj['snapshot'] == SNAPS[110][0]['name'], jj)
 check('Job visible on VM card', any(x['id'] == j['id'] for x in call({'action': 'vm', 'host': 'DC01'})['jobs']))
 
-check('Delete refuses snapshots not made by Ops', 'Only snapshots made by HyperX RMM' in call({'action': 'delete', 'host': 'DASH01', 'name': 'before-upgrade'}).get('error', ''))
+check('Delete refuses snapshots not made by Ops', 'Only snapshots made by HX RMM' in call({'action': 'delete', 'host': 'DASH01', 'name': 'before-upgrade'}).get('error', ''))
 SNAPS[104].append({'name': 'manual1', 'snaptime': 1, 'description': 'made in Proxmox'})
 d = call({'action': 'vm', 'host': 'DASH01'})
 check('Proxmox-made snapshots listed but not deletable', {s['name']: s['ours'] for s in d['snapshots']}.get('manual1') is False)
@@ -942,4 +942,4 @@ st, d = req('GET', '/api/proxmox/vms', ADMIN)
 check('Connector not installed: All Devices just shows no Proxmox data', st == 200 and d['configured'] is False, (st, d))
 
 shutil.rmtree(TMP, ignore_errors=True)
-print('All %d HyperX RMM Proxmox checks passed.' % len(PASSED))
+print('All %d HX RMM Proxmox checks passed.' % len(PASSED))

@@ -1,6 +1,6 @@
 #!/bin/sh
-# HyperX mirror status service: install or update on a Proxmox Offline Mirror host. Run as root on the mirror host.
-# Usually started from the HyperX RMM server with: sudo hxmirror install-status root@MIRROR-HOST
+# HX mirror status service: install or update on a Proxmox Offline Mirror host. Run as root on the mirror host.
+# Usually started from the HX RMM server with: sudo hxmirror install-status root@MIRROR-HOST
 #
 #   install.sh --allow 192.0.2.10 [--allow ADDRESS ...] [--port 61209] [--mirror-root DIR] [--require-mount]
 #              [--sync-unit NAME.service] [--sync-timer NAME.timer] [--maintenance-unit NAME.service]
@@ -57,7 +57,7 @@ r = subprocess.run(['python3', '-I', str(OPT / 'hxmirror_status.py'), 'collect']
 print('First collection: ' + (r.stdout.strip() or r.stderr.strip().splitlines()[-1] if (r.stdout or r.stderr) else 'no output'))
 run('systemctl', 'enable', '--now', 'hyperx-mirror-status-collect.timer')
 run('systemctl', 'enable', 'hyperx-mirror-status-api.service'); run('systemctl', 'restart', 'hyperx-mirror-status-api.service')
-print(f"HyperX mirror status service is running on port {cfg.get('port', 61209)}. Allowed: {', '.join(cfg['allowed'])}.")
+print(f"HX mirror status service is running on port {cfg.get('port', 61209)}. Allowed: {', '.join(cfg['allowed'])}.")
 print(f"Sync service: {cfg['sync_unit'] or 'none'} · timer: {cfg['sync_timer'] or 'none'} · maintenance: {cfg['maintenance_unit'] or 'none'}")
-print(f"Status address for HyperX RMM: http://{subprocess.run(['hostname', '-f'], capture_output=True, text=True).stdout.strip() or 'THIS-HOST'}:{cfg.get('port', 61209)}/api/v1/status")
+print(f"Status address for HX RMM: http://{subprocess.run(['hostname', '-f'], capture_output=True, text=True).stdout.strip() or 'THIS-HOST'}:{cfg.get('port', 61209)}/api/v1/status")
 PY

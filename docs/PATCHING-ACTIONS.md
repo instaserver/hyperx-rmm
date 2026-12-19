@@ -36,7 +36,7 @@ when a notification channel is set up (see [Notifications](#notifications) below
 | Wait for device | Waits until the device's agent reports and its command channel is connected. | 5 min |
 | Wait for a TCP port | Waits until `address:port` answers from the RMM server. An empty address means the device's own address. | 5 min |
 | Check a mount | Waits until a path on a Linux device is a mounted CIFS, SMB or NFS share (from the expected server, when given) that answers. | 5 min |
-| Start or stop a service | A Windows service or a Linux systemd unit. Stop waits until it is stopped; start waits until it runs. SSH and the HyperX agent cannot be stopped. | 5 min |
+| Start or stop a service | A Windows service or a Linux systemd unit. Stop waits until it is stopped; start waits until it runs. SSH and the HX agent cannot be stopped. | 5 min |
 | Pause | Waits a number of minutes. | |
 | Stop or start Portainer stacks | Through the Portainer API. Needs Portainer connected on the Integrations page. | 5 min (stop), 10 min (start) |
 | Stop or start Docker containers | Single containers or whole Compose projects on a Docker host (an enrolled Linux agent). | 5 min (stop), 10 min (start) |

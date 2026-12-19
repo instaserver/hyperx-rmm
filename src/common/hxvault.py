@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM secrets vault: passwords, API keys and other values that scripts need, kept encrypted.
+"""HX RMM secrets vault: passwords, API keys and other values that scripts need, kept encrypted.
 
 How it works
   * Administrators add a secret on Automation › Script Library > Secrets: a name such as DB_PASSWORD, the value
@@ -125,7 +125,7 @@ def seal(key, name, value):
 
 def unseal(key, name, salt, ct, mac):
     need(hmac.compare_digest(_mac(key, name, bytes(salt), bytes(ct)), bytes(mac)),
-         'The stored value of %s is damaged or was changed outside HyperX RMM' % name)
+         'The stored value of %s is damaged or was changed outside HX RMM' % name)
     return _openssl('-d', _sub(key, b'enc', bytes(salt)).hex(), bytes(ct)).decode()
 
 

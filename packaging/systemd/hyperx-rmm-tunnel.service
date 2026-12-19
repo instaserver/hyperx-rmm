@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM Cloudflare Tunnel (cloudflared), turned on in Integrations › Cloudflare Tunnel or with hyperx-rmm-tunnel
+Description=HX RMM Cloudflare Tunnel (cloudflared), turned on in Integrations › Cloudflare Tunnel or with hyperx-rmm-tunnel
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/hyperx-rmm/tunnel/token.env

@@ -7,7 +7,7 @@
 #               listener certificate. Only public certificates leave the device.
 # deploy        import the PFX into LocalMachine (private key not exportable), then: bind it to an IIS site (creating
 #               the HTTPS binding when needed, SNI optional), make it the Remote Desktop certificate, leave it in the
-#               store, or write PFX/PEM files. Earlier HyperX copies of the same certificate are removed when nothing
+#               store, or write PFX/PEM files. Earlier HX copies of the same certificate are removed when nothing
 #               uses them any more. A failed binding puts the previous certificate back.
 # http01_put    an ACME HTTP-01 answer in <web root>\.well-known\acme-challenge (with a web.config so IIS serves
 #               files without an extension); http01_remove deletes it again
@@ -267,7 +267,7 @@ function Http01-Put {
     if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
     $cfg = Join-Path $d 'web.config'
     if (-not (Test-Path -LiteralPath $cfg)) {
-        [IO.File]::WriteAllText($cfg, '<?xml version="1.0" encoding="UTF-8"?><configuration><!-- HyperX RMM ACME --><system.webServer><staticContent><mimeMap fileExtension="." mimeType="text/plain" /></staticContent><handlers><clear /><add name="StaticFile" path="*" verb="*" modules="StaticFileModule" resourceType="Either" requireAccess="Read" /></handlers></system.webServer></configuration>')
+        [IO.File]::WriteAllText($cfg, '<?xml version="1.0" encoding="UTF-8"?><configuration><!-- HX RMM ACME --><system.webServer><staticContent><mimeMap fileExtension="." mimeType="text/plain" /></staticContent><handlers><clear /><add name="StaticFile" path="*" verb="*" modules="StaticFileModule" resourceType="Either" requireAccess="Read" /></handlers></system.webServer></configuration>')
     }
     [IO.File]::WriteAllText((Join-Path $d $tok), $content)
     @{ ok = $true; message = 'Challenge file written' }
@@ -278,7 +278,7 @@ function Http01-Remove {
     Need ($tok -match '^[A-Za-z0-9_-]{16,256}$') 'Invalid token'
     Remove-Item -LiteralPath (Join-Path $d $tok) -Force -ErrorAction SilentlyContinue
     $cfg = Join-Path $d 'web.config'
-    if ((Test-Path -LiteralPath $cfg) -and ([IO.File]::ReadAllText($cfg) -like '*HyperX RMM ACME*') -and -not (Get-ChildItem -LiteralPath $d -Exclude 'web.config')) { Remove-Item -LiteralPath $cfg -Force }
+    if ((Test-Path -LiteralPath $cfg) -and ([IO.File]::ReadAllText($cfg) -like '*HX RMM ACME*') -and -not (Get-ChildItem -LiteralPath $d -Exclude 'web.config')) { Remove-Item -LiteralPath $cfg -Force }
     @{ ok = $true; message = 'Challenge file removed' }
 }
 

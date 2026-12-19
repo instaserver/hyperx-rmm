@@ -365,8 +365,8 @@ class Notify(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *a): return False
         opener = types.SimpleNamespace(open=lambda req, timeout: seen.append(json.loads(req.data)) or R())
-        out = hxnotify.send('HyperX RMM: patching action failed on APP01', 'line', cfg={'teams': {'enabled': True, 'url': 'https://example.com/hook'}}, opener=opener)
-        self.assertEqual(out, 'Teams accepted'); self.assertEqual(seen[0]['attachments'][0]['content']['body'][0]['text'], 'HyperX RMM: patching action failed on APP01')
+        out = hxnotify.send('HX RMM: patching action failed on APP01', 'line', cfg={'teams': {'enabled': True, 'url': 'https://example.com/hook'}}, opener=opener)
+        self.assertEqual(out, 'Teams accepted'); self.assertEqual(seen[0]['attachments'][0]['content']['body'][0]['text'], 'HX RMM: patching action failed on APP01')
 
 
 if __name__ == '__main__':

@@ -5,7 +5,7 @@ list built into the agents. This module evaluates three things against those fac
 
 * Detection templates (V2): for CVEs where the installed version alone cannot tell, whether a device is exposed
   (the vulnerable service listens on the network) or has the vendor's mitigation in place. Used by hxvuln.
-* Baseline checks (S2): secure-configuration checks written for HyperX RMM in the spirit of the CIS Benchmarks
+* Baseline checks (S2): secure-configuration checks written for HX RMM in the spirit of the CIS Benchmarks
   (not copied from them). A check that passed and now fails on a device is drift, and alerts once.
 * Compliance view (V4): checks, posture and vulnerability results grouped under CIS Controls v8, NIST CSF 2.0,
   ISO/IEC 27001:2022 Annex A and Cyber Essentials. An indicative mapping to help prepare, not a certification.
@@ -505,7 +505,7 @@ def build(agents, reports, cfg, now, posture=None, vuln=None):
                 compliance=compliance(hosts, posture, vuln, now), settings=dict(disabled=cfg['disabled'], drift_alerts=cfg['drift_alerts'],
                 exceptions=[dict(e, until=e['until']) for e in cfg['exceptions'] if e['until'] > now - 30 * 86400]),
                 templates=[dict(id=t['id'], kind=t['kind'], cves=t['cves']) for t in TEMPLATES],
-                note='Checks are written for HyperX RMM in the spirit of the CIS Benchmarks and are not CIS content. The framework mapping is indicative, to help prepare for an assessment; it is not a certification.')
+                note='Checks are written for HX RMM in the spirit of the CIS Benchmarks and are not CIS content. The framework mapping is indicative, to help prepare for an assessment; it is not a certification.')
 
 
 def notify_drift(changes, send=None):
@@ -515,9 +515,9 @@ def notify_drift(changes, send=None):
         c = CHECK_BY_ID[d['check']]
         lines.append('%s on %s: %s [%s]. Fix: %s' % (d['check'], d['host'], c['title'], c['severity'].upper(), c['fix']))
     if len(changes) > 40: lines.append('... and %d more. See Security › Configuration checks.' % (len(changes) - 40))
-    lines += ['', 'These checks passed before and fail now. Nothing has been changed on any device by HyperX RMM.']
+    lines += ['', 'These checks passed before and fail now. Nothing has been changed on any device by HX RMM.']
     hosts = sorted({d['host'] for d in changes})
-    subject = 'HyperX RMM: configuration drift on %d device%s' % (len(hosts), '' if len(hosts) == 1 else 's')
+    subject = 'HX RMM: configuration drift on %d device%s' % (len(hosts), '' if len(hosts) == 1 else 's')
     if send is None:
         import hxnotify
         send = hxnotify.send

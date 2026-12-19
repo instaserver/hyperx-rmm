@@ -172,7 +172,7 @@ def request_consent(host,actor,consent,recorded):
   raise AgentShellError('Command relay unavailable')
  finally:s.close()
 CONSENT_TEXT={'allowed':'Allowed by the signed-in user','declined':'The signed-in user declined the session','timeout':'Nobody answered the consent prompt in time','nobody':'Nobody is signed in to answer the consent prompt','unavailable':'The device cannot show a consent prompt (install zenity or kdialog)','nobody-allowed':'Nobody signed in; started without a prompt (policy allows unattended sessions)','nobody-refused':'Nobody is signed in to allow the session, and the policy refuses unattended sessions'}
-CONSENT_WINDOWS_UNAVAILABLE='The HyperX Help app is not running for the person signed in on this device, so it cannot ask them (turn the app on under Help requests > Settings)'
+CONSENT_WINDOWS_UNAVAILABLE='The HX Help app is not running for the person signed in on this device, so it cannot ask them (turn the app on under Help requests > Settings)'
 def consent_allows(answer,consent):
  """Allowed, or nobody there to ask (also no dialog tool) while the policy allows unattended sessions."""
  return answer in ('allowed','nobody-allowed') or (answer in ('nobody','unavailable') and consent['unattended']=='allow')
@@ -357,7 +357,7 @@ class Broker:
  async def guarded(self,r,handler):
   peer=r.transport.get_extra_info('peername')[0] if r.transport and r.transport.get_extra_info('peername') else ''
   if not private(peer,r.headers):raise web.HTTPForbidden()
-  if not self.session(r)[0]:raise web.HTTPUnauthorized(text="Sign in to HyperX RMM")
+  if not self.session(r)[0]:raise web.HTTPUnauthorized(text="Sign in to HX RMM")
   view=hxclients.view(ops_identity(r.headers),r.headers) # HX CLIENTS 1.0: a role limited to clients sees only its clients' devices
   if client_denied(view,r.path,r.query):return web.json_response({'error':'Not available to a role limited to clients'},status=403,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
   if r.method not in ('GET','HEAD') or r.path.endswith('/ws'): # HX RMM ROLES 1.0.0: permissions, device scope and four-eyes approval
@@ -457,7 +457,7 @@ class Broker:
   lin=route[0]=='linux-agent';skind='agent-bash' if lin else 'powershell'   # HX LINUX AGENT CHANNEL 1.0
   try:
    await ws.prepare(r)
-   # HX HELP 1.0.0: the person signed in at the Windows console allows PowerShell first (through the HyperX Help app),
+   # HX HELP 1.0.0: the person signed in at the Windows console allows PowerShell first (through the HX Help app),
    # when the policy asks for it.
    consent=session_policy.consent('linux_terminal' if lin else 'windows_terminal')
    if consent:
@@ -477,7 +477,7 @@ class Broker:
    if rec:extra['recorded']=True;rec.add(session_record.SIZE,b'{"cols":100,"rows":28}')
    LOG.info('Agent shell requested id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,skind,host,sess[1],r,**extra)
    if rec:await ws.send_bytes(b'\x1b[90m[This session is recorded]\x1b[0m\r\n')
-   await ws.send_bytes(b'\x1b[90m[Requesting '+(b'a root shell' if lin else b'PowerShell')+b' from the HyperX agent on '+host.encode()+b'...]\x1b[0m\r\n')
+   await ws.send_bytes(b'\x1b[90m[Requesting '+(b'a root shell' if lin else b'PowerShell')+b' from the HX agent on '+host.encode()+b'...]\x1b[0m\r\n')
    try:sock=await asyncio.to_thread(request_agent_shell,host,sess[1])
    except AgentShellError as e:
     reason='refused';LOG.warning('Agent shell refused id=%s host=%s reason=%s',sid,host,e);await ws.send_bytes(('\r\n['+str(e)+']\r\n').encode());return ws
@@ -545,7 +545,7 @@ class Broker:
    if rec:extra['recorded']=True
    LOG.info('Agent desktop requested id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,'desktop',host,sess[1],r,**extra)
    await ws.send_bytes(b'\x11'+json.dumps({'recording':bool(rec),'consent':consent is not None,'timeout':consent['timeout'] if consent else None}).encode())
-   await ws.send_bytes(b'\x04'+('Requesting remote desktop from the HyperX agent on '+host+'...').encode())
+   await ws.send_bytes(b'\x04'+('Requesting remote desktop from the HX agent on '+host+'...').encode())
    try:sock=await asyncio.to_thread(request_agent_shell,host,sess[1],'desktop')
    except AgentShellError as e:
     reason='refused';LOG.warning('Agent desktop refused id=%s host=%s reason=%s',sid,host,e);await ws.send_bytes(b'\x04'+str(e).encode());return ws
@@ -643,7 +643,7 @@ class Broker:
   return web.json_response({'sessions':await asyncio.to_thread(session_audit.sessions)})
  # HX REMOTE EXTRAS 1.0.0: recordings show screens and terminal output, so Read-only users never see them.
  def admin_only(self,r):
-  if not hxrbac.is_admin(ops_identity(r.headers)):raise web.HTTPForbidden(text='Recordings are for HyperX RMM administrators')
+  if not hxrbac.is_admin(ops_identity(r.headers)):raise web.HTTPForbidden(text='Recordings are for HX RMM administrators')
  async def session_settings(self,r):
   return web.json_response(await asyncio.to_thread(session_policy.summary))
  async def recordings(self,r):

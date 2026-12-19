@@ -49,7 +49,7 @@ that device.
 
 This is a different thing from the Script Library's [secrets vault](VAULT.md): those secrets are used by scripts and
 can never be read back by a person; these passwords are there for technicians to read. Local administrator passwords
-that HyperX RMM changes by itself are on [Security › Local admin passwords](LOCAL-ADMIN-PASSWORDS.md) instead.
+that HX RMM changes by itself are on [Security › Local admin passwords](LOCAL-ADMIN-PASSWORDS.md) instead.
 
 ## Who can do what
 

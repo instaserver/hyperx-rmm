@@ -127,7 +127,7 @@ def execute(rid, host, req, hours, op, slot=None, broker=None, clock=None):
             HX.mark(rid, state='failed', finished=now, message=msg)
             if slot:
                 HX.slot_done(host, slot, table)
-                notify('HyperX RMM: %s missed on %s' % (what(op), host), msg)
+                notify('HX RMM: %s missed on %s' % (what(op), host), msg)
         audit('filebackup.' + op, req['actor'], host, 'error', {'run': rid, 'error': str(e)[:200]})
         return
     except Exception as e:     # never leave a run "running"
@@ -141,7 +141,7 @@ def execute(rid, host, req, hours, op, slot=None, broker=None, clock=None):
     audit('filebackup.' + op, req['actor'], host, 'ok' if state in ('success', 'warning') else 'error',
           {'run': rid, 'state': state, 'message': run.get('message', '')[:200], 'script_run': answer.get('run')})
     if state == 'failed':
-        notify('HyperX RMM: %s failed on %s' % (what(op), host), run.get('message') or 'See the device page, Backup tab.')
+        notify('HX RMM: %s failed on %s' % (what(op), host), run.get('message') or 'See the device page, Backup tab.')
 
 
 # ---------------------------------------------------------------------------------------------- scheduler
@@ -158,7 +158,7 @@ def tick(now=None, broker=None):
                 continue
             if now - s >= HX.GRACE:
                 mod.give_up(p['host'], s, 'Not started within %d hours of %s' % (HX.GRACE // 3600, time.strftime('%Y-%m-%d %H:%M', time.localtime(s))), now)
-                notify('HyperX RMM: %s missed on %s' % (what(op), p['host']), 'The scheduled backup could not start (device offline or busy).')
+                notify('HX RMM: %s missed on %s' % (what(op), p['host']), 'The scheduled backup could not start (device offline or busy).')
                 continue
             if running >= HX.MAX_RUNNING:
                 break

@@ -1,6 +1,6 @@
-"""HyperX RMM SNMP client: read-only SNMP v2c and v3 (USM) over UDP, in the Python standard library.
+"""HX RMM SNMP client: read-only SNMP v2c and v3 (USM) over UDP, in the Python standard library.
 
-Only reads: GET, GETNEXT and GETBULK. HyperX RMM never sends SET requests, so a community or user with read-only
+Only reads: GET, GETNEXT and GETBULK. HX RMM never sends SET requests, so a community or user with read-only
 rights is enough, and is what the documentation asks for.
 
 SNMP v3 security: authentication HMAC-MD5-96, HMAC-SHA-96 (RFC 3414) and HMAC-SHA-2 (RFC 7860: SHA-224, SHA-256,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM scheduled reports: weekly or monthly PDF and CSV reports, e-mailed through the notification settings.
+"""HX RMM scheduled reports: weekly or monthly PDF and CSV reports, e-mailed through the notification settings.
 
 Reports
   health           Health summary: a health score, availability, alerts raised in the period and open now, and the
@@ -668,7 +668,7 @@ def backups_report(scope, start, end, tz, now):
         s['notes'].append(str(n))
     if scope.names is not None:
         s['notes'].append('VMs and containers are matched to the group by name.')
-    s['notes'].append('Failed backup tasks: Proxmox keeps the last 7 days of task history that HyperX RMM reads.')
+    s['notes'].append('Failed backup tasks: Proxmox keeps the last 7 days of task history that HX RMM reads.')
     current = sum(r.get('level') == 'healthy' for r in rows)
     late = sum(r.get('status') in ('Backup aging', 'Backup overdue') for r in rows)
     missing = sum(r.get('last') is None and r.get('level') != 'disabled' for r in rows)
@@ -680,8 +680,8 @@ def backups_report(scope, start, end, tz, now):
             import hxbackup
             st = hxbackup.read_status(); lvl, msg = hxbackup.health(st, now)
             ok = (st.get('last_success') or {}).get('finished')
-            s['tiles'].append(('HyperX RMM self-backup', {'healthy': 'OK', 'warning': 'Check', 'critical': 'Failing'}.get(lvl, 'Unknown'), lvl))
-            s['notes'].append('HyperX RMM self-backup: ' + msg + (f' (newest {_date(ok, tz, True)})' if ok else ''))
+            s['tiles'].append(('HX RMM self-backup', {'healthy': 'OK', 'warning': 'Check', 'critical': 'Failing'}.get(lvl, 'Unknown'), lvl))
+            s['notes'].append('HX RMM self-backup: ' + msg + (f' (newest {_date(ok, tz, True)})' if ok else ''))
         except Exception:
             pass
     order = {'critical': 0, 'warning': 1, 'unknown': 2, 'healthy': 3, 'disabled': 4}
@@ -1279,7 +1279,7 @@ def build(kinds, group=None, frequency='weekly', now=None, tz=None, scheduled=Fa
     scope = Scope(group, client)
     start, end, label = period(frequency, now, tz, scheduled)
     sections = [BUILDERS[k](scope, start, end, tz, now) if k in KINDS else custom_report(int(k[7:]), scope, tz, now) for k in kinds]
-    title = sections[0]['title'] if len(kinds) == 1 else 'HyperX RMM report'
+    title = sections[0]['title'] if len(kinds) == 1 else 'HX RMM report'
     return {'title': title, 'scope': scope.label, 'group': scope.group_name, 'period': label, 'frequency': frequency,
             'start': start, 'end': end, 'generated': now, 'sections': sections, 'tz': tz}
 
@@ -1368,7 +1368,7 @@ def bundle(items, name):
 
 
 def summary_text(report, brand=None):
-    """The e-mail text. brand set: a client report, in the company's name and without links into HyperX RMM."""
+    """The e-mail text. brand set: a client report, in the company's name and without links into HX RMM."""
     if brand is not None:
         company = brand.get('company') or 'Your IT team'
         lines = [f"{company}: IT report for {report['group'] or 'all devices'}", report['period'], '',
@@ -1385,10 +1385,10 @@ def summary_text(report, brand=None):
         return '\n'.join(lines)
     try:
         import hxsettings
-        lines.append('Open HyperX RMM: ' + hxsettings.OPS_URL + '/#reports')
+        lines.append('Open HX RMM: ' + hxsettings.OPS_URL + '/#reports')
     except Exception:
         pass
-    lines.append('This report was sent by a schedule in HyperX RMM (Administration › Reports).')
+    lines.append('This report was sent by a schedule in HX RMM (Administration › Reports).')
     return '\n'.join(lines)
 
 
@@ -1413,7 +1413,7 @@ def deliver(s, now=None, tz=None, scheduled=True, sender=None, only=None):
         except Exception as e:
             return False, 'The report could not be built (' + type(e).__name__ + ')', '', []
         attach = files(report, s['formats'], 'hyperx-' + slug(s['name']))
-        subject = f"HyperX RMM report: {s['name']} ({report['period']})"
+        subject = f"HX RMM report: {s['name']} ({report['period']})"
         ok, why = send_mail(subject, summary_text(report), attach, s.get('recipients') or None)
         return ok, ('Sent to ' + (', '.join(s['recipients']) if s.get('recipients') else 'the E-mail channel recipients')) if ok else why, report['period'], []
     # HX CLIENT REPORTS 1.0: one report per client, to its report contacts and the schedule's own recipients
@@ -1425,7 +1425,7 @@ def deliver(s, now=None, tz=None, scheduled=True, sender=None, only=None):
         return False, 'The clients could not be read (' + type(e).__name__ + ')', label, list(only or [])
     if not targets:
         return False, 'No client has devices yet', label, []
-    company = brand.get('company') or 'HyperX RMM'
+    company = brand.get('company') or 'HX RMM'
     sent, failed = [], []
     for cl in targets:
         try:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""HyperX RMM help requests and the HyperX Help app (end-user tray app and self-service portal).
+"""HX RMM help requests and the HX Help app (end-user tray app and self-service portal).
 
-The person signed in on a managed device opens HyperX Help (the tray icon on Windows, "Request IT help" in the
+The person signed in on a managed device opens HX Help (the tray icon on Windows, "Request IT help" in the
 application menu on Linux), describes the problem, can add a screenshot, and sends it. The agent takes the request
 from a drop folder only the person's own account can write to, names that account from the file's owner, and sends
 it over its enrolled SSH identity (mode "help"). The Sentinel receiver keeps it in /var/lib/hxsentinel/inbox/help.
@@ -379,10 +379,10 @@ def _notice(r, cfg):
     if contact:
         lines += ['', 'Contact: ' + ', '.join(contact[k] for k in ('phone', 'email') if contact.get(k))]
     if r['shot_type']:
-        lines += ['', 'A screenshot is attached to the request in HyperX RMM.']
+        lines += ['', 'A screenshot is attached to the request in HX RMM.']
     try:
         import hxsettings
-        lines += ['', 'Open in HyperX RMM: ' + hxsettings.OPS_URL + '/#help']
+        lines += ['', 'Open in HX RMM: ' + hxsettings.OPS_URL + '/#help']
     except Exception:
         pass
     return '\n'.join(lines)
@@ -422,7 +422,7 @@ def announce(now=None, send=None, emit=None, ticket=None):
             t = (ticket or _ticket)(r, _notice(r, cfg))
             with db(True) as c:
                 c.execute('UPDATE requests SET ticket=?, ticket_wanted=0, ticket_error=\'\' WHERE id=?', (json.dumps(t), r['id']))
-                _event(c, r['id'], 'HyperX RMM', 'Ticket opened: ' + str(t.get('id')), now)
+                _event(c, r['id'], 'HX RMM', 'Ticket opened: ' + str(t.get('id')), now)
         except Exception as e:
             msg = str(e)[:200] if isinstance(e, ValueError) else 'Ticketing failed: ' + type(e).__name__
             with db(True) as c:
@@ -449,7 +449,7 @@ def _ticket(r, body):
         cfg = None
     if cfg:
         return ticketing.create(cfg, {'ref': 'help:' + r['id'], 'kind': 'help', 'severity': SEVERITY.get(r['urgency'], 'warning'),
-                                      'title': ('[HyperX RMM] Help: %s (%s on %s)' % (r['subject'], r['user'], r['host']))[:250],
+                                      'title': ('[HX RMM] Help: %s (%s on %s)' % (r['subject'], r['user'], r['host']))[:250],
                                       'body': body, 'device': r['host']})
     return _psa_ticket(r, body)
 
@@ -459,14 +459,14 @@ def _psa_ticket(r, body):
     try:
         t = hxpsa.apply('ticket_open', {'device': r['host'], 'subject': ' '.join(('Help: %s (%s)' % (r['subject'], r['user'])).split())[:160],
                                         'description': body[:8000], 'priority': r['urgency'] if r['urgency'] in hxpsa.PRIORITIES else 'normal'},
-                        'HyperX Help')
+                        'HX Help')
     except hxpsa.Error as e:
         raise Error('Ticket not opened: ' + str(e))
     return {'id': 'Ticket %s' % t['id'], 'url': '#tickets', 'builtin': True}
 
 
 def portal(c, name, cfg, now):
-    """What the HyperX Help app on one device may show."""
+    """What the HX Help app on one device may show."""
     out = {'schema': 1, 'enabled': bool(cfg['enabled']), 'published': int(now)}
     if not cfg['enabled']:
         return out

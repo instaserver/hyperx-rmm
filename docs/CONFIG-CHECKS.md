@@ -29,7 +29,7 @@ Password hashes, file contents and secrets are never sent.
 
 ## Checks
 
-57 checks, written for HyperX RMM in the spirit of the CIS Benchmarks (they are not CIS content). Each has
+57 checks, written for HX RMM in the spirit of the CIS Benchmarks (they are not CIS content). Each has
 a reason, a manual fix and the framework controls it supports. A check that does not apply (for example SSH checks
 on a device without an SSH server, or packet forwarding on a Docker or Proxmox host) is shown as not applicable. A
 setting the agent did not report at all shows as *unknown* and does not count against the score.
@@ -122,12 +122,12 @@ sends no alert. Updating is still the fix.
 
 ## Compliance view
 
-The **Compliance** view groups the evidence HyperX RMM has under four frameworks: CIS Controls v8, NIST CSF 2.0,
+The **Compliance** view groups the evidence HX RMM has under four frameworks: CIS Controls v8, NIST CSF 2.0,
 ISO/IEC 27001:2022 Annex A and Cyber Essentials. Evidence comes from the configuration checks, the Security posture
 page (antivirus, firewall, disk encryption, administrators, automatic updates) and Vulnerability Intelligence (no
 critical or high vulnerability with a fix left open for more than 14 days, the Cyber Essentials patching rule).
 
-Each control is **met** (all evidence passes), **partly met**, **not met** or **no data** (HyperX RMM does not measure
+Each control is **met** (all evidence passes), **partly met**, **not met** or **no data** (HX RMM does not measure
 it: keep that evidence elsewhere). The mapping is indicative, to help prepare for an assessment; it is not a
 certification and does not replace an assessor.
 

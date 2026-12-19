@@ -5,7 +5,7 @@ renewed or restarted from this page.
 
 | Section | Where the data comes from | Refreshed |
 | --- | --- | --- |
-| TLS certificates | Every certificate in this server's Nginx Proxy Manager (the HyperX RMM URL's own included), plus the servers you add under **Watch more certificates** | Every 5 minutes |
+| TLS certificates | Every certificate in this server's Nginx Proxy Manager (the HX RMM URL's own included), plus the servers you add under **Watch more certificates** | Every 5 minutes |
 | Windows Update | Each Windows agent's own Windows Update scan | Every 6 hours per agent, shown within a minute |
 | Linux patches | Each Linux agent's patch scan (APT, DNF, Zypper or pacman) | Every 6 hours per agent, shown within a minute |
 

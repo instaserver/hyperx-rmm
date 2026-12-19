@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM IT documentation (HX IT DOCS 1.0): knowledge base, client documents, checklists and a password vault.
+"""HX RMM IT documentation (HX IT DOCS 1.0): knowledge base, client documents, checklists and a password vault.
 
 Workspace > IT documentation keeps what technicians need to know about each client next to the devices they manage:
 
@@ -236,7 +236,7 @@ def _unseal(key, row):
     try:
         return hxvault.unseal(key, _label(row['id']), row['salt'], row['ct'], row['mac'])
     except hxvault.Error:
-        raise Error('The stored password of "%s" is damaged or was changed outside HyperX RMM' % row['title']) from None
+        raise Error('The stored password of "%s" is damaged or was changed outside HX RMM' % row['title']) from None
 
 
 def pair_problem(key_path=None, db_path=None):

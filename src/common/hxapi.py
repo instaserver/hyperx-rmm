@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""HyperX RMM REST API: scoped access tokens and the approval requests made through them.
+"""HX RMM REST API: scoped access tokens and the approval requests made through them.
 
 One SQLite file, /var/lib/hyperx-rmm/api/api.sqlite3 (folder root:hxapi 2770). Two programs use it:
 
   * the API service (ops/api/hxapi_server.py, group hxapi) checks tokens and records approval requests;
-  * HyperX Command (root) creates and revokes tokens and lets an administrator approve or reject requests.
+  * HX Command (root) creates and revokes tokens and lets an administrator approve or reject requests.
 
 Tokens
   hxr_<id>_<secret>. Only the SHA-256 of the whole token is stored, so a token is shown once, when it is made, and
@@ -270,7 +270,7 @@ def authenticate(header, client, now=None):
 # ---------------------------------------------------------------------------------------------- patches view
 
 def patches(path=None):
-    """The Patch management summary HyperX Command writes for the API (empty when it has not written one yet)."""
+    """The Patch management summary HX Command writes for the API (empty when it has not written one yet)."""
     try:
         d = json.loads((path or PATCHES).read_text())
         return d if isinstance(d, dict) else {}
