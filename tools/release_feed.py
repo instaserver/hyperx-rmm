@@ -125,7 +125,8 @@ def publish(args):
             raise SystemExit('The new feed does not verify; nothing uploaded')
         if args.dry_run:
             print(feed.read_text()[:2000]); return 0
-        subprocess.run(['rsync', '--chmod=F644', str(feed), args.target + ':releases/v1/releases.json'], check=True)
+        ssh = ['-e', 'ssh -o IdentitiesOnly=yes -i ' + args.identity] if args.identity else []
+        subprocess.run(['rsync', *ssh, '--chmod=F644', str(feed), args.target + ':releases/v1/releases.json'], check=True)
         print(f'Published {args.version}{" as a pre-release" if args.prerelease else ""}: servers see it at their next check')
     return 0
 
@@ -162,6 +163,7 @@ def main(argv):
     p.add_argument('--key', required=True)
     p.add_argument('--version', required=True)
     p.add_argument('--target', required=True, help='user@host of the hxdeploy account (rrsync, rooted at /srv/hxrmm)')
+    p.add_argument('--identity', help='SSH private key for the upload (default: your SSH configuration)')
     p.add_argument('--base-url', default='https://releases.hxrmm.app/v1/')
     p.add_argument('--prerelease', action='store_true')
     p.add_argument('--dry-run', action='store_true', help='sign and verify, print the feed, upload nothing')
