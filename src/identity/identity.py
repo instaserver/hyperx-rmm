@@ -533,10 +533,15 @@ class Store:
         a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return self.cookie(a,t)
     async def asset(self,r):
         name=r.match_info.get('name','login.html')
-        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js','oidc.js','readonly.js','readonly.css','roles.js'):raise web.HTTPNotFound()
+        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js','oidc.js','readonly.js','readonly.css','roles.js','theme.js'):raise web.HTTPNotFound()
         if name=='users.html':self.require(r,admin=False)
         if name=='login.html' and self.current(r):raise web.HTTPFound('/')
         return web.FileResponse(APP/name)
+    async def theme(self,r):
+        # The light theme of each console page (tools/build_theme.py); no secret in it, so no sign-in needed, like readonly.css.
+        name=r.match_info.get('name','')
+        if not re.fullmatch(r'[a-z0-9-]{1,64}\.css',name) or not (APP/'theme'/name).is_file():raise web.HTTPNotFound()
+        return web.FileResponse(APP/'theme'/name,headers={'Content-Type':'text/css; charset=utf-8'})
     @web.middleware
     async def guard(self,r,handler):
         peer=r.transport.get_extra_info('peername')[0] if r.transport and r.transport.get_extra_info('peername') else ''
@@ -550,6 +555,6 @@ class Store:
         for n,f in [('me',self.me),('users',self.list_users),('directory',self.directory),('options',self.options),('roles',self.roles),('approvals',self.approvals)]:a.router.add_get(PREFIX+'api/'+n,f)
         for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('stepup',self.stepup),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide),('passkey/begin',self.passkey_begin),('passkey/finish',self.passkey_finish),('passkey/remove',self.passkey_remove)]:a.router.add_post(PREFIX+'api/'+n,f)
         a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/start',self.sso_start);a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/callback',self.sso_callback)
-        a.router.add_get(PREFIX+'{name}',self.asset);return a
+        a.router.add_get(PREFIX+'theme/{name}',self.theme);a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':
     logging.basicConfig(level=logging.INFO,format='%(message)s');web.run_app(Store().app(),host=HXS.BIND,port=8449,access_log=None)
