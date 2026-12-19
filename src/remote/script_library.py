@@ -27,6 +27,7 @@ from aiohttp import web
 import hxvault  # HX SECRETS VAULT 1.0.0: secrets put in front of a script at run time (src/common/hxvault.py)
 import hxfields  # HX CUSTOM FIELDS 1.1: custom field values in front of a script, HX_FIELD lines saved back
 import script_params as SP  # HX SCRIPT LIBRARY 1.1.0: typed parameters
+import win_seal  # HX SEALED HAND-OVER 1.0: secrets reach Windows as encrypted input, never as script text
 
 MARK = 'HX SCRIPT LIBRARY 1.1.0'
 APP = pathlib.Path(__file__).resolve().parent
@@ -745,6 +746,7 @@ class Library:
         if audit:
             audit.start(sid, 'script', host, operator, fake, script=script['name'], run=rid)
         result = {'state': 'error', 'code': None, 'message': '', 'output': b''}
+        sealed = None
         try:
             shell = self.route(host, kind)
             body = script['body']
@@ -761,7 +763,10 @@ class Library:
                     result['message'] = str(e)[:300]
                     return
                 self.masks[(rid, host)] = hxvault.masker(values)
-                body = hxvault.prepare(shell, body, values)
+                if shell == 'powershell':
+                    sealed = hxvault.environment(values)   # HX SEALED HAND-OVER 1.0: never in the script text
+                else:
+                    body = hxvault.prepare(shell, body, values)
                 del values
             # HX CUSTOM FIELDS 1.1: the device's (and its client's) custom field values the script mentions.
             try:
@@ -777,7 +782,7 @@ class Library:
             elif shell == 'bash':
                 await self.run_linux(rid, host, body, timeout, cancel, result)
             else:
-                await self.run_windows(rid, host, body, timeout, operator, cancel, result)
+                await self.run_windows(rid, host, body, timeout, operator, cancel, result, sealed)
         except asyncio.CancelledError:
             result.update(state='cancelled', message='Stopped')
             raise
@@ -903,7 +908,7 @@ class Library:
             await session.close()
 
     # ---- Windows: agent PowerShell session (signed shell_open ticket) ------------------------------------------
-    async def run_windows(self, rid, host, body, timeout, operator, cancel, result):
+    async def run_windows(self, rid, host, body, timeout, operator, cancel, result, sealed=None):
         g = self.g; actor = (operator[:40] + ' (script ' + rid[:8] + ')')
         try:
             sock = await asyncio.to_thread(g['request_agent_shell'], host, actor)
@@ -912,7 +917,7 @@ class Library:
         sock.setblocking(False)
         reader, writer = await asyncio.open_connection(sock=sock, limit=1 << 20)
         session = WinSession(reader, writer, g['frame'])
-        work = asyncio.create_task(session.run(body, timeout)); stop = asyncio.create_task(cancel.wait())
+        work = asyncio.create_task(session.run(body, timeout, sealed)); stop = asyncio.create_task(cancel.wait())
         try:
             done, _ = await asyncio.wait({work, stop}, timeout=timeout + 240, return_when=asyncio.FIRST_COMPLETED)
             if work in done:
@@ -1053,7 +1058,14 @@ class WinSession:
         b = base64.b64encode(data).decode()
         return [f"${var}=''"] + [f"${var}+='{b[i:i + WinSession.LINE]}'" for i in range(0, len(b), WinSession.LINE)]
 
-    async def run(self, body, timeout):
+    async def run(self, body, timeout, sealed=None):
+        """Run body; sealed ({HX_NAME: value}) reaches the script's process as environment variables through the
+        sealed hand-over (win_seal.py), never as script text."""
+        if sealed:
+            try:
+                win_seal.check_env(sealed)
+            except win_seal.SealError as e:
+                raise WinError(str(e))
         self.w.write(b'HXSHELL1\n' + self.frame(1, struct.pack('>HH', 400, 160)))
         await self.w.drain()
         self.pump = asyncio.create_task(self._pump())
@@ -1063,13 +1075,23 @@ class WinSession:
         except WinError:
             if self.eof:
                 raise
-        runner = (APP / self.RUNNER).read_text().replace('__NONCE__', self.n).replace('__TIMEOUT__', str(int(timeout)))
+        runner = win_seal.runner((APP / self.RUNNER).read_text(), bool(sealed)).replace('__NONCE__', self.n).replace('__TIMEOUT__', str(int(timeout)))
         lines = ['Remove-Module PSReadLine -ErrorAction SilentlyContinue'] + self.lines('hxS', body.encode()) + self.lines('hxR', runner.encode())
         lines.append("& ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($hxR))))")
         for line in lines[:-1]:
             await self.send(line)
         del self.buf[:]
         await self.send(lines[-1])
+        if sealed:
+            key_re = re.compile(r'\[HXK' + self.n + r'\|([A-Za-z0-9+/=]{300,1400})\|([A-Za-z0-9+/=]{1,12})\]')
+            m = await self.until(key_re.search, 60, 'waiting for the key of the sealed hand-over')
+            try:
+                text = win_seal.seal(m[1], m[2], sealed)
+            except win_seal.SealError as e:
+                raise WinError(str(e))
+            for line in win_seal.lines(text):
+                await self.send(line)
+            del text
         end_re = re.compile(r'\[HXE' + self.n + r'\|(-?\d{1,10})\|(done|timeout|error)\|(\d{1,6})\|([0-9a-f]{64})\|(\d{1,12})\]')
         m = await self.until(end_re.search, timeout + 120, 'waiting for the script to finish')
         code, state, count, sha, total = int(m[1]), m[2], int(m[3]), m[4], int(m[5])

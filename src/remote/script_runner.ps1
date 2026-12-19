@@ -11,6 +11,8 @@ $stem = Join-Path $base ('hx-script-' + $n)
 $files = @{ script = $stem + '.ps1'; wrap = $stem + '-run.ps1'; out = $stem + '.out'; err = $stem + '.err'; in = $stem + '.in' }
 try {
     $ProgressPreference = 'SilentlyContinue'
+    # HX SEALED HAND-OVER 1.0 (win_seal.py): secrets arrive as encrypted input lines, never in the script text.
+    __SEALED_BLOCK__
     [IO.File]::WriteAllText($files.script, $utf8.GetString([Convert]::FromBase64String($hxS)), (New-Object Text.UTF8Encoding $true))
     $q = $files.script.Replace("'", "''")
     $wrap = "`$ProgressPreference='SilentlyContinue'`r`ntry{[Console]::OutputEncoding=New-Object Text.UTF8Encoding `$false}catch{}`r`n`$global:LASTEXITCODE=0`r`n" +
@@ -18,7 +20,10 @@ try {
     [IO.File]::WriteAllText($files.wrap, $wrap, (New-Object Text.UTF8Encoding $true))
     [IO.File]::WriteAllText($files.in, '')
     $exe = if ($env:windir) { Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe' } else { (Get-Process -Id $PID).Path }
-    $p = Start-Process -FilePath $exe -ArgumentList ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $files.wrap + '"') -RedirectStandardOutput $files.out -RedirectStandardError $files.err -RedirectStandardInput $files.in -NoNewWindow -PassThru
+    __SEALED_SET__
+    try {
+        $p = Start-Process -FilePath $exe -ArgumentList ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $files.wrap + '"') -RedirectStandardOutput $files.out -RedirectStandardError $files.err -RedirectStandardInput $files.in -NoNewWindow -PassThru
+    } finally { __SEALED_CLEAR__ }
     $null = $p.Handle
     if (-not $p.WaitForExit($limit * 1000)) {
         $state = 'timeout'

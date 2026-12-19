@@ -119,8 +119,10 @@ class Arguments(unittest.TestCase):
         self.assertNotIn('rm -rf', prog.split('\n')[1])
         self.assertTrue(prog.rstrip().endswith('HXTOOLEOF'))
         self.assertEqual(prog.count('HXTOOLEOF'), 2)
-        ps = DT.windows_program(args)
-        self.assertRegex(ps.split('\n')[0], r"^\$hxA = '[A-Za-z0-9+/=]+'$")
+        ps, env = DT.windows_program(args)   # HX SEALED HAND-OVER 1.0: the arguments travel sealed, not as text
+        self.assertTrue(ps.startswith("$hxA = [Environment]::GetEnvironmentVariable('HX_TOOL_ARGS', 'Process')"))
+        self.assertEqual(json.loads(base64.b64decode(env['HX_TOOL_ARGS'])), args)
+        self.assertNotIn(env['HX_TOOL_ARGS'], ps)
         self.assertNotIn('Invoke-Expression', ps)
         self.assertNotIn('iex ', ps)
 

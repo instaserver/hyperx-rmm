@@ -310,8 +310,16 @@ def _ps_skip_header(body):
     return n
 
 
+def environment(values):
+    """The values as environment variables for a PowerShell script ({'HX_SECRET_NAME': value}). The Remote broker hands
+    them over sealed (src/remote/win_seal.py): on Windows they never become script text, which Script Block Logging
+    would copy into the event log."""
+    return {'HX_SECRET_' + n: v for n, v in sorted(values.items())}
+
+
 def prepare(shell, body, values):
-    """The script to send: the values as variables in front of the script as written."""
+    """The script to send: the values as variables in front of the script as written. Bash only in the broker (the
+    script goes over SSH or the macOS script stream as input, not into a log); PowerShell uses environment()."""
     if not values:
         return body
     if shell == 'bash':

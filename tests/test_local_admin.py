@@ -487,8 +487,9 @@ class Routes(unittest.TestCase):
 class Programs(unittest.TestCase):
     def test_arguments_are_data(self):
         args = {'tool': 'laps', 'action': 'set', 'account': "x'; Remove-Item -Recurse C:\\ #", 'password': "a'b\"c$(x)"}
-        ps = LA.program('windows', args)
-        self.assertRegex(ps.split('\n')[0], r"^\$hxA = '[A-Za-z0-9+/=]+'$")
+        ps, env = LA.program('windows', args)   # HX SEALED HAND-OVER 1.0: the password is never script text
+        self.assertTrue(ps.startswith("$hxA = [Environment]::GetEnvironmentVariable('HX_TOOL_ARGS', 'Process')"))
+        self.assertNotIn(env['HX_TOOL_ARGS'], ps)
         self.assertNotIn("a'b", ps)
         for bad in ('Invoke-Expression', 'iex ', 'Start-Transcript', 'Out-File', 'Set-Content'):
             self.assertNotIn(bad, ps)

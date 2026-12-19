@@ -29,16 +29,24 @@ $cred = New-Object PSCredential('EXAMPLE\svc-backup', (ConvertTo-SecureString $e
 ```
 
 When a script runs, the Remote service looks for `HX_SECRET_<NAME>` in it and hands **only those** secrets to that
-run, on that device, as environment variables placed in front of the script. Scripts from Patch Center's patching
-actions work the same way.
+run, on that device, as environment variables. Scripts from Patch Center's patching actions, endpoint file backup and
+image backup work the same way.
+
+- **Windows:** the values never become script text. PowerShell's Script Block Logging (event 4104) records the full
+  text of every script and every typed command, so a value written there would land in the event log and in any
+  SIEM that collects it. Instead the device makes a one-time RSA key for the run and the server sends the values
+  encrypted to it (RSA-OAEP and AES-256) as plain input. The values exist only as environment variables of the
+  script's own process; the runner clears them from its own process as soon as the script has started.
+- **Linux and macOS:** the values are set in front of the script, which reaches the device as input over SSH or the
+  agent's script stream, never on a command line.
 
 - A script that names a secret that does not exist does not run on any device ("not in the vault").
 - The run history keeps the script as written, without the values.
 - Output kept in the run history has the values masked as `[secret NAME]` (values of 4 characters or more). This
   catches a script that prints a value by mistake. It is not a barrier against an administrator who wants to see
   a value: anyone who may run scripts can make a script send it elsewhere. Give administrator rights accordingly.
-- On the device the script (with the values in front of it) is a private temporary file, deleted when the run ends,
-  exactly like every other script run.
+- On the device the script is a private temporary file, deleted when the run ends, exactly like every other script
+  run. On Windows the file holds the script only, never the values.
 
 ## Local admin passwords and recovery keys
 
