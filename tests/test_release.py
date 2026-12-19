@@ -67,6 +67,24 @@ class Versions(unittest.TestCase):
                          ' && tar xzf hxrmm-2.0.0-Build001.tar.gz && ./hxrmm-2.0.0-Build001/installer/install.sh')
         self.assertIn('github.com', R.install_command('1.12.0-Build015'))
 
+    def test_verify_commands_check_the_archive_before_installing(self):
+        c = R.verify_commands('2.0.0-Build001')
+        self.assertEqual(c, ['curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build001.tar.gz',
+                             'curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build001-SHA256SUMS',
+                             'sha256sum -c --ignore-missing hxrmm-2.0.0-Build001-SHA256SUMS',
+                             'tar xzf hxrmm-2.0.0-Build001.tar.gz && ./hxrmm-2.0.0-Build001/installer/install.sh'])
+        v = (ROOT / 'VERSION').read_text().strip()
+        self.assertIn('\n   ' + '\n   '.join(R.verify_commands(v)) + '\n', (ROOT / 'docs/INSTALL.md').read_text())
+        # bump rewrites an indented block, and check refuses an old one.
+        doc = self.r / 'docs' / 'INSTALL.md'
+        doc.parent.mkdir(exist_ok=True)
+        doc.write_text('1. Install:\n\n   <!-- verify-command -->\n   ```\n   old\n   ```\n   <!-- /verify-command -->\n')
+        with self.assertRaisesRegex(R.Bad, 'download-and-verify'):
+            R.check(root=self.r)
+        R.set_install_command('2.0.0-Build001', root=self.r)
+        self.assertIn('   ```\n   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build001.tar.gz\n   curl',
+                      doc.read_text())
+
     def test_install_command_names_the_release(self):
         v = (ROOT / 'VERSION').read_text().strip()
         if R.parse(v)[0] < 2:

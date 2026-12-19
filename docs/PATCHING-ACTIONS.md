@@ -68,4 +68,4 @@ Teams, ntfy, Gotify, Discord, Slack or a signed webhook), following each channel
 ## The old file-server sequence
 
 Patch Center 1.6.0 turns an existing `/etc/hxrmm/patch-dependencies.json` into a **File server** action and the
-Portainer connection, once, on its first start. See [INTEGRATIONS.md](INTEGRATIONS.md#moving-from-hyperx-ops).
+Portainer connection, once, on its first start. See [INTEGRATIONS.md](INTEGRATIONS.md).

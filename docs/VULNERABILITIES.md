@@ -129,12 +129,14 @@ names, package lists or findings: only the list of operating system releases in 
 sudo hxrmm-vuln bundle request > request.json
 ```
 
-**2. On a computer with internet access** (any Linux or macOS computer with `git`, `python3` and `openssl` 3), copy
-`request.json` over and run:
+**2. On a computer with internet access** (any Linux or macOS computer with `curl`, `python3` and `openssl` 3), copy
+`request.json` over and run, with the release the offline server runs in the first line (`cat /opt/hxrmm/VERSION`
+there):
 
 ```
-git clone --depth 1 https://github.com/instaserver/hyperx-rmm.git
-python3 hyperx-rmm/src/ops/vuln/hxvuln.py bundle create --request request.json --out feeds.hxvuln --key signing.key
+V=2.0.0-Build016
+curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V.tar.gz && tar xzf hxrmm-$V.tar.gz
+python3 hxrmm-$V/src/ops/vuln/hxvuln.py bundle create --request request.json --out feeds.hxvuln --key signing.key
 ```
 
 The first run creates `signing.key` (keep it private) and `signing.pub`, and prints the key's fingerprint. Later runs

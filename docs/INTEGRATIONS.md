@@ -158,7 +158,7 @@ The same from a terminal on the RMM server:
 | `sudo hxsynology alerts NAS01 on\|off` | Capacity alerts on or off |
 | `sudo hxsynology remove NAS01` | Removes the NAS and its stored password |
 
-The Ops collector signs in every five minutes (one DSM sign-in and sign-out each time, visible in DSM's connection
+The dashboard collector signs in every five minutes (one DSM sign-in and sign-out each time, visible in DSM's connection
 log as `hx-rmm` from the RMM server). A NAS that cannot be read shows one grey row with the reason.
 
 ## Package mirror

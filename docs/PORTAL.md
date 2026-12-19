@@ -2,9 +2,9 @@
 
 Two ways to use HX RMM away from the console:
 
-- The **client portal** (`https://ops.example.com/portal/`) is for the people at your clients. They sign in with their
+- The **client portal** (`https://rmm.example.com/portal/`) is for the people at your clients. They sign in with their
   own portal account and see only their company's devices and tickets. They can open tickets and reply to you.
-- **HX RMM Mobile** (`https://ops.example.com/m/`) is for your technicians. It is a phone-first app over the same
+- **HX RMM Mobile** (`https://rmm.example.com/m/`) is for your technicians. It is a phone-first app over the same
   servers as the dashboard: devices with quick actions, alerts, approvals, help requests and tickets.
 
 Both install to a phone's Home Screen like an app (they are web apps; there is nothing to download from a store).
@@ -110,7 +110,7 @@ Administrators see the buttons; the server refuses changes from anyone else.
 
 ## HX RMM Mobile
 
-Open `https://ops.example.com/m/` on a phone (the **Portal & mobile** page shows a QR code for it) and sign in as
+Open `https://rmm.example.com/m/` on a phone (the **Portal & mobile** page shows a QR code for it) and sign in as
 usual. Then add it to the Home Screen:
 
 - **iPhone and iPad**: Share › Add to Home Screen, and open HX RMM from there (push needs iOS 16.4 or later).

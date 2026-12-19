@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/instaserver/hyperx-rmm/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/instaserver/hyperx-rmm?label=release&color=22b8d6&labelColor=0b1c2a&style=for-the-badge"></a>
+  <a href="https://hxrmm.app/download.html"><img alt="Download from releases.hxrmm.app" src="https://img.shields.io/badge/download-releases.hxrmm.app-22b8d6?labelColor=0b1c2a&style=for-the-badge"></a>
+  <a href="https://docs.hxrmm.app/"><img alt="Documentation at docs.hxrmm.app" src="https://img.shields.io/badge/docs-docs.hxrmm.app-22b8d6?labelColor=0b1c2a&style=for-the-badge"></a>
   <a href="LICENSE"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-67d9e7?labelColor=0b1c2a&style=for-the-badge"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/server-Debian%2013-a5ddec?labelColor=0b1c2a&style=for-the-badge&logo=debian&logoColor=white">
   <img alt="Windows, Linux and macOS agents" src="https://img.shields.io/badge/agents-Windows%20%7C%20Linux%20%7C%20macOS-8be8f5?labelColor=0b1c2a&style=for-the-badge">
@@ -29,7 +30,69 @@ curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016.tar.gz && t
 ```
 <!-- /install-command -->
 
-Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
+Then open the setup link it prints. Releases download from `releases.hxrmm.app`; the install guide also shows how to
+check the archive against its SHA-256 first. Details, requirements and server sizing: [docs/INSTALL.md](docs/INSTALL.md),
+also at [docs.hxrmm.app](https://docs.hxrmm.app/).
+
+A new server runs a 30-day trial for up to 100 devices, then the free tier: up to 50 devices with every feature. Paid
+licenses cover more ([pricing](https://hxrmm.app/pricing.html), [docs/LICENSING.md](docs/LICENSING.md)).
+
+## New in 2.0
+
+**HyperX RMM is now HX RMM.** Version 2.0 brings the new name everywhere, licensing, a release server of its own and
+room for 2,000 devices on one server. It also carries everything from 1.11 and 1.12. Upgrading moves a 1.x server and
+its agents in place; nothing needs to be redeployed ([upgrading from 1.x](docs/INSTALL.md#upgrading-from-1x)).
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**🏷️ HX names everywhere**<br>
+The server lives in `/opt/hxrmm`, `/etc/hxrmm` and `/var/lib/hxrmm`, with `hxrmm-*` services and commands (the old
+paths and command names stay as links). Agents move to `/opt/hxagent`, `C:\ProgramData\HXAgent` and
+`app.hxrmm.agent.*` by themselves at their next update.
+
+**🔑 [Licensing](docs/LICENSING.md)** · *Administration › License*<br>
+Free up to 50 devices with every feature, a 30-day trial for up to 100 that starts on its own, and paid licenses
+from your account at [account.hxrmm.app](https://account.hxrmm.app/). Offline license files for servers without
+internet. Devices already enrolled are never cut off.
+
+**📦 [Signed releases from releases.hxrmm.app](docs/RELEASES.md#hx-rmm-release-feed)**<br>
+Install and update from the HX RMM release server. Update Center installs only releases whose manifest carries the
+publisher's Ed25519 signature.
+
+**📈 [2,000 devices on one server](docs/INSTALL.md#server-size)**<br>
+The command channel has a slot for every agent, with a sizing table by device count.
+
+**🔔 [X-HX-* webhook headers](docs/API.md)**<br>
+Webhooks send `X-HX-Event`, `X-HX-Delivery`, `X-HX-Timestamp` and `X-HX-Signature`, plus the old `X-HyperX-*` copies
+so existing receivers keep working.
+
+</td>
+<td width="50%" valign="top">
+
+**🌗 A light theme** · *Administration › Settings › Appearance* (1.12)<br>
+Every console page in dark or light, or following your operating system, with a sun/moon switch in the header.
+
+**☁️ [Cloudflare Tunnel](docs/CLOUDFLARE-TUNNEL.md)** · *Integrations › Cloudflare Tunnel* (1.12)<br>
+Open the dashboard and the client portal to the internet without opening a port, for everyone or only behind
+Cloudflare Access. A wizard installs cloudflared and updates Nginx Proxy Manager.
+
+**🔐 [More certificate authorities](docs/SSL-AUTOMATION.md)** (1.12)<br>
+About 20 ACME CAs (free, commercial, your own server and testing), with External Account Binding where needed, and
+your Windows Server CA (Active Directory Certificate Services) with your own templates.
+
+**💾 [Restore files to another device](docs/FILE-BACKUP.md)** (1.12)<br>
+Restore files or folders from one device's backup onto another enrolled agent with the same operating system, even
+when the original computer is broken or gone.
+
+**🪟 [Windows MSI and mass deployment](docs/MASS-DEPLOYMENT.md)** · *Add agent › Many Windows computers* (1.11)<br>
+Your server builds `HX-Agent.msi`; a wizard walks you through Microsoft Intune, Group Policy or any msiexec tool
+and shows the computers as they enroll.
+
+</td>
+</tr>
+</table>
 
 ## New in 1.10.0-Build013
 
@@ -147,7 +210,7 @@ app, Macs are fully managed, and every machine can be imaged and put back on bar
 The people at each client sign in with a password and an authenticator app to see their own devices, open tickets
 and reply. You choose which ticket notes they see. Nothing else of the console is reachable from the portal.
 
-**📱 [Mobile app for technicians](docs/PORTAL.md#hxrmm-mobile)**<br>
+**📱 [Mobile app for technicians](docs/PORTAL.md#hx-rmm-mobile)**<br>
 HX RMM on your phone's Home Screen: devices with quick actions, alerts, approvals with a fresh two-factor code,
 help requests and tickets, with push.
 
@@ -305,8 +368,8 @@ Verify a VM's newest Proxmox Backup Server backup from the device page when it w
 The device page's Performance tab: CPU and memory history, and throughput, IOPS and latency for every disk, from
 24 hours to five years.
 
-**📚 [Documentation site](https://instaserver.github.io/hyperx-rmm/)**<br>
-Every guide in `docs/`, published as a site on GitHub Pages with a sidebar and a table of contents on every page.
+**📚 [Documentation site](https://docs.hxrmm.app/)**<br>
+Every guide in `docs/`, published as a site with a sidebar and a table of contents on every page (now at docs.hxrmm.app).
 
 </td>
 </tr>
@@ -405,7 +468,7 @@ for web remote desktop with an RDP session open.
 | 📚 **IT documentation** | A shared knowledge base, documents per client, checklists that save every tick, and a password vault per client: encrypted passwords shown only on request, every reveal audited first, rotation reminders ([details](docs/IT-DOCS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
 | 🪟 **Client portal** | The people at each client sign in (password and authenticator app) to see their own devices and tickets, open tickets and reply; you share notes with them from the ticket ([details](docs/PORTAL.md)) |
-| 📱 **Mobile app** | HX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hxrmm-mobile)) |
+| 📱 **Mobile app** | HX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hx-rmm-mobile)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
@@ -742,13 +805,15 @@ reports and the audit log are in the guides.</sub>
 installer/           install.sh (Debian 13) and provision.py
 src/common/          hxsettings.py: the one place that reads /etc/hxrmm/rmm.json
 src/setup/           first-run setup wizard and the Nginx Proxy Manager client
-src/ops/             Ops API, collector, web UI, agent fleet, Sentinel, software inventory and vulnerabilities
+src/ops/             dashboard API, collector, web UI, agent fleet, Sentinel, software inventory and vulnerabilities
 src/identity/        sign-in service
 src/command/         command service and Patch Center
 src/remote/         remote access broker and Script Library
 src/update-center/   self-update service
 src/agent-release/   agent sources (with placeholders), payload renderer and release server
+src/licensing/       the license module (hxrmm-license) and Administration › License
 src/proxmox/         optional Proxmox integration
+src/mirror-status/   optional package mirror status service
 packaging/           systemd units, helper commands, Nginx Proxy Manager templates
 tools/               repository checks (lab-data guard), release versions (release.py) and the release builder
 tests/               unit tests
@@ -762,7 +827,7 @@ example:
 
 ```json
 {
-  "ops_url": "https://ops.example.com",
+  "ops_url": "https://rmm.example.com",
   "server_ip": "192.0.2.10",
   "admin_networks": ["192.0.2.0/24"],
   "host_domain": "corp.example.com",
@@ -787,6 +852,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 
 - [Install](docs/INSTALL.md)
 - [Getting started: the first-run checklist](docs/ONBOARDING.md)
+- [Licensing: device limits, trial, offline license, what is sent](docs/LICENSING.md)
 - [Linux agents: supported distributions](docs/LINUX-AGENTS.md)
 - [Mass deployment of the Windows agent: MSI, Intune and Group Policy](docs/MASS-DEPLOYMENT.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
@@ -832,15 +898,15 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Third-party application updates: winget, Flatpak and Snap](docs/APP-UPDATES.md)
 - [Certificate Management: SSL/TLS issuing, renewal, installation, discovery and scans](docs/SSL-AUTOMATION.md)
 - [Use a trusted certificate (Let's Encrypt with HTTP or Cloudflare DNS, or your own)](docs/CERTIFICATES.md)
+- [Cloudflare Tunnel: reach HX RMM from the internet without opening a port](docs/CLOUDFLARE-TUNNEL.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Releases and updates](docs/RELEASES.md)
-- [Licensing: device limits, trial, offline license, what is sent](docs/LICENSING.md)
 
 ## Licence
 
 HX RMM is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is free to use, copy,
 modify and share for any **non-commercial** purpose: personal use, home labs, study and research, charities,
 schools and public bodies. Commercial use (for example running it for paying customers or inside a business) needs
-a separate licence from the authors; open an issue to ask. Product logos in the application directory belong to
-their owners; see [docs/APP-DIRECTORY.md](docs/APP-DIRECTORY.md).
+a separate licence from the authors: see [hxrmm.app/pricing](https://hxrmm.app/pricing.html) or [contact
+sales](https://hxrmm.app/support.html#sales). Product logos in the application directory belong to their owners; see [docs/APP-DIRECTORY.md](docs/APP-DIRECTORY.md).
