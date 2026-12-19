@@ -27,7 +27,7 @@
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "a01eff7a8eb0a030c5d06b998bd9d4bb52c9ac18f686d31f8e2ef9ea090eeb65"
+      "fingerprint": "7dca7a68495a8727392539a643d8b39300f634dddb7565793deed13427960e1a"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
@@ -63,11 +63,11 @@
     },
     "update-center": {
       "title": "Update Center",
-      "version": "1.4.3-Build015",
+      "version": "1.5.0-Build015",
       "paths": [
         "src/update-center"
       ],
-      "fingerprint": "91ed2bc819b8388fac4b147ff612bad61c302ed51dd7d7eed74a8bff2657a63c"
+      "fingerprint": "d3b26341bb40598663a2490fb80f1af7d4ed9da8260566c02d72a489834585ae"
     },
     "agent": {
       "title": "Windows and Linux agent",

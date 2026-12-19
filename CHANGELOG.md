@@ -32,6 +32,8 @@ entry lists what changed since the release before it. Component versions are in 
   docs/SSL-AUTOMATION.md.
 - Certificates: a certificate valid for less time than its renew days renews when a third of its life is left
   instead of right away.
+- Update Center also checks the signed HX RMM release feed at releases.hxrmm.app, so servers can update after GitHub
+  releases end. The upgrade accepts hxrmm-<version> archives as well.
 
 ## 1.11.0-Build014 — 2026-12-19
 
