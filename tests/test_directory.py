@@ -30,7 +30,7 @@ def jwt(claims):
 
 def entra_cfg(**kw):
     d = {'enabled': True, 'tenant_id': TENANT, 'client_id': CLIENT, 'client_secret': 'a-secret-value~x',
-         'secret_expires': '', 'groups': [{'id': ADMINS, 'name': 'HyperX RMM Administrators', 'role': 'admin'},
+         'secret_expires': '', 'groups': [{'id': ADMINS, 'name': 'HX RMM Administrators', 'role': 'admin'},
                                           {'id': 'HyperXRMM.ReadOnly', 'name': 'Read-only app role', 'role': 'viewer'}]}
     d.update(kw)
     return d
@@ -73,12 +73,12 @@ class Ldap(unittest.TestCase):
 class Settings(unittest.TestCase):
     AD = {'servers': 'dc01.example.com ldap://dc02.example.com', 'base_dn': 'DC=example,DC=com',
           'bind_user': 'svc-hxrmm@example.com', 'bind_password': 'pw',
-          'groups': [{'dn': 'CN=HyperX RMM Administrators,OU=Groups,DC=example,DC=com', 'role': 'admin'}]}
+          'groups': [{'dn': 'CN=HX RMM Administrators,OU=Groups,DC=example,DC=com', 'role': 'admin'}]}
 
     def test_ad(self):
         a = DIR.validate_ad(dict(self.AD), {})
         self.assertEqual(a['servers'], ['ldaps://dc01.example.com', 'ldap://dc02.example.com'])
-        self.assertEqual(a['groups'][0]['name'], 'HyperX RMM Administrators')
+        self.assertEqual(a['groups'][0]['name'], 'HX RMM Administrators')
         saved = {'bind_password': 'old', 'ca_pem': '', 'pin': 'AB' * 32, 'servers': a['servers'], 'bind_user': 'svc-hxrmm@example.com'}
         kept = DIR.validate_ad(dict(self.AD, bind_password=''), saved)
         self.assertEqual((kept['bind_password'], kept['pin']), ('old', 'AB' * 32))
@@ -144,7 +144,7 @@ class Claims(unittest.TestCase):
 
     def test_valid(self):
         c = DIR.check_claims(entra_cfg(), jwt(self.claims()), 'n1')
-        self.assertEqual(DIR.entra_role(entra_cfg(), c), ('admin', ['HyperX RMM Administrators']))
+        self.assertEqual(DIR.entra_role(entra_cfg(), c), ('admin', ['HX RMM Administrators']))
 
     def test_rejects(self):
         for change in ({'iss': 'https://login.microsoftonline.com/other/v2.0'}, {'tid': OID}, {'aud': OID},
@@ -293,14 +293,14 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
             if pw != 'right':
                 raise DIR.BadCredentials()
             if person['role'] is None:
-                e = DIR.Denied('Your account is not in a HyperX RMM group.')
+                e = DIR.Denied('Your account is not in an HX RMM group.')
                 e.external = person['external']
                 raise e
             return dict(person)
         with mock.patch.object(DIR, 'ad_login', ad_login):
             st, d, _ = await self.post('login', {'username': 'example\\alice', 'password': 'wrong'})
             self.assertEqual(st, 401)
-            tok = await self.sign_in('example\\alice', 'right')       # directory password + HyperX authenticator
+            tok = await self.sign_in('example\\alice', 'right')       # directory password + HX authenticator
             self.assertEqual(self.session(tok)['role'], 'viewer')
             self.assertEqual(self.users()['alice']['source'], 'ad')
             tok = await self.sign_in('alice', 'right')                  # second sign-in: same account, code only

@@ -1,4 +1,4 @@
-"""HyperX RMM ticketing 1.0.0: open tickets from Sentinel incidents and vulnerability findings in Jira, ServiceNow,
+"""HX RMM ticketing 1.0.0: open tickets from Sentinel incidents and vulnerability findings in Jira, ServiceNow,
 Zendesk or any system that takes a signed JSON webhook.
 
 Optional, off until an administrator saves the wizard on the Integrations page. Creating a ticket only writes to the
@@ -218,7 +218,7 @@ def check(cfg, opener=None):
         me = call(cfg, 'GET', '/api/v2/users/me.json', opener=opener).get('user') or {}
         need(me.get('id') and me.get('role') in ('agent', 'admin'), 'Zendesk did not accept the token as an agent (anonymous answer): check the e-mail address and the token')
         return dict(account=me.get('name') or me.get('email') or '?', role=me.get('role'))
-    _webhook(cfg, 'ticket.test', dict(ref='test', title='HyperX RMM test ticket', severity='info', body='Test from the HyperX RMM ticketing wizard. You can ignore it.'), opener)
+    _webhook(cfg, 'ticket.test', dict(ref='test', title='HX RMM test ticket', severity='info', body='Test from the HX RMM ticketing wizard. You can ignore it.'), opener)
     return dict(account='webhook')
 
 
@@ -240,7 +240,7 @@ def create(cfg, t, opener=None):
         return dict(id=r['key'], url=cfg['url'] + '/browse/' + urllib.parse.quote(r['key']))
     if p == 'servicenow':
         rec = dict(short_description=title[:160], description=body, urgency=snow_urg, impact=snow_urg, category='software' if t['kind'] == 'vulnerability' else 'inquiry' if t['kind'] == 'help' else 'hardware',
-                   correlation_id=('hyperx-rmm:' + t['ref'])[:100], correlation_display='HyperX RMM')
+                   correlation_id=('hyperx-rmm:' + t['ref'])[:100], correlation_display='HX RMM')
         if t.get('device'): rec['cmdb_ci'] = t['device']
         if cfg.get('assignment_group'): rec['assignment_group'] = cfg['assignment_group']
         r = (call(cfg, 'POST', '/api/now/table/incident?sysparm_fields=number,sys_id&sysparm_input_display_value=true', rec, opener=opener) or {}).get('result') or {}
@@ -272,10 +272,10 @@ def incidents(snapshot=None):
         if not isinstance(i, dict) or not i.get('key'): continue
         ref = 'incident:%s:%d' % (str(i['key'])[:200], int(float(i.get('first') or 0)))
         level = str(i.get('level') or 'warning').lower()
-        body = '\n'.join([f'HyperX RMM Sentinel incident ({level.upper()})', '', f'Subject: {i.get("subject")}', f'Condition: {i.get("message")}',
+        body = '\n'.join([f'HX RMM Sentinel incident ({level.upper()})', '', f'Subject: {i.get("subject")}', f'Condition: {i.get("message")}',
                           'Opened: ' + time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(float(i.get('first') or 0))),
-                          '', 'Open in HyperX RMM: ' + server_url() + '/#sentinel', '', 'Created by HyperX RMM. Nothing was changed on the device.'])
-        out.append(dict(ref=ref, kind='incident', severity=level if level in ('critical', 'warning') else 'warning', title=f'[HyperX RMM] {level.capitalize()}: {i.get("subject")}: {i.get("message")}'[:250],
+                          '', 'Open in HX RMM: ' + server_url() + '/#sentinel', '', 'Created by HX RMM. Nothing was changed on the device.'])
+        out.append(dict(ref=ref, kind='incident', severity=level if level in ('critical', 'warning') else 'warning', title=f'[HX RMM] {level.capitalize()}: {i.get("subject")}: {i.get("message")}'[:250],
                         body=body, device=_device(i), subject=str(i.get('subject') or '')[:200], message=str(i.get('message') or '')[:300], since=i.get('first'),
                         maintenance=i.get('observation') == 'maintenance'))
     return out
@@ -303,10 +303,10 @@ def vulnerabilities(snapshot=None, limit=300):
         if isinstance(fix, str) and fix: lines += ['', 'Proposed fix: ' + fix[:1000]]
         refs = [r for r in (c.get('refs') or []) if isinstance(r, str)][:6]
         if refs: lines += ['', 'References:'] + refs
-        lines += ['', 'Open in HyperX RMM: ' + server_url() + '/#vulnerabilities', '', 'Created by HyperX RMM. Nothing was changed on any device.']
+        lines += ['', 'Open in HX RMM: ' + server_url() + '/#vulnerabilities', '', 'Created by HX RMM. Nothing was changed on any device.']
         level = c.get('level') if c.get('level') in ('critical', 'high', 'medium', 'low') else 'medium'
         out.append(dict(ref='vuln:' + c['cve'], kind='vulnerability', severity=level, kev=bool(c.get('kev')), cve=c['cve'], cvss=c.get('cvss'),
-                        title=f'[HyperX RMM] {c["cve"]} ({level}) on {len(hosts)} device{"s" if len(hosts) != 1 else ""}' + (': ' + (c.get('package') or '') if c.get('package') else ''),
+                        title=f'[HX RMM] {c["cve"]} ({level}) on {len(hosts)} device{"s" if len(hosts) != 1 else ""}' + (': ' + (c.get('package') or '') if c.get('package') else ''),
                         body='\n'.join(lines), device=hosts[0].get('host') if len(hosts) == 1 else '', devices=[h.get('host') for h in hosts[:20]], count=len(hosts)))
         if len(out) >= limit: break
     return out

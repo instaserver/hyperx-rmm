@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM Update Center: check for a new cumulative release, show what changes, install it, roll it back.
+"""HX RMM Update Center: check for a new cumulative release, show what changes, install it, roll it back.
 
 Served only to signed-in administrators on the private administrator networks, through Nginx Proxy Manager. The
 release logic is in releases.py; the install itself runs installer/upgrade.py in its own systemd unit.
@@ -144,8 +144,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(403, {'error': 'Private administrator workstation required'}); return
         actor = ops_identity(self.headers)
         if not actor:
-            self.reply(401, {'error': 'Sign in to HyperX RMM'}); return
-        # HX RMM PUSH 1.0.0: turning push on or off for your own browser is not a change to HyperX RMM: anyone signed in may.
+            self.reply(401, {'error': 'Sign in to HX RMM'}); return
+        # HX RMM PUSH 1.0.0: turning push on or off for your own browser is not a change to HX RMM: anyone signed in may.
         if post and urllib.parse.urlsplit(self.path).path not in self.PUSH_SELF:  # HX RMM ROLES 1.0.0: every Update Center change needs the Settings permission
             refusal = hxrbac.gate(actor, 'update-center', urllib.parse.urlsplit(self.path).path, hxrbac.peek_json(self),
                                   client=self.headers.get('X-HX-Client', ''))
@@ -281,7 +281,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     with Handler.NOTIFY_LOCK:
                         need(time.monotonic() - Handler.PUSH_TESTED.get(user, -60) >= 10, 'Wait a few seconds before the next test')
                         Handler.PUSH_TESTED[user] = time.monotonic()
-                    sent, failed, err = hxwebpush.send('test', 'HyperX RMM test notice', f'Browser push works. Sent by {user} from the dashboard.', who=user)
+                    sent, failed, err = hxwebpush.send('test', 'HX RMM test notice', f'Browser push works. Sent by {user} from the dashboard.', who=user)
                     self.reply(200, {'ok': sent > 0, 'sent': sent, 'failed': failed, 'error': err}); return
             except hxwebpush.Invalid as e:
                 raise Error(str(e)) from None

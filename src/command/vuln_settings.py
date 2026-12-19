@@ -1,4 +1,4 @@
-"""HyperX RMM Vulnerability Intelligence 1.1: the "Vulnerability feeds" card and wizard on the Integrations page.
+"""HX RMM Vulnerability Intelligence 1.1: the "Vulnerability feeds" card and wizard on the Integrations page.
 
 Settings: /etc/hyperx-rmm/integrations/vulnerabilities.json (root only, 0600), read by hyperx-rmm-vuln (ops/vuln/hxvuln.py)
     {"enabled": true, "feeds": {"osv": true, "msrc": true, "kev": true, "epss": true, "nvd": false,

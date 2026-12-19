@@ -89,7 +89,7 @@ Applications installed per user (in a user's profile) are not visible to the SYS
 
 - Flatpak: only the system-wide installation is covered. Per-user installations (`flatpak --user`) belong to their
   users and are not listed.
-- Snap: snapd refreshes snaps on its own schedule, outside HyperX RMM. To make Patch Center the only way snaps are
+- Snap: snapd refreshes snaps on its own schedule, outside HX RMM. To make Patch Center the only way snaps are
   updated on a device, hold snapd's automatic refreshes there: `snap refresh --hold`.
 - Applications never require a restart. Other updates in the same run follow the restart policy as before.
 

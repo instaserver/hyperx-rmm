@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM audit log writer (tamper-evident record of administrator actions)
+Description=HX RMM audit log writer (tamper-evident record of administrator actions)
 Before=hxops-identity.service hyperx-rmm-ops.service hxcommand.service hxremote-native.service hxupdate-center.service
 
 [Service]

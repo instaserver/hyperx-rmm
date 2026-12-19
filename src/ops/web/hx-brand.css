@@ -1,4 +1,4 @@
-/* HyperX RMM 1.0: product logos in the navigation, the admin pages and the integration pages. */
+/* HX RMM 1.0: product logos in the navigation, the admin pages and the integration pages. */
 .hx-navlogo{width:19px;height:19px;flex:none;display:inline-grid;place-items:center}
 .hx-navlogo svg,.hx-logo{width:17px;height:17px;display:block}
 .hx-int-head{flex-direction:row!important;align-items:center!important;gap:16px!important}

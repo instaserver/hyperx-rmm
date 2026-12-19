@@ -1,17 +1,17 @@
-# HyperX Help: help requests from the people at your devices
+# HX Help: help requests from the people at your devices
 
-HyperX Help gives the person signed in on a managed device a way to ask IT for help, add a picture of their screen
+HX Help gives the person signed in on a managed device a way to ask IT for help, add a picture of their screen
 if they choose, and read your answers. Their request lands on **Help requests** in the dashboard, with a notice on
 your notification channels, a `help.requested` webhook event and, if you want, a ticket.
 
-It is **off** on a new installation. Turn it on under **Help requests > Settings > Show the HyperX Help app on every
+It is **off** on a new installation. Turn it on under **Help requests > Settings > Show the HX Help app on every
 device with an agent**; devices pick it up within about five minutes and remove it the same way when you turn it off.
 
 ## What people see
 
 | | Windows | Linux desktops |
 | --- | --- | --- |
-| Where | A **?** icon in the notification area, started at every sign-in (scheduled task *HyperX Help*, group Users, no elevation) | **Request IT help** in the application menu (`/opt/hyperx-help/hyperx-help`, `hyperx-help --text` in a terminal) |
+| Where | A **?** icon in the notification area, started at every sign-in (scheduled task *HX Help*, group Users, no elevation) | **Request IT help** in the application menu (`/opt/hyperx-help/hyperx-help`, `hyperx-help --text` in a terminal) |
 | Request help | Subject, description, urgency (Low, Normal, High: I cannot work), optional phone and e-mail, and **Include this picture of my screen** with a preview (all monitors, JPEG, at most 1600 pixels wide) | The same questions through `zenity`, and a screenshot from `grim`, `gnome-screenshot`, `spectacle`, `scrot` or `import` when one is installed |
 | Self-service portal | **My requests and answers**: each request with its state and your replies, your company's support phone, e-mail, hours and web page, this computer's name, user, Windows version and addresses with a **Copy** button | **My requests and answers** and **Contact IT support** |
 | Notices | A balloon when a new answer arrives | Open the window again to see new answers |
@@ -78,4 +78,4 @@ terminals. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#asking-the-user-first-consent
 | `/var/lib/hyperx-rmm/help/help.sqlite3` | Requests, screenshots and conversations (group `hxops-help`, shared with the dashboard) |
 | `hxhelp list`, `hxhelp show ID` | Open requests, one request with its conversation |
 
-Agents need the release that carries HyperX Help (agent update after 1.3.0); older agents simply never show the app.
+Agents need the release that carries HX Help (agent update after 1.3.0); older agents simply never show the app.

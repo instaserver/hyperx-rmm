@@ -149,7 +149,7 @@ class SiemDelivery(Temp):
             for _ in range(100):
                 if got: break
                 time.sleep(0.02)
-            self.assertIn(b'HyperX RMM test event', got[0])
+            self.assertIn(b'HX RMM test event', got[0])
         finally: srv.shutdown(); srv.server_close()
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]

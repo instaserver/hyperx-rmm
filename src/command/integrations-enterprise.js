@@ -24,7 +24,7 @@ const XW=wizard($('xw'),{onStep(n){if(n===2)fillSiemCheck();if(n===4){xwOk=false
 function xwBody(){return {host:$('xw-host').value.trim(),port:Number($('xw-port').value)||0,transport:$('xw-transport').value,format:$('xw-format').value,facility:Number($('xw-facility').value),
  min_severity:Number($('xw-sev').value),sources:{audit:$('xw-s-audit').checked,incidents:$('xw-s-incidents').checked,vulnerabilities:$('xw-s-vulnerabilities').checked},pin:xwPin};}
 function fillSiemCheck(){const b=xwBody(),h=b.host||'siem.example.com',p=b.port||514;
- $('xw-check').textContent=b.transport==='udp'?`logger --udp --server ${h} --port ${p} --rfc5424 'HyperX RMM port check'`:
+ $('xw-check').textContent=b.transport==='udp'?`logger --udp --server ${h} --port ${p} --rfc5424 'HX RMM port check'`:
   b.transport==='tls'?`openssl s_client -connect ${h}:${p} -brief </dev/null`:`timeout 5 bash -c 'exec 3<>/dev/tcp/${h}/${p}' && echo open`;}
 $('xw-transport').addEventListener('change',()=>{const p=$('xw-port'),v=$('xw-transport').value;if(['514','6514','5514'].includes(p.value)||!p.value)p.value=v==='tls'?6514:514;xwPin=null;});
 $('xw-addr-next').addEventListener('click',e=>{const b=xwBody();
@@ -58,7 +58,7 @@ const PROV={jira:'Jira',servicenow:'ServiceNow',zendesk:'Zendesk',webhook:'Webho
 const LEVEL_CLASS={critical:'bad',high:'bad',warning:'warn',medium:'warn',low:''};
 function ticketCell(c){
  if(c.ticket){const s=el('span','ent-inline');s.append(c.ticket.url?elink(c.ticket.url,c.ticket.id):el('span','',c.ticket.id),el('span','muted small',' '+when(c.ticket.created)));
-  s.append(ebtn('Forget','secondary small',b=>{if(confirm(`Forget ticket ${c.ticket.id}? It stays in ${PROV[S.tickets.provider]}; HyperX RMM can then open a new one for this.`))guard(b,async()=>{await api('tickets/forget',{ref:c.ref});await load();});}));return s;}
+  s.append(ebtn('Forget','secondary small',b=>{if(confirm(`Forget ticket ${c.ticket.id}? It stays in ${PROV[S.tickets.provider]}; HX RMM can then open a new one for this.`))guard(b,async()=>{await api('tickets/forget',{ref:c.ref});await load();});}));return s;}
  const s=el('span','ent-inline');
  if(c.failure)s.append(el('span','small warn-text','Failed: '+c.failure.error+' '));
  s.append(ebtn('Create ticket','small',b=>guard(b,async()=>{const d=await api('tickets/create',{ref:c.ref});msg(`Ticket ${d.ticket.id} opened in ${PROV[S.tickets.provider]}.`);await load();})));
@@ -79,7 +79,7 @@ function renderTickets(){
  if(vul.length>50)box.append(el('p','small muted',`${vul.length-50} more on the Vulnerabilities page.`));}
 let twOk=false;
 const TW=wizard($('tw'),{onStep(n){if(n===2)twHelp();if(n===3)twFields();if(n===5){twOk=false;$('tw-save').disabled=true;$('tw-result').replaceChildren();
- $('tw-test-what').textContent=$('tw-provider').value==='webhook'?'HyperX RMM sends one ticket.test event to the address. It does not create a ticket.':'HyperX RMM signs in and reads the account'+($('tw-provider').value==='jira'?' and the project':'')+'. It does not create a ticket.';}}});
+ $('tw-test-what').textContent=$('tw-provider').value==='webhook'?'HX RMM sends one ticket.test event to the address. It does not create a ticket.':'HX RMM signs in and reads the account'+($('tw-provider').value==='jira'?' and the project':'')+'. It does not create a ticket.';}}});
 function twHelp(){const p=$('tw-provider').value;for(const x of document.querySelectorAll('.tw-help'))x.hidden=x.dataset.provider!==p;}
 function twFields(){const p=$('tw-provider').value,T=S.tickets||{};
  $('tw-url').placeholder={jira:'https://example.atlassian.net',servicenow:'https://example.service-now.com',zendesk:'https://example.zendesk.com',webhook:'https://hooks.example.com/hyperx-tickets'}[p];
@@ -126,12 +126,12 @@ function renderIntune(){
  if(R.error)box.append(el('p','small warn-text',`Last sync failed ${when(R.error_at)}: ${R.error}`));
  if(R.intune_note)box.append(el('p','small warn-text',R.intune_note));
  if(!R.devices)return;
- box.append(el('p','small',`${c.rmm} HyperX devices: ${c.managed} managed, ${c.noncompliant} not compliant, ${c.stale} stale, ${c.entra_only} Entra ID only, ${c.unmanaged} unmanaged`+(c.managed_other?`, ${c.managed_other} by another MDM`:'')+`. Intune has ${c.intune} devices, ${c.not_in_rmm} of them without the HyperX agent.`));
- const bar=el('div','ent-bar');for(const [k,label] of [['problems','To check'],['all','All HyperX devices'],['extra','In Intune, no agent']]){const b=ebtn(label,'small'+(intuneFilter===k?'':' secondary'),()=>{intuneFilter=k;renderIntune();});bar.append(b);}box.append(bar);
- if(intuneFilter==='extra'){const x=R.not_in_rmm||[];box.append(x.length?table(['Device','OS','Compliance','Last check-in','User'],x.slice(0,300).map(d=>[d.name,d.os||'—',d.compliance,when(d.last_sync),d.user||'—'])):el('p','small muted','Every Intune device has the HyperX agent.'));return;}
+ box.append(el('p','small',`${c.rmm} HX devices: ${c.managed} managed, ${c.noncompliant} not compliant, ${c.stale} stale, ${c.entra_only} Entra ID only, ${c.unmanaged} unmanaged`+(c.managed_other?`, ${c.managed_other} by another MDM`:'')+`. Intune has ${c.intune} devices, ${c.not_in_rmm} of them without the HX agent.`));
+ const bar=el('div','ent-bar');for(const [k,label] of [['problems','To check'],['all','All HX devices'],['extra','In Intune, no agent']]){const b=ebtn(label,'small'+(intuneFilter===k?'':' secondary'),()=>{intuneFilter=k;renderIntune();});bar.append(b);}box.append(bar);
+ if(intuneFilter==='extra'){const x=R.not_in_rmm||[];box.append(x.length?table(['Device','OS','Compliance','Last check-in','User'],x.slice(0,300).map(d=>[d.name,d.os||'—',d.compliance,when(d.last_sync),d.user||'—'])):el('p','small muted','Every Intune device has the HX agent.'));return;}
  const rows=(R.devices||[]).filter(d=>intuneFilter==='all'||!['managed','managed_other'].includes(d.status));
  box.append(rows.length?table(['Device','Type','Status','Intune','Entra ID'],rows.slice(0,500).map(d=>{const [label,cls]=ISTATUS[d.status]||[d.status,''];
-  return [d.name,d.kind,tag(label,cls),d.intune?`${d.intune.compliance}, check-in ${when(d.intune.last_sync)}`+(d.intune.duplicates?` (${d.intune.duplicates+1} records)`:''):'not enrolled',d.entra?`${d.entra.trust||'registered'}, sign-in ${when(d.entra.last_sign_in)}`:'not found'];})):el('p','small muted','Nothing to check: every HyperX device is managed and compliant.'));}
+  return [d.name,d.kind,tag(label,cls),d.intune?`${d.intune.compliance}, check-in ${when(d.intune.last_sync)}`+(d.intune.duplicates?` (${d.intune.duplicates+1} records)`:''):'not enrolled',d.entra?`${d.entra.trust||'registered'}, sign-in ${when(d.entra.last_sign_in)}`:'not found'];})):el('p','small muted','Nothing to check: every HX device is managed and compliant.'));}
 let iwOk=false;
 const IW=wizard($('iw'),{onStep(n){if(n===3)$('iw-secret-note').hidden=!(S.intune?.configured&&S.intune.secret_set);if(n===4){iwOk=false;$('iw-save').disabled=true;$('iw-result').replaceChildren();}}});
 function iwBody(){return {tenant_id:$('iw-tenant').value.trim(),client_id:$('iw-client').value.trim(),client_secret:$('iw-secret').value.trim(),interval_hours:Number($('iw-hours').value),stale_days:Number($('iw-stale').value)||30,notify:$('iw-notify').checked};}
@@ -145,7 +145,7 @@ $('iw-ids-next').addEventListener('click',e=>{const b=iwBody();let bad='';
  if(bad){e.stopImmediatePropagation();msg(bad,true);}else msg('');},true);
 $('iw-test').addEventListener('click',()=>guard($('iw-test'),async()=>{$('iw-result').replaceChildren();$('iw-save').disabled=true;iwOk=false;
  try{const d=await api('intune/test',iwBody()),c=d.counts,r=el('div','result ok');
-  r.append(el('h3','','Connected to Microsoft Graph'),el('p','small',`Intune: ${d.intune?c.intune+' devices':'not readable'} · Entra ID: ${c.entra} devices. Of your ${c.rmm} HyperX devices: ${c.managed} managed, ${c.noncompliant} not compliant, ${c.entra_only} Entra ID only, ${c.unmanaged} unmanaged.`));
+  r.append(el('h3','','Connected to Microsoft Graph'),el('p','small',`Intune: ${d.intune?c.intune+' devices':'not readable'} · Entra ID: ${c.entra} devices. Of your ${c.rmm} HX devices: ${c.managed} managed, ${c.noncompliant} not compliant, ${c.entra_only} Entra ID only, ${c.unmanaged} unmanaged.`));
   if(d.intune_note)r.append(el('p','small warn-text',d.intune_note));$('iw-result').append(r);iwOk=true;$('iw-save').disabled=false;}
  catch(e){fail($('iw-result'),'Not connected',e,hintList(e.message,[[/403|consent/,'In the app registration, open API permissions and click "Grant admin consent". It can take a few minutes to apply.'],[/Secret ID|secret is wrong/,'Create a new client secret and copy its Value.'],[/reach|DNS|Timed out/,'The RMM server needs outbound HTTPS (port 443) to login.microsoftonline.com and graph.microsoft.com.']]));}}));
 $('iw-save').addEventListener('click',()=>guard($('iw-save'),async()=>{if(!iwOk)return;await api('intune/save',iwBody());$('iw').hidden=true;$('iw-secret').value='';msg('Intune and Entra ID sync connected.');await load();}));

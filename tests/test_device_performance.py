@@ -58,7 +58,7 @@ class DeviceHistory(unittest.TestCase):
 
     def record(self, ts, io):
         row = dict(name='FS01', cpu=12.5, memory=40.0, disk=55.0, disk_mount='/', status='Agent online', level='healthy',
-                   telemetry_source='HyperX RMM Agent', metric_epoch=ts, _io=io)
+                   telemetry_source='HX RMM Agent', metric_epoch=ts, _io=io)
         with self.ops4.closing(self.ops4.dbopen()) as con:
             s = dict(source_epoch=None, servers=[row], replication=[])
             self.ops4.record(con, s, ts)

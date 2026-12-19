@@ -1,4 +1,4 @@
-"""HyperX RMM Proxmox: Install Agent on Proxmox VMs through the QEMU guest agent (port of HyperX Ops Proxmox 1.4.0).
+"""HX RMM Proxmox: Install Agent on Proxmox VMs through the QEMU guest agent (port of HyperX Ops Proxmox 1.4.0).
 
 Loaded by hxproxmox.py (init(px) hands over the connector module). Flow for one VM:
 
@@ -6,11 +6,11 @@ Loaded by hxproxmox.py (init(px) hands over the connector module). Flow for one 
            guest OS and host name, and a read-only probe inside the guest (tools present, agent already there).
   install  1. prepare: inside the guest, create the agent's own SSH identity (the private key never leaves the VM)
               and a private staging folder;
-           2. register: the root helper adds that public key to the Sentinel registry on the HyperX RMM server, exactly like a
+           2. register: the root helper adds that public key to the Sentinel registry on the HX RMM server, exactly like a
               bootstrap enrollment would; no shared enrollment key is ever written into the VM;
            3. upload the current signed-channel installer in pieces (guest-agent file-write), check its SHA-256,
               run it (guest-agent exec) and wait for it; the installer only finishes after the first heartbeat;
-           4. link the VM to the new host in HyperX RMM if the VM name differs from the guest's host name.
+           4. link the VM to the new host in HX RMM if the VM name differs from the guest's host name.
 """
 import base64, json, os, re, secrets, socket, time
 
@@ -205,7 +205,7 @@ def rights_ok(c, vmid, force=False):
 
 
 def rights_commands(c, token_id=None):
-    """Install Agent is part of the one HyperX RMM role; an older role only needs updating."""
+    """Install Agent is part of the one HX RMM role; an older role only needs updating."""
     cmds = px.pve_commands(pve_major(c), token_id or c.get('token_id'))
     return dict(give=cmds['update'], privilege=exec_priv(c), role=cmds['role'])
 
@@ -228,7 +228,7 @@ def provision(d, timeout=60):
 
 # ---------------------------------------------------------------------------------------------- the VM list
 def targets(c, rows, matched, agents):
-    """Proxmox VMs and containers that no HyperX RMM agent belongs to (All Devices: VMs without the agent)."""
+    """Proxmox VMs and containers that no HX RMM agent belongs to (All Devices: VMs without the agent)."""
     owned = {vm['vmid'] for h, (vm, how) in matched.items() if vm and (h in agents or how == 'manual')}
     hidden = set(c.get('install_hidden') or [])
     with px.LOCK:
@@ -278,7 +278,7 @@ def check(vmid, actor='', probe=True):
         out['problems'].append(dict(text=text, fix=fix, code=code))
         return out
     if vm['type'] == 'lxc':
-        return problem('This is a container (LXC). Proxmox has no API to run commands inside containers, so HyperX RMM cannot install the agent here.',
+        return problem('This is a container (LXC). Proxmox has no API to run commands inside containers, so HX RMM cannot install the agent here.',
                        'Install it from the node: pct enter %d, then run the usual Linux installer.' % vm['vmid'], 'lxc')
     if vm['template']:
         return problem('This is a template.', None, 'template')
@@ -288,7 +288,7 @@ def check(vmid, actor='', probe=True):
         return problem('Proxmox is busy with this VM (%s).' % vm['lock'], 'Try again when it finishes.', 'locked')
     if not rights_ok(c, vm['vmid'], force=True):
         return problem('The Proxmox token may not run commands in VMs (%s is missing).' % exec_priv(c),
-                       'Update the HyperX RMM role with the command below (Proxmox node › Shell), then try again.', 'rights')
+                       'Update the HX RMM role with the command below (Proxmox node › Shell), then try again.', 'rights')
     cfg = px.PVE(c).call('GET', '/nodes/%s/qemu/%d/config' % (px.q(vm['node']), vm['vmid']))
     agent_opt = str((cfg or {}).get('agent', '0')) if isinstance(cfg, dict) else '0'
     if not re.match(r'(1|enabled=1|enabled=yes|enabled=on)\b', agent_opt):
@@ -319,9 +319,9 @@ def check(vmid, actor='', probe=True):
               'Add the Windows feature "OpenSSH Client" (Settings › Optional features), then try again.'
         return problem('The guest is missing %s.' % p['missing'], fix, 'tools')
     if kind == 'linux' and not p.get('apt'):
-        return problem('The guest is not Debian or Ubuntu (no apt-get). The HyperX Agent for Linux supports Debian and Ubuntu.', None, 'distro')
+        return problem('The guest is not Debian or Ubuntu (no apt-get). The HX Agent for Linux supports Debian and Ubuntu.', None, 'distro')
     if p.get('sentinel'):
-        return problem('An old HyperX Sentinel agent is installed in this guest. It must be migrated, not installed over.', None, 'sentinel')
+        return problem('An old HX Sentinel agent is installed in this guest. It must be migrated, not installed over.', None, 'sentinel')
     agents = px.known_agents()
     if host in agents and p.get('timer'):
         out.update(ok=True, already=True)
@@ -360,7 +360,7 @@ def install(vmid, actor, job=None):
         need(p.get('host') == host, 'The guest’s host name changed during the install (%s); try again' % px.clean(p.get('host'), 64))
         need(p.get('pub'), 'The guest did not create an agent identity')
         staged = True
-        step(2, 'Registering %s on the HyperX RMM server' % host)
+        step(2, 'Registering %s on the HX RMM server' % host)
         reg = provision({'action': 'register', 'host': host, 'kind': kind, 'public_key': p['pub'], 'vmid': vm['vmid'], 'actor': actor})
         if reg.get('state') == 'already' and p.get('timer'):
             step(5, 'Already installed; linking the VM')
@@ -378,7 +378,7 @@ def install(vmid, actor, job=None):
             pve.call('POST', base(vm) + '/file-write', {'file': '%s%spart-%02d' % (folder, sep, i), 'content': base64.b64encode(part).decode(), 'encode': 0})
             if job is not None:
                 job.update(detail='Copying the installer into the VM (%d of %d)' % (i + 1, len(parts)))
-        step(4, 'Running the HyperX Agent %s installer' % (inst.get('version') or ''))
+        step(4, 'Running the HX Agent %s installer' % (inst.get('version') or ''))
         code, text = gexec(c, vm, kind, fill(LINUX_RUN if kind == 'linux' else WINDOWS_RUN, RAND=rand, SHA=inst['sha256']), INSTALL_TIMEOUT, job, 'Running the installer; waiting for the first heartbeat')
         staged = False
         tail = [l for l in (text or '').splitlines() if l.strip()][-6:]
@@ -403,7 +403,7 @@ def install(vmid, actor, job=None):
 
 
 def link_vm(c, host, vm):
-    """HyperX RMM finds a VM by name. When the guest's host name differs from the VM name, remember the link."""
+    """HX RMM finds a VM by name. When the guest's host name differs from the VM name, remember the link."""
     if px.norm(vm['name']) == host:
         return
     c = px.load()

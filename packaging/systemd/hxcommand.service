@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX Command fixed-action broker
+Description=HX Command fixed-action broker
 After=network-online.target
 [Service]
 SupplementaryGroups=hxops-proxmox

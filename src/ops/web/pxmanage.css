@@ -1,4 +1,4 @@
-/* HyperX RMM Proxmox management 1.0 */
+/* HX RMM Proxmox management 1.0 */
 .pm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px}
 .pm-card{padding:18px}
 .pm-card h3{margin:0 0 6px;font-size:16px}

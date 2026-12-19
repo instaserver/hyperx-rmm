@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""HyperX post-patch hook (Ops Proxmox 1.1.0): the update of HOSTNAME finished with STATE (Patch Center run state).
+"""HX post-patch hook (Ops Proxmox 1.1.0): the update of HOSTNAME finished with STATE (Patch Center run state).
 Schedules that host's pre-patch snapshot for deletion (default 60 minutes later; kept if STATE is failed,
 interrupted or timed_out). Returns at once. Exit 0: recorded or nothing to do. 1: refused. 2: bad usage. 3: connector unreachable."""
 import json, os, re, socket, sys

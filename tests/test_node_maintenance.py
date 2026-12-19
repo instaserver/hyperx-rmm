@@ -245,7 +245,7 @@ class Maintenance(Base):
         r, s = self.run_mode('check')
         ev = self.events()
         self.assertEqual(s['status'], 'failed')
-        self.assertIn('pve1: agent 0.9.0, needs 1.0.0', ev); self.assertIn('pve3: no HyperX agent', ev); self.assertIn('ZFS pool: tank state: DEGRADED', ev)
+        self.assertIn('pve1: agent 0.9.0, needs 1.0.0', ev); self.assertIn('pve3: no HX agent', ev); self.assertIn('ZFS pool: tank state: DEGRADED', ev)
 
     def test_not_enough_room(self):
         for n in ('pve2', 'pve3'): self.sim.nodes[n]['total'] = 24 * GIB

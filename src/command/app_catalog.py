@@ -1,4 +1,4 @@
-"""HyperX App Catalog 1.0: keep common third-party applications up to date on their own (Patch Center).
+"""HX App Catalog 1.0: keep common third-party applications up to date on their own (Patch Center).
 
 Patch Center already lists third-party application updates (classification "Applications": winget on Windows, Flatpak
 and Snap on Linux) and installs only what was approved, in a ring's maintenance window after the ring's delay. Until

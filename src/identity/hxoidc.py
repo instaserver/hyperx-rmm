@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generic OpenID Connect sign-in for HyperX RMM: authentik, Keycloak, Okta, Microsoft Entra ID or any other provider
+"""Generic OpenID Connect sign-in for HX RMM: authentik, Keycloak, Okta, Microsoft Entra ID or any other provider
 that publishes /.well-known/openid-configuration. Standard library only.
 
 Authorization code flow with PKCE and a confidential client (client ID + client secret). The ID token comes straight
 from the provider's token endpoint over verified TLS; RS256/RS384/RS512 and HS256/HS384/HS512 signatures are also
 checked against the provider's published keys (or the client secret). One claim (normally "groups") maps to a
-HyperX RMM role:
+HX RMM role:
 
     admin   Administrator: everything
     viewer  Read-only: sees every page, changes nothing
@@ -439,11 +439,11 @@ def redeem(cfg, code, redirect, verifier, nonce):
     role, groups, _ = role_of(cfg, claims)
     external = hashlib.sha256(meta['issuer'].encode()).hexdigest()[:12] + ':' + claims['sub']
     if not role:
-        e = Denied('Your account (%s) is not in a HyperX RMM group. Ask an administrator to add you.' % (user[:120] or claims['sub'][:60]))
+        e = Denied('Your account (%s) is not in an HX RMM group. Ask an administrator to add you.' % (user[:120] or claims['sub'][:60]))
         e.external = external
         raise e
     if cfg.get('require_mfa') and not multifactor(claims):
-        raise Denied('HyperX RMM requires multifactor sign-in, and the provider did not report one (amr claim). '
+        raise Denied('HX RMM requires multifactor sign-in, and the provider did not report one (amr claim). '
                      'Sign in again with your second factor, or ask an administrator.')
     return {'external': external, 'upn': user[:200], 'display': str(claims.get('name', '') or '')[:120],
             'email': str(claims.get('email', '') or '')[:200], 'role': role, 'groups': groups,
@@ -458,7 +458,7 @@ def test(cfg):
         if meta.get('jwks_uri'):
             _jwks(meta, cfg, None, fresh=True)
         if meta.get('code_challenge_methods_supported') and 'S256' not in meta['code_challenge_methods_supported']:
-            return {'ok': False, 'error': 'The provider does not support PKCE (S256), which HyperX RMM requires'}
+            return {'ok': False, 'error': 'The provider does not support PKCE (S256), which HX RMM requires'}
         missing = [s for s in cfg['scopes'].split() if meta.get('scopes_supported') and s not in meta['scopes_supported']]
         if missing:
             notes.append('The provider does not list the scope %s; it may ignore it.' % ', '.join(missing))
@@ -491,7 +491,7 @@ def _status(cfg):
 
 
 def main(argv):
-    p = argparse.ArgumentParser(prog='hxoidc.py', description='OpenID Connect sign-in for HyperX RMM')
+    p = argparse.ArgumentParser(prog='hxoidc.py', description='OpenID Connect sign-in for HX RMM')
     sub = p.add_subparsers(dest='cmd')
     for c in ('status', 'test', 'disable', 'enable'):
         sub.add_parser(c)
@@ -558,7 +558,7 @@ def main(argv):
         save(new)
         _status(new)
         if new['enabled']:
-            print('Saved and turned on. Open HyperX RMM in a private window and click "Sign in with %s".' % label(new))
+            print('Saved and turned on. Open HX RMM in a private window and click "Sign in with %s".' % label(new))
         else:
             print('Saved; sign-in stays off. Turn it on with: python3 %s enable' % pathlib.Path(__file__).resolve())
         return 0

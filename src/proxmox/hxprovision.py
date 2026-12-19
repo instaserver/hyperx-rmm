@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM agent provisioning helper 2.0.0 (port of HyperX Ops Proxmox 1.4.0).
+"""HX RMM agent provisioning helper 2.0.0 (port of HyperX Ops Proxmox 1.4.0).
 
 The only root part of Install Agent. The Proxmox connector (user hxproxmox) asks it for two things over
 /run/hyperx-provision/provision.sock (root:hxops-proxmox 0660, and the caller must be the hxproxmox user):
@@ -33,15 +33,15 @@ PLATFORMS = {'linux': ('linux-agent.py', 'linux-install.template', 'linux-run.py
 EDITS = {
     'linux': [
         ('[[ ! -e $B/id_ed25519 || -e $B/bootstrap ]] || { echo "Agent identity already exists; use its update mechanism, not this installer."; exit 1; }',
-         "[[ -f $B/id_ed25519 && ! -e $B/bootstrap ]] || { echo 'HyperX RMM Install Agent: the prepared agent identity is missing'; exit 1; }"),
+         "[[ -f $B/id_ed25519 && ! -e $B/bootstrap ]] || { echo 'HX RMM Install Agent: the prepared agent identity is missing'; exit 1; }"),
         ("if [[ ! -f $B/id_ed25519 || -f $B/bootstrap ]]; then printf '%s' '' | base64 -d > \"$B/bootstrap\"; fi",
-         '# HyperX RMM Install Agent: identity registered by the RMM server; no enrollment key in this installer.'),
+         '# HX RMM Install Agent: identity registered by the RMM server; no enrollment key in this installer.'),
     ],
     'windows': [
         ('if((Test-Path "$base\\id_ed25519") -and -not((Test-Path "$base\\bootstrap") -or (Test-Path "$base\\bootstrap.next"))){throw "Agent identity already exists; use its update mechanism, not this installer."}',
-         'if(-not(Test-Path "$base\\id_ed25519") -or (Test-Path "$base\\bootstrap") -or (Test-Path "$base\\bootstrap.next")){throw \'HyperX RMM Install Agent: the prepared agent identity is missing\'}'),
+         'if(-not(Test-Path "$base\\id_ed25519") -or (Test-Path "$base\\bootstrap") -or (Test-Path "$base\\bootstrap.next")){throw \'HX RMM Install Agent: the prepared agent identity is missing\'}'),
         ('if(-not(Test-Path "$base\\id_ed25519") -or (Test-Path "$base\\bootstrap")){Put \'bootstrap.next\' \'\'}',
-         '# HyperX RMM Install Agent: identity registered by the RMM server; no enrollment key in this installer.'),
+         '# HX RMM Install Agent: identity registered by the RMM server; no enrollment key in this installer.'),
     ],
 }
 RATE = []           # register calls in the last hour
@@ -63,7 +63,7 @@ def log(msg):
 
 
 def protocol():
-    """The Sentinel registry code that every other part of HyperX RMM uses (loaded fresh, so it is always the installed one)."""
+    """The Sentinel registry code that every other part of HX RMM uses (loaded fresh, so it is always the installed one)."""
     spec = importlib.util.spec_from_file_location('hx_sentinel_protocol', SENTINEL / 'protocol.py')
     m = importlib.util.module_from_spec(spec)
     sys.dont_write_bytecode = True  # read-only system; never leave a cache next to the Sentinel code
@@ -158,7 +158,7 @@ def register(host, kind, public_key, vmid=None, actor=''):
         need(key not in boots, 'This key is the enrollment key; refused')
         deny = p.HOME / 'revoked.txt'
         need(not deny.exists() or host not in p.read_text(deny).splitlines(),
-             '%s was revoked in HyperX RMM. Allow a replacement first (hxsentinelctl allow-replacement %s).' % (host, host))
+             '%s was revoked in HX RMM. Allow a replacement first (hxsentinelctl allow-replacement %s).' % (host, host))
         if host in agents:
             need(agents[host] == {'kind': kind, 'key': key},
                  '%s is already enrolled with another identity. If this VM replaces it, revoke the old one first '
@@ -249,7 +249,7 @@ def serve():
     except (KeyError, PermissionError):
         pass
     os.chmod(SOCK, 0o660)
-    log('HyperX RMM provisioning helper %s listening on %s' % (VERSION, SOCK))
+    log('HX RMM provisioning helper %s listening on %s' % (VERSION, SOCK))
     srv.serve_forever()
 
 

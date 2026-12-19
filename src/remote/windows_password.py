@@ -1,7 +1,7 @@
 """Native Windows password SSH: verified enrolled host key, never agent-based login."""
 import base64,json,os,stat,struct,time,subprocess
 import hxsettings as HXS
-# HyperX Ops ran a password-SSH pilot on one named Windows host before the agent shell existed. HyperX RMM uses the
+# HyperX Ops ran a password-SSH pilot on one named Windows host before the agent shell existed. HX RMM uses the
 # agent shell on every Windows host, so no host is a pilot (None turns the password route off everywhere).
 PILOT=None
 def key(v):

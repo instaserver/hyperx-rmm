@@ -1,6 +1,6 @@
-"""HyperX RMM package mirror integration 1.0.0 (port of HyperX Ops' offline mirror card, generalised).
+"""HX RMM package mirror integration 1.0.0 (port of HyperX Ops' offline mirror card, generalised).
 
-Optional. Added on Administration -> Integrations (wizard) or with `hxmirror add` on the RMM server. HyperX RMM reads
+Optional. Added on Administration -> Integrations (wizard) or with `hxmirror add` on the RMM server. HX RMM reads
 one JSON status document from the mirror host, for example the status service HyperX Ops reads from its Proxmox
 Offline Mirror, and shows it on Package mirror and Storage capacity. Nothing is installed or changed on the mirror.
 
@@ -148,12 +148,12 @@ def collect(cap):
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog='hxmirror', description='HyperX RMM package mirror integration (same as Administration -> Integrations -> Package mirror).')
+    ap = argparse.ArgumentParser(prog='hxmirror', description='HX RMM package mirror integration (same as Administration -> Integrations -> Package mirror).')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('show', help='show the mirror and read its status now')
     sub.add_parser('add', help='add or change the mirror (asks for the status address)')
     sub.add_parser('remove', help='remove the mirror')
-    i = sub.add_parser('install-status', help='install or update the HyperX mirror status service on a Proxmox Offline Mirror host over SSH')
+    i = sub.add_parser('install-status', help='install or update the HX mirror status service on a Proxmox Offline Mirror host over SSH')
     i.add_argument('target', help='user@host of the mirror host, for example root@mirror01.example.com')
     i.add_argument('--allow', help='address the mirror sees this RMM server as (default: this server\'s address from the settings)')
     i.add_argument('extra', nargs=argparse.REMAINDER, help='more install.sh options after --, for example -- --require-mount')
@@ -199,7 +199,7 @@ def install_status(target, allow=None, extra=()):
     if not allow: allow = input('Address the mirror host sees this RMM server as: ').strip()
     ipaddress.ip_address(allow)
     for x in extra: need(re.fullmatch(r'--?[A-Za-z0-9-]+|[A-Za-z0-9_./@:-]+', x), 'Invalid installer option: ' + x)
-    need((STATUS_SRC / 'install.sh').is_file(), f'{STATUS_SRC} is missing; reinstall HyperX RMM')
+    need((STATUS_SRC / 'install.sh').is_file(), f'{STATUS_SRC} is missing; reinstall HX RMM')
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w:gz') as t:
         for f in sorted(STATUS_SRC.iterdir()):
@@ -207,7 +207,7 @@ def install_status(target, allow=None, extra=()):
     sudo = '' if target.split('@')[0] == 'root' else 'sudo '
     args = ' '.join(shlex.quote(x) for x in ['--allow', allow, *extra])
     remote = f'd=$(mktemp -d) && tar xzf - -C "$d" && {sudo}sh "$d/install.sh" {args}; rc=$?; rm -rf "$d"; exit $rc'
-    print(f'Installing the HyperX mirror status service on {target} (allowed: {allow}) ...')
+    print(f'Installing the HX mirror status service on {target} (allowed: {allow}) ...')
     r = subprocess.run(['ssh', '-o', 'StrictHostKeyChecking=accept-new', target, remote], input=buf.getvalue())
     if r.returncode: raise SystemExit(f'Install failed on {target} (exit {r.returncode}).')
     print('Done. Now run: sudo hxmirror add   (or use the wizard) with the status address above.')

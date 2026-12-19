@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Directory sign-in for HyperX RMM: on-premises Active Directory (LDAPS or StartTLS) and Microsoft Entra ID (OpenID
+"""Directory sign-in for HX RMM: on-premises Active Directory (LDAPS or StartTLS) and Microsoft Entra ID (OpenID
 Connect). Standard library only.
 
 Settings live in /etc/hyperx-rmm/identity/directory/directory.json (owner hxops-identity, mode 0600): one service
-account for Active Directory and one client secret for Entra ID. Groups map to a HyperX RMM role:
+account for Active Directory and one client secret for Entra ID. Groups map to an HX RMM role:
 
     admin   Administrator: everything
     viewer  Read-only: sees every page, changes nothing (no commands, remote sessions, uploads or settings)
@@ -195,11 +195,11 @@ def best(roles):
 
 
 def local_name(raw, taken=()):
-    """HyperX RMM account name for a directory user: lower case, letters/digits/.-_, starts with a letter."""
+    """HX RMM account name for a directory user: lower case, letters/digits/.-_, starts with a letter."""
     n = re.sub(r'[^a-z0-9_.-]', '', str(raw).lower())
     n = re.sub(r'^[^a-z]+', '', n)[:32]
     if len(n) < 2:
-        raise Denied('This account name cannot be used in HyperX RMM. Ask an administrator to check the account.')
+        raise Denied('This account name cannot be used in HX RMM. Ask an administrator to check the account.')
     return n
 
 
@@ -314,7 +314,7 @@ def ad_login(ad, username, password):
         c.bind(ad['bind_user'], ad['bind_password'])
         u['role'], u['groups'] = _ad_role(c, ad, u['dn'])
     if not u['role']:
-        e = Denied('Your account is not in a HyperX RMM group. Ask an administrator to add you.')
+        e = Denied('Your account is not in an HX RMM group. Ask an administrator to add you.')
         e.external = u['external']
         raise e
     return u
@@ -475,7 +475,7 @@ def entra_redeem(entra, code, redirect, verifier, nonce):
     role, groups = entra_role(entra, claims)
     upn = str(claims.get('preferred_username') or claims.get('email') or '')
     if not role:
-        e = Denied('Your Microsoft account (%s) is not in a HyperX RMM group. Ask an administrator to add you.' % upn[:120])
+        e = Denied('Your Microsoft account (%s) is not in an HX RMM group. Ask an administrator to add you.' % upn[:120])
         e.external = claims['oid']
         raise e
     return {'external': claims['oid'], 'upn': upn[:200], 'display': str(claims.get('name', ''))[:120],

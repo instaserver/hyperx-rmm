@@ -1,6 +1,6 @@
 # Mass deployment of the Windows agent (MSI, Intune, Group Policy)
 
-**Devices › Add a device › Many Windows computers** deploys the agent to many Windows computers at once. HyperX
+**Devices › Add a device › Many Windows computers** deploys the agent to many Windows computers at once. HX
 RMM builds a Windows Installer package, `HyperX-Agent.msi`, for your server, and a four-step wizard walks you
 through Microsoft Intune, Group Policy, or any other tool that runs `msiexec`.
 
@@ -20,21 +20,21 @@ package `wixl`) every time the server publishes agents, so it always matches the
 - **Install** (`msiexec /i`, Intune, Group Policy). Runs as SYSTEM, without a window. It enrolls the computer, waits
   up to two minutes for the first heartbeat, and exits 0. A computer that already runs the agent is left as it is,
   and still exits 0, so you can target a whole OU or device group. If the first heartbeat is late, the install still
-  succeeds; the *HyperX Agent Heartbeat* task keeps trying every minute.
+  succeeds; the *HX Agent Heartbeat* task keeps trying every minute.
 - **Log.** Every run writes `C:\Windows\Temp\HyperX-Agent-Setup.log`. Exit code **1603** means the installer stopped:
   the log names the reason (most often OpenSSH Client is missing, or the computer cannot reach the server).
 - **Secrets on disk.** The copy of the installer inside the MSI is deleted right after it runs. `C:\Program
-  Files\HyperX RMM\Agent Setup` keeps only the small setup and removal scripts.
+  Files\HX RMM\Agent Setup` keeps only the small setup and removal scripts.
 - **Updates.** The agent updates itself through its signed release channel, never through the MSI. A newer MSI (same
   upgrade code) replaces an older one without touching the agent. In Intune, set *Ignore app version* to *Yes*.
 - **Uninstall** (`msiexec /x`, an Intune *Uninstall* assignment, Group Policy *Remove*). Removes the agent: its
-  scheduled tasks, `C:\ProgramData\HyperXAgent`, the HyperX Help app and any HyperX Anti-Virus network isolation.
-  The device then shows as offline in HyperX RMM. Replacing the MSI with a newer one never does this.
+  scheduled tasks, `C:\ProgramData\HyperXAgent`, the HX Help app and any HX Anti-Virus network isolation.
+  The device then shows as offline in HX RMM. Replacing the MSI with a newer one never does this.
 
 | Property | Value |
 | --- | --- |
-| Product name | HyperX RMM Agent |
-| Publisher | HyperX RMM |
+| Product name | HX RMM Agent |
+| Publisher | HX RMM |
 | Version | the agent's update number, for example `1.9.0` |
 | Upgrade code | `{6B0E1F3A-6C55-4E0B-9C1D-2B8F5A3D7E41}` (never changes) |
 | Product code | new with every agent publish; the wizard shows the current one |
@@ -44,8 +44,8 @@ package `wixl`) every time the server publishes agents, so it always matches the
 
 Anyone who runs it on a computer that can reach your server enrolls that computer, exactly like the one-line
 command. Keep it in Intune, or on a share that only computers and administrators can read. The wizard downloads it
-through HyperX RMM's own sign-in (it needs the *Settings* permission, and the download is in the audit log); on the
-agent networks it is also at `https://<your HyperX RMM URL>/deploy/windows.msi` while enrollment is on, like the
+through HX RMM's own sign-in (it needs the *Settings* permission, and the download is in the audit log); on the
+agent networks it is also at `https://<your HX RMM URL>/deploy/windows.msi` while enrollment is on, like the
 other installers.
 
 If a copy leaks, give the server a new enrollment key. This stops every older MSI and install command; agents that
@@ -61,7 +61,7 @@ sudo hxagent-release refresh-installers
 - Windows 10 1809 or later, Windows 11, or Windows Server 2019 or later, 64-bit.
 - Windows OpenSSH Client (built in on those versions). Where it was removed:
   `Add-WindowsCapability -Online -Name 'OpenSSH.Client~~~~0.0.1.0'`.
-- It reaches the HyperX RMM server the way every agent does (SSH). Off-site computers need a relay or a VPN.
+- It reaches the HX RMM server the way every agent does (SSH). Off-site computers need a relay or a VPN.
 - PowerShell may run local scripts (the agent's own scheduled tasks already need this). A Group Policy that sets the
   execution policy to *AllSigned* blocks the agent as well as the MSI.
 
@@ -104,7 +104,7 @@ The wizard also gives a PowerShell remoting loop that copies the MSI to a list o
 
 ## On the server
 
-`wixl` is installed with HyperX RMM. On a server installed before this release, Update Center adds it during the
+`wixl` is installed with HX RMM. On a server installed before this release, Update Center adds it during the
 upgrade; if that was not possible the wizard says so and shows:
 
 ```

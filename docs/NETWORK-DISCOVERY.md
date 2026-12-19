@@ -46,7 +46,7 @@ Hosts that did not answer a later scan stay, marked *Not in last scan*; **Forget
 
 ## The network map
 
-The map is drawn from what HyperX RMM already knows:
+The map is drawn from what HX RMM already knows:
 
 - **Gateways.** Agents report their default gateway with each scan. The host at that address is drawn as the router
   above its subnets.
@@ -56,7 +56,7 @@ The map is drawn from what HyperX RMM already knows:
   their ARP table (IP-MIB). A device is drawn under the switch port its MAC address was learned on. A port with an
   LLDP neighbour is an uplink, and of several switches that learned an address, the port with the fewest addresses
   wins, so a device hangs from its access port rather than from an uplink.
-- **Switch links.** Switches are linked to each other through LLDP. A neighbour HyperX RMM does not know (an access
+- **Switch links.** Switches are linked to each other through LLDP. A neighbour HX RMM does not know (an access
   point, an unmanaged switch) is drawn as *?*. LLDP links that the tree does not already show are dashed.
 - **Agents** whose adapters are on a subnet are drawn even when a scan did not see them (a firewall that drops ping).
 
@@ -82,5 +82,5 @@ and the map without these controls. The page shows the whole server, so a role l
 | `/var/lib/hyperx-rmm/command/network-discovery.json` | Scans, runs and discovered hosts (root, 0600) |
 | `/var/lib/hyperx-rmm/sentinel-state/network-topology.json` | LLDP, MAC and ARP tables read from switches and routers (root, 0600) |
 
-Gateways are reported by the agent of the HyperX RMM release that includes this page. Older agents scan as before;
+Gateways are reported by the agent of the HX RMM release that includes this page. Older agents scan as before;
 their subnets are drawn without a gateway until they update.

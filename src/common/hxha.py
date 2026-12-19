@@ -1,4 +1,4 @@
-"""HyperX RMM high availability: fallback server addresses, agent relays and the warm standby's report.
+"""HX RMM high availability: fallback server addresses, agent relays and the warm standby's report.
 
 Agents reach the server over SSH (hxsentinel@server_address, port 22, pinned host key). This module decides, for each
 agent, the ordered list of addresses it may try, and keeps the relay records. The list travels to the agent over its

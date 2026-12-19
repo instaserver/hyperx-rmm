@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM automation workflows: notify, open incidents, tag, read-only checks, approval requests and auto-fix runs
+Description=HX RMM automation workflows: notify, open incidents, tag, read-only checks, approval requests and auto-fix runs
 After=network-online.target
 [Service]
 Type=oneshot

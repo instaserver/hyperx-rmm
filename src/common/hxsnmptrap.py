@@ -214,7 +214,7 @@ class Receiver:
             self.counts['notification held back'] += 1; return
         self.last[key] = now; self.sent.append(now)
         self.send('SNMP trap from %s: %s' % (who, row['title']),
-                  'HyperX RMM received an SNMP trap from %s (%s).\n\n%s\n\nTrap: %s\n%s\n\nDevices > Network devices > SNMP traps lists the '
+                  'HX RMM received an SNMP trap from %s (%s).\n\n%s\n\nTrap: %s\n%s\n\nDevices > Network devices > SNMP traps lists the '
                   'recent traps.' % (who, row['source'], row['title'], row['trap'], row['detail']), row['severity'])
 
     def save(self, now=None):

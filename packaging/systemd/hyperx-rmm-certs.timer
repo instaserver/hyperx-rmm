@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM certificate expiry and renewal notifications, hourly
+Description=HX RMM certificate expiry and renewal notifications, hourly
 [Timer]
 OnBootSec=5min
 OnUnitActiveSec=1h

@@ -91,7 +91,7 @@ class Senders(unittest.TestCase):
     def test_test_ignores_routing_and_enabled(self):
         c = dict(CHANNELS['ntfy'], enabled=False, min_severity='critical', quiet_hours={'start': '00:00', 'end': '23:59'})
         o = Opener(); ok, _ = N.test('ntfy', cfg={'ntfy': c}, opener=o, actor='admin')
-        self.assertTrue(ok); self.assertEqual(o.seen[0].json['title'], 'HyperX RMM test notice'); self.assertIn('admin', o.seen[0].json['message'])
+        self.assertTrue(ok); self.assertEqual(o.seen[0].json['title'], 'HX RMM test notice'); self.assertIn('admin', o.seen[0].json['message'])
         self.assertEqual(N.test('gotify', cfg={'gotify': {'url': 'https://gotify.example.com'}})[0], False)
 
 
@@ -192,7 +192,7 @@ class Routing(unittest.TestCase):
         self.assertEqual(N.flush(cfg, now=at(23, 45), opener=o, state=self.state), [])  # still quiet
         o.seen.clear()
         self.assertEqual(N.flush(cfg, now=at(7, 1), opener=o, state=self.state), ['ntfy: sent quiet of 2'])
-        self.assertEqual(o.seen[0].json['title'], 'HyperX RMM: 2 notices held during quiet hours')
+        self.assertEqual(o.seen[0].json['title'], 'HX RMM: 2 notices held during quiet hours')
         self.assertIn('FS02', o.seen[0].json['message']); self.assertEqual(N.held_counts(self.state), {})
 
     def test_daily_digest(self):
@@ -204,7 +204,7 @@ class Routing(unittest.TestCase):
         self.assertEqual(len(o.seen), 1)
         self.assertEqual(N.flush(cfg, now=at(7, 59), opener=o, state=self.state), [])
         self.assertEqual(N.flush(cfg, now=at(8, 0), opener=o, state=self.state), ['Gotify: sent digest of 1'])
-        self.assertEqual(o.seen[-1].json['title'], 'HyperX RMM daily digest: 1 notice')
+        self.assertEqual(o.seen[-1].json['title'], 'HX RMM daily digest: 1 notice')
         N.send('Another', 'x', cfg=cfg, opener=o, severity='warning', now=at(9), state=self.state)
         self.assertEqual(N.flush(cfg, now=at(10), opener=o, state=self.state), [])  # one digest a day
         self.assertEqual(N.held_counts(self.state), {'gotify': 1})

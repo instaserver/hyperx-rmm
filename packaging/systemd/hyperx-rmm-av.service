@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX Anti-Virus: take agent reports, notify, refresh hash feeds, publish policy and signatures for the agents
+Description=HX Anti-Virus: take agent reports, notify, refresh hash feeds, publish policy and signatures for the agents
 After=network-online.target
 [Service]
 Type=oneshot

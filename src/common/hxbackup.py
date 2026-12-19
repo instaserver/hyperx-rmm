@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM self-backup: an encrypted archive of the server's own settings, keys and databases.
+"""HX RMM self-backup: an encrypted archive of the server's own settings, keys and databases.
 
 Every night (hyperx-rmm-backup.timer) the server writes one archive to /var/backups/hyperx-rmm, keeps the newest
 ones, and can copy each archive to a Synology NAS, a Proxmox Backup Server or an S3 bucket (see hxbackup_targets).
@@ -163,7 +163,7 @@ def parse_key(text):
     h = re.sub(r'[\s:-]', '', str(text or '')).lower()
     if h.startswith('hxbk'):
         h = h[4:]
-    need(re.fullmatch(r'[0-9a-f]{64}', h) is not None, 'That is not a HyperX RMM backup key (64 hexadecimal digits)')
+    need(re.fullmatch(r'[0-9a-f]{64}', h) is not None, 'That is not an HX RMM backup key (64 hexadecimal digits)')
     return bytes.fromhex(h)
 
 
@@ -173,7 +173,7 @@ def format_key(key):
 
 
 def key_id(key):
-    return hmac.new(key, b'HyperX RMM backup key id', hashlib.sha256).hexdigest()[:16]
+    return hmac.new(key, b'HX RMM backup key id', hashlib.sha256).hexdigest()[:16]
 
 
 def load_key(path=None):
@@ -331,7 +331,7 @@ def server_label():
 def create(key, directory, root='/', now=None, version=None, host=None):
     """Write one archive into directory. Returns its description (name, path, size, sha256, files, ...)."""
     now = now or time.time()
-    need((pathlib.Path(root) / 'etc/hyperx-rmm').is_dir(), 'Nothing to back up: /etc/hyperx-rmm is missing. Is HyperX RMM installed?')
+    need((pathlib.Path(root) / 'etc/hyperx-rmm').is_dir(), 'Nothing to back up: /etc/hyperx-rmm is missing. Is HX RMM installed?')
     directory = pathlib.Path(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(directory, 0o700)
@@ -391,7 +391,7 @@ def create(key, directory, root='/', now=None, version=None, host=None):
 # ---------------------------------------------------------------------------------------------- reading
 def read_header(path):
     with open(path, 'rb') as f:
-        need(f.read(len(MAGIC)) == MAGIC, f'{path} is not a HyperX RMM backup')
+        need(f.read(len(MAGIC)) == MAGIC, f'{path} is not an HX RMM backup')
         line = f.readline(4096)
         try:
             h = json.loads(line)
@@ -649,7 +649,7 @@ def services(root='/'):
 
 
 def member_ok(m):
-    """Only regular files, directories and links inside the HyperX RMM folders (and SSH host keys)."""
+    """Only regular files, directories and links inside the HX RMM folders (and SSH host keys)."""
     name = m.name
     if name.startswith('/') or '\\' in name or any(p in ('', '.', '..') for p in name.split('/')):
         return False
@@ -683,11 +683,11 @@ def extract(path, key, root):
 
 
 def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, standby=False):
-    """Put an archive back: stop HyperX RMM, keep the current files aside, unpack, start everything again.
+    """Put an archive back: stop HX RMM, keep the current files aside, unpack, start everything again.
 
     The current folders are kept as <folder>.pre-restore-<time> so a restore can be undone by hand.
 
-    standby=True is the warm standby's scheduled restore (hxstandby.py): HyperX RMM stays stopped and disabled, Nginx
+    standby=True is the warm standby's scheduled restore (hxstandby.py): HX RMM stays stopped and disabled, Nginx
     Proxy Manager is not started, and the previous folders are removed once the new ones are in place."""
     run_cmd = run_cmd or (lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=300))
     root = pathlib.Path(root)
@@ -695,18 +695,18 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
     for top in RESTORE_TOPS:
         need(not path.startswith(str(root / top) + '/'), f'Copy the archive out of /{top} first (for example to /root)')
     need((root / 'opt/hyperx-rmm/installer/provision.py').exists(),
-         'HyperX RMM is not installed. Install the same release first (see docs/BACKUP.md), then restore.')
+         'HX RMM is not installed. Install the same release first (see docs/BACKUP.md), then restore.')
     log('Checking the archive...')
     info = verify(path, key, deep=True)
     log(f'Archive OK: made {datetime.datetime.fromtimestamp(info["created"]).strftime("%Y-%m-%d %H:%M")} on {info["host"]} '
-        f'by HyperX RMM {info["version"]}, {info["files"]} files, {info["databases"]} databases.')
+        f'by HX RMM {info["version"]}, {info["files"]} files, {info["databases"]} databases.')
     have, want = version_key(installed_version(root)), version_key(info['version'])
     if have and want and have < want and not allow_older:
-        raise Problem(f'This server runs HyperX RMM {installed_version(root)}, older than the backup ({info["version"]}). '
+        raise Problem(f'This server runs HX RMM {installed_version(root)}, older than the backup ({info["version"]}). '
                       f'Install {info["version"]} or newer first.')
     stamp = time.strftime('%Y%m%d-%H%M%S')
     units = services(root)
-    log('Stopping HyperX RMM...')
+    log('Stopping HX RMM...')
     run_cmd('systemctl', 'stop', *units, 'hyperx-rmm-setup.service', 'hyperx-rmm-backup.timer')
     run_cmd('docker', 'stop', 'hyperx-rmm-npm')
     moved = []
@@ -737,7 +737,7 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
             run_cmd('docker', 'start', 'hyperx-rmm-npm')
             run_cmd('systemctl', 'start', *units)
         raise
-    log(f'Restored {n} files. ' + ('HyperX RMM stays stopped (standby).' if standby else 'Starting HyperX RMM...'))
+    log(f'Restored {n} files. ' + ('HX RMM stays stopped (standby).' if standby else 'Starting HX RMM...'))
     # Accounts, folders and Nginx Proxy Manager as the installed release lays them out (its compose file and image).
     prov = 'import sys; sys.path.insert(0, "/opt/hyperx-rmm/installer"); import provision; '
     steps = [('/usr/bin/python3', '-I', '-c', prov + 'provision.ensure_accounts(); provision.ensure_dirs()'),
@@ -823,13 +823,13 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
 
 
 # ---------------------------------------------------------------------------------------------- command line
-USAGE = """hyperx-rmm-backup: back up and restore this HyperX RMM server
+USAGE = """hyperx-rmm-backup: back up and restore this HX RMM server
 
   hyperx-rmm-backup create                     make a backup now (and copy it to the configured targets)
   hyperx-rmm-backup list                       backups on this server, newest first
   hyperx-rmm-backup verify [FILE|latest]       check an archive: checksum, every file, every database
   hyperx-rmm-backup restore FILE [--key-file PATH] [--yes]
-                                               put a backup back (onto a clean server with HyperX RMM installed)
+                                               put a backup back (onto a clean server with HX RMM installed)
   hyperx-rmm-backup status                     last backup, settings and targets
   hyperx-rmm-backup key                        show the backup key (keep a copy away from this server)
   hyperx-rmm-backup set [--keep N] [--enable|--disable] [--max-age-hours H] [--directory PATH]
@@ -938,7 +938,7 @@ def main(argv=None):
         key = _key_from(args, target)
         v = verify(target, key, deep=True)
         print(f'{v["name"]}: OK. {v["files"]} files and {v["databases"]} databases match their checksums '
-              f'(HyperX RMM {v["version"]}, {when(v["created"])}).')
+              f'(HX RMM {v["version"]}, {when(v["created"])}).')
     elif cmd == 'restore':
         yes = '--yes' in args
         allow = '--allow-older' in args
@@ -949,7 +949,7 @@ def main(argv=None):
         key = _key_from(args, files[0])
         need(len(args) == 1, 'Use: hyperx-rmm-backup restore FILE [--key-file PATH] [--yes]')
         if not yes:
-            print('This replaces every HyperX RMM setting, key and database on this server with the backup.')
+            print('This replaces every HX RMM setting, key and database on this server with the backup.')
             need(input('Type restore to continue: ').strip() == 'restore', 'Nothing changed')
         restore(args[0], key, allow_older=allow)
     elif cmd == 'status':
@@ -959,7 +959,7 @@ def main(argv=None):
         if '--create' in args:
             _, created = ensure_key(); print('Backup key created.' if created else 'A backup key already exists; it was kept.')
         key = load_key()
-        print('HyperX RMM backup key (needed to restore any backup of this server):\n')
+        print('HX RMM backup key (needed to restore any backup of this server):\n')
         print('    ' + format_key(key) + '\n')
         print(f'Key id {key_id(key)}. Store it in your password manager, away from this server. The backups do not contain it.')
     elif cmd == 'set':
@@ -979,7 +979,7 @@ def main(argv=None):
         cfg = settings()
         update_status(lambda s: (s.update(public_settings(cfg)), s.setdefault('initialized', time.time())))
         if created:
-            print('HyperX RMM backup key created. Show it with: hyperx-rmm-backup key')
+            print('HX RMM backup key created. Show it with: hyperx-rmm-backup key')
     else:
         print(USAGE); return 2
     return 0

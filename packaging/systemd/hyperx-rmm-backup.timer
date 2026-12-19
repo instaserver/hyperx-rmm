@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM nightly self-backup
+Description=HX RMM nightly self-backup
 [Timer]
 OnCalendar=*-*-* 02:30:00
 RandomizedDelaySec=30m

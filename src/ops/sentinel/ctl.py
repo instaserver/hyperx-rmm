@@ -17,7 +17,7 @@ def export(rotate=False):
                 path=pathlib.Path(t)/'key';subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C','sentinel-bootstrap','-f',str(path)],check=True)
                 blob=p.key_blob(path.with_suffix('.pub').read_text());os.replace(path,key)
             authwrite([l for l in lines if not p.BOOT.fullmatch(l)]+[f'restrict,command="/usr/bin/python3 {p.BIN} enroll" ssh-ed25519 {blob} sentinel-bootstrap'])
-    # HyperX RMM: the enrollment key is all this writes. Installers are built by agent-release/release.py and
+    # HX RMM: the enrollment key is all this writes. Installers are built by agent-release/release.py and
     # offered in the agent enrollment wizard (Phase 2); the old standalone installers are gone.
     print('Enrollment key ready:',key)
 def main():

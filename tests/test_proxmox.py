@@ -17,7 +17,7 @@ class Proxmox(unittest.TestCase):
     def test_connector_wizard_and_relay(self):
         code, out = run('proxmox_checks.py')
         self.assertEqual(code, 0, out[-3000:])
-        self.assertRegex(out, r'All \d+ HyperX RMM Proxmox checks passed')
+        self.assertRegex(out, r'All \d+ HX RMM Proxmox checks passed')
 
     def test_install_agent(self):
         code, out = run('guest_checks.py')

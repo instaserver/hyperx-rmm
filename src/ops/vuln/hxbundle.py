@@ -12,7 +12,7 @@ The offline server trusts one public key (`hyperx-rmm-vuln bundle trust`, kept i
 /etc/hyperx-rmm/integrations/vulnerability-bundle.pub). An import checks the signature with that key, then the size and
 SHA-256 of every file, refuses anything not listed in the manifest, links, absolute paths and "..", and refuses a bundle
 older than the one already imported (unless --allow-older). Only then are the files copied into the feeds folder.
-Signing and checking use the openssl command (Ed25519), as elsewhere in HyperX RMM. Standard library only.
+Signing and checking use the openssl command (Ed25519), as elsewhere in HX RMM. Standard library only.
 """
 import hashlib, io, json, os, pathlib, re, shutil, subprocess, tarfile, tempfile, time
 
@@ -154,7 +154,7 @@ def install(bundle, integrations, feeds, allow_older=False, now=None):
     except OSError: raise BundleError('No bundle signing key is trusted yet. Run: hyperx-rmm-vuln bundle trust signing.pub') from None
     need(bundle.is_file(), 'No such file: ' + str(bundle))
     try: tf = tarfile.open(bundle, 'r:')
-    except tarfile.TarError: raise BundleError('Not a HyperX RMM feed bundle (not a tar file)') from None
+    except tarfile.TarError: raise BundleError('Not an HX RMM feed bundle (not a tar file)') from None
     stage = pathlib.Path(tempfile.mkdtemp(prefix='.bundle-import-', dir=str(feeds.parent) if feeds.parent.is_dir() else None))
     try:
         with tf:

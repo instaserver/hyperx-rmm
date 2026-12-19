@@ -128,7 +128,7 @@ class Correlate(unittest.TestCase):
         changes = [('FS01:disk:D:', 'FS01 D:', 'critical', 'Opened: 95% filesystem used'), ('FS01:cpu', 'FS01 cpu', 'warning', 'Opened: 91% utilization'),
                    ('backup:101', 'DB01', 'warning', 'Opened: Newest backup 30 h old'), ('tls:intranet', 'intranet', 'healthy', 'Resolved: valid 80 days')]
         subject, body, severity = X.digest(self.con, changes, {'FS01'}, NOW, self.cfg)
-        self.assertEqual((subject, severity), ('HyperX Sentinel: 3 opened, 1 resolved', 'critical'))
+        self.assertEqual((subject, severity), ('HX Sentinel: 3 opened, 1 resolved', 'critical'))
         self.assertEqual(body[0], 'FS01 (2)'); self.assertTrue(body[1].startswith('  CRITICAL | FS01 D:'))
         self.assertIn('Backups', body); self.assertIn('Certificates', body)
 
@@ -163,7 +163,7 @@ class Correlate(unittest.TestCase):
         with mock.patch.object(X, 'acks', return_value={'FS01:cpu': {'first': NOW - 600, 'by': ME, 'at': NOW, 'note': 'Backup job'}}):
             self.assertIsNone(X.digest(self.con, [('FS01:cpu', 'FS01 cpu', 'critical', 'Severity changed: 97%')], {'FS01'}, NOW, self.cfg))
             subject, body, severity = X.digest(self.con, [('FS01:cpu', 'FS01 cpu', 'healthy', 'Resolved: 20%')], {'FS01'}, NOW + 60, self.cfg)
-            self.assertEqual((subject, severity), ('HyperX Sentinel: 1 resolved', 'info'))
+            self.assertEqual((subject, severity), ('HX Sentinel: 1 resolved', 'info'))
 
     def test_view_and_acknowledge(self):
         d = tempfile.mkdtemp(); A.DB = pathlib.Path(d) / 'automation.sqlite3'
@@ -310,7 +310,7 @@ class Playbooks(unittest.TestCase):
         self.tick(NOW + 70 + 301, [SPOOLER])
         f = self.fixes()[0]
         self.assertEqual(f['state'], 'not_fixed')
-        esc = [s for s in self.sent if s[0] == 'HyperX Auto-fix: Restart spooler did not fix FS01']
+        esc = [s for s in self.sent if s[0] == 'HX Auto-fix: Restart spooler did not fix FS01']
         self.assertEqual(esc[0][2], 'warning')
         inc = A.snapshot(NOW)['incidents']
         self.assertEqual((inc[0]['level'], inc[0]['subject']), ('warning', 'FS01'))

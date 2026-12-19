@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM history and telemetry collector
+Description=HX RMM history and telemetry collector
 After=network-online.target
 [Service]
 Type=oneshot

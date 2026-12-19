@@ -29,7 +29,7 @@ async function call(path, body) {
  const text = await r.text();
  let j = null;
  try { j = JSON.parse(text); } catch (e) { /* plain text error */ }
- if (!r.ok) throw Error((j && j.error) || (r.status === 403 ? (text && text.length < 200 ? text : 'Session recordings are for HyperX RMM administrators') : text && text.length < 200 ? text : 'Request failed (' + r.status + ')'));
+ if (!r.ok) throw Error((j && j.error) || (r.status === 403 ? (text && text.length < 200 ? text : 'Session recordings are for HX RMM administrators') : text && text.length < 200 ? text : 'Request failed (' + r.status + ')'));
  return j || {};
 }
 const ro = () => typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true;

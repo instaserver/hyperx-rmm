@@ -1,18 +1,18 @@
-"""HyperX RMM Hyper-V integration 1.0.0: the VMs of every Hyper-V host that runs the HyperX Windows agent.
+"""HX RMM Hyper-V integration 1.0.0: the VMs of every Hyper-V host that runs the HX Windows agent.
 
 Nothing to set up and no credentials: the Windows agent on a Hyper-V host (any Windows Server or Windows client with
 the Hyper-V PowerShell module) sends a read-only VM list with its heartbeat, at most every 15 minutes (mode 'hyperv',
 validated in src/ops/sentinel/protocol.py). This module turns those reports into the shared VM model
-(src/common/hxhypervisors.py), links each VM to the HyperX agent that runs in it, and lists the problems:
+(src/common/hxhypervisors.py), links each VM to the HX agent that runs in it, and lists the problems:
 
     Critical   replication health Critical
-    Warning    a VM with a HyperX agent that is not running, a running VM without a guest heartbeat, replication
+    Warning    a VM with an HX agent that is not running, a running VM without a guest heartbeat, replication
                health Warning, a Hyper-V host whose report is more than an hour old
-    Note       checkpoints older than CHECKPOINT_DAYS days, running VMs without a HyperX agent
+    Note       checkpoints older than CHECKPOINT_DAYS days, running VMs without an HX agent
 
 A monitor reads the reports every five minutes and sends a notification (Administration > Notifications) when a new
 warning or critical problem appears, with the same rules as the appliance integrations. Settings (alerts on or off)
-in /etc/hyperx-rmm/integrations/hyperv.json; last state in /var/lib/hyperx-rmm/command/hyperv.json. Read only: HyperX
+in /etc/hyperx-rmm/integrations/hyperv.json; last state in /var/lib/hyperx-rmm/command/hyperv.json. Read only: HX
 RMM never starts, stops, checkpoints or changes a VM.
 """
 import json, os, pathlib, sys, threading, time
@@ -94,7 +94,7 @@ def build(kinds, reports, now=None):
     agents = list(kinds)
     for lv, t in hxhypervisors.problems(inv, agents, stale_checkpoint_days=CHECKPOINT_DAYS, now=now): problems.append(dict(level=lv, text=t[:240]))
     s = hxhypervisors.summary(inv, agents)
-    if s['without_agent']: problems.append(dict(level='info', text=f'{len(s["without_agent"])} running VM{"" if len(s["without_agent"]) == 1 else "s"} without a HyperX agent'))
+    if s['without_agent']: problems.append(dict(level='info', text=f'{len(s["without_agent"])} running VM{"" if len(s["without_agent"]) == 1 else "s"} without an HX agent'))
     worst = max((hxhypervisors.LEVELS.index(p['level']) for p in problems), default=0)
     level = 'healthy' if worst <= 1 else hxhypervisors.LEVELS[worst]
     rows = hxhypervisors.rows(inv, agents)
@@ -133,7 +133,7 @@ def check(kinds=None):
     _write(RESULT, dict(state, notable=notable(state)))
     for t in fresh:
         _log('Hyper-V: ' + t)
-        if settings().get('alerts', True) is not False: _notify('HyperX RMM: Hyper-V: ' + t[:100], t)
+        if settings().get('alerts', True) is not False: _notify('HX RMM: Hyper-V: ' + t[:100], t)
     return state
 
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM held notifications, every minute
+Description=HX RMM held notifications, every minute
 [Timer]
 OnBootSec=60s
 OnUnitInactiveSec=60s

@@ -1,4 +1,4 @@
-// HX CLOUDFLARE TUNNEL 1.0 — Integrations › Cloudflare Tunnel: reach HyperX RMM from the internet, optionally behind
+// HX CLOUDFLARE TUNNEL 1.0 — Integrations › Cloudflare Tunnel: reach HX RMM from the internet, optionally behind
 // Cloudflare Access. Update Center (root) makes the change (hxtunnel.py). Everything from the server is rendered as text.
 (()=>{'use strict';
 const page=document.getElementById('int-cloudflare');if(!page)return;
@@ -29,23 +29,23 @@ function jobLine(){
   const done=(j.steps||[]).join(' · ');
   if(running())return el('p','pxw-p pxw-busy',(j.action==='disable'?'Turning the tunnel off… ':'Setting up the tunnel… ')+done);
   if(j.state==='failed')return el('p','pxw-p pxw-bad','The last change failed: '+(j.error||'unknown error')+(j.action==='setup'?' Nothing outside the tunnel changed.':''));
-  if(j.state==='done'&&Date.now()/1000-(j.finished||0)<900)return el('p','pxw-p pxw-good',j.action==='disable'?'The tunnel is off. HyperX RMM answers only the administrator networks again.':'Done. Open https://'+S.host+' from outside your network'+(S.status.access===false?' and sign in to HyperX RMM.':': Cloudflare Access asks you to sign in first, then HyperX RMM.'));
+  if(j.state==='done'&&Date.now()/1000-(j.finished||0)<900)return el('p','pxw-p pxw-good',j.action==='disable'?'The tunnel is off. HX RMM answers only the administrator networks again.':'Done. Open https://'+S.host+' from outside your network'+(S.status.access===false?' and sign in to HX RMM.':': Cloudflare Access asks you to sign in first, then HX RMM.'));
   return null;}
 function statusPanel(){
   const s=S.status,p=el('div','panel hx-content-panel pxw-card'),h=el('div','pxw-cardhead'),[t,c]=state();
   h.append(el('h2','','Tunnel'),el('span','pxw-pill '+c,t));p.append(h);
-  p.append(facts([['Internet address',s.enabled?'https://'+S.host:'Not published'],['Who reaches the sign-in pages',!s.enabled?'—':s.access===false?'Everyone (HyperX RMM sign-in only)':'People Cloudflare Access lets in ('+s.team+'.cloudflareaccess.com)'],
+  p.append(facts([['Internet address',s.enabled?'https://'+S.host:'Not published'],['Who reaches the sign-in pages',!s.enabled?'—':s.access===false?'Everyone (HX RMM sign-in only)':'People Cloudflare Access lets in ('+s.team+'.cloudflareaccess.com)'],
     ['Client portal',!s.enabled?'—':s.access===false||s.portal_open?'Everyone (portal sign-in)':'Behind Cloudflare Access too'],
     ['On since',when(s.since)],['Access signing keys',s.access===false||!s.enabled?'Not used':s.keys_fetched?'Refreshed '+when(s.keys_fetched):'—'],['cloudflared',s.cloudflared||'Not installed yet']]));
   const j=jobLine();if(j)p.append(j);
   if(s.enabled&&!s.connected&&!running())p.append(el('p','pxw-p pxw-warn','cloudflared runs but has no connection to Cloudflare. Check the tunnel token and that the server may reach the internet on port 7844 (journalctl -u hyperx-rmm-tunnel).'));
-  if(S.through_tunnel){p.append(el('p','pxw-p pxw-note','You opened HyperX RMM through the tunnel. To change or turn off the tunnel, use a computer on an administrator network, or hyperx-rmm-tunnel on the server.'));return p;}
+  if(S.through_tunnel){p.append(el('p','pxw-p pxw-note','You opened HX RMM through the tunnel. To change or turn off the tunnel, use a computer on an administrator network, or hyperx-rmm-tunnel on the server.'));return p;}
   const a=el('div','pxw-actions');
   if(s.enabled&&!editing){
     const ch=el('button','button secondary','Change settings');ch.type='button';ch.disabled=running();ch.addEventListener('click',()=>{editing=true;draw();});a.append(ch);
     const off=el('button','button secondary pxw-danger',confirmOff?'Turn off now':'Turn off the tunnel');off.type='button';off.disabled=running();
     off.addEventListener('click',()=>{if(!confirmOff){confirmOff=true;draw();return;}confirmOff=false;start({action:'disable'});});a.append(off);
-    if(confirmOff)a.append(el('span','pxw-note','HyperX RMM will answer only the administrator networks again, and the saved token is deleted.'));}
+    if(confirmOff)a.append(el('span','pxw-note','HX RMM will answer only the administrator networks again, and the saved token is deleted.'));}
   if(a.childNodes.length)p.append(a);return p;}
 function wizard(){
   const s=S.status,host=S.host,w=el('div','panel hx-content-panel pxw-card pxw-wizard');
@@ -55,22 +55,22 @@ function wizard(){
   w.append(el('h3','','Before you start'));
   const ul=el('ul','pxw-list');
   for(const t of['A domain whose DNS is at Cloudflare, and a Cloudflare Zero Trust account (the free plan is enough).',
-    'Long, unique passwords for every account. HyperX RMM already asks local and Active Directory accounts for two-factor or a passkey; if you use single sign-on, require MFA at your identity provider.',
+    'Long, unique passwords for every account. HX RMM already asks local and Active Directory accounts for two-factor or a passkey; if you use single sign-on, require MFA at your identity provider.',
     'Agents do not use the tunnel. They keep their SSH connection to '+host+' on port 22. Devices outside your network need port 22 forwarded to this server, a VPN, or an agent relay.'])ul.append(el('li','',t));
   w.append(ul);
   w.append(el('h3','','1. Create the tunnel in Cloudflare'));
   w.append(steps([['Open ',b('Zero Trust › Networks › Tunnels'),' and choose ',b('Create a tunnel'),' › ',b('Cloudflared'),'. Name it, for example hyperx-rmm.'],
-    ['Under ',b('Install and run a connector'),', copy the command that ends in a long token. You do not need to run it: HyperX RMM installs and runs cloudflared itself (a cloudflared service installed by hand is switched off).']]));
+    ['Under ',b('Install and run a connector'),', copy the command that ends in a long token. You do not need to run it: HX RMM installs and runs cloudflared itself (a cloudflared service installed by hand is switched off).']]));
   w.append(el('h3','','2. Publish this server through it'));
-  w.append(el('p','pxw-p','On the tunnel\'s Public Hostname tab, add a public hostname with these values. The name must be the one of your HyperX RMM URL; your internal DNS can keep pointing it at the server\'s LAN address.'));
+  w.append(el('p','pxw-p','On the tunnel\'s Public Hostname tab, add a public hostname with these values. The name must be the one of your HX RMM URL; your internal DNS can keep pointing it at the server\'s LAN address.'));
   w.append(copyBox('Hostname (subdomain and domain)',host),copyBox('Service','HTTPS  127.0.0.1:443'),copyBox('Additional application settings › TLS › Origin Server Name',host));
   w.append(el('p','pxw-p pxw-note','Use 127.0.0.1, not localhost. While the URL still uses the installer\'s self-signed certificate, also turn on No TLS Verify (the connection stays on this server).'));
   w.append(el('h3','','3. Choose who reaches the sign-in pages'));
   const mode=el('div','cft-choices');
   const radio=(value,label,hint)=>{const l=el('label','cft-choice'),r=el('input');r.type='radio';r.name='cft-access';r.checked=access===value;
     r.addEventListener('change',()=>{access=value;accessSteps.hidden=!value;accessFields.hidden=!value;});const sp=el('span');sp.append(b(label),el('small','pxw-note',hint));l.append(r,sp);return l;};
-  mode.append(radio(false,'Everyone on the internet','The dashboard and the client portal open for anyone; the HyperX RMM sign-in, with two-factor or a passkey, protects them.'),
-    radio(true,'Only people Cloudflare Access lets in','Cloudflare signs every visitor in first, and HyperX RMM checks that sign-in on every request. Safer: attackers never reach your sign-in page.'));
+  mode.append(radio(false,'Everyone on the internet','The dashboard and the client portal open for anyone; the HX RMM sign-in, with two-factor or a passkey, protects them.'),
+    radio(true,'Only people Cloudflare Access lets in','Cloudflare signs every visitor in first, and HX RMM checks that sign-in on every request. Safer: attackers never reach your sign-in page.'));
   w.append(mode);
   const accessSteps=el('div');accessSteps.hidden=!access;
   accessSteps.append(steps([['Open ',b('Zero Trust › Access › Applications'),', choose ',b('Add an application'),' › ',b('Self-hosted'),' and enter the same hostname, '+host+'.'],

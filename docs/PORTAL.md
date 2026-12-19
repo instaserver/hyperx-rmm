@@ -1,10 +1,10 @@
 # Client portal and mobile app
 
-Two ways to use HyperX RMM away from the console:
+Two ways to use HX RMM away from the console:
 
 - The **client portal** (`https://ops.example.com/portal/`) is for the people at your clients. They sign in with their
   own portal account and see only their company's devices and tickets. They can open tickets and reply to you.
-- **HyperX RMM Mobile** (`https://ops.example.com/m/`) is for your technicians. It is a phone-first app over the same
+- **HX RMM Mobile** (`https://ops.example.com/m/`) is for your technicians. It is a phone-first app over the same
   servers as the dashboard: devices with quick actions, alerts, approvals, help requests and tickets.
 
 Both install to a phone's Home Screen like an app (they are web apps; there is nothing to download from a store).
@@ -19,7 +19,7 @@ Both install to a phone's Home Screen like an app (they are web apps; there is n
    title, your support phone, e-mail and hours (shown at the bottom of every portal page). Press **Save**.
 3. Under **Portal accounts**, pick the client, type the person's name and e-mail address, and press
    **Create and get invitation link**. Copy the link and send it to the person yourself. It works once, for three days,
-   and is not shown again: HyperX RMM keeps only a fingerprint of it.
+   and is not shown again: HX RMM keeps only a fingerprint of it.
 4. The person opens the link, chooses a password (at least 12 characters), scans the QR code with an authenticator app
    (Microsoft Authenticator, Google Authenticator, 1Password, Bitwarden and others) and enters the code it shows. They
    get ten recovery codes and are signed in.
@@ -43,7 +43,7 @@ Only the `/portal/` location changes. The console, sign-in, Command, Remote, Upd
 agent endpoint stay limited to their own networks. The portal service checks the address again itself. The setting is
 `portal_networks` in `/etc/hyperx-rmm/rmm.json`; upgrades keep it.
 
-For clients outside your network, the HyperX RMM address must also be reachable from the internet (a port forward of
+For clients outside your network, the HX RMM address must also be reachable from the internet (a port forward of
 443 to the server, or a reverse proxy in front of it) and use a certificate their browsers trust (see
 [CERTIFICATES.md](CERTIFICATES.md)).
 
@@ -95,7 +95,7 @@ Administrators see the buttons; the server refuses changes from anyone else.
 
 ### How it stays safe
 
-- Portal accounts live in their own database (`/var/lib/hyperx-rmm/portal/portal.sqlite3`), separate from HyperX RMM
+- Portal accounts live in their own database (`/var/lib/hyperx-rmm/portal/portal.sqlite3`), separate from HX RMM
   users. Passwords are PBKDF2-SHA256 with 600,000 rounds; invitation links, session tokens and recovery codes are kept
   as hashes only.
 - Sessions last eight hours, in a `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Every change needs a same-origin
@@ -108,12 +108,12 @@ Administrators see the buttons; the server refuses changes from anyone else.
 - Every sign-in (successful or not), invitation, account change, ticket, reply and recording playback is in the audit
   log (service `portal` for the portal, `ops` for changes on the dashboard).
 
-## HyperX RMM Mobile
+## HX RMM Mobile
 
 Open `https://ops.example.com/m/` on a phone (the **Portal & mobile** page shows a QR code for it) and sign in as
 usual. Then add it to the Home Screen:
 
-- **iPhone and iPad**: Share › Add to Home Screen, and open HyperX RMM from there (push needs iOS 16.4 or later).
+- **iPhone and iPad**: Share › Add to Home Screen, and open HX RMM from there (push needs iOS 16.4 or later).
 - **Android**: the browser menu › Install app (or Add to Home screen).
 
 | Tab | Does |

@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM scheduled reports, checked every minute
+Description=HX RMM scheduled reports, checked every minute
 [Timer]
 OnBootSec=90s
 OnUnitInactiveSec=60s

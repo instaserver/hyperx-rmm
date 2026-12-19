@@ -1,4 +1,4 @@
-/* HyperX RMM Proxmox management 1.0: ZFS pools (create from unused disks, destroy an empty pool), VLAN networks as SDN
+/* HX RMM Proxmox management 1.0: ZFS pools (create from unused disks, destroy an empty pool), VLAN networks as SDN
    VNets (create, delete an unused one), the management token those changes run with, and the cluster wizards (create,
    join a node, add a QDevice: pre-flight checks and the commands to paste). Every change asks to type the name, needs
    the "Proxmox changes" permission and may wait for a second person's approval. Every value is rendered as text (CSP:
@@ -80,7 +80,7 @@ function clusterView(){const box=n('div','');const tabs=n('div','pm-tabs');
    const ul=n('ul','pm-checks');for(const c of p.checks)ul.append(add(n('li',''),n('span',c.ok?'pm-ok':'pm-no',c.ok?'✓':'!'),add(n('span','',c.text),c.fix?n('small','',c.fix):null)));
    res.replaceChildren(ul,...p.commands.map(c=>cmd(c.text,c.where)),n('p','muted',p.note));}catch(e){say(out,e.message,'pm-bad');}});
  box.append(tabs,card({create:'Create a cluster',join:'Join a node to the cluster',qdevice:'Add a QDevice (tie-breaker vote)'}[wiz],
-  {create:'For a single node HyperX RMM is connected to. Checks its address, DNS and time, then gives the pvecm create command.',join:'Checks that the new node’s name and address are free, resolve both ways and sit in the cluster network, and that the cluster is healthy and quorate. Then gives the commands for the new node.',qdevice:'For clusters with an even number of nodes (two in particular). Gives the commands for the QDevice host and the nodes.'}[wiz],
+  {create:'For a single node HX RMM is connected to. Checks its address, DNS and time, then gives the pvecm create command.',join:'Checks that the new node’s name and address are free, resolve both ways and sit in the cluster network, and that the cluster is healthy and quorate. Then gives the commands for the new node.',qdevice:'For clusters with an even number of nodes (two in particular). Gives the commands for the QDevice host and the nodes.'}[wiz],
   add(n('div','pm-form'),...rows,add(n('div','pm-row'),go),out),res));
  return box;}
 // ------------------------------------------------------------------ management token
@@ -88,8 +88,8 @@ function tokenView(){const box=n('div','pm-grid');if(!M){box.append(n('p','empty
  const st=M.configured?add(n('p',''),'Saved: ',n('b','',M.token_id),M.missing?' · '+(Object.entries(M.missing).filter(([,v])=>v.length).map(([k,v])=>k.toUpperCase()+' needs '+v.join(', ')).join(' · ')||'every change is allowed'):''):n('p','','Not set up: ZFS and VLAN changes are refused until it is.');
  const tid=input('text',{placeholder:M.commands.token});tid.value=M.token_id||M.commands.token;const sec=input('password',{placeholder:'Token secret (8-4-4-4-12)',autocomplete:'off'});
  const out=n('div','pm-out');const save=ch(n('button','button','Test and save'));save.type='button';save.addEventListener('click',()=>change({action:'manage_setup',token_id:tid.value.trim(),secret:sec.value.trim()},out,()=>{sec.value='';refresh();}));
- const forget=ch(n('button','button secondary pm-danger','Remove from HyperX RMM'));forget.type='button';forget.hidden=!M.configured;forget.addEventListener('click',()=>change({action:'manage_forget'},out,()=>refresh()));
- box.append(card('Management token','HyperX RMM’s everyday Proxmox token can change nothing on the nodes. ZFS and VLAN changes use this second token, with the '+M.commands.role+' role ('+M.commands.privileges+'). It cannot manage users, permissions, consoles or VMs.',st,
+ const forget=ch(n('button','button secondary pm-danger','Remove from HX RMM'));forget.type='button';forget.hidden=!M.configured;forget.addEventListener('click',()=>change({action:'manage_forget'},out,()=>refresh()));
+ box.append(card('Management token','HX RMM’s everyday Proxmox token can change nothing on the nodes. ZFS and VLAN changes use this second token, with the '+M.commands.role+' role ('+M.commands.privileges+'). It cannot manage users, permissions, consoles or VMs.',st,
   cmd(M.commands.create,'Create it: on any node, Datacenter › Shell (as root), paste and copy the token value it prints'),cmd(M.commands.update,'Bring an existing role up to date'),
   add(n('div','pm-form'),add(n('div','pm-row'),field('Token ID',tid),field('Secret',sec)),add(n('div','pm-row'),save,forget),out)));
  return box;}

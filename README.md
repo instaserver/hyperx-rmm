@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-banner.png" alt="HyperX RMM: self-hosted remote monitoring and management" width="100%">
+  <img src="docs/assets/hyperx-rmm-banner.png" alt="HX RMM: self-hosted remote monitoring and management" width="100%">
 </p>
 
 <p align="center">
@@ -10,9 +10,9 @@
   <img alt="Proxmox VE and PBS" src="https://img.shields.io/badge/Proxmox-VE%20%7C%20PBS-E57000?labelColor=0b1c2a&style=for-the-badge&logo=proxmox&logoColor=white">
 </p>
 
-# HyperX RMM
+# HX RMM
 
-HyperX RMM is a self-hosted **remote monitoring and management** server for Windows, Linux and macOS
+HX RMM is a self-hosted **remote monitoring and management** server for Windows, Linux and macOS
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
@@ -43,10 +43,10 @@ canned replies and ticket merges; and an OpenAPI description of the REST API. Th
 
 ## New in 1.9.0-Build011
 
-**HyperX Anti-Virus.** Malware protection built into the Windows and Linux agents: real-time file checks against
+**HX Anti-Virus.** Malware protection built into the Windows and Linux agents: real-time file checks against
 known-bad hashes, hash feeds and content rules, exec blocking on Linux, behaviour rules mapped to MITRE ATT&CK,
 ransomware canaries, quarantine, scans, and one-click network isolation of a compromised device. Every response is a
-signed command in the audit log. It is off until you turn it on under **Security › HyperX Anti-Virus**. Details:
+signed command in the audit log. It is off until you turn it on under **Security › HX Anti-Virus**. Details:
 [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md).
 
 ## New in 1.8.0-Build010
@@ -74,7 +74,7 @@ Renewed 30 days ahead and installed on nginx, Apache, HAProxy, Postfix, Proxmox,
 certificate stores, rolled back if the test fails. Discovery and SSL scans find the certificates you did not know
 about.
 
-**🛡️ [HyperX Anti-Virus](docs/ANTIVIRUS.md)** · *Security › HyperX Anti-Virus*<br>
+**🛡️ [HX Anti-Virus](docs/ANTIVIRUS.md)** · *Security › HX Anti-Virus*<br>
 Malware protection built into the Windows and Linux agents: real-time file checks against hashes and content rules,
 exec blocking on Linux, behaviour rules mapped to MITRE ATT&CK, ransomware canaries, quarantine and
 one-click network isolation, with every response a signed command in the audit log.
@@ -99,7 +99,7 @@ A branded monthly PDF for each client, with your logo and colours: a health scor
 sent to each client's own contacts on a schedule.
 
 **✅ [Getting started](docs/ONBOARDING.md)** · *Getting started*<br>
-A first-run checklist (clients, agents, alerts and backups) that ticks itself off as HyperX RMM sees each step
+A first-run checklist (clients, agents, alerts and backups) that ticks itself off as HX RMM sees each step
 done, with a reminder on the dashboard until you finish or hide it.
 
 **📦 [Windows MSI, Intune and Group Policy](docs/MASS-DEPLOYMENT.md)** · *Add agent › Many Windows computers*<br>
@@ -135,7 +135,7 @@ and more, each with the right install command.
 
 ## New in 1.6.0-Build007
 
-Seven new features that make HyperX RMM a full MSP toolkit: your clients get a portal, your technicians get a phone
+Seven new features that make HX RMM a full MSP toolkit: your clients get a portal, your technicians get a phone
 app, Macs are fully managed, and every machine can be imaged and put back on bare metal. Everything since
 1.5.0-Build006 in one cumulative update:
 
@@ -148,7 +148,7 @@ The people at each client sign in with a password and an authenticator app to se
 and reply. You choose which ticket notes they see. Nothing else of the console is reachable from the portal.
 
 **📱 [Mobile app for technicians](docs/PORTAL.md#hyperx-rmm-mobile)**<br>
-HyperX RMM on your phone's Home Screen: devices with quick actions, alerts, approvals with a fresh two-factor code,
+HX RMM on your phone's Home Screen: devices with quick actions, alerts, approvals with a fresh two-factor code,
 help requests and tickets, with push.
 
 **📚 [IT documentation and password vault](docs/IT-DOCS.md)**<br>
@@ -255,7 +255,7 @@ Heartbeat, security posture, inventory and update scan for Macs, with a signed i
 VMs of every Hyper-V host through the Windows agent, VMware vCenter ([details](docs/VMWARE.md)) and Microsoft 365
 tenant health: licences, MFA and risky sign-ins ([details](docs/M365.md)). All read-only.
 
-**🙋 [HyperX Help](docs/HELP.md) and [asset lifecycle](docs/LIFECYCLE.md)**<br>
+**🙋 [HX Help](docs/HELP.md) and [asset lifecycle](docs/LIFECYCLE.md)**<br>
 An end-user help app with a portal and session consent; warranties, licences, hardware age and refresh planning.
 
 **🔐 Security review fixes**<br>
@@ -314,7 +314,7 @@ Every guide in `docs/`, published as a site on GitHub Pages with a sidebar and a
 
 ## New in 1.3.0-Build004
 
-The biggest HyperX RMM release yet. Everything since 1.1.0-Build002 in one cumulative update:
+The biggest HX RMM release yet. Everything since 1.1.0-Build002 in one cumulative update:
 
 <table>
 <tr>
@@ -405,7 +405,7 @@ for web remote desktop with an RDP session open.
 | 📚 **IT documentation** | A shared knowledge base, documents per client, checklists that save every tick, and a password vault per client: encrypted passwords shown only on request, every reveal audited first, rotation reminders ([details](docs/IT-DOCS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
 | 🪟 **Client portal** | The people at each client sign in (password and authenticator app) to see their own devices and tickets, open tickets and reply; you share notes with them from the ticket ([details](docs/PORTAL.md)) |
-| 📱 **Mobile app** | HyperX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hyperx-rmm-mobile)) |
+| 📱 **Mobile app** | HX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hyperx-rmm-mobile)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
@@ -413,7 +413,7 @@ for web remote desktop with an RDP session open.
 | 🧰 **Remote tools** | Files, services, processes, event logs, registry and scheduled tasks on any device, from its page, without opening a session; changes can need four-eyes approval ([details](docs/DEVICE-TOOLS.md)) |
 | 🔒 **Certificate Management** | Its own sidebar section: free certificates from Let's Encrypt, ZeroSSL, Google Trust Services or any ACME CA (DNS-01 with Cloudflare, Route 53, DigitalOcean or acme-dns, or HTTP-01), an internal CA for private names, CSRs for commercial CAs and imports; renewed by itself and installed on nginx, Apache, HAProxy, Postfix, Proxmox, IIS, Remote Desktop and more, with discovery, SSL scans and expiry alerts ([details](docs/SSL-AUTOMATION.md)) |
 | 🦠 **Antivirus and encryption** | Microsoft Defender, ClamAV and Defender for Endpoint scans, signature updates and real-time protection from the device page; BitLocker recovery keys stored automatically and encrypted, FileVault and LUKS keys typed in, every key shown audited ([details](docs/ENDPOINT-SECURITY.md)) |
-| 🙋 **HyperX Help for end users** | A tray app on Windows and a "Request IT help" launcher on Linux: people describe the problem, add a screenshot if they choose, and read your answers; requests land on the Help requests page with notifications, webhooks and optional tickets ([details](docs/HELP.md)) |
+| 🙋 **HX Help for end users** | A tray app on Windows and a "Request IT help" launcher on Linux: people describe the problem, add a screenshot if they choose, and read your answers; requests land on the Help requests page with notifications, webhooks and optional tickets ([details](docs/HELP.md)) |
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
 | 🔗 **REST API and webhooks** | Scoped, expiring tokens that read and ask for approval; signed outbound webhooks ([details](docs/API.md)) |
 | 🎚️ **Warnings & thresholds** | One settings page decides what is critical, a warning or not worth a warning, from replication and backups to disks and certificates ([details](docs/WARNINGS.md)) |
@@ -427,7 +427,7 @@ for web remote desktop with an RDP session open.
 
 ## Vulnerability Intelligence: every CVE on every device
 
-HyperX RMM knows every package and program on every device, and with the vulnerability feeds turned on it tells you
+HX RMM knows every package and program on every device, and with the vulnerability feeds turned on it tells you
 which CVEs affect which devices, how urgent each one is and exactly how to fix it. Matching happens **on your
 server**: device names and package lists never leave it. Nothing is ever changed on a device by this feature: fixes
 are proposed, and an administrator approves them in Patch Center.
@@ -449,7 +449,7 @@ are proposed, and an administrator approves them in Patch Center.
 | ✈️ **Air-gapped sites** | Signed offline feed bundles (Ed25519) carry the feeds on a USB drive; the server checks every file before it uses one |
 | 🧭 **Configuration checks** | 57 secure-configuration checks on Windows and Linux, drift alerts when a passing check starts failing, and a compliance view for CIS Controls v8, NIST CSF 2.0, ISO/IEC 27001 and Cyber Essentials |
 | 🔒 **Security posture** | Antivirus and signature age, firewall, disk encryption, Secure Boot, administrators and sudo rights, automatic updates |
-| 🛡️ **HyperX Anti-Virus** | Real-time malware protection in the agent: known-bad hashes and hash feeds, content and behaviour rules, ransomware canaries, quarantine, scans and network isolation of a compromised device ([details](docs/ANTIVIRUS.md)) |
+| 🛡️ **HX Anti-Virus** | Real-time malware protection in the agent: known-bad hashes and hash feeds, content and behaviour rules, ransomware canaries, quarantine, scans and network isolation of a compromised device ([details](docs/ANTIVIRUS.md)) |
 | 🗝️ **Local admin passwords** | A unique local administrator password on every Windows and Linux device, changed on a schedule and after it was shown, stored encrypted before the device uses it; each one shown is in the audit log first ([details](docs/LOCAL-ADMIN-PASSWORDS.md)) |
 | 🔑 **Recovery keys** | BitLocker recovery passwords read from every encrypted Windows device and kept encrypted on the server, FileVault and LUKS keys typed in, a new recovery password on request; each key shown is in the audit log first ([details](docs/ENDPOINT-SECURITY.md)) |
 
@@ -501,7 +501,7 @@ See [docs/SSL-AUTOMATION.md](docs/SSL-AUTOMATION.md).
 
 ## Everything on every device, from one page
 
-The device page is the centre of HyperX RMM now, and every list of devices leads to it. From there you can work on the
+The device page is the centre of HX RMM now, and every list of devices leads to it. From there you can work on the
 machine, deploy software, back it up and open a ticket.
 
 <p align="center">
@@ -518,7 +518,7 @@ machine, deploy software, back it up and open a ticket.
 | 🎫 **Tickets, time and SLAs** | Tickets per client, time entries, response and resolution timers, and a monthly billing summary with CSV export ([details](docs/PSA.md)) |
 | 💾 **File backup** | Encrypted folder backups to S3-compatible storage or Proxmox Backup Server, restored from the device page ([details](docs/FILE-BACKUP.md)) |
 | 💽 **Image backup** | Full-machine images to S3 storage and bare-metal restore from a Linux live USB ([details](docs/IMAGE-BACKUP.md)) |
-| 🙋 **HyperX Help** | An end-user help app for Windows and Linux: people ask IT for help, add a picture of their screen if they choose and read the answers; remote sessions ask for their consent ([details](docs/HELP.md)) |
+| 🙋 **HX Help** | An end-user help app for Windows and Linux: people ask IT for help, add a picture of their screen if they choose and read the answers; remote sessions ask for their consent ([details](docs/HELP.md)) |
 | 🏷️ **Asset lifecycle** | Warranties, licences, hardware age and a refresh plan ([details](docs/LIFECYCLE.md)) |
 | 🍎 **macOS agent** | Heartbeat, posture, inventory, Patch Center updates and restarts, Bash scripts as root, launchd services and processes ([details](docs/MACOS.md)) |
 
@@ -532,7 +532,7 @@ machine, deploy software, back it up and open a ticket.
 
 ## Many clients. One RMM that stays up.
 
-One HyperX RMM server can look after many customers, each seeing only its own devices, and a second server stands by
+One HX RMM server can look after many customers, each seeing only its own devices, and a second server stands by
 to take over if the first one is lost.
 
 <p align="center">
@@ -562,7 +562,7 @@ to take over if the first one is lost.
 ## Firewalls, Wi-Fi and NAS, watched like your servers
 
 The boxes around your servers get the same alerts as the servers themselves. Every integration is **read-only**:
-HyperX RMM never changes a setting, starts an update or restarts anything on them.
+HX RMM never changes a setting, starts an update or restarts anything on them.
 
 <p align="center">
   <img src="docs/assets/screenshot-appliances.png" alt="Integration cards for Home Assistant, OPNsense and pfSense, UniFi Network and TrueNAS with their health and alerts" width="100%">
@@ -582,7 +582,7 @@ HyperX RMM never changes a setting, starts an update or restarts anything on the
   <img src="docs/assets/screenshot-disk-performance.png" alt="Performance tab of a device: CPU and memory over seven days, and disk throughput, IOPS and latency charts" width="100%">
 </p>
 
-<sub>Home Assistant, OPNsense, pfSense, UniFi and TrueNAS are trademarks of their respective owners. HyperX RMM is an
+<sub>Home Assistant, OPNsense, pfSense, UniFi and TrueNAS are trademarks of their respective owners. HX RMM is an
 independent project, not affiliated with or endorsed by them.</sub>
 
 <p align="center">
@@ -591,7 +591,7 @@ independent project, not affiliated with or endorsed by them.</sub>
 
 ## Automation that asks before it acts
 
-Let HyperX RMM do the watching and the paperwork, and keep a person on every change. Workflows, the API and phone
+Let HX RMM do the watching and the paperwork, and keep a person on every change. Workflows, the API and phone
 approvals all end in the same place: a request that an administrator approves.
 
 | | |
@@ -626,7 +626,7 @@ approvals all end in the same place: a request that an administrator approves.
 
 ## An RMM you can prove you can trust
 
-An RMM can reach every machine you own, so HyperX RMM records everything it does and lets you check that record.
+An RMM can reach every machine you own, so HX RMM records everything it does and lets you check that record.
 
 | | |
 | --- | --- |
@@ -645,7 +645,7 @@ An RMM can reach every machine you own, so HyperX RMM records everything it does
 
 <img align="right" width="96" alt="Proxmox" src="docs/assets/proxmox.svg">
 
-Most RMMs stop at the guest operating system. HyperX RMM also knows the Proxmox VE cluster and the Proxmox Backup
+Most RMMs stop at the guest operating system. HX RMM also knows the Proxmox VE cluster and the Proxmox Backup
 Server underneath, so patching, backups and maintenance work from the same page as the machine you manage. Connect
 it once from **Administration › Proxmox** with one API token for Proxmox VE and one read-only token for PBS. Each
 token has exactly the privileges the features need.
@@ -656,7 +656,7 @@ token has exactly the privileges the features need.
 | 💽 **VM card on every device** | Every agent that runs as a Proxmox VM shows its VM: status, snapshots and recent backups |
 | 📸 **Snapshots** | Take, delete or delete all; an automatic snapshot before patching, cleaned up afterwards; open-snapshot badges in All Devices |
 | 💾 **Backups** | *Backup now* to Proxmox Backup Server, recent backups per VM, *Verify Backup Now* for a backup PBS never verified, backup compliance for every VM and container |
-| 🚀 **Install Agent** | Lists Proxmox VMs without the HyperX agent and installs it through the QEMU guest agent, no SSH needed |
+| 🚀 **Install Agent** | Lists Proxmox VMs without the HX agent and installs it through the QEMU guest agent, no SSH needed |
 | 🩺 **Health & recommendations** | Checks every node's addresses, DNS, /etc/hosts, quorum and corosync links, time, certificates, repositories, failover capacity, HA, ZFS and backup coverage, and says how to fix each finding |
 | 🌐 **Networks & VLANs** | Every bridge and VLAN with labels, which guest NIC is on which network, and a UniFi cross-check |
 | 🏗️ **Proxmox management** | Create and destroy ZFS pools, create and delete VLAN networks (SDN), and cluster wizards with pre-flight checks. A separate management token, typed confirmations and optional four-eyes approval |
@@ -669,16 +669,16 @@ token has exactly the privileges the features need.
 See [docs/PROXMOX.md](docs/PROXMOX.md) for the setup, the token privileges and how node maintenance works. Proxmox
 is optional: the core never needs it.
 
-<sub>Proxmox is a trademark of Proxmox Server Solutions GmbH. HyperX RMM is an independent project, not affiliated
+<sub>Proxmox is a trademark of Proxmox Server Solutions GmbH. HX RMM is an independent project, not affiliated
 with or endorsed by Proxmox Server Solutions GmbH. The Proxmox logo comes from [Simple Icons](https://simpleicons.org) (CC0).</sub>
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-directory.png" alt="HyperX RMM sign-in with Active Directory and Microsoft Entra ID accounts" width="100%">
+  <img src="docs/assets/hyperx-rmm-directory.png" alt="HX RMM sign-in with Active Directory and Microsoft Entra ID accounts" width="100%">
 </p>
 
 ## Sign in with Active Directory and Entra ID
 
-People sign in to HyperX RMM with the account they already have: their on-premises Active Directory account, their
+People sign in to HX RMM with the account they already have: their on-premises Active Directory account, their
 Microsoft Entra ID account, an account at any OpenID Connect provider (authentik, Keycloak, Okta and others), or a
 local account. Their role comes from their directory groups at every sign-in, so
 access follows the directory. Set it up on the **Active Directory**, **Entra ID** and **OpenID Connect** tabs of the **Users** page:
@@ -686,7 +686,7 @@ each is a step-by-step wizard with a GUI and a CLI way to do every step on the d
 
 | | |
 | --- | --- |
-| 🏢 **Active Directory** | LDAPS or StartTLS only, one read-only service account, nested groups; `name`, `DOMAIN\name` or `name@domain`, then the HyperX RMM authenticator code |
+| 🏢 **Active Directory** | LDAPS or StartTLS only, one read-only service account, nested groups; `name`, `DOMAIN\name` or `name@domain`, then the HX RMM authenticator code |
 | ☁️ **Entra ID** | *Sign in with Microsoft* through OpenID Connect with PKCE; roles from groups or app roles; multifactor stays with Entra ID Conditional Access |
 | 🔑 **OpenID Connect** | *Sign in with authentik, Keycloak, Okta* or any other OpenID Connect provider; one group claim gives the role; signed tokens checked against the provider's keys |
 | 👥 **Roles from groups** | **Administrator** can do everything; **Read-only** sees every page but cannot run commands, open remote sessions, install updates or change settings; **custom roles** allow exactly what you tick, on the device groups you choose |
@@ -698,8 +698,8 @@ each is a step-by-step wizard with a GUI and a CLI way to do every step on the d
 
 See [docs/DIRECTORY.md](docs/DIRECTORY.md) for both wizards, the group mapping and the break-glass commands.
 
-<sub>Microsoft, Active Directory and Microsoft Entra are trademarks of the Microsoft group of companies. HyperX RMM is
-an independent project, not affiliated with or endorsed by Microsoft. HyperX RMM works with these products; no
+<sub>Microsoft, Active Directory and Microsoft Entra are trademarks of the Microsoft group of companies. HX RMM is
+an independent project, not affiliated with or endorsed by Microsoft. HX RMM works with these products; no
 Microsoft logos are used.</sub>
 
 ## Screenshots
@@ -797,7 +797,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Remote tools: files, services, processes, event logs, registry and scheduled tasks](docs/DEVICE-TOOLS.md)
 - [Smart alerting](docs/SMART-ALERTING.md)
 - [Device documentation: notes, runbooks, links and attachments](docs/DEVICE-DOCS.md)
-- [HyperX Help: the end-user app, help requests and the self-service portal](docs/HELP.md)
+- [HX Help: the end-user app, help requests and the self-service portal](docs/HELP.md)
 - [Secrets vault for scripts](docs/VAULT.md)
 - [Endpoint file backup](docs/FILE-BACKUP.md)
 - [Full-machine image backup and bare-metal restore](docs/IMAGE-BACKUP.md)
@@ -809,7 +809,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Network discovery: unmanaged devices and the network map](docs/NETWORK-DISCOVERY.md)
 - [Security posture: antivirus, firewall, encryption, Secure Boot and administrators](docs/POSTURE.md)
 - [Antivirus and disk encryption: scans, signatures and recovery keys](docs/ENDPOINT-SECURITY.md)
-- [HyperX Anti-Virus: real-time protection, quarantine and isolation in the agent](docs/ANTIVIRUS.md)
+- [HX Anti-Virus: real-time protection, quarantine and isolation in the agent](docs/ANTIVIRUS.md)
 - [Local admin passwords: a unique, rotated administrator password per device](docs/LOCAL-ADMIN-PASSWORDS.md)
 - [Custom Patching Actions: steps before and after a restart](docs/PATCHING-ACTIONS.md)
 - [Software inventory and Vulnerability Intelligence](docs/VULNERABILITIES.md)
@@ -838,7 +838,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 
 ## Licence
 
-HyperX RMM is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is free to use, copy,
+HX RMM is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is free to use, copy,
 modify and share for any **non-commercial** purpose: personal use, home labs, study and research, charities,
 schools and public bodies. Commercial use (for example running it for paying customers or inside a business) needs
 a separate licence from the authors; open an issue to ask. Product logos in the application directory belong to

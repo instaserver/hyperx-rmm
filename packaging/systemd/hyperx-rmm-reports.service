@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM scheduled reports: build and e-mail the PDF and CSV reports that are due
+Description=HX RMM scheduled reports: build and e-mail the PDF and CSV reports that are due
 After=network-online.target
 [Service]
 Type=oneshot

@@ -1,6 +1,6 @@
 # Scheduled reports
 
-**Reports** (in the sidebar) makes PDF and CSV reports from what HyperX RMM already knows, and e-mails them every week
+**Reports** (in the sidebar) makes PDF and CSV reports from what HX RMM already knows, and e-mails them every week
 or every month. **Client reports** send every client its own branded monthly PDF. Nothing on a device changes.
 
 | Report | What it shows |
@@ -9,7 +9,7 @@ or every month. **Client reports** send every client its own branded monthly PDF
 | Patch compliance | Per device: up to date, updates pending (with their names), restart required, last scan. Share of compliant devices |
 | Vulnerabilities | Devices ranked by risk score, open findings (CVE, level, device, package, installed and fixed version, fix-by date), overdue findings, accepted risks with who accepted them, why and until when, findings fixed in the period and the mean time to fix |
 | Hardware & software inventory | Per device: operating system, vendor, model, serial number, CPU, memory, number of programs or packages, last inventory; devices per operating system |
-| Backups | VMs and containers with their newest Proxmox Backup Server backup, age and verification, failed backup tasks in the period, and the HyperX RMM self-backup |
+| Backups | VMs and containers with their newest Proxmox Backup Server backup, age and verification, failed backup tasks in the period, and the HX RMM self-backup |
 | Tickets | Tickets opened and resolved in the period and open now, the share resolved within their SLA, SLA breaches, the average time to resolve, time worked and billable time, a count per priority and every ticket with its SLA result ([PSA.md](PSA.md)) |
 | Security posture | Per device: antivirus, firewall, encryption, Secure Boot, administrators and automatic updates, and how many devices fail each check |
 | Uptime | Per device: availability in the period, state now, running since and last heartbeat; uptime probes and their availability |
@@ -38,7 +38,7 @@ client's devices and tickets, e-mailed to that client's contacts.
 
 Each client with at least one device gets one e-mail with its PDF, sent to its report contacts and the schedule's own
 recipients; when neither is set, it goes to the E-mail channel recipients. The subject reads *Example IT IT report for
-Acme (November 2026)*; the message lists the headline figures, carries no link into HyperX RMM and ends with your
+Acme (November 2026)*; the message lists the headline figures, carries no link into HX RMM and ends with your
 footer line. Clients without devices get nothing.
 
 When some clients' reports fail (a mailbox refuses the message, for example), the schedule shows which ones, and the
@@ -115,7 +115,7 @@ Administrators, and custom roles with the *Settings* permission ([ROLES.md](ROLE
 A **weekly** report covers the seven days before it is sent; a **monthly** report covers the previous calendar month
 (the report sent on 1 January covers December). Figures that describe the current state, such as pending updates
 or open findings, are as of the moment the report is made. Availability, findings fixed, the mean time to fix and
-failed backup tasks are counted over the period. Proxmox keeps seven days of the task history HyperX RMM reads, so a
+failed backup tasks are counted over the period. Proxmox keeps seven days of the task history HX RMM reads, so a
 monthly report lists the failed backup tasks of its last week.
 
 **Send now** sends a schedule within a minute, whether it is paused or not. **Pause** stops a schedule without

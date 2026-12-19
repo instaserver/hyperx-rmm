@@ -7,10 +7,10 @@
   // Per provider: issuer example, scopes, group claim and button name the wizard fills in when the field is empty.
   const PRESET = {
     authentik: {issuer: 'https://authentik.example.com/application/o/hyperx-rmm/', scopes: 'openid profile email', claim: 'groups', label: 'authentik',
-      group: 'HyperX RMM Administrators'},
+      group: 'HX RMM Administrators'},
     keycloak: {issuer: 'https://keycloak.example.com/realms/example', scopes: 'openid profile email', claim: 'groups', label: 'Keycloak',
-      group: 'HyperX RMM Administrators'},
-    okta: {issuer: 'https://example.okta.com', scopes: 'openid profile email groups', claim: 'groups', label: 'Okta', group: 'HyperX RMM Administrators'},
+      group: 'HX RMM Administrators'},
+    okta: {issuer: 'https://example.okta.com', scopes: 'openid profile email groups', claim: 'groups', label: 'Okta', group: 'HX RMM Administrators'},
     entra: {issuer: 'https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0', scopes: 'openid profile email', claim: 'groups',
       label: 'Microsoft', group: 'Group object ID, such as 00000000-0000-0000-0000-000000000000'},
     other: {issuer: 'https://sso.example.com', scopes: 'openid profile email', claim: 'groups', label: '', group: 'Group name or ID'},
@@ -65,7 +65,7 @@
     if (f.username_claim && f.username_claim !== 'preferred_username') lines.push('  --username-claim ' + q(f.username_claim) + ' \\');
     if (f.ca_pem || (cfg && cfg.ca)) lines.push('  --ca-file /root/provider-ca.pem \\');
     lines.push('  --require-mfa ' + (f.require_mfa ? 'yes' : 'no') + ' \\');
-    for (const g of (f.groups.length ? f.groups : [{value: 'HyperX RMM Administrators', role: 'admin'}, {value: 'HyperX RMM Read-only', role: 'viewer'}]))
+    for (const g of (f.groups.length ? f.groups : [{value: 'HX RMM Administrators', role: 'admin'}, {value: 'HX RMM Read-only', role: 'viewer'}]))
       lines.push('  --map ' + q(g.value + '=' + g.role) + ' \\');
     lines.push('  --enable');
     $('oc4-code').textContent = lines.join('\n');

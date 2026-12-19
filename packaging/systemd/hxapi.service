@@ -1,10 +1,10 @@
 [Unit]
-Description=HyperX RMM REST API (/api/v1): scoped tokens, read endpoints and approval requests
+Description=HX RMM REST API (/api/v1): scoped tokens, read endpoints and approval requests
 After=network-online.target hxaudit.service
 Wants=network-online.target
 [Service]
 # Reads what the dashboard reads; writes only its own folder (tokens' last use, approval requests).
-# It cannot reach an agent or approve anything: requests wait for an administrator in HyperX Command.
+# It cannot reach an agent or approve anything: requests wait for an administrator in HX Command.
 SupplementaryGroups=hxapi hxaudit hxops-groups
 ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/ops/api/hxapi_server.py
 DynamicUser=yes

@@ -19,7 +19,7 @@ authenticator code and press **Add a passkey**. Follow the browser's prompt. Up 
 
 To use one, sign in with your password as usual, then press **Use a passkey** instead of typing the code.
 
-- The passkey belongs to the dashboard's address (its host name). Moving HyperX RMM to another host name means adding
+- The passkey belongs to the dashboard's address (its host name). Moving HX RMM to another host name means adding
   passkeys again; the authenticator code still works in the meantime.
 - **Remove** next to a passkey deletes it. **Reset 2FA** (by an Administrator) or **Move 2FA to a new phone** also
   removes every passkey of that account.

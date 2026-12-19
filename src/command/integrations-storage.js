@@ -65,7 +65,7 @@ function swBody(){return {name:$('sw-name').value.trim().toUpperCase(),url:swUrl
 function swShow(d){const i=d.info,r=el('div','result ok');
  const disks=i.disks||[],bad=disks.filter(x=>!DISK_OK.has(x.status));
  r.append(el('h3','',`Connected to ${i.model||'Synology'} · ${dsm(i.firmware)}`),
-  el('p','small',`${(i.volumes||[]).length} volume(s), ${disks.length} drive(s)`+(bad.length?`, ${bad.length} not normal`:', all normal')+(d.two_factor?'. DSM now trusts HyperX RMM as a device: no code is needed again.':'.')));
+  el('p','small',`${(i.volumes||[]).length} volume(s), ${disks.length} drive(s)`+(bad.length?`, ${bad.length} not normal`:', all normal')+(d.two_factor?'. DSM now trusts HX RMM as a device: no code is needed again.':'.')));
  if((i.volumes||[]).length)r.append(table(['Volume','Status','Used','Size','Use'],i.volumes.map(v=>[v.label,stateTag(VOL_OK.has(v.status),v.status.replace(/_/g,' ')),gb(v.used),gb(v.total),volPct(v)])));
  if(disks.length)r.append(table(['Drive','Model','Status','Temperature'],disks.map(x=>[x.name,x.model||'—',stateTag(DISK_OK.has(x.status),x.status.replace(/_/g,' ')),x.temp!=null?x.temp+' °C':'—'])));
  if(d.pin)r.append(el('p','small muted','Certificate trusted by its fingerprint.'));$('sw-result').replaceChildren(r);}

@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Network devices</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="network.css?v=1.2.0"><script defer src="netmap.js?v=1.0.0"></script><script defer src="network.js?v=1.2.0"></script><link rel="stylesheet" href="/auth/theme/command-network.css?v=7bdbb767a6"><script src="/auth/readonly.js?v=1.0.0" data-app="network"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HX RMM · Network devices</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="network.css?v=1.2.0"><script defer src="netmap.js?v=1.0.0"></script><script defer src="network.js?v=1.2.0"></script><link rel="stylesheet" href="/auth/theme/command-network.css?v=6ad00f637e"><script src="/auth/readonly.js?v=1.0.0" data-app="network"></script></head>
 <body><!-- HX NETWORK DISCOVERY 1.0, HX NETWORK MAP 1.0 --><main>
-<header data-view="devices"><div><div class="eyebrow">HYPERX RMM / DEVICES</div><h1>Network devices <small>1.1</small></h1><p>Switches, routers, printers, UPS and other devices without an agent. HyperX RMM reads them over SNMP (v2c or v3) or pings them, and raises Sentinel incidents and notifications by the rules in Settings › Warnings &amp; thresholds. <a href="?view=discovery">Network discovery</a> finds them.</p></div>
+<header data-view="devices"><div><div class="eyebrow">HX RMM / DEVICES</div><h1>Network devices <small>1.1</small></h1><p>Switches, routers, printers, UPS and other devices without an agent. HX RMM reads them over SNMP (v2c or v3) or pings them, and raises Sentinel incidents and notifications by the rules in Settings › Warnings &amp; thresholds. <a href="?view=discovery">Network discovery</a> finds them.</p></div>
 <div class="head-right"><span id="chip-devices" class="chip">Loading…</span><span id="chip-poll" class="chip">Sentinel</span></div></header>
-<header data-view="discovery"><div><div class="eyebrow">HYPERX RMM / DEVICES</div><h1>Network discovery <small>1.0</small></h1><p>Scan each site's subnets from one of its Linux agents, find the devices that have no agent and are not monitored, and see how everything is connected. Read-only. <a href="./">Network devices</a> holds what you monitor.</p></div>
+<header data-view="discovery"><div><div class="eyebrow">HX RMM / DEVICES</div><h1>Network discovery <small>1.0</small></h1><p>Scan each site's subnets from one of its Linux agents, find the devices that have no agent and are not monitored, and see how everything is connected. Read-only. <a href="./">Network devices</a> holds what you monitor.</p></div>
 <div class="head-right"><span id="chip-unmanaged" class="chip">Loading…</span></div></header>
 <p id="message" role="status"></p>
 <div id="kpis" class="kpis"></div>
@@ -15,7 +15,7 @@
 
 <section class="panel" data-view="devices" id="traps-panel">
 <div class="nd-head"><h2>SNMP traps</h2><span id="trap-state" class="chip"></span></div>
-<p class="muted small">Devices can also tell HyperX RMM about a problem the moment it happens, by sending an SNMP trap: a port that goes down, a restart, a UPS on battery. Turn the receiver on, then point the devices' trap destination at this server with the community below. SNMP v1 and v2c traps and informs are accepted.</p>
+<p class="muted small">Devices can also tell HX RMM about a problem the moment it happens, by sending an SNMP trap: a port that goes down, a restart, a UPS on battery. Turn the receiver on, then point the devices' trap destination at this server with the community below. SNMP v1 and v2c traps and informs are accepted.</p>
 <form id="trap-form" class="nd-trapform" data-hx-change hidden>
 <label class="check"><input type="checkbox" id="t-enabled"> Receive SNMP traps</label>
 <label>Listen on address<input id="t-bind" placeholder="0.0.0.0" spellcheck="false"></label>
@@ -77,7 +77,7 @@
 <p class="muted small secret-note" id="f-secret-note" hidden>Passwords and communities are stored on the server only and never shown again. Leave a field empty to keep the stored one.</p>
 <label class="watch">Watched ports (one per line, interface name as the switch reports it)<textarea id="f-watch" rows="3" spellcheck="false" placeholder="Gi1/0/1&#10;Gi1/0/48"></textarea><small class="muted">A watched port that goes down raises an incident. Leave empty to only list the ports.</small></label>
 <label class="inline"><input type="checkbox" id="f-enabled" checked> Monitoring on</label>
-<p class="muted small">Use a read-only community or user: HyperX RMM only reads. DES privacy is not supported; use AES. UPS are read through the standard UPS-MIB (RFC 1628), which most UPS network cards can turn on.</p>
+<p class="muted small">Use a read-only community or user: HX RMM only reads. DES privacy is not supported; use AES. UPS are read through the standard UPS-MIB (RFC 1628), which most UPS network cards can turn on.</p>
 <div id="f-result" class="nd-test" hidden></div>
 <div class="row end"><button type="button" class="secondary" id="f-cancel">Cancel</button><button type="button" class="secondary" id="f-test">Test now</button><button type="button" id="f-save">Save</button></div>
 </form></dialog>

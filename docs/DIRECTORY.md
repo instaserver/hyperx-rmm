@@ -1,6 +1,6 @@
 # Active Directory, Entra ID and OpenID Connect sign-in
 
-People can sign in to HyperX RMM with their on-premises Active Directory account, their Microsoft Entra ID account,
+People can sign in to HX RMM with their on-premises Active Directory account, their Microsoft Entra ID account,
 an account at any OpenID Connect provider (authentik, Keycloak, Okta and others), or a local account. Set it up at
 **Administration › Users & roles**, on the **Active Directory**, **Entra ID** and **OpenID Connect** tabs. Each tab is
 a step-by-step wizard with a GUI and a CLI way to do every step on the directory or provider side. **Integrations ›
@@ -25,7 +25,7 @@ no mapped group cannot sign in, and their open sessions end at their next sign-i
 - LDAPS (port 636) or StartTLS (port 389) only. The domain controller's certificate is checked against the system CAs,
   a pasted CA certificate, or a SHA-256 fingerprint the administrator confirmed in the wizard.
 - Nested groups work (`LDAP_MATCHING_RULE_IN_CHAIN`). The primary group (Domain Users) cannot be mapped.
-- People type `name`, `DOMAIN\name` or `name@domain`. After the Windows password they use the HyperX RMM authenticator
+- People type `name`, `DOMAIN\name` or `name@domain`. After the Windows password they use the HX RMM authenticator
   code, exactly like local accounts (set up at their first sign-in).
 - Expired, must-change, locked and disabled Windows accounts get a clear message.
 
@@ -34,7 +34,7 @@ no mapped group cannot sign in, and their open sessions end at their next sign-i
 - OpenID Connect authorization code flow with PKCE, single tenant, one app registration with one client secret.
 - Roles from the groups claim (group object IDs) or the app roles claim. For people in more than 200 groups, map an
   app role.
-- Multifactor authentication is Entra ID's job (Conditional Access or security defaults); HyperX RMM does not ask
+- Multifactor authentication is Entra ID's job (Conditional Access or security defaults); HX RMM does not ask
   for its own code after a Microsoft sign-in.
 - The wizard warns 30 days before the client secret expires when its expiry date is recorded.
 - The RMM server needs outbound HTTPS to `login.microsoftonline.com`.
@@ -49,19 +49,19 @@ no mapped group cannot sign in, and their open sessions end at their next sign-i
   OpenID Connect Core 3.1.3.7 allows. Issuer, audience (`azp` too when there are several), expiry, not-before and
   the nonce are checked as well.
 - **Roles from one claim**, normally `groups`. Nested claims use dots, such as Keycloak's `realm_access.roles`. A
-  Keycloak full group path (`/HyperX RMM Administrators`) matches a mapping without the slash. When the ID token has
-  no such claim, HyperX RMM asks the provider's user info endpoint (only for the same `sub`). The higher role wins;
+  Keycloak full group path (`/HX RMM Administrators`) matches a mapping without the slash. When the ID token has
+  no such claim, HX RMM asks the provider's user info endpoint (only for the same `sub`). The higher role wins;
   someone in no mapped group cannot sign in and their open sessions end.
 - The wizard has presets for **authentik**, **Keycloak**, **Okta**, **Microsoft Entra ID** and **Other provider**, each
   with GUI steps and, where the provider has one, a CLI (`kcadm.sh` for Keycloak, the management API with `curl` for
   Okta, the Azure CLI for Entra ID; authentik has no CLI for this, so the CLI tab checks the issuer). The **Connect**
   step has its own CLI tab: `hxoidc.py set` on the RMM server does the whole setup from a terminal.
-- **Multifactor authentication is the provider's job**, as with Entra ID. Optionally HyperX RMM refuses sign-ins the
+- **Multifactor authentication is the provider's job**, as with Entra ID. Optionally HX RMM refuses sign-ins the
   provider does not report as multifactor: the `amr` claim must say `mfa` or name two kinds of factor (RFC 8176).
   Turn this on only after checking that your provider sends `amr`.
 - A provider with a certificate from your own CA: paste the CA certificate (PEM) in the wizard. HTTPS only.
 - The person's account name is the part before `@` of the user name claim (`preferred_username` by default). The
-  account is tied to the provider's `sub` and issuer, so a renamed person keeps their HyperX RMM account.
+  account is tied to the provider's `sub` and issuer, so a renamed person keeps their HX RMM account.
 - The RMM server needs outbound HTTPS to the provider. The redirect URI is `https://RMM-ADDRESS/auth/sso/oidc/callback`.
 - **Test connection** reads the configuration and keys and proves the client ID and secret with a client
   credentials request (a refused grant such as `unauthorized_client` still means the credentials were accepted). Nothing
@@ -73,7 +73,7 @@ Command line (as root on the RMM server):
 python3 /opt/hyperx-rmm/identity/hxoidc.py status
 python3 /opt/hyperx-rmm/identity/hxoidc.py test
 python3 /opt/hyperx-rmm/identity/hxoidc.py set --provider keycloak --issuer https://keycloak.example.com/realms/example \
-  --client-id hyperx-rmm --map 'HyperX RMM Administrators=admin' --map 'HyperX RMM Read-only=viewer' --enable
+  --client-id hyperx-rmm --map 'HX RMM Administrators=admin' --map 'HX RMM Read-only=viewer' --enable
 python3 /opt/hyperx-rmm/identity/hxoidc.py disable
 ```
 
@@ -98,5 +98,5 @@ python3 /opt/hyperx-rmm/identity/hxoidc.py disable              # OpenID Connect
 - `/etc/hyperx-rmm/identity/directory/oidc.json` (owner `hxops-identity`, mode 0600): the OpenID Connect settings,
   including its client secret. The secret is never sent back to a browser.
 - Directory accounts are stored in `/var/lib/hyperx-rmm/identity/users.json` with `source` `ad`, `entra` or `oidc` and the
-  directory's ID for the person, so a renamed account keeps its HyperX RMM account. A directory person whose name is
+  directory's ID for the person, so a renamed account keeps its HX RMM account. A directory person whose name is
   already taken (for example by a local account) gets `name-ad`, `name-entra` or `name-oidc`; a local account is never taken over.

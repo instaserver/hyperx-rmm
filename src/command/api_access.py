@@ -1,4 +1,4 @@
-"""HyperX RMM API access 1.0.0 in HyperX Command: API tokens, approval requests and webhooks.
+"""HX RMM API access 1.0.0 in HX Command: API tokens, approval requests and webhooks.
 
 Served by hxcommand under /updates/command/api-access/ (Administration > API & webhooks in the dashboard), after the
 same private-network, administrator-workstation and sign-in checks as every Command page. Everyone signed in can
@@ -145,7 +145,7 @@ def export(now=None):
 
 def announce(now=None):
     """approval.requested for each pending API request, once. The API service cannot write the root-only webhook store,
-    so HyperX Command (root) queues the event here, within a minute of the request. Returns how many were queued."""
+    so HX Command (root) queues the event here, within a minute of the request. Returns how many were queued."""
     n = 0
     for r in hxapi.requests(state='pending', limit=200, now=now):
         n += hxwebhooks.emit_once('approval:' + r['id'], 'approval.requested',

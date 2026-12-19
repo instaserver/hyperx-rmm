@@ -22,7 +22,7 @@ async function api(path,body){
  if(body!==undefined){opt.method='POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}
  const r=await fetch('api/'+path,opt);let d={};try{d=await r.json();}catch(e){}
  if(r.status===409)throw Error(d.error||'Waiting for a second person\'s approval');
- if(r.status===401||r.status===403)throw Error(d.error||'HyperX RMM sign-in and the administrator workstation are required.');
+ if(r.status===401||r.status===403)throw Error(d.error||'HX RMM sign-in and the administrator workstation are required.');
  if(!r.ok)throw Error(d.error||('Request failed (HTTP '+r.status+')'));return d;}
 async function send(op,body,done){if(busy)return null;busy=true;document.body.classList.add('busy');
  try{const d=await api(op,body);if(done)msg(done);await load();return d;}catch(e){msg(e.message,true);return null;}finally{busy=false;document.body.classList.remove('busy');}}

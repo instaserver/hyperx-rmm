@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""HyperX RMM Proxmox connector 2.0.0 (port of HyperX Ops Proxmox 1.0.0-1.4.0, generalized).
+"""HX RMM Proxmox connector 2.0.0 (port of HyperX Ops Proxmox 1.0.0-1.4.0, generalized).
 
 Optional integration. Holds ONE Proxmox VE API token and ONE Proxmox Backup Server API token (each never shown
-again after setup), each scoped by one role for every Proxmox feature HyperX RMM has. Matches agents to their VMs,
+again after setup), each scoped by one role for every Proxmox feature HX RMM has. Matches agents to their VMs,
 takes and deletes snapshots (also before and after patching), starts backups, lists recent backups, verifies the
 newest backup on Proxmox Backup Server when it was never verified (Verify Backup Now), installs the agent in VMs through the QEMU guest agent (hxguest.py) and answers read-only cluster, HA, host and backup queries
 for the dashboard collector.
@@ -24,14 +24,14 @@ DEFAULT_KEEP = 1
 DEFAULT_CLEANUP = 60  # minutes after the update finished
 UNREPORTED_HOURS = 24  # Patch Center never reported the end of the update: delete after this long
 PVE_SNAPNAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]{1,39}\Z')
-DEFAULT_ENDPOINTS = []   # HyperX RMM: no built-in hosts; the Proxmox wizard records the ones you add
+DEFAULT_ENDPOINTS = []   # HX RMM: no built-in hosts; the Proxmox wizard records the ones you add
 TOKEN_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9._-]{0,31}![A-Za-z][A-Za-z0-9._-]{1,63}\Z')
 SECRET = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z')
 ENDPOINT = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?\Z')
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,63}\Z')
 FPR = re.compile(r'[0-9A-F]{2}(?::[0-9A-F]{2}){31}\Z')
 SNAP_OURS = re.compile(r'(hx|hxpre)-[0-9]{8}-[0-9]{4,6}[a-z]?\Z')
-# One role for every feature (see role_privs()). A token with any of these can do far more than HyperX RMM needs.
+# One role for every feature (see role_privs()). A token with any of these can do far more than HX RMM needs.
 TOO_MUCH = ('Permissions.Modify', 'Sys.Modify', 'Sys.PowerMgmt', 'VM.Allocate', 'VM.Config.Disk', 'VM.PowerMgmt',
             'Datastore.Allocate', 'Realm.Allocate', 'User.Modify', 'VM.Console', 'Sys.Console')
 BACKUP_NEEDED = ('VM.Backup', 'Datastore.AllocateSpace')  # optional: Backup now
@@ -340,7 +340,7 @@ def take(host, actor, note='', prefix='hx', job=None):
     """Create a disk-only snapshot of the VM linked to host and wait for Proxmox to finish it."""
     c = load()
     host, vm, how = resolve(host)
-    need(vm is not None, {'ambiguous': 'More than one Proxmox VM is named %s; link the right one in HyperX RMM' % host,
+    need(vm is not None, {'ambiguous': 'More than one Proxmox VM is named %s; link the right one in HX RMM' % host,
                           'missing': 'The VM linked to %s no longer exists in Proxmox' % host}.get(how, '%s is not linked to a Proxmox VM' % host))
     with LOCK:
         busy = VM_LOCKS.get(vm['vmid'])
@@ -355,7 +355,7 @@ def take(host, actor, note='', prefix='hx', job=None):
             if name not in existing:
                 break
             name = base + suffix
-        desc = 'HyperX RMM: %s by %s' % ('before patching' if prefix == 'hxpre' else 'manual snapshot', clean(actor, 64))
+        desc = 'HX RMM: %s by %s' % ('before patching' if prefix == 'hxpre' else 'manual snapshot', clean(actor, 64))
         if note:
             desc += ' - ' + clean(note, 160)
         form = {'snapname': name, 'description': desc}
@@ -407,7 +407,7 @@ def vm_unlock(vm):
 
 def remove(host, name, actor, job=None):
     c = load()
-    need(isinstance(name, str) and SNAP_OURS.fullmatch(name), 'Only snapshots made by HyperX RMM (hx-… or hxpre-…) can be deleted one by one here')
+    need(isinstance(name, str) and SNAP_OURS.fullmatch(name), 'Only snapshots made by HX RMM (hx-… or hxpre-…) can be deleted one by one here')
     host, vm, how = resolve(host)
     need(vm is not None, '%s is not linked to a Proxmox VM' % host)
     need(name in {s['name'] for s in snapshots(c, vm)}, 'Snapshot %s not found' % name)
@@ -422,7 +422,7 @@ def remove(host, name, actor, job=None):
 
 
 def remove_all(host, scope, expect, actor, job=None):
-    """Delete every snapshot of the VM (scope 'all') or only the HyperX RMM-made ones (scope 'ops'), newest first.
+    """Delete every snapshot of the VM (scope 'all') or only the HX RMM-made ones (scope 'ops'), newest first.
     `expect` is the list the person confirmed; a snapshot created after the popup opened is left alone."""
     c = load()
     host, vm, how = resolve(host)
@@ -536,16 +536,16 @@ def prepatch(host, actor='patch'):
     """Contract for the patch hook. Returns (exit code, one-line message)."""
     c = load()
     if not configured(c):
-        return 0, 'Proxmox not connected in HyperX RMM; no snapshot taken'
+        return 0, 'Proxmox not connected in HX RMM; no snapshot taken'
     if c.get('prepatch') is False:
-        return 0, 'Snapshot before patching is turned off in HyperX RMM; no snapshot taken'
+        return 0, 'Snapshot before patching is turned off in HX RMM; no snapshot taken'
     try:
         host, vm, how = resolve(host)
     except Error as e:
         return 1, 'Snapshot failed: %s' % e
     if vm is None:
         if how in ('ambiguous', 'missing'):
-            return 1, 'Snapshot failed: ' + ('more than one VM is named %s; link the right one in HyperX RMM' % host if how == 'ambiguous' else 'the linked VM no longer exists')
+            return 1, 'Snapshot failed: ' + ('more than one VM is named %s; link the right one in HX RMM' % host if how == 'ambiguous' else 'the linked VM no longer exists')
         return 0, '%s is not a Proxmox VM; no snapshot needed' % host
     try:
         r = take(host, actor, prefix='hxpre')
@@ -680,7 +680,7 @@ def backup_now(host, actor, note='', job=None):
         need(not lock, 'VM %d is busy in Proxmox (lock: %s); try again when it finishes' % (vm['vmid'], clean(lock, 32)))
         if job:
             job.update(vmid=vm['vmid'], node=vm['node'], snapshot=info['storage'], percent=None, detail='Starting')
-        notes = 'HyperX RMM backup now by %s' % clean(actor, 64) + (' - ' + clean(note, 120) if note else '')
+        notes = 'HX RMM backup now by %s' % clean(actor, 64) + (' - ' + clean(note, 120) if note else '')
         log('Backup start host=%s vm=%d node=%s storage=%s actor=%s' % (host, vm['vmid'], vm['node'], info['storage'], clean(actor, 64)))
         started = time.time()
         pve = PVE(c)
@@ -728,7 +728,7 @@ VERIFY_BAD = re.compile(r'fail|error|corrupt|missing', re.I)
 
 
 def audit_record(action, actor, target, result, detail):
-    """The result of Verify Backup Now in the HyperX RMM audit log (the start is recorded by the dashboard)."""
+    """The result of Verify Backup Now in the HX RMM audit log (the start is recorded by the dashboard)."""
     try:
         import hxaudit
         hxaudit.record('proxmox', action, actor, '', target, result, detail)
@@ -881,7 +881,7 @@ def verify_now(host, when, actor, job=None):
 
 
 # ---------------------------------------------------------------------------------------------- one token, every feature
-# HyperX RMM asks once for one Proxmox VE token and once for one Proxmox Backup Server token. Each gets ONE role that
+# HX RMM asks once for one Proxmox VE token and once for one Proxmox Backup Server token. Each gets ONE role that
 # covers every Proxmox feature, so adding a feature never means a second token. The wizard shows these commands.
 ROLE = 'HyperXRMM'
 PVE_USER = 'hyperx-rmm@pve'
@@ -921,9 +921,9 @@ def pve_commands(major, token_id=None):
     user, _, name = t.partition('!')
     return dict(
         create='\n'.join(['pveum role add %s -privs "%s"' % (ROLE, privs),
-                          'pveum user add %s --comment "HyperX RMM"' % user,
+                          'pveum user add %s --comment "HX RMM"' % user,
                           'pveum acl modify / -user %s -role %s' % (user, ROLE),
-                          'pveum user token add %s %s --privsep 0 --comment "HyperX RMM"' % (user, name)]),
+                          'pveum user token add %s %s --privsep 0 --comment "HX RMM"' % (user, name)]),
         update='\n'.join(['pveum role modify %s -privs "%s"' % (ROLE, privs),
                           'pveum acl modify / -user %s -role %s' % (user, ROLE),
                           "pveum acl modify / -token '%s' -role %s" % (t, ROLE)]),
@@ -934,7 +934,7 @@ def pbs_commands(token_id=None):
     t = token_id or PBS_TOKEN
     user, _, name = t.partition('!')
     return dict(
-        create='\n'.join(['proxmox-backup-manager user create %s --comment "HyperX RMM"' % user,
+        create='\n'.join(['proxmox-backup-manager user create %s --comment "HX RMM"' % user,
                           'proxmox-backup-manager acl update / Audit --auth-id %s' % user,
                           'proxmox-backup-manager user generate-token %s %s' % (user, name),
                           "proxmox-backup-manager acl update / Audit --auth-id '%s'" % t]),
@@ -999,7 +999,7 @@ def permissions(pve):
 
 
 def cluster_nodes(pve):
-    """The cluster's nodes as HyperX RMM records them: name, address, online (also for a single node)."""
+    """The cluster's nodes as HX RMM records them: name, address, online (also for a single node)."""
     rows = pve.call('GET', '/cluster/status')
     out = []
     for r in rows if isinstance(rows, list) else []:
@@ -1021,7 +1021,7 @@ def setup(d, actor):
     need(1 <= len(eps) <= 8 and all(ENDPOINT.fullmatch(x) for x in eps), 'Enter 1-8 Proxmox VE node addresses like pve1.example.com or 192.0.2.10')
     trust = d.get('trust') if isinstance(d.get('trust'), dict) else {}
     pins, unknown, offline = trust_endpoints(eps, trust, c.get('pins') or {}, bool(c.get('token_id')))
-    need(len(offline) < len(eps), 'Cannot reach any Proxmox VE node from the HyperX RMM server: ' + '; '.join(offline))
+    need(len(offline) < len(eps), 'Cannot reach any Proxmox VE node from the HX RMM server: ' + '; '.join(offline))
     if unknown:
         return dict(ok=False, confirm=unknown)
     trial = dict(token_id=token_id, secret=secret, endpoints=eps, pins=pins)
@@ -1057,7 +1057,7 @@ def setup(d, actor):
     log('Proxmox VE connected token=%s endpoints=%s actor=%s' % (token_id, ','.join(eps), clean(actor, 64)))
     return dict(ok=True, version=version, vms=sum(isinstance(r, dict) and r.get('type') in ('qemu', 'lxc') for r in rows), too_much=extra,
                 features=report, nodes=nodes, cluster=cluster, offline=offline or None, commands=pve_commands(major, token_id),
-                warning=('This token can do more than HyperX RMM needs (%s). Use a dedicated user and token with only the %s role.' % (', '.join(extra), ROLE)) if extra else None)
+                warning=('This token can do more than HX RMM needs (%s). Use a dedicated user and token with only the %s role.' % (', '.join(extra), ROLE)) if extra else None)
 
 
 # ---------------------------------------------------------------------------------------------- Proxmox Backup Server
@@ -1142,7 +1142,7 @@ def pbs_setup(d, actor):
     ep = eps[0]
     trust = d.get('trust') if isinstance(d.get('trust'), dict) else {}
     pins, unknown, offline = trust_endpoints([ep], trust, {old.get('endpoint'): old.get('pin')} if old.get('pin') else {}, bool(old.get('token_id')))
-    need(not offline, 'Cannot reach the Proxmox Backup Server from the HyperX RMM server: ' + '; '.join(offline))
+    need(not offline, 'Cannot reach the Proxmox Backup Server from the HX RMM server: ' + '; '.join(offline))
     if unknown:
         return dict(ok=False, confirm=unknown)
     trial = dict(endpoint=ep, token_id=token_id, secret=secret, pin=pins.get(ep))
@@ -1161,7 +1161,7 @@ def pbs_setup(d, actor):
     except Error:
         mapped = []
     result = dict(ok=True, version=version, datastores=stores, storages=mapped, too_much=extra,
-                  warning=('This token can do more than HyperX RMM needs (%s). Give it only the Audit role.' % ', '.join(extra)) if extra else None)
+                  warning=('This token can do more than HX RMM needs (%s). Give it only the Audit role.' % ', '.join(extra)) if extra else None)
     if d.get('save') is False:
         return dict(result, tested=True)
     c['pbs'] = dict(trial, version=version, datastores=stores, configured_by=clean(actor, 64), configured_at=time.time())
@@ -1185,7 +1185,7 @@ def pbs_forget(actor):
         BACKUPS.clear()
         PBS_PERMS.clear()
         PBS_MAP.update(at=0, rows=None)
-    log('Proxmox Backup Server token removed from HyperX RMM actor=%s' % clean(actor, 64))
+    log('Proxmox Backup Server token removed from HX RMM actor=%s' % clean(actor, 64))
     return dict(ok=True)
 
 
@@ -1323,7 +1323,7 @@ def forget(actor):
     with LOCK:
         CACHE.update(at=0, rows=None)
         SNAPS.clear()
-    log('Proxmox token removed from HyperX RMM actor=%s' % clean(actor, 64))
+    log('Proxmox token removed from HX RMM actor=%s' % clean(actor, 64))
     return dict(ok=True)
 
 
@@ -1354,7 +1354,7 @@ FLEET = pathlib.Path(os.getenv('HXPX_FLEET', '/var/lib/hyperx-rmm/ops/agent-flee
 
 
 def known_agents():
-    """Host names HyperX RMM knows (to hide VMs that already belong to another agent from the link list)."""
+    """Host names HX RMM knows (to hide VMs that already belong to another agent from the link list)."""
     try:
         return {str(a.get('name', '')).upper() for a in json.loads(FLEET.read_text()).get('agents', []) if isinstance(a, dict)}
     except (OSError, ValueError, AttributeError):
@@ -1503,7 +1503,7 @@ def handle(d, peer_uid):
         resolve(d.get('host'))
         return start_job('delete', lambda h, e, a2, job: remove_all(h, 'all', e, a2, job=job), d.get('host'), expect, actor)
     if a == 'delete':
-        need(isinstance(d.get('name'), str) and SNAP_OURS.fullmatch(d['name']), 'Only snapshots made by HyperX RMM (hx-… or hxpre-…) can be deleted here')
+        need(isinstance(d.get('name'), str) and SNAP_OURS.fullmatch(d['name']), 'Only snapshots made by HX RMM (hx-… or hxpre-…) can be deleted here')
         resolve(d.get('host'))
         return start_job('delete', lambda h, n, a2, job: remove(h, n, a2, job=job), d.get('host'), d.get('name'), actor)
     if a == 'prepatch':
@@ -1572,7 +1572,7 @@ def serve():
     os.chmod(SOCK, 0o660)
     migrate()
     threading.Thread(target=cleaner, daemon=True).start()
-    log('HyperX RMM Proxmox connector %s listening on %s' % (VERSION, SOCK))
+    log('HX RMM Proxmox connector %s listening on %s' % (VERSION, SOCK))
     srv.serve_forever()
 
 

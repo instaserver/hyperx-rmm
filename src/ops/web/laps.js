@@ -126,8 +126,8 @@ function drawCard() {
    C && C.available && C.can_view ? button(live ? 'Check again' : 'Check account', checkLive, 'Ask the device about the account now') : null));
  const card = (...body) => box.replaceChildren(h('article', {class: 'panel hd-panel es-card lp-card'}, head, ...body));
  if (!C) return card(h('p', {class: 'hd-empty muted', text: lastErr || 'Loading…'}));
- if (!C.can_view) return card(h('p', {class: 'hd-empty muted', text: 'Your role does not include Local admin passwords. Ask a HyperX RMM administrator.'}));
- if (!C.supported && !C.passwords.length) return card(h('p', {class: 'hd-empty muted', text: C.kind === 'macos' ? 'Local administrator passwords are managed on Windows and Linux devices. Macs are not covered yet.' : 'Local administrator passwords are managed on Windows and Linux devices that HyperX RMM can reach.'}));
+ if (!C.can_view) return card(h('p', {class: 'hd-empty muted', text: 'Your role does not include Local admin passwords. Ask an HX RMM administrator.'}));
+ if (!C.supported && !C.passwords.length) return card(h('p', {class: 'hd-empty muted', text: C.kind === 'macos' ? 'Local administrator passwords are managed on Windows and Linux devices. Macs are not covered yet.' : 'Local administrator passwords are managed on Windows and Linux devices that HX RMM can reach.'}));
  const cur = C.passwords.find(p => p.state === 'current');
  const dev = C.device;
  const parts = [];

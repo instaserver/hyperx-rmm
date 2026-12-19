@@ -2,7 +2,7 @@
 
 ## Uptime probes
 
-**Monitoring → Uptime probes** lists checks that the HyperX RMM server itself runs. They need no agent, so they also
+**Monitoring → Uptime probes** lists checks that the HX RMM server itself runs. They need no agent, so they also
 cover printers, switches, websites and appliances.
 
 | Type | What it checks | A failure is |
@@ -26,7 +26,7 @@ seen twice in a row before an incident opens or resolves, so one lost packet doe
 checked on every run until its incident is confirmed or resolved, whatever its interval. Incidents appear on
 **Sentinel health** and are sent through **Administration → Notifications** like every other Sentinel incident, with
 the probe's severity (critical or warning). Deleting or pausing a probe closes its open incident without a
-notification. Probes only connect and read; HyperX RMM never acts on a failure by itself.
+notification. Probes only connect and read; HX RMM never acts on a failure by itself.
 
 **Uptime.** The page shows the share of checks that answered as expected over 24 hours, 7, 30 and 90 days, and one bar
 per day for the last 30 days. A slow answer or a certificate that expires soon still counts as up.

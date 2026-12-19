@@ -1,4 +1,4 @@
-/* HyperX RMM Proxmox networks & VLANs 1.0: bridges, VLAN-aware bridges and VLAN interfaces per node, SDN VNets, every
+/* HX RMM Proxmox networks & VLANs 1.0: bridges, VLAN-aware bridges and VLAN interfaces per node, SDN VNets, every
    guest NIC (MAC, bridge, VLAN, addresses) and, when UniFi Network is set up, how UniFi sees each NIC and which VLANs
    one side has and the other lacks. VLAN labels are the only thing saved from here (Proxmox permission). Every value
    is rendered as text (CSP: no inline script). Self-contained: it fills #pve-networks wherever that section lives. */
@@ -12,7 +12,7 @@ async function load(force){if(busy)return;busy=true;
  try{const r=await fetch('/api/proxmox/networks'+(force?'?force=1':''),{credentials:'same-origin',cache:'no-store'});let d={};try{d=await r.json();}catch{}
   if(r.status===401){location.replace('/auth/');return;}
   if(!r.ok){err=d.error||('Request failed ('+r.status+')');D=null;}else if(d.configured===false){err='Proxmox VE is not connected.';D=null;}else{D=d;err=null;}}
- catch(e){err='HyperX RMM cannot reach the Proxmox connector.';}finally{busy=false;at=Date.now();render();}}
+ catch(e){err='HX RMM cannot reach the Proxmox connector.';}finally{busy=false;at=Date.now();render();}}
 async function saveLabel(vlan,label,out){out.textContent='Saving…';
  try{const r=await fetch('/api/proxmox',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-HX-Proxmox':'1'},body:JSON.stringify({action:'net_label',vlan,label})});
   let d={};try{d=await r.json();}catch{}if(!r.ok)throw Error(d.error||(r.status===403?'Your role cannot change Proxmox settings':'HTTP '+r.status));edit=null;await load(true);}
@@ -65,7 +65,7 @@ function render(){const root=$('pn-body');if(!root)return;const st=$('pn-state')
   list.replaceChildren(rows.length?table(['Guest','Node','NIC','MAC','Bridge','VLAN','Addresses','UniFi','Options'],rows):n('p','empty','No guest NIC matches.'));};
  q.addEventListener('input',draw);vs.addEventListener('change',draw);draw();
  const gh=add(n('div','sectionhead'),n('h2','','Guest network devices'),n('span','','Addresses from the QEMU guest agent or the container; UniFi by MAC address'));gh.id='pn-guests-head';
- parts.push(gh,add(n('div','pn-controls'),q,vs),list,n('p','muted','Read-only towards Proxmox VE and UniFi. Only VLAN labels are saved, in HyperX RMM.'+(D.unreadable&&D.unreadable.length?' Not readable with the current token: '+D.unreadable.slice(0,5).join(', ')+(D.unreadable.length>5?' …':'')+'.':'')));
+ parts.push(gh,add(n('div','pn-controls'),q,vs),list,n('p','muted','Read-only towards Proxmox VE and UniFi. Only VLAN labels are saved, in HX RMM.'+(D.unreadable&&D.unreadable.length?' Not readable with the current token: '+D.unreadable.slice(0,5).join(', ')+(D.unreadable.length>5?' …':'')+'.':'')));
  root.replaceChildren(...parts);}
 function tick(){if(location.hash==='#pve-networks'&&!document.hidden&&(!D&&!err||Date.now()-at>120000))load(false);}
 window.addEventListener('hashchange',tick);document.addEventListener('visibilitychange',tick);setInterval(tick,30000);tick();

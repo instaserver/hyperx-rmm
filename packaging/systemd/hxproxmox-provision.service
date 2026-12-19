@@ -1,8 +1,8 @@
-# HyperX RMM Proxmox: Install Agent's provisioning helper. Root only so it can add an agent identity to the
+# HX RMM Proxmox: Install Agent's provisioning helper. Root only so it can add an agent identity to the
 # Sentinel registry (/var/lib/hxsentinel/.ssh/authorized_keys) and read the public half of the release signing key.
 # No network, no writes anywhere else; only the hxproxmox user may use its socket.
 [Unit]
-Description=HyperX RMM agent provisioning helper (Install Agent on Proxmox VMs)
+Description=HX RMM agent provisioning helper (Install Agent on Proxmox VMs)
 After=local-fs.target
 
 [Service]

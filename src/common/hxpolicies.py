@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM policies and maintenance windows (HX POLICIES 1.0).
+"""HX RMM policies and maintenance windows (HX POLICIES 1.0).
 
 A policy bundles the settings that usually differ between customers or kinds of device, and is assigned to every
 device, to clients, to sites or to device groups:

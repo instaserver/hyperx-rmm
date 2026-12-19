@@ -200,7 +200,7 @@ def web(h, post, path, actor, command):
             h.reply(200, view(actor)); return
         need(post and sub == 'api/request', 'Unknown route')
         need(h.headers.get('Origin') == 'https://' + C.HOST, 'Invalid origin')
-        need(not C.ops_read_only(actor), 'Read-only access: ask a HyperX RMM administrator to make this change')
+        need(not C.ops_read_only(actor), 'Read-only access: ask an HX RMM administrator to make this change')
         h.reply(200, request(h.data(16384), actor, who))
     except (Error, hxha.Invalid) as e:
         h.reply(400, {'error': str(e)[:300]})

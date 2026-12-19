@@ -1,4 +1,4 @@
-/* HyperX RMM Vulnerability Intelligence 1.0 and Software inventory 1.0 */
+/* HX RMM Vulnerability Intelligence 1.0 and Software inventory 1.0 */
 #vulnerabilities .vx-kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .vx-feeds{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .vx-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}

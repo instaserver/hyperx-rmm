@@ -10,7 +10,7 @@ self.addEventListener('push',event=>{
     requireInteraction:approval||d.severity==='critical'};
   // Approving needs a fresh two-factor code, so the notification opens the Approvals page instead of approving itself.
   if(approval)opts.actions=[{action:'review',title:'Review'}];
-  event.waitUntil(self.registration.showNotification(String(d.title||'HyperX RMM').slice(0,120),opts));});
+  event.waitUntil(self.registration.showNotification(String(d.title||'HX RMM').slice(0,120),opts));});
 self.addEventListener('notificationclick',event=>{
   event.notification.close();
   const url=new URL((event.notification.data&&event.notification.data.url)||'/',self.location.origin);

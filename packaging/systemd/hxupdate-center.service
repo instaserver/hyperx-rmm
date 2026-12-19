@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX private privileged Update Center
+Description=HX private privileged Update Center
 After=network-online.target
 [Service]
 Type=simple

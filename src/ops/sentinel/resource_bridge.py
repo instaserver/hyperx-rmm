@@ -68,7 +68,7 @@ def overlay(snapshot,now,heartbeat_seconds=240):
         known=[(v,k) for k,v in disks.items() if v is not None]
         disk,mount=max(known) if known else (None,'Unknown')
         status='Agent online' if fresh else 'Agent stale' if r else 'Awaiting agent heartbeat'
-        rows[name]=dict(name=name,cpu=cpu,memory=memory,disk=disk,disk_mount=mount,status=status,level=severity((cpu,memory,disk)) if fresh else offline_level() if r else 'unknown',telemetry_source='HyperX RMM Agent',metric_epoch=r.get('received') if fresh else None,
+        rows[name]=dict(name=name,cpu=cpu,memory=memory,disk=disk,disk_mount=mount,status=status,level=severity((cpu,memory,disk)) if fresh else offline_level() if r else 'unknown',telemetry_source='HX RMM Agent',metric_epoch=r.get('received') if fresh else None,
                      _io=io_metrics((r.get('advanced') or {}).get('disk_io')) if fresh else {})
     snapshot['servers']=sorted(rows.values(),key=lambda r:r['name'].upper())
     snapshot['agent_bridge_status']='OK'

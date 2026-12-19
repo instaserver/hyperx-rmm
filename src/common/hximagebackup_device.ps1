@@ -1,4 +1,4 @@
-# HyperX RMM image backup: the program that runs on a Windows device (see src/common/hximagebackup_device.py for the
+# HX RMM image backup: the program that runs on a Windows device (see src/common/hximagebackup_device.py for the
 # image format, which is the same here, the Linux side and the recovery kit, and docs/IMAGE-BACKUP.md).
 # The server fills in the job (Base64 JSON), two lines that name the vault secrets, and the file backup program's C#
 # (its S3 client, multipart uploader and seal), all placeholders below. The Remote broker runs the result like any
@@ -193,7 +193,7 @@ public static class Engine {
             Say ('Disk ' + $x.disk.Number + ': ' + (Human $x.disk.Size) + ' ' + $x.disk.FriendlyName + ', ' + $x.disk.PartitionStyle + ', ' + $x.parts.Count + ' partitions')
             foreach ($p in $x.parts) { Say ('  ' + $p.PartitionNumber + ' ' + $p.Type + ' ' + (Human $p.Size) + ' ' + $p.DriveLetter) }
         }
-        $s3.Put($job.base + '.hyperx-write-test', [Text.Encoding]::UTF8.GetBytes("HyperX RMM image backup write test`n")); $s3.Delete($job.base + '.hyperx-write-test')
+        $s3.Put($job.base + '.hyperx-write-test', [Text.Encoding]::UTF8.GetBytes("HX RMM image backup write test`n")); $s3.Delete($job.base + '.hyperx-write-test')
         $r = @{ ok = $true; disks = $plan.Count }
     } elseif ($job.op -eq 'image') {
         $manifest = @{ v = 1; host = [string]$job.host; platform = 'windows'; created = [long]$job.time; disks = @() }

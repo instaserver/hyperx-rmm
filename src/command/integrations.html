@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.1"><script defer src="/hx-brand.js?v=1.4.0"></script><script defer src="integrations.js?v=1.2.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.2.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.1.0"></script><script defer src="integrations-appliances.js?v=1.1.0"></script><script defer src="integrations-hyperv.js?v=1.0.0"></script><script defer src="integrations-m365.js?v=1.0.1"></script><link rel="stylesheet" href="/auth/theme/command-integrations.css?v=4184aef2aa"><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HX RMM · Integrations</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="integrations.css?v=1.3.1"><script defer src="/hx-brand.js?v=1.4.0"></script><script defer src="integrations.js?v=1.2.0"></script><script defer src="integrations-storage.js?v=1.0.0"></script><script defer src="integrations-vuln.js?v=1.2.0"></script><script defer src="integrations-ups.js?v=1.0.0"></script><script defer src="integrations-enterprise.js?v=1.1.0"></script><script defer src="integrations-appliances.js?v=1.1.0"></script><script defer src="integrations-hyperv.js?v=1.0.0"></script><script defer src="integrations-m365.js?v=1.0.1"></script><link rel="stylesheet" href="/auth/theme/command-integrations.css?v=59dfe5d88a"><script src="/auth/readonly.js?v=1.0.0" data-app="integrations"></script></head>
 <body><!-- HX INTEGRATIONS 1.1.0 --><main>
-<header><div><div class="eyebrow">HYPERX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HyperX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
+<header><div><div class="eyebrow">HX RMM / INTEGRATIONS</div><h1>Integrations <small>1.1.0</small></h1><p>Optional connections to the tools around your devices. HX RMM works without them; patching actions use them to stop and start containers around a restart.</p></div></header>
 <p id="message" role="status"></p>
 
 <section class="cards" id="cards">
@@ -20,7 +20,7 @@
 <article class="card" id="card-mirror"><div class="card-head"><span class="card-logo" data-logo="mirror"></span><div><h2>Package mirror</h2><p class="muted small">Health, synchronization and capacity of an offline package mirror (for example Proxmox Offline Mirror), read from its status address.</p></div><span class="tag" id="mirror-tag">Not connected</span></div>
 <div id="mirror-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="mirror-remove" hidden>Remove</button><button type="button" id="mirror-open">Connect a package mirror</button></div></article>
-<article class="card" id="card-sso"><div class="card-head"><span class="card-logo" data-logo="sso"></span><div><h2>Single sign-on (OpenID Connect)</h2><p class="muted small">Sign in to HyperX RMM with authentik, Keycloak, Okta, Microsoft Entra ID or another OpenID Connect provider. A group claim gives the role (Administrator or Read-only); local accounts stay as the break-glass way in.</p></div><span class="tag">Optional</span></div>
+<article class="card" id="card-sso"><div class="card-head"><span class="card-logo" data-logo="sso"></span><div><h2>Single sign-on (OpenID Connect)</h2><p class="muted small">Sign in to HX RMM with authentik, Keycloak, Okta, Microsoft Entra ID or another OpenID Connect provider. A group claim gives the role (Administrator or Read-only); local accounts stay as the break-glass way in.</p></div><span class="tag">Optional</span></div>
 <p class="muted small">The wizard is in <b>User Management › OpenID Connect</b>, next to Active Directory and Entra ID, with a GUI and a CLI way to do each step at the provider.</p>
 <div class="row end"><a class="button" href="/#users" target="_top">Open User Management</a></div></article><!-- HX RMM OIDC 1.0.0 -->
 <article class="card" id="card-vuln"><div class="card-head"><span class="card-logo" data-logo="shield"></span><div><h2>Vulnerability feeds</h2><p class="muted small">Compare the software your agents report with public CVE feeds (OSV.dev, Microsoft, CISA KEV, FIRST EPSS, Proxmox and Synology advisories), including the images your Docker hosts run, and alert on new vulnerabilities with the proposed fix. Feeds are downloaded whole: device names and package lists stay on this server.</p></div><span class="tag" id="vuln-tag">Off</span></div>
@@ -53,10 +53,10 @@
 <article class="card" id="card-truenas"><div class="card-head"><span class="card-logo" data-logo="truenas"></span><div><h2>TrueNAS</h2><p class="muted small">Pool status and capacity and the active TrueNAS alerts, with a Read-only Administrator API key over TrueNAS's WebSocket API. Read only.</p></div><span class="tag" id="truenas-tag">None</span></div>
 <div id="truenas-summary"></div>
 <div class="row end"><button type="button" data-appliance-open="truenas">Add a TrueNAS system</button></div></article>
-<article class="card" id="card-vmware"><div class="card-head"><span class="card-logo" data-logo="vmware"></span><div><h2>VMware vSphere (vCenter)</h2><p class="muted small">ESXi hosts, datastore capacity and every VM (power state, vCPU, memory, guest name), with the HyperX agent that runs in each VM, through vCenter's REST API and its Read-only role. Read only.</p></div><span class="tag" id="vmware-tag">None</span></div>
+<article class="card" id="card-vmware"><div class="card-head"><span class="card-logo" data-logo="vmware"></span><div><h2>VMware vSphere (vCenter)</h2><p class="muted small">ESXi hosts, datastore capacity and every VM (power state, vCPU, memory, guest name), with the HX agent that runs in each VM, through vCenter's REST API and its Read-only role. Read only.</p></div><span class="tag" id="vmware-tag">None</span></div>
 <div id="vmware-summary"></div>
 <div class="row end"><button type="button" data-appliance-open="vmware">Add a vCenter</button></div></article>
-<article class="card" id="card-hyperv"><div class="card-head"><span class="card-logo" data-logo="hyperv"></span><div><h2>Microsoft Hyper-V</h2><p class="muted small">Every VM of every Hyper-V host that runs the HyperX agent: state, vCPU, memory, guest heartbeat, replication health and checkpoints, with the HyperX agent inside each VM. Nothing to set up and no credentials. Read only.</p></div><span class="tag" id="hyperv-tag">No hosts</span></div>
+<article class="card" id="card-hyperv"><div class="card-head"><span class="card-logo" data-logo="hyperv"></span><div><h2>Microsoft Hyper-V</h2><p class="muted small">Every VM of every Hyper-V host that runs the HX agent: state, vCPU, memory, guest heartbeat, replication health and checkpoints, with the HX agent inside each VM. Nothing to set up and no credentials. Read only.</p></div><span class="tag" id="hyperv-tag">No hosts</span></div>
 <div id="hyperv-summary"></div>
 <div class="row end"><button type="button" class="secondary small" id="hyperv-alerts" hidden>Alerts off</button><button type="button" id="hyperv-check" hidden>Check now</button></div></article>
 <!-- HX CLOUDFLARE TUNNEL 1.0: set up on its own page in the dashboard (Update Center makes the change as root) --><article class="card" id="card-cloudflare"><div class="card-head"><span class="card-logo" data-logo="cloudflare"></span><div><h2>Cloudflare Tunnel</h2><p class="muted small">Open the dashboard and the client portal from the internet without opening a port on your router, optionally behind Cloudflare Access. Agents keep their own connection.</p></div><span class="tag">Optional</span></div><div class="row end"><a class="button" href="/#int-cloudflare" target="_top">Open the Cloudflare Tunnel wizard</a></div></article>
@@ -71,15 +71,15 @@
 <ol class="steps" id="pw-steps"><li data-n="1">Before you start</li><li data-n="2">Portainer address</li><li data-n="3">Access token</li><li data-n="4">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>HyperX RMM uses Portainer's API to stop stacks before a device restarts and to start them again afterwards. It only reads your environments and stacks, and stops or starts the stacks you choose in a patching action. It never changes, redeploys or deletes a stack.</p>
+<p>HX RMM uses Portainer's API to stop stacks before a device restarts and to start them again afterwards. It only reads your environments and stacks, and stops or starts the stacks you choose in a patching action. It never changes, redeploys or deletes a stack.</p>
 <h3>You need</h3>
 <ul class="check-list">
-<li><b>Portainer CE or Business Edition 2.x</b>, reachable over <b>HTTPS</b> from the HyperX RMM server. Portainer listens on port <code>9443</code> by default. Allow that port from the RMM server in any firewall between them.</li>
+<li><b>Portainer CE or Business Edition 2.x</b>, reachable over <b>HTTPS</b> from the HX RMM server. Portainer listens on port <code>9443</code> by default. Allow that port from the RMM server in any firewall between them.</li>
 <li><b>An administrator account in Portainer</b>, to create an access token. On Portainer CE, use an administrator. On Business Edition, a user with the <i>Environment administrator</i> role on the environments you want to use also works.</li>
 <li><b>Stacks deployed through Portainer</b> (Docker Compose stacks). Stacks that were started outside Portainer show as <i>Limited</i>, and Portainer cannot stop or start them. For those, add the Docker host instead (the next card) and use the Docker container steps.</li>
 </ul>
 <div data-kind="vmware">
-<p>HyperX RMM reads vCenter every five minutes through the <b>vSphere Automation REST API</b>: every ESXi host and whether it is connected, every datastore's capacity, and every VM with its power state, vCPUs, memory and, when VMware Tools runs, the guest's host name and IP address. It links each VM to the HyperX agent that runs inside it, so you see which devices are VMs and which running VMs still have no agent. A host that disconnects, a datastore at 80 % or more, a VM with a HyperX agent that is powered off, or vCenter becoming unreachable raises an alert. HyperX RMM only reads: it never powers, snapshots, migrates or changes a VM.</p>
+<p>HX RMM reads vCenter every five minutes through the <b>vSphere Automation REST API</b>: every ESXi host and whether it is connected, every datastore's capacity, and every VM with its power state, vCPUs, memory and, when VMware Tools runs, the guest's host name and IP address. It links each VM to the HX agent that runs inside it, so you see which devices are VMs and which running VMs still have no agent. A host that disconnects, a datastore at 80 % or more, a VM with an HX agent that is powered off, or vCenter becoming unreachable raises an alert. HX RMM only reads: it never powers, snapshots, migrates or changes a VM.</p>
 <h3>You need</h3>
 <ul class="check-list">
 <li><b>vCenter Server 7.0 Update 2 or later</b> (vCenter 8 included), reachable over <b>HTTPS</b> from the RMM server. A standalone ESXi host has no REST API: add the vCenter that manages it.</li>
@@ -101,29 +101,29 @@
 </div>
 
 <div class="wiz-step" data-step="3" hidden>
-<p>An access token lets HyperX RMM use the API as your Portainer user, without your password. Create one in either of these ways, then paste it below.</p>
+<p>An access token lets HX RMM use the API as your Portainer user, without your password. Create one in either of these ways, then paste it below.</p>
 <div class="tabs mini" role="tablist" aria-label="How to create the token"><button type="button" role="tab" aria-selected="true" data-pane="pw-gui">In the Portainer web page (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="pw-cli">From a terminal (CLI)</button></div>
 <div class="pane" id="pw-gui">
 <ol class="howto">
 <li>Open <a id="pw-link" href="#" target="_blank" rel="noopener noreferrer">Portainer</a> and sign in with the administrator account.</li>
 <li>Click your <b>user name</b> at the top right, then <b>My account</b>.</li>
 <li>Scroll down to <b>Access tokens</b> and click <b>Add access token</b>.</li>
-<li>Enter a description such as <code>HyperX RMM</code>. Newer Portainer versions also ask for your password here. Click <b>Add access token</b>.</li>
+<li>Enter a description such as <code>HX RMM</code>. Newer Portainer versions also ask for your password here. Click <b>Add access token</b>.</li>
 <li>Copy the token that is shown. It usually starts with <code>ptr_</code>. Portainer shows it <b>only once</b>. If you lose it, delete it and create a new one.</li>
 </ol>
 <p class="muted small">Don't see <b>Access tokens</b>? Portainer older than 2.11 has none. Update Portainer first. If you sign in through LDAP or OAuth, an administrator may have to allow access tokens under <b>Settings → Authentication</b>.</p>
 </div>
 <div class="pane" id="pw-cli" hidden>
-<p>Run this on any Linux or macOS computer that can reach Portainer and has <code>curl</code> and <code>python3</code>. The HyperX RMM server works too. It asks for the Portainer user name and password, signs in once, creates a token named <i>HyperX RMM</i> and prints it. Your password is not saved anywhere.</p>
+<p>Run this on any Linux or macOS computer that can reach Portainer and has <code>curl</code> and <code>python3</code>. The HX RMM server works too. It asks for the Portainer user name and password, signs in once, creates a token named <i>HX RMM</i> and prints it. Your password is not saved anywhere.</p>
 <div class="code"><pre id="pw-cli-code"></pre><button type="button" class="secondary small" data-copy="pw-cli-code">Copy</button></div>
-<p class="muted small"><code>-k</code> lets curl accept a self-signed certificate for this one command. HyperX RMM itself checks the certificate in step 4. If the last line shows an error such as <code>KeyError: 'jwt'</code>, the user name or password was wrong.</p>
+<p class="muted small"><code>-k</code> lets curl accept a self-signed certificate for this one command. HX RMM itself checks the certificate in step 4. If the last line shows an error such as <code>KeyError: 'jwt'</code>, the user name or password was wrong.</p>
 </div>
 <label class="field">Access token<span class="token-row"><input id="pw-token" type="password" placeholder="ptr_…" autocomplete="off" spellcheck="false"><button type="button" class="secondary small" id="pw-show">Show</button></span></label>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next id="pw-token-next">Next</button></div>
 </div>
 
 <div class="wiz-step" data-step="4" hidden>
-<p>HyperX RMM now connects from the server to Portainer with this token and lists what it can see. Nothing is changed in Portainer.</p>
+<p>HX RMM now connects from the server to Portainer with this token and lists what it can see. Nothing is changed in Portainer.</p>
 <div class="row"><button type="button" id="pw-test">Test the connection</button></div>
 <div id="pw-result"></div>
 <div id="pw-cert" hidden></div>
@@ -137,25 +137,25 @@
 <ol class="steps" id="dw-steps"><li data-n="1">Before you start</li><li data-n="2">Choose the device</li><li data-n="3">Check Docker</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>A Docker host is a Linux device with the HyperX agent that runs Docker. Patching actions can then stop containers or whole Docker Compose projects on it before a restart, and start them again afterwards. They start only the containers that were running before. Docker steps work like the service steps: RMM runs the <code>docker</code> command on the device over the same audited path as the Script Library. No Docker API port is opened and nothing new is installed.</p>
+<p>A Docker host is a Linux device with the HX agent that runs Docker. Patching actions can then stop containers or whole Docker Compose projects on it before a restart, and start them again afterwards. They start only the containers that were running before. Docker steps work like the service steps: RMM runs the <code>docker</code> command on the device over the same audited path as the Script Library. No Docker API port is opened and nothing new is installed.</p>
 <h3>You need</h3>
 <ul class="check-list">
-<li><b>A Linux device with the HyperX agent</b> (All Agents → Add an agent). It appears in step 2 once it has reported.</li>
+<li><b>A Linux device with the HX agent</b> (All Agents → Add an agent). It appears in step 2 once it has reported.</li>
 <li><b>Docker Engine</b> on that device, with the <code>docker</code> command. For Compose projects, also the <code>docker compose</code> plugin.</li>
 <li>Remote access ready on the device. The agent sets this up by itself within a few minutes of enrolling, and the Linux terminal works when it is ready.</li>
 </ul>
-<div class="tabs mini" role="tablist" aria-label="How to prepare the device"><button type="button" role="tab" aria-selected="true" data-pane="dw-cli">On the device (CLI)</button><button type="button" role="tab" aria-selected="false" data-pane="dw-gui">In HyperX RMM (GUI)</button></div>
+<div class="tabs mini" role="tablist" aria-label="How to prepare the device"><button type="button" role="tab" aria-selected="true" data-pane="dw-cli">On the device (CLI)</button><button type="button" role="tab" aria-selected="false" data-pane="dw-gui">In HX RMM (GUI)</button></div>
 <div class="pane" id="dw-cli">
 <p><b>1. Install Docker</b> (skip if it is already installed). On Debian 12 or 13, as root:</p>
 <div class="code"><pre id="dw-install">apt-get update && apt-get install -y docker.io docker-compose && systemctl enable --now docker</pre><button type="button" class="secondary small" data-copy="dw-install">Copy</button></div>
-<p class="muted small">For the newest Docker release, use Docker's own repository instead (docs.docker.com → Install → Debian). Either one works with HyperX RMM.</p>
+<p class="muted small">For the newest Docker release, use Docker's own repository instead (docs.docker.com → Install → Debian). Either one works with HX RMM.</p>
 <p><b>2. Check it</b>. Both commands should print versions, and the last one lists your containers:</p>
 <div class="code"><pre id="dw-check">docker version --format '{{.Server.Version}}'; docker compose version --short; docker ps -a --format '{{.Names}}  {{.State}}  {{.Label "com.docker.compose.project"}}'</pre><button type="button" class="secondary small" data-copy="dw-check">Copy</button></div>
 <p><b>3. Enroll the agent</b> if the device has none yet: copy the Linux command from <b>All Agents → Add an agent</b> and run it on the device as root.</p>
 </div>
 <div class="pane" id="dw-gui" hidden>
 <ol class="howto">
-<li>Open <b>All Agents → Add an agent</b> in HyperX RMM, choose <b>Linux</b> and copy the install command.</li>
+<li>Open <b>All Agents → Add an agent</b> in HX RMM, choose <b>Linux</b> and copy the install command.</li>
 <li>Run it on the Docker host as root. Within a minute or two the device appears under <b>All Agents → Linux</b>.</li>
 <li>Open the device and click <b>Terminal</b>. If it connects, remote access is ready.</li>
 <li>Already using Portainer for this Docker host? You can connect Portainer (the first card) and use its stack steps instead. Docker host steps also cover containers that Portainer shows as <i>Limited</i>.</li>
@@ -171,7 +171,7 @@
 </div>
 
 <div class="wiz-step" data-step="3" hidden>
-<p>HyperX RMM runs a read-only check on <b id="dw-name"></b>. It runs <code>docker version</code>, <code>docker compose version</code> and <code>docker ps -a</code>, and changes nothing. The check appears in the Script Library history as "Integrations: check Docker".</p>
+<p>HX RMM runs a read-only check on <b id="dw-name"></b>. It runs <code>docker version</code>, <code>docker compose version</code> and <code>docker ps -a</code>, and changes nothing. The check appears in the Script Library history as "Integrations: check Docker".</p>
 <div class="row"><button type="button" id="dw-test">Check Docker</button></div>
 <div id="dw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="dw-save" disabled>Add Docker host</button></div>
@@ -183,12 +183,12 @@
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Create the account</li><li data-n="3">Name and address</li><li data-n="4">Sign-in</li><li data-n="5">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>HyperX RMM signs in to DSM every five minutes and reads the NAS model, the DSM version, every volume (status, used and total space) and every drive (status and temperature). Volumes appear on <b>Storage capacity</b> with a capacity gauge and 30 days of history, and each NAS gets a card on the overview. A degraded or crashed volume, a failing drive or a full volume raises the overall health like any other alert. HyperX RMM never changes anything on the NAS.</p>
+<p>HX RMM signs in to DSM every five minutes and reads the NAS model, the DSM version, every volume (status, used and total space) and every drive (status and temperature). Volumes appear on <b>Storage capacity</b> with a capacity gauge and 30 days of history, and each NAS gets a card on the overview. A degraded or crashed volume, a failing drive or a full volume raises the overall health like any other alert. HX RMM never changes anything on the NAS.</p>
 <h3>You need</h3>
 <ul class="check-list">
-<li><b>DSM 6.2 or DSM 7</b>, reachable over <b>HTTPS</b> from the HyperX RMM server. DSM answers HTTPS on port <code>5001</code> by default (Control Panel → Login Portal → DSM). Allow that port from the RMM server in any firewall between them.</li>
-<li><b>One DSM account for HyperX RMM</b>, a member of the <b>administrators</b> group. DSM shows volume and drive health only to administrators; there is no read-only role for it. Use a dedicated account (for example <code>hx-rmm</code>), not your own, so you can see its sign-ins in the DSM log and remove it at any time. Step 2 shows how to create it.</li>
-<li><b>Two-factor sign-in is fine.</b> If the account uses it (or DSM enforces it for administrators), the wizard asks for one code. DSM then trusts HyperX RMM as a device and does not ask again.</li>
+<li><b>DSM 6.2 or DSM 7</b>, reachable over <b>HTTPS</b> from the HX RMM server. DSM answers HTTPS on port <code>5001</code> by default (Control Panel → Login Portal → DSM). Allow that port from the RMM server in any firewall between them.</li>
+<li><b>One DSM account for HX RMM</b>, a member of the <b>administrators</b> group. DSM shows volume and drive health only to administrators; there is no read-only role for it. Use a dedicated account (for example <code>hx-rmm</code>), not your own, so you can see its sign-ins in the DSM log and remove it at any time. Step 2 shows how to create it.</li>
+<li><b>Two-factor sign-in is fine.</b> If the account uses it (or DSM enforces it for administrators), the wizard asks for one code. DSM then trusts HX RMM as a device and does not ask again.</li>
 </ul>
 <h3>What is stored</h3>
 <p>The address, the user name, the password and the trusted-device token are kept only on the RMM server, in <code>/etc/hyperx-rmm/integrations/synology.json</code>, readable by root only. They are never sent back to your browser. If DSM uses its own self-signed certificate, you compare and trust its fingerprint in step 5, and RMM accepts only that certificate. You can add several NAS, one at a time.</p>
@@ -196,14 +196,14 @@
 </div>
 
 <div class="wiz-step" data-step="2" hidden>
-<p>Create one DSM account for HyperX RMM in either of these ways. Skip this step if you already made one.</p>
+<p>Create one DSM account for HX RMM in either of these ways. Skip this step if you already made one.</p>
 <div class="tabs mini" role="tablist" aria-label="How to create the account"><button type="button" role="tab" aria-selected="true" data-pane="sw-gui">In DSM (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="sw-cli">Over SSH on the NAS (CLI)</button></div>
 <div class="pane" id="sw-gui">
 <ol class="howto">
 <li>Sign in to DSM as an administrator and open <b>Control Panel → User &amp; Group</b> (DSM 6: <b>User</b>).</li>
-<li>On the <b>User</b> tab click <b>Create</b>. Name: <code>hx-rmm</code>. Description: <code>HyperX RMM monitoring</code>. Enter a long random password, tick <b>Disallow the user to change account password</b>, and leave <b>Send a notification mail</b> off. Click <b>Next</b>.</li>
+<li>On the <b>User</b> tab click <b>Create</b>. Name: <code>hx-rmm</code>. Description: <code>HX RMM monitoring</code>. Enter a long random password, tick <b>Disallow the user to change account password</b>, and leave <b>Send a notification mail</b> off. Click <b>Next</b>.</li>
 <li><b>Join groups:</b> tick <b>administrators</b>. Click <b>Next</b>.</li>
-<li><b>Assign shared folders permissions:</b> tick <b>No access</b> for every shared folder. HyperX RMM reads no files, so this keeps the account away from your data. Click <b>Next</b>.</li>
+<li><b>Assign shared folders permissions:</b> tick <b>No access</b> for every shared folder. HX RMM reads no files, so this keeps the account away from your data. Click <b>Next</b>.</li>
 <li>Click <b>Next</b> through quota, applications and speed limit without changes, then <b>Done</b>.</li>
 <li>Check <b>Control Panel → Login Portal → DSM</b> (DSM 6: <b>Network → DSM Settings</b>): the <b>HTTPS</b> port is set (5001 by default). Use that port in step 3.</li>
 <li>If <b>Control Panel → Security → Account → 2-Factor Authentication</b> enforces two-factor sign-in for administrators, sign in to DSM once as <code>hx-rmm</code> in a private browser window and set up the authenticator app. Keep the app at hand for step 5.</li>
@@ -215,18 +215,18 @@
 <div class="code"><pre id="sw-ssh">ssh admin@nas01.example.com</pre><button type="button" class="secondary small" data-copy="sw-ssh">Copy</button></div>
 <p><b>3. Create the account</b> and add it to the administrators group. Paste this on the NAS. It asks for the new account's password (choose a long random one) and then for your own password (sudo):</p>
 <div class="code"><pre id="sw-create">read -rsp 'Password for hx-rmm: ' P; echo
-sudo synouser --add hx-rmm "$P" 'HyperX RMM monitoring' 0 '' 0 && sudo synogroup --memberadd administrators hx-rmm && echo 'hx-rmm created'
+sudo synouser --add hx-rmm "$P" 'HX RMM monitoring' 0 '' 0 && sudo synogroup --memberadd administrators hx-rmm && echo 'hx-rmm created'
 unset P</pre><button type="button" class="secondary small" data-copy="sw-create">Copy</button></div>
 <p><b>4. Check it:</b></p>
 <div class="code"><pre id="sw-verify">synogroup --get administrators | grep -F '[hx-rmm]' && echo 'hx-rmm is an administrator'</pre><button type="button" class="secondary small" data-copy="sw-verify">Copy</button></div>
 <p class="muted small">Then set <b>No access</b> for every shared folder in DSM (GUI tab, step 4): DSM has no stable command for share permissions.</p>
-<p><b>Prefer the RMM server's terminal for the rest?</b> Instead of steps 3 to 5 of this wizard, run <code>sudo hxsynology add</code> on the HyperX RMM server. It asks the same questions, shows the certificate fingerprint and asks for the two-factor code when needed. <code>hxsynology list</code>, <code>hxsynology check NAS01</code> and <code>sudo hxsynology remove NAS01</code> do the rest.</p>
+<p><b>Prefer the RMM server's terminal for the rest?</b> Instead of steps 3 to 5 of this wizard, run <code>sudo hxsynology add</code> on the HX RMM server. It asks the same questions, shows the certificate fingerprint and asks for the two-factor code when needed. <code>hxsynology list</code>, <code>hxsynology check NAS01</code> and <code>sudo hxsynology remove NAS01</code> do the rest.</p>
 </div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
 </div>
 
 <div class="wiz-step" data-step="3" hidden>
-<label class="field">Name in HyperX RMM<input id="sw-name" type="text" placeholder="NAS01" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">Name in HX RMM<input id="sw-name" type="text" placeholder="NAS01" autocomplete="off" spellcheck="false" maxlength="63"></label>
 <label class="field">DSM address<input id="sw-url" type="url" placeholder="https://nas01.example.com:5001" autocomplete="off" spellcheck="false"></label>
 <ul class="hints">
 <li>The name is how the NAS appears on Storage capacity, for example <code>NAS01</code>: letters, digits and dashes.</li>
@@ -244,7 +244,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 </div>
 
 <div class="wiz-step" data-step="5" hidden>
-<p>HyperX RMM now signs in to DSM from the server with this account and reads the NAS. Nothing is changed on the NAS.</p>
+<p>HX RMM now signs in to DSM from the server with this account and reads the NAS. Nothing is changed on the NAS.</p>
 <div id="sw-otp-field" hidden><label class="field">Two-factor code<input id="sw-otp" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code"><span class="muted small">Open the authenticator app for the <b id="sw-otp-user"></b> account and enter the current code, then click Test again.</span></label></div>
 <div class="row"><button type="button" id="sw-test">Test the connection</button></div>
 <div id="sw-result"></div>
@@ -260,15 +260,15 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Status address</li><li data-n="3">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>A package mirror keeps copies of Debian, Ubuntu or Proxmox repositories for devices without Internet access (for example <b>Proxmox Offline Mirror</b>). HyperX RMM reads one <b>JSON status document</b> from the mirror every collection and shows its health, synchronization progress and disk use on <b>Monitoring → Package mirror</b>, <b>Storage capacity</b> and the overview. Nothing is installed or changed on the mirror, and no password is needed.</p>
+<p>A package mirror keeps copies of Debian, Ubuntu or Proxmox repositories for devices without Internet access (for example <b>Proxmox Offline Mirror</b>). HX RMM reads one <b>JSON status document</b> from the mirror every collection and shows its health, synchronization progress and disk use on <b>Monitoring → Package mirror</b>, <b>Storage capacity</b> and the overview. Nothing is installed or changed on the mirror, and no password is needed.</p>
 <h3>You need</h3>
 <ul class="check-list">
 <li><b>A Proxmox Offline Mirror host</b> (Debian with <code>proxmox-offline-mirror</code> and at least one mirror in <code>/etc/proxmox-offline-mirror.cfg</code>), reachable from the RMM server, and SSH access to it as root or a sudo user.</li>
-<li><b>The HyperX mirror status service</b> on that host. Proxmox Offline Mirror has no status API of its own, so HyperX RMM ships a small read-only one. It checks each mirror's newest snapshot (current, stale or expired), the sync job, the disk space and a running sync, every 15 seconds, and answers only the RMM server's address on port <code>61209</code>. Install it in either way:</li>
+<li><b>The HX mirror status service</b> on that host. Proxmox Offline Mirror has no status API of its own, so HX RMM ships a small read-only one. It checks each mirror's newest snapshot (current, stale or expired), the sync job, the disk space and a running sync, every 15 seconds, and answers only the RMM server's address on port <code>61209</code>. Install it in either way:</li>
 </ul>
 <div class="tabs mini" role="tablist" aria-label="How to install the status service"><button type="button" role="tab" aria-selected="true" data-pane="mw-inst-rmm">From the RMM server (one command)</button><button type="button" role="tab" aria-selected="false" data-pane="mw-inst-host">On the mirror host</button></div>
 <div class="pane" id="mw-inst-rmm">
-<p>On the HyperX RMM server, run this (replace the host). It connects over SSH, asks for the password if no SSH key is set up, copies the service and installs it, and only this RMM server may read it. At the end it prints the status address for step 2.</p>
+<p>On the HX RMM server, run this (replace the host). It connects over SSH, asks for the password if no SSH key is set up, copies the service and installs it, and only this RMM server may read it. At the end it prints the status address for step 2.</p>
 <div class="code"><pre id="mw-inst-cmd">sudo hxmirror install-status root@mirror01.example.com</pre><button type="button" class="secondary small" data-copy="mw-inst-cmd">Copy</button></div>
 <p class="muted small">Options go after <code>--</code>: <code>-- --require-mount</code> when the mirror folder is a separate mount (a NAS share), <code>-- --sync-unit my-sync.service --sync-timer my-sync.timer</code> when your sync job has other names than <code>proxmox-mirror-sync</code>. Run it again later to update the service; settings are kept.</p>
 </div>
@@ -284,12 +284,12 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
  "progress": {"elapsed": "4 min", "published": "3 / 12", "repository": "debian-security", "activity": "Downloading"},
  "network": {"rx_label": "1.2 MB/s"},
  "storage": {"used_bytes": 512000000000, "total_bytes": 2000000000000, "state": "OK"}}</pre><button type="button" class="secondary small" data-copy="mw-format">Copy</button></div>
-<p class="muted small">Health words such as Healthy, OK, Warning, Critical or Unavailable set the card's colour. When <code>repository_count</code>, <code>current_count</code>, <code>attention_count</code>, <code>repositories</code> and <code>generated_epoch</code> are present (the Proxmox Offline Mirror status format), HyperX RMM also checks that the counts agree and that the document is at most five minutes old.</p></details>
+<p class="muted small">Health words such as Healthy, OK, Warning, Critical or Unavailable set the card's colour. When <code>repository_count</code>, <code>current_count</code>, <code>attention_count</code>, <code>repositories</code> and <code>generated_epoch</code> are present (the Proxmox Offline Mirror status format), HX RMM also checks that the counts agree and that the document is at most five minutes old.</p></details>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 
 <div class="wiz-step" data-step="2" hidden>
-<label class="field">Name in HyperX RMM<input id="mw-name" type="text" placeholder="MIRROR01" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">Name in HX RMM<input id="mw-name" type="text" placeholder="MIRROR01" autocomplete="off" spellcheck="false" maxlength="63"></label>
 <label class="field">Status address<input id="mw-url" type="url" placeholder="http://mirror01.example.com:61209/api/v1/status" autocomplete="off" spellcheck="false"></label>
 <div class="tabs mini" role="tablist" aria-label="How to check the address"><button type="button" role="tab" aria-selected="true" data-pane="mw-gui">In a browser (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="mw-cli">From the RMM server (CLI)</button></div>
 <div class="pane" id="mw-gui">
@@ -300,7 +300,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 </ol>
 </div>
 <div class="pane" id="mw-cli" hidden>
-<p>On the HyperX RMM server, check that the server itself reaches the address (a firewall may allow your computer but not the server):</p>
+<p>On the HX RMM server, check that the server itself reaches the address (a firewall may allow your computer but not the server):</p>
 <div class="code"><pre id="mw-curl"></pre><button type="button" class="secondary small" data-copy="mw-curl">Copy</button></div>
 <p>To connect the mirror from the terminal instead of this wizard, run <code>sudo hxmirror add</code> on the RMM server. <code>hxmirror show</code> reads the status now, <code>sudo hxmirror remove</code> disconnects it.</p>
 </div>
@@ -308,7 +308,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 </div>
 
 <div class="wiz-step" data-step="3" hidden>
-<p>HyperX RMM now reads the status address from the server and shows what it understood.</p>
+<p>HX RMM now reads the status address from the server and shows what it understood.</p>
 <div class="row"><button type="button" id="mw-test">Test the address</button></div>
 <div id="mw-result"></div>
 <div id="mw-cert" hidden></div>
@@ -320,7 +320,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <div class="wiz-head"><h2 id="vw-title">Vulnerability feeds</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
 <ol class="steps"><li data-n="1">How it works</li><li data-n="2">Feeds</li><li data-n="3">Alerts and save</li></ol>
 <div class="wiz-step" data-step="1">
-<p>Every agent sends its installed packages (Linux) or programs, Windows build and installed updates (Windows) after each patch scan. With the feeds on, HyperX RMM compares that inventory with public vulnerability data every 15 minutes and lists each CVE that affects a device, with how sure it is, how urgent it is and the proposed fix.</p>
+<p>Every agent sends its installed packages (Linux) or programs, Windows build and installed updates (Windows) after each patch scan. With the feeds on, HX RMM compares that inventory with public vulnerability data every 15 minutes and lists each CVE that affects a device, with how sure it is, how urgent it is and the proposed fix.</p>
 <h3>What leaves this server</h3>
 <ul class="check-list">
 <li><b>Nothing about your devices.</b> The feeds are downloaded whole from their public addresses, and the comparison runs on this server. Device names, package lists and findings are never sent anywhere.</li>
@@ -336,7 +336,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <li><b>Synology advisories</b> (<code>www.synology.com</code>): Synology's Product Security Advisories, compared with the DSM version of each NAS under Integrations &gt; Synology. Read at most every 12 hours.</li>
 </ul>
 <h3>Container images</h3>
-<p>On each Docker host (Integrations &gt; Docker hosts), HyperX RMM reads the operating system packages inside the images your containers use, through the same audited Script Library path as the Docker host check, and checks them with OSV.dev (Debian, Ubuntu and Alpine images). It creates a stopped container from each new image, copies out the package list and removes it again. Nothing inside a running container is touched, and no image is pulled or changed. Each image is read once; new images are read at the next scan (every 6 hours).</p>
+<p>On each Docker host (Integrations &gt; Docker hosts), HX RMM reads the operating system packages inside the images your containers use, through the same audited Script Library path as the Docker host check, and checks them with OSV.dev (Debian, Ubuntu and Alpine images). It creates a stopped container from each new image, copies out the package list and removes it again. Nothing inside a running container is touched, and no image is pulled or changed. Each image is read once; new images are read at the next scan (every 6 hours).</p>
 <h3>No internet access?</h3>
 <p>Turn on <b>offline mode</b> in the next step: the server then downloads nothing, and the feeds come from a <b>signed bundle</b> made on a computer with internet access and copied over. See <code>hyperx-rmm-vuln bundle help</code> on the server.</p>
 <p class="muted small">The server needs outbound HTTPS to these addresses. Nothing is ever installed or changed on a device by this feature: fixes are proposed, and you approve and run them in Patch management.</p>
@@ -359,7 +359,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <div class="code"><pre id="vw-bundle-cli"></pre></div>
 </details>
 <details><summary>Optional: NVD scores for CVEs that have none</summary>
-<p class="small">Most CVEs already carry a score from the distribution or Microsoft. For the rest, HyperX RMM can ask the NVD, one CVE at a time. Without an API key the NVD allows about 5 requests every 30 seconds, so the first check can take a while. A free key from <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener noreferrer">nvd.nist.gov</a> raises that limit.</p>
+<p class="small">Most CVEs already carry a score from the distribution or Microsoft. For the rest, HX RMM can ask the NVD, one CVE at a time. Without an API key the NVD allows about 5 requests every 30 seconds, so the first check can take a while. A free key from <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener noreferrer">nvd.nist.gov</a> raises that limit.</p>
 <label class="check-label"><input type="checkbox" id="vw-nvd"> Look up missing scores at the NVD</label>
 <label class="field">NVD API key (optional)<span class="token-row"><input id="vw-key" type="password" autocomplete="off" spellcheck="false" placeholder="Leave empty to keep the current key"><button type="button" class="secondary small" id="vw-key-clear">Remove key</button></span></label>
 <p class="muted small" id="vw-key-note"></p>
@@ -388,13 +388,13 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Set up the NUT server</li><li data-n="3">Name and address</li><li data-n="4">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>HyperX RMM reads your UPS through <b>Network UPS Tools (NUT)</b>, the standard open-source UPS software. A <b>NUT server</b> (<code>upsd</code>) talks to the UPS over USB or the network and answers on TCP port <code>3493</code>. HyperX RMM connects to it every five seconds and reads the status, battery charge, remaining runtime and load. It shows them on this page and the overview, writes every change to the Activity log and sends a notification (e-mail or Teams, see <b>Administration → Notifications</b>) when a UPS goes on battery, reports a low battery, gets power back, needs a new battery or cannot be read.</p>
+<p>HX RMM reads your UPS through <b>Network UPS Tools (NUT)</b>, the standard open-source UPS software. A <b>NUT server</b> (<code>upsd</code>) talks to the UPS over USB or the network and answers on TCP port <code>3493</code>. HX RMM connects to it every five seconds and reads the status, battery charge, remaining runtime and load. It shows them on this page and the overview, writes every change to the Activity log and sends a notification (e-mail or Teams, see <b>Administration → Notifications</b>) when a UPS goes on battery, reports a low battery, gets power back, needs a new battery or cannot be read.</p>
 <h3>You need</h3>
 <ul class="check-list">
 <li><b>A NUT server for the UPS.</b> Many devices already have one: a <b>Synology</b> or <b>QNAP</b> NAS with the UPS on USB, a firewall with the NUT package, or any Linux computer with the UPS on USB (step 2 shows both ways).</li>
 <li><b>The RMM server allowed on the NUT server</b> and TCP port <code>3493</code> open from the RMM server to it.</li>
 </ul>
-<h3>What HyperX RMM does and does not do</h3>
+<h3>What HX RMM does and does not do</h3>
 <ul class="check-list">
 <li>It only <b>reads</b> (the NUT commands <code>LIST UPS</code> and <code>LIST VAR</code>). It never signs in to the NUT server, never sends a command to the UPS and never changes a setting, so no NUT password is needed or stored.</li>
 <li>It does not replace the NUT server's own shutdown of its host (<code>upsmon</code>, or the NAS's "safe mode"). Keep that as it is.</li>
@@ -412,10 +412,10 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <ol class="howto">
 <li>Open <b>Control Panel → Hardware &amp; Power → UPS</b>.</li>
 <li>Tick <b>Enable UPS support</b> and choose <b>USB UPS</b> as the UPS type.</li>
-<li>Tick <b>Enable network UPS server</b>, click <b>Permitted DiskStation devices</b> and add the <b>HyperX RMM server's IP address</b>. Click <b>OK</b>, then <b>Apply</b>.</li>
+<li>Tick <b>Enable network UPS server</b>, click <b>Permitted DiskStation devices</b> and add the <b>HX RMM server's IP address</b>. Click <b>OK</b>, then <b>Apply</b>.</li>
 <li>In step 3 use the NAS's address, port <code>3493</code> and the UPS name <code>ups</code> (DSM always uses this name).</li>
 </ol>
-<p><b>QNAP QTS</b>: <b>Control Panel → System → External Device → UPS</b>, tick <b>Enable network UPS master</b> (QTS 5: <i>Network UPS support</i>), add the RMM server's IP address to the allowed addresses and click <b>Apply</b>. The UPS name is usually <code>qnapups</code>; leave the name empty in step 3 and HyperX RMM lists what the NAS offers.</p>
+<p><b>QNAP QTS</b>: <b>Control Panel → System → External Device → UPS</b>, tick <b>Enable network UPS master</b> (QTS 5: <i>Network UPS support</i>), add the RMM server's IP address to the allowed addresses and click <b>Apply</b>. The UPS name is usually <code>qnapups</code>; leave the name empty in step 3 and HX RMM lists what the NAS offers.</p>
 <p><b>Other devices</b> (OPNsense or pfSense with the NUT package, an appliance with a NUT server): allow the RMM server's address in its NUT settings. Leave the UPS name empty in step 3 to list the UPS it serves.</p>
 </div>
 <div class="pane" id="uw-cli" hidden>
@@ -441,12 +441,12 @@ upsc ups ups.status</pre><button type="button" class="secondary small" data-copy
 </div>
 
 <div class="wiz-step" data-step="3" hidden>
-<label class="field">Name in HyperX RMM<input id="uw-name" type="text" placeholder="UPS01" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">Name in HX RMM<input id="uw-name" type="text" placeholder="UPS01" autocomplete="off" spellcheck="false" maxlength="63"></label>
 <label class="field">NUT server (host name or IP address)<input id="uw-host" type="text" placeholder="192.0.2.40" autocomplete="off" spellcheck="false" maxlength="253"></label>
 <label class="field">Port<input id="uw-port" type="number" min="1" max="65535" value="3493"></label>
 <label class="field">UPS name on the NUT server<input id="uw-ups" type="text" placeholder="ups (leave empty to list them)" autocomplete="off" spellcheck="false" maxlength="64"></label>
 <ul class="hints">
-<li>The name is how the UPS appears in HyperX RMM, for example <code>UPS01</code>: letters, digits and dashes.</li>
+<li>The name is how the UPS appears in HX RMM, for example <code>UPS01</code>: letters, digits and dashes.</li>
 <li>The NUT server is the NAS or computer the UPS is plugged into, not the UPS itself (unless the UPS has its own network card with a NUT server).</li>
 <li>Leave the UPS name empty: if the NUT server has only one UPS it is used, otherwise the test lists them.</li>
 </ul>
@@ -454,7 +454,7 @@ upsc ups ups.status</pre><button type="button" class="secondary small" data-copy
 </div>
 
 <div class="wiz-step" data-step="4" hidden>
-<p>HyperX RMM now connects from the server to the NUT server and reads the UPS. Nothing is changed.</p>
+<p>HX RMM now connects from the server to the NUT server and reads the UPS. Nothing is changed.</p>
 <div class="row"><button type="button" id="uw-test">Test the connection</button></div>
 <div id="uw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="uw-save" disabled>Save</button></div>
@@ -464,7 +464,7 @@ upsc ups ups.status</pre><button type="button" class="secondary small" data-copy
 <!-- UPS shutdown plan -->
 <section class="wizard panel" id="up" hidden aria-labelledby="up-title">
 <div class="wiz-head"><h2 id="up-title">UPS shutdown plan</h2><button type="button" class="secondary small" data-close-wizard>Close</button></div>
-<p>When the power is out for long enough, HyperX RMM shuts your devices down <b>step by step</b>: every device of a step at once, then it waits until they are off (or the wait time is over) before the next step. For example <b>virtual machines</b> first, then the <b>Proxmox nodes</b>. Devices are shut down through the Script Library's audited path, so each one appears in its run history. Devices need the HyperX agent. A Proxmox node shuts down its own remaining guests before it powers off, so VMs without the agent are shut down cleanly too.</p>
+<p>When the power is out for long enough, HX RMM shuts your devices down <b>step by step</b>: every device of a step at once, then it waits until they are off (or the wait time is over) before the next step. For example <b>virtual machines</b> first, then the <b>Proxmox nodes</b>. Devices are shut down through the Script Library's audited path, so each one appears in its run history. Devices need the HX agent. A Proxmox node shuts down its own remaining guests before it powers off, so VMs without the agent are shut down cleanly too.</p>
 <div class="result"><h3>Approval</h3><p class="small">The plan <b>never runs on its own</b> until an administrator <b>arms</b> it. Arming approves exactly the plan shown here; saving any change disarms it again. A plan that is not armed only sends a notification when its conditions are met, and an administrator can run it with <b>Run the plan now</b>. If the power comes back while the plan runs, the steps not started yet are not run. Nothing is started again automatically: devices that were shut down stay off until someone starts them.</p></div>
 <label class="field">UPS that decides<select id="up-ups"></select></label>
 <h3>Start the plan, while the UPS is on battery, when</h3>
@@ -485,7 +485,7 @@ upsc ups ups.status</pre><button type="button" class="secondary small" data-copy
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">Prepare the SIEM</li><li data-n="3">Where and how</li><li data-n="4">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>HyperX RMM sends a copy of its security records to your SIEM as standard <b>syslog</b> lines (RFC 5424) carrying a <b>CEF</b> or <b>JSON</b> event. Wazuh, Splunk, Graylog, Elastic, QRadar and Microsoft Sentinel (through its syslog collector) all read them.</p>
+<p>HX RMM sends a copy of its security records to your SIEM as standard <b>syslog</b> lines (RFC 5424) carrying a <b>CEF</b> or <b>JSON</b> event. Wazuh, Splunk, Graylog, Elastic, QRadar and Microsoft Sentinel (through its syslog collector) all read them.</p>
 <h3>What is sent</h3>
 <ul class="check-list">
 <li><b>Audit log</b>: every record of Administration › Audit log: sign-ins (also failed and refused ones), account changes, commands, patching, remote sessions and settings. Each event carries the record number and its chain hash, so the SIEM copy can be checked against the log. Passwords, tokens and keys are never in the audit log, so they are never sent.</li>
@@ -494,7 +494,7 @@ upsc ups ups.status</pre><button type="button" class="secondary small" data-copy
 </ul>
 <h3>How it works</h3>
 <ul class="check-list">
-<li>HyperX RMM only <b>sends</b>. It never reads from the SIEM and never changes a device.</li>
+<li>HX RMM only <b>sends</b>. It never reads from the SIEM and never changes a device.</li>
 <li>Nothing is lost while the SIEM is down: events are kept and sent when it answers again (with TCP or TLS; UDP cannot confirm delivery).</li>
 <li>It starts with new events. You can also send up to 30 days of audit history once, in step 4.</li>
 </ul>
@@ -557,7 +557,7 @@ HX
 </div>
 
 <div class="wiz-step" data-step="4" hidden>
-<p>HyperX RMM sends one <b>test event</b> ("HyperX RMM test event") to the SIEM. Search for it there before you save.</p>
+<p>HX RMM sends one <b>test event</b> ("HX RMM test event") to the SIEM. Search for it there before you save.</p>
 <div class="row"><button type="button" id="xw-test">Send a test event</button></div>
 <div id="xw-result"></div>
 <div id="xw-cert" hidden></div>
@@ -572,7 +572,7 @@ HX
 <ol class="steps"><li data-n="1">Choose the system</li><li data-n="2">Create the credential</li><li data-n="3">Address and credential</li><li data-n="4">Automatic tickets</li><li data-n="5">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>HyperX RMM opens tickets for <b>Sentinel incidents</b> (a device offline, a failed backup, a full disk) and <b>vulnerabilities</b> (one ticket per CVE, listing the affected devices and the proposed fix). You open them with <b>Create ticket</b> on this page, or HyperX RMM opens them for new incidents and findings at a level you choose in step 4. Each incident or vulnerability gets one ticket; its number is shown next to it.</p>
+<p>HX RMM opens tickets for <b>Sentinel incidents</b> (a device offline, a failed backup, a full disk) and <b>vulnerabilities</b> (one ticket per CVE, listing the affected devices and the proposed fix). You open them with <b>Create ticket</b> on this page, or HX RMM opens them for new incidents and findings at a level you choose in step 4. Each incident or vulnerability gets one ticket; its number is shown next to it.</p>
 <p>Creating a ticket only writes to the ticketing system. Nothing changes on a device.</p>
 <label class="field">Ticketing system<select id="tw-provider"><option value="jira">Jira (Cloud or Data Center)</option><option value="servicenow">ServiceNow</option><option value="zendesk">Zendesk</option><option value="webhook">Generic webhook (signed JSON)</option></select></label>
 <p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/ticketing.json</code> (root only, mode 0600). The token or password never goes back to the browser.</p>
@@ -582,24 +582,24 @@ HX
 <div class="wiz-step" data-step="2" hidden>
 <div class="pane tw-help" data-provider="jira">
 <p><b>Jira Cloud:</b> use a Jira account that can create issues in the project (a dedicated account such as <code>rmm@example.com</code> is best).</p>
-<ol class="howto"><li>Signed in as that account, open <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noopener noreferrer">id.atlassian.com → Security → API tokens</a>.</li><li>Click <b>Create API token</b>, name it <code>HyperX RMM</code>, and copy the token.</li><li>Note the <b>project key</b> (the letters before issue numbers, for example <code>OPS</code> in OPS-12).</li></ol>
+<ol class="howto"><li>Signed in as that account, open <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noopener noreferrer">id.atlassian.com → Security → API tokens</a>.</li><li>Click <b>Create API token</b>, name it <code>HX RMM</code>, and copy the token.</li><li>Note the <b>project key</b> (the letters before issue numbers, for example <code>OPS</code> in OPS-12).</li></ol>
 <p><b>Jira Data Center / Server:</b> signed in as the account, open <b>Profile → Personal Access Tokens → Create token</b>. Leave the user name empty in step 3; the token alone signs in.</p>
 </div>
 <div class="pane tw-help" data-provider="servicenow" hidden>
-<p>Create a ServiceNow user for HyperX RMM that can create incidents:</p>
+<p>Create a ServiceNow user for HX RMM that can create incidents:</p>
 <ol class="howto"><li><b>All → User Administration → Users → New</b>: User ID <code>hx-rmm</code>, tick <b>Web service access only</b>, <b>Submit</b>.</li><li>Open the user, <b>Set Password</b>, copy it.</li><li>On the <b>Roles</b> tab add <code>itil</code> (lets it create incidents).</li></ol>
 <p class="muted small">Tickets go to the <code>incident</code> table with a correlation ID <code>hyperx-rmm:…</code>, so you can filter or route them. An optional assignment group is asked in step 3.</p>
 </div>
 <div class="pane tw-help" data-provider="zendesk" hidden>
-<ol class="howto"><li>In Zendesk open <b>Admin Center → Apps and integrations → APIs → Zendesk API</b>.</li><li>Turn on <b>Token access</b>, click <b>Add API token</b>, name it <code>HyperX RMM</code>, copy it.</li><li>Note the <b>e-mail address of an agent</b>; tickets are created as that agent.</li></ol>
+<ol class="howto"><li>In Zendesk open <b>Admin Center → Apps and integrations → APIs → Zendesk API</b>.</li><li>Turn on <b>Token access</b>, click <b>Add API token</b>, name it <code>HX RMM</code>, copy it.</li><li>Note the <b>e-mail address of an agent</b>; tickets are created as that agent.</li></ol>
 <p class="muted small">Tickets are created as internal notes with the tags <code>hyperx-rmm</code> and <code>incident</code> or <code>vulnerability</code>.</p>
 </div>
 <div class="pane tw-help" data-provider="webhook" hidden>
-<p>HyperX RMM POSTs JSON to your address and signs it like its notification webhook: <code>X-HyperX-Signature: sha256=HMAC-SHA256(secret, timestamp + "." + body)</code>, with <code>X-HyperX-Timestamp</code> and <code>X-HyperX-Event</code> (<code>ticket.create</code> or <code>ticket.test</code>).</p>
+<p>HX RMM POSTs JSON to your address and signs it like its notification webhook: <code>X-HyperX-Signature: sha256=HMAC-SHA256(secret, timestamp + "." + body)</code>, with <code>X-HyperX-Timestamp</code> and <code>X-HyperX-Event</code> (<code>ticket.create</code> or <code>ticket.test</code>).</p>
 <div class="code"><pre id="tw-webhook-sample">{"source": "hyperx-rmm", "event": "ticket.create", "time": 1765900000, "ref": "vuln:CVE-2026-0001",
- "kind": "vulnerability", "title": "[HyperX RMM] CVE-2026-0001 (high) on 2 devices", "severity": "high",
+ "kind": "vulnerability", "title": "[HX RMM] CVE-2026-0001 (high) on 2 devices", "severity": "high",
  "device": "", "body": "…"}</pre><button type="button" class="secondary small" data-copy="tw-webhook-sample">Copy</button></div>
-<p class="muted small">Answer 2xx. If the answer is JSON with <code>id</code> and <code>url</code>, HyperX RMM shows them as the ticket. Generate a secret on the RMM server with <code>openssl rand -hex 32</code>.</p>
+<p class="muted small">Answer 2xx. If the answer is JSON with <code>id</code> and <code>url</code>, HX RMM shows them as the ticket. Generate a secret on the RMM server with <code>openssl rand -hex 32</code>.</p>
 </div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
 </div>
@@ -624,7 +624,7 @@ HX
 </div>
 
 <div class="wiz-step" data-step="5" hidden>
-<p id="tw-test-what">HyperX RMM signs in and reads the project. It does not create a ticket.</p>
+<p id="tw-test-what">HX RMM signs in and reads the project. It does not create a ticket.</p>
 <div class="row"><button type="button" id="tw-test">Test the connection</button></div>
 <div id="tw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="tw-save" disabled>Save</button></div>
@@ -637,15 +637,15 @@ HX
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">App registration</li><li data-n="3">IDs and secret</li><li data-n="4">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>HyperX RMM reads the device lists of <b>Microsoft Intune</b> and <b>Entra ID</b> through Microsoft Graph and compares them with the devices that run the HyperX agent. Each device is marked:</p>
+<p>HX RMM reads the device lists of <b>Microsoft Intune</b> and <b>Entra ID</b> through Microsoft Graph and compares them with the devices that run the HX agent. Each device is marked:</p>
 <ul class="check-list">
 <li><b>Managed</b>: enrolled in Intune and compliant. <b>Not compliant</b> or <b>Stale</b> (no Intune check-in for a while) are flagged.</li>
 <li><b>Entra ID only</b>: joined or registered in Entra ID but not enrolled in Intune.</li>
 <li><b>Unmanaged</b>: neither in Intune nor in Entra ID.</li>
 </ul>
-<p>It also lists Intune devices that have no HyperX agent. Devices are matched by name.</p>
+<p>It also lists Intune devices that have no HX agent. Devices are matched by name.</p>
 <h3>Read only</h3>
-<ul class="check-list"><li>The app registration gets only the <b>read</b> permissions <code>DeviceManagementManagedDevices.Read.All</code> and <code>Device.Read.All</code>. HyperX RMM never writes to Intune or Entra ID and never changes a device.</li>
+<ul class="check-list"><li>The app registration gets only the <b>read</b> permissions <code>DeviceManagementManagedDevices.Read.All</code> and <code>Device.Read.All</code>. HX RMM never writes to Intune or Entra ID and never changes a device.</li>
 <li>Without an Intune licence the sync still works and compares with Entra ID only.</li></ul>
 <p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/intune.json</code> (root only, mode 0600). The client secret never goes back to the browser. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
@@ -655,16 +655,16 @@ HX
 <div class="tabs mini" role="tablist" aria-label="How to create the app registration"><button type="button" role="tab" aria-selected="true" data-pane="iw-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="iw-cli">Azure CLI</button></div>
 <div class="pane" id="iw-gui">
 <ol class="howto">
-<li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Entra admin center → App registrations</a> and click <b>New registration</b>. Name <code>HyperX RMM device sync</code>, <b>Accounts in this organizational directory only</b>, no redirect URI. <b>Register</b>.</li>
+<li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Entra admin center → App registrations</a> and click <b>New registration</b>. Name <code>HX RMM device sync</code>, <b>Accounts in this organizational directory only</b>, no redirect URI. <b>Register</b>.</li>
 <li>On <b>Overview</b>, copy the <b>Application (client) ID</b> and the <b>Directory (tenant) ID</b>.</li>
 <li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b>: tick <code>DeviceManagementManagedDevices.Read.All</code> and <code>Device.Read.All</code>. <b>Add permissions</b>.</li>
 <li>Click <b>Grant admin consent for …</b> and confirm (needs a Privileged Role Administrator or Global Administrator).</li>
-<li><b>Certificates &amp; secrets → New client secret</b>, description <code>HyperX RMM</code>, expiry 12 or 24 months. Copy the secret's <b>Value</b> right away (it is shown once).</li>
+<li><b>Certificates &amp; secrets → New client secret</b>, description <code>HX RMM</code>, expiry 12 or 24 months. Copy the secret's <b>Value</b> right away (it is shown once).</li>
 </ol>
 </div>
 <div class="pane" id="iw-cli" hidden>
 <p>With the <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">Azure CLI</a>, signed in as an administrator (<code>az login --allow-no-subscriptions</code>):</p>
-<div class="code"><pre id="iw-cli-cmd">APP=$(az ad app create --display-name 'HyperX RMM device sync' --sign-in-audience AzureADMyOrg --query appId -o tsv)
+<div class="code"><pre id="iw-cli-cmd">APP=$(az ad app create --display-name 'HX RMM device sync' --sign-in-audience AzureADMyOrg --query appId -o tsv)
 az ad sp create --id "$APP" >/dev/null
 # Microsoft Graph application permissions: DeviceManagementManagedDevices.Read.All, Device.Read.All
 az ad app permission add --id "$APP" --api 00000003-0000-0000-c000-000000000000 \
@@ -672,7 +672,7 @@ az ad app permission add --id "$APP" --api 00000003-0000-0000-c000-000000000000 
 az ad app permission admin-consent --id "$APP"
 echo "Tenant ID: $(az account show --query tenantId -o tsv)"
 echo "Client ID: $APP"
-echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="iw-cli-cmd">Copy</button></div>
+echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="iw-cli-cmd">Copy</button></div>
 <p class="muted small">The last lines print the three values for step 3. Admin consent can take a minute to apply; if the test in step 4 says HTTP 403, wait and test again.</p>
 </div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
@@ -690,7 +690,7 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 </div>
 
 <div class="wiz-step" data-step="4" hidden>
-<p>HyperX RMM signs in to Microsoft with the app registration and reads the device lists. Nothing is changed.</p>
+<p>HX RMM signs in to Microsoft with the app registration and reads the device lists. Nothing is changed.</p>
 <div class="row"><button type="button" id="iw-test">Test the connection</button></div>
 <div id="iw-result"></div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" id="iw-save" disabled>Save and sync</button></div>
@@ -702,15 +702,15 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 <ol class="steps"><li data-n="1">Before you start</li><li data-n="2">App registration</li><li data-n="3">Name, IDs and secret</li><li data-n="4">Test and save</li></ol>
 
 <div class="wiz-step" data-step="1">
-<p>HyperX RMM reads a Microsoft 365 tenant every hour through Microsoft Graph and shows:</p>
+<p>HX RMM reads a Microsoft 365 tenant every hour through Microsoft Graph and shows:</p>
 <ul class="check-list">
 <li><b>Licences</b>: how many of each subscription are bought and assigned, unassigned ones, and subscriptions that expired (grace period) or are suspended.</li>
 <li><b>MFA</b>: administrators and users who have not registered a multi-factor method.</li>
 <li><b>Risk</b>: users Entra ID Protection marks at risk or compromised, and risky sign-ins of the last 7 days (needs Entra ID P1 or P2; P2 for users at risk).</li>
 </ul>
-<p>A new warning or critical problem, or a tenant that cannot be read, raises an alert. Add one tenant per client; each can be linked to a HyperX client.</p>
+<p>A new warning or critical problem, or a tenant that cannot be read, raises an alert. Add one tenant per client; each can be linked to an HX client.</p>
 <h3>Read only</h3>
-<ul class="check-list"><li>The app registration gets only the <b>read</b> application permissions <code>Organization.Read.All</code>, <code>AuditLog.Read.All</code>, <code>IdentityRiskyUser.Read.All</code> and <code>IdentityRiskEvent.Read.All</code>. HyperX RMM never assigns licences, dismisses risks or changes a user.</li>
+<ul class="check-list"><li>The app registration gets only the <b>read</b> application permissions <code>Organization.Read.All</code>, <code>AuditLog.Read.All</code>, <code>IdentityRiskyUser.Read.All</code> and <code>IdentityRiskEvent.Read.All</code>. HX RMM never assigns licences, dismisses risks or changes a user.</li>
 <li>Leave out a permission you do not want to grant: that part of the card then says it is not shown.</li></ul>
 <p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/m365.json</code> (root only, mode 0600). The client secret never goes back to the browser, and is used again only for the same tenant and application. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
@@ -720,17 +720,17 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 <div class="tabs mini" role="tablist" aria-label="How to create the app registration"><button type="button" role="tab" aria-selected="true" data-pane="m365w-gui">Entra admin center (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="m365w-cli">Azure CLI</button></div>
 <div class="pane" id="m365w-gui">
 <ol class="howto">
-<li>Sign in to the tenant's <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Entra admin center → App registrations</a> and click <b>New registration</b>. Name <code>HyperX RMM tenant health</code>, <b>Accounts in this organizational directory only</b>, no redirect URI. <b>Register</b>.</li>
+<li>Sign in to the tenant's <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Entra admin center → App registrations</a> and click <b>New registration</b>. Name <code>HX RMM tenant health</code>, <b>Accounts in this organizational directory only</b>, no redirect URI. <b>Register</b>.</li>
 <li>On <b>Overview</b>, copy the <b>Application (client) ID</b> and the <b>Directory (tenant) ID</b>.</li>
 <li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b>: tick <code>Organization.Read.All</code>, <code>AuditLog.Read.All</code>, <code>IdentityRiskyUser.Read.All</code> and <code>IdentityRiskEvent.Read.All</code>. <b>Add permissions</b>.</li>
 <li>Click <b>Grant admin consent for …</b> and confirm (needs a Privileged Role Administrator or Global Administrator).</li>
-<li><b>Certificates &amp; secrets → New client secret</b>, description <code>HyperX RMM</code>, expiry 12 or 24 months. Copy the secret's <b>Value</b> right away (it is shown once).</li>
+<li><b>Certificates &amp; secrets → New client secret</b>, description <code>HX RMM</code>, expiry 12 or 24 months. Copy the secret's <b>Value</b> right away (it is shown once).</li>
 </ol>
 </div>
 <div class="pane" id="m365w-cli" hidden>
 <p>With the <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">Azure CLI</a>, signed in to the tenant as an administrator (<code>az login --tenant example.onmicrosoft.com --allow-no-subscriptions</code>):</p>
 <div class="code"><pre id="m365w-cli-cmd">GRAPH=00000003-0000-0000-c000-000000000000
-APP=$(az ad app create --display-name 'HyperX RMM tenant health' --sign-in-audience AzureADMyOrg --query appId -o tsv)
+APP=$(az ad app create --display-name 'HX RMM tenant health' --sign-in-audience AzureADMyOrg --query appId -o tsv)
 az ad sp create --id "$APP" >/dev/null
 for P in Organization.Read.All AuditLog.Read.All IdentityRiskyUser.Read.All IdentityRiskEvent.Read.All; do
   ID=$(az ad sp show --id $GRAPH --query "appRoles[?value=='$P'].id" -o tsv)
@@ -739,15 +739,15 @@ done
 az ad app permission admin-consent --id "$APP"
 echo "Tenant ID: $(az account show --query tenantId -o tsv)"
 echo "Client ID: $APP"
-echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="m365w-cli-cmd">Copy</button></div>
+echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HX RMM' --years 1 --query password -o tsv)"</pre><button type="button" class="secondary small" data-copy="m365w-cli-cmd">Copy</button></div>
 <p class="muted small">The last lines print the three values for step 3. Admin consent can take a minute to apply; if the test in step 4 says HTTP 403, wait and test again.</p>
 </div>
 <div class="row end"><button type="button" class="secondary" data-back>Back</button><button type="button" data-next>Next</button></div>
 </div>
 
 <div class="wiz-step" data-step="3" hidden>
-<label class="field">Name in HyperX RMM<input id="m365w-name" type="text" placeholder="CONTOSO" autocomplete="off" spellcheck="false" maxlength="63"></label>
-<label class="field">HyperX client (optional)<select id="m365w-client"><option value="">None</option></select></label>
+<label class="field">Name in HX RMM<input id="m365w-name" type="text" placeholder="CONTOSO" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">HX client (optional)<select id="m365w-client"><option value="">None</option></select></label>
 <label class="field">Directory (tenant) ID<input id="m365w-tenant" type="text" placeholder="00000000-0000-0000-0000-000000000000 or example.onmicrosoft.com" autocomplete="off" spellcheck="false" maxlength="253"></label>
 <label class="field">Application (client) ID<input id="m365w-app" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false" maxlength="36"></label>
 <label class="field">Client secret (Value)<span class="token-row"><input id="m365w-secret" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="secondary small" id="m365w-show">Show</button></span></label>
@@ -756,7 +756,7 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 </div>
 
 <div class="wiz-step" data-step="4" hidden>
-<p>HyperX RMM signs in to Microsoft with the app registration and reads the tenant. Nothing is changed.</p>
+<p>HX RMM signs in to Microsoft with the app registration and reads the tenant. Nothing is changed.</p>
 <div class="row"><button type="button" id="m365w-test">Test the connection</button></div>
 <div id="m365w-result"></div>
 <label class="check-label"><input type="checkbox" id="m365w-alerts" checked> Alerts for this tenant: a notification when a new warning or critical problem appears, when it cannot be read and when it is back to normal.</label>
@@ -770,21 +770,21 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 
 <div class="wiz-step" data-step="1">
 <div data-kind="homeassistant">
-<p>HyperX RMM reads Home Assistant every five minutes: its version, how many entities it has, which ones are <i>unavailable</i>, the updates it offers (its <code>update.*</code> entities) and battery sensors at 20 % or less. A new low battery, safe or recovery mode, or Home Assistant becoming unreachable raises an alert. HyperX RMM only reads <code>/api/config</code> and <code>/api/states</code>: it never calls a service, changes an entity or installs an update.</p>
+<p>HX RMM reads Home Assistant every five minutes: its version, how many entities it has, which ones are <i>unavailable</i>, the updates it offers (its <code>update.*</code> entities) and battery sensors at 20 % or less. A new low battery, safe or recovery mode, or Home Assistant becoming unreachable raises an alert. HX RMM only reads <code>/api/config</code> and <code>/api/states</code>: it never calls a service, changes an entity or installs an update.</p>
 <h3>You need</h3>
 <ul class="check-list">
-<li><b>Home Assistant reachable over HTTPS</b> from the HyperX RMM server: through Nginx Proxy Manager or another reverse proxy, or with Home Assistant's own certificate (<code>http: ssl_certificate</code>). Plain <code>http://</code> is refused, because the access token would cross your network readable by anyone on it.</li>
-<li><b>A dedicated user that is not an administrator</b>, for example <code>hx-rmm</code>, and a <b>long-lived access token</b> of that user. Home Assistant has no read-only role; a user without administrator rights cannot change the configuration, and HyperX RMM only reads.</li>
+<li><b>Home Assistant reachable over HTTPS</b> from the HX RMM server: through Nginx Proxy Manager or another reverse proxy, or with Home Assistant's own certificate (<code>http: ssl_certificate</code>). Plain <code>http://</code> is refused, because the access token would cross your network readable by anyone on it.</li>
+<li><b>A dedicated user that is not an administrator</b>, for example <code>hx-rmm</code>, and a <b>long-lived access token</b> of that user. Home Assistant has no read-only role; a user without administrator rights cannot change the configuration, and HX RMM only reads.</li>
 </ul></div>
 <div data-kind="opnsense">
-<p>HyperX RMM reads OPNsense every five minutes through its API: the firmware version and whether updates are available, every gateway's status (online, delay, packet loss, down) and the host name. A gateway going down, a pending restart after an update, or the firewall becoming unreachable raises an alert. HyperX RMM only sends <code>GET</code> requests: it never checks for, downloads or installs updates and never changes a setting.</p>
+<p>HX RMM reads OPNsense every five minutes through its API: the firmware version and whether updates are available, every gateway's status (online, delay, packet loss, down) and the host name. A gateway going down, a pending restart after an update, or the firewall becoming unreachable raises an alert. HX RMM only sends <code>GET</code> requests: it never checks for, downloads or installs updates and never changes a setting.</p>
 <h3>You need</h3>
 <ul class="check-list">
 <li><b>OPNsense 23.7 or later</b> with its web interface reachable over <b>HTTPS</b> from the RMM server (System → Settings → Administration; port 443 by default).</li>
-<li><b>A dedicated user with an API key</b> and only these privileges: <b>Lobby: Dashboard</b> (host name and version), <b>System: Gateways</b> (gateway status) and <b>System: Firmware</b> (update status). <i>System: Firmware</i> also lets an account start updates in OPNsense itself; HyperX RMM only reads the status. Leave it out if you prefer: the card then shows no update status.</li>
+<li><b>A dedicated user with an API key</b> and only these privileges: <b>Lobby: Dashboard</b> (host name and version), <b>System: Gateways</b> (gateway status) and <b>System: Firmware</b> (update status). <i>System: Firmware</i> also lets an account start updates in OPNsense itself; HX RMM only reads the status. Leave it out if you prefer: the card then shows no update status.</li>
 </ul></div>
 <div data-kind="pfsense">
-<p>HyperX RMM reads pfSense every five minutes through the <b>REST API package</b> (pfSense-pkg-RESTAPI, version 2): the version, disk and memory use, and every gateway's status. A gateway going down, a disk at 80 % or more, or the firewall becoming unreachable raises an alert. HyperX RMM only sends <code>GET</code> requests and never changes a setting.</p>
+<p>HX RMM reads pfSense every five minutes through the <b>REST API package</b> (pfSense-pkg-RESTAPI, version 2): the version, disk and memory use, and every gateway's status. A gateway going down, a disk at 80 % or more, or the firewall becoming unreachable raises an alert. HX RMM only sends <code>GET</code> requests and never changes a setting.</p>
 <h3>You need</h3>
 <ul class="check-list">
 <li><b>pfSense CE 2.7 or later, or pfSense Plus</b>, with its web interface reachable over <b>HTTPS</b> from the RMM server.</li>
@@ -792,17 +792,17 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 <li><b>A dedicated user</b> with only the <b>read</b> (GET) privileges of <code>/api/v2/system/version</code>, <code>/api/v2/status/system</code> and <code>/api/v2/status/gateways</code>, and an API key of that user.</li>
 </ul></div>
 <div data-kind="unifi">
-<p>HyperX RMM reads your UniFi Network application every five minutes through the official <b>UniFi Network API</b>: for every site, each device's state (online, offline, waiting for adoption), model, IP address, firmware and whether a firmware update is available, plus the number of clients. A device going offline, or the console becoming unreachable, raises an alert. HyperX RMM only sends <code>GET</code> requests: it never adopts, restarts, upgrades or changes a device.</p>
+<p>HX RMM reads your UniFi Network application every five minutes through the official <b>UniFi Network API</b>: for every site, each device's state (online, offline, waiting for adoption), model, IP address, firmware and whether a firmware update is available, plus the number of clients. A device going offline, or the console becoming unreachable, raises an alert. HX RMM only sends <code>GET</code> requests: it never adopts, restarts, upgrades or changes a device.</p>
 <h3>You need</h3>
 <ul class="check-list">
 <li><b>UniFi Network 9.0 or later</b>, on a UniFi OS console (Cloud Gateway, Dream Machine, Cloud Key Gen2) or self-hosted, reachable over <b>HTTPS</b> from the RMM server. Consoles use port 443; a self-hosted application usually uses 8443.</li>
 <li><b>An API key</b> created in UniFi Network (Settings → Control Plane → Integrations). Create it while signed in as a dedicated admin whose Network role is <b>View Only</b> if your console allows it, so the key can only read.</li>
 </ul></div>
 <div data-kind="truenas">
-<p>HyperX RMM reads TrueNAS every five minutes: the version, host name and uptime, every pool's status and capacity, and the active TrueNAS alerts. A degraded or faulted pool, a pool at 80 % or more, a new warning or critical TrueNAS alert, or the system becoming unreachable raises an alert. HyperX RMM uses TrueNAS's WebSocket API (<code>/api/current</code>) and calls only <code>system.info</code>, <code>pool.query</code> and <code>alert.list</code>.</p>
+<p>HX RMM reads TrueNAS every five minutes: the version, host name and uptime, every pool's status and capacity, and the active TrueNAS alerts. A degraded or faulted pool, a pool at 80 % or more, a new warning or critical TrueNAS alert, or the system becoming unreachable raises an alert. HX RMM uses TrueNAS's WebSocket API (<code>/api/current</code>) and calls only <code>system.info</code>, <code>pool.query</code> and <code>alert.list</code>.</p>
 <h3>You need</h3>
 <ul class="check-list">
-<li><b>TrueNAS 25.04 or later</b> (Community Edition or Enterprise), reachable over <b>HTTPS</b> from the RMM server. TrueNAS 26 removed the old REST API, so HyperX RMM uses the WebSocket API that both versions have. TrueNAS revokes an API key that is ever sent over plain HTTP, so only HTTPS works.</li>
+<li><b>TrueNAS 25.04 or later</b> (Community Edition or Enterprise), reachable over <b>HTTPS</b> from the RMM server. TrueNAS 26 removed the old REST API, so HX RMM uses the WebSocket API that both versions have. TrueNAS revokes an API key that is ever sent over plain HTTP, so only HTTPS works.</li>
 <li><b>A dedicated user in the <code>truenas_readonly_administrators</code> group</b> (the built-in <b>Read-only Administrator</b> role), and an <b>API key</b> of that user. That account can read everything and change nothing.</li>
 </ul></div>
 <h3>What is stored</h3>
@@ -811,14 +811,14 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX
 </div>
 
 <div class="wiz-step" data-step="2" hidden>
-<p>Create the account for HyperX RMM. Skip this step if you already made one.</p>
+<p>Create the account for HX RMM. Skip this step if you already made one.</p>
 <div data-kind="homeassistant">
 <div class="tabs mini" role="tablist" aria-label="How to create the token"><button type="button" role="tab" aria-selected="true" data-pane="aw-ha-gui">In Home Assistant (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-ha-cli">Check from a terminal (CLI)</button></div>
 <div class="pane" id="aw-ha-gui"><ol class="howto">
 <li>Sign in to Home Assistant as an administrator. Click your user name at the bottom left and turn on <b>Advanced mode</b> (the Users tab needs it).</li>
-<li>Open <b>Settings → People → Users</b> and click <b>Add user</b>. Display name <code>HyperX RMM</code>, username <code>hx-rmm</code>, a long random password. Leave <b>Administrator</b> off. Click <b>Create</b>.</li>
+<li>Open <b>Settings → People → Users</b> and click <b>Add user</b>. Display name <code>HX RMM</code>, username <code>hx-rmm</code>, a long random password. Leave <b>Administrator</b> off. Click <b>Create</b>.</li>
 <li>In a private browser window, sign in to Home Assistant as <code>hx-rmm</code>.</li>
-<li>Click the user name at the bottom left, open the <b>Security</b> tab, scroll to <b>Long-lived access tokens</b> and click <b>Create token</b>. Name it <code>HyperX RMM</code>.</li>
+<li>Click the user name at the bottom left, open the <b>Security</b> tab, scroll to <b>Long-lived access tokens</b> and click <b>Create token</b>. Name it <code>HX RMM</code>.</li>
 <li>Copy the token now: Home Assistant shows it only once. Sign out of the private window.</li>
 </ol></div>
 <div class="pane" id="aw-ha-cli" hidden>
@@ -831,7 +831,7 @@ unset T</pre><button type="button" class="secondary small" data-copy="aw-ha-chec
 <div class="tabs mini" role="tablist" aria-label="How to create the API key"><button type="button" role="tab" aria-selected="true" data-pane="aw-op-gui">In OPNsense (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-op-cli">Check from a terminal (CLI)</button></div>
 <div class="pane" id="aw-op-gui"><ol class="howto">
 <li>Sign in to OPNsense as an administrator and open <b>System → Access → Users</b>. Click <b>+</b> (Add).</li>
-<li>Username <code>hx-rmm</code>, full name <code>HyperX RMM monitoring</code>. Tick <b>Generate a scrambled password</b> so nobody can sign in to the web page with it. Login shell: <b>None</b>. Save.</li>
+<li>Username <code>hx-rmm</code>, full name <code>HX RMM monitoring</code>. Tick <b>Generate a scrambled password</b> so nobody can sign in to the web page with it. Login shell: <b>None</b>. Save.</li>
 <li>Edit <code>hx-rmm</code> again. Under <b>Privileges</b>, click the pencil and tick only <b>Lobby: Dashboard</b>, <b>System: Gateways</b> and (optional, see step 1) <b>System: Firmware</b>. Save.</li>
 <li>Under <b>API keys</b>, click <b>+</b>. Your browser downloads a file (<code>apikey.txt</code> or similar) with two lines, <code>key=…</code> and <code>secret=…</code>. Keep it for step 4, then delete it.</li>
 </ol></div>
@@ -840,7 +840,7 @@ unset T</pre><button type="button" class="secondary small" data-copy="aw-ha-chec
 <div class="code"><pre id="aw-op-check">read -rp 'Key: ' K; read -rsp 'Secret: ' S; echo
 curl -sS -u "$K:$S" https://fw01.example.com/api/routes/gateway/status | python3 -m json.tool | head -n 30
 unset K S</pre><button type="button" class="secondary small" data-copy="aw-op-check">Copy</button></div>
-<p class="muted small">A self-signed certificate makes curl stop with a certificate error: add <code>-k</code> for this check only. HyperX RMM itself asks you to compare and trust the certificate in step 5.</p>
+<p class="muted small">A self-signed certificate makes curl stop with a certificate error: add <code>-k</code> for this check only. HX RMM itself asks you to compare and trust the certificate in step 5.</p>
 </div></div>
 <div data-kind="pfsense">
 <div class="tabs mini" role="tablist" aria-label="How to set up the REST API"><button type="button" role="tab" aria-selected="true" data-pane="aw-pf-gui">In pfSense (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-pf-cli">Over SSH on pfSense (CLI)</button></div>
@@ -848,7 +848,7 @@ unset K S</pre><button type="button" class="secondary small" data-copy="aw-op-ch
 <li>Install the REST API package first (CLI tab, one command). pfSense's Package Manager does not list it.</li>
 <li>Open <b>System → REST API → Settings</b>. Under <b>Authentication Methods</b>, select <b>Key</b> (keep any others you use). Save.</li>
 <li>Open <b>System → User Manager → Add</b>. Username <code>hx-rmm</code>, a long random password. Save, then edit it again and under <b>Effective Privileges</b> click <b>Add</b>: choose only the GET privileges of <code>/api/v2/system/version</code>, <code>/api/v2/status/system</code> and <code>/api/v2/status/gateways</code> (type <code>api/v2/status</code> in the filter), and <b>User - Config: Deny Config Write</b> as a second lock. For the next step only, also add the privilege of the REST API <b>Keys</b> page (type <code>REST API</code> in the filter). Save.</li>
-<li>A key carries the privileges of the user who creates it. In a private browser window, sign in as <code>hx-rmm</code>, open <b>System → REST API → Keys</b> and click <b>Add</b> (description <code>HyperX RMM</code>). Copy the key now: pfSense shows it only once. Sign out, and as an administrator remove the Keys page privilege from <code>hx-rmm</code> again.</li>
+<li>A key carries the privileges of the user who creates it. In a private browser window, sign in as <code>hx-rmm</code>, open <b>System → REST API → Keys</b> and click <b>Add</b> (description <code>HX RMM</code>). Copy the key now: pfSense shows it only once. Sign out, and as an administrator remove the Keys page privilege from <code>hx-rmm</code> again.</li>
 </ol></div>
 <div class="pane" id="aw-pf-cli" hidden>
 <p><b>1. Sign in</b> with SSH (or use <b>Diagnostics → Command Prompt</b>) and choose option <b>8</b> (Shell).</p>
@@ -863,9 +863,9 @@ unset K</pre><button type="button" class="secondary small" data-copy="aw-pf-chec
 <div data-kind="unifi">
 <div class="tabs mini" role="tablist" aria-label="How to create the API key"><button type="button" role="tab" aria-selected="true" data-pane="aw-un-gui">In UniFi (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-un-cli">Check from a terminal (CLI)</button></div>
 <div class="pane" id="aw-un-gui"><ol class="howto">
-<li>Recommended: in <b>UniFi OS → Admins &amp; Users</b>, add an admin <code>hx-rmm</code> with <b>Restrict to local access only</b> and the Network role <b>View Only</b>, and sign in as that admin for the next steps. If the console does not offer step 3 to a View Only admin, use your own account: HyperX RMM still only reads.</li>
+<li>Recommended: in <b>UniFi OS → Admins &amp; Users</b>, add an admin <code>hx-rmm</code> with <b>Restrict to local access only</b> and the Network role <b>View Only</b>, and sign in as that admin for the next steps. If the console does not offer step 3 to a View Only admin, use your own account: HX RMM still only reads.</li>
 <li>Open the <b>UniFi Network</b> application and go to <b>Settings → Control Plane → Integrations</b>.</li>
-<li>Click <b>Create API Key</b>, name it <code>HyperX RMM</code>, choose an expiry (or none) and click <b>Create</b>.</li>
+<li>Click <b>Create API Key</b>, name it <code>HX RMM</code>, choose an expiry (or none) and click <b>Create</b>.</li>
 <li>Copy the key now: UniFi shows it only once.</li>
 </ol></div>
 <div class="pane" id="aw-un-cli" hidden>
@@ -873,22 +873,22 @@ unset K</pre><button type="button" class="secondary small" data-copy="aw-pf-chec
 <div class="code"><pre id="aw-un-check">read -rsp 'API key: ' K; echo
 curl -sS -H "X-API-KEY: $K" https://unifi.example.com/proxy/network/integration/v1/sites | python3 -m json.tool | head -n 30
 unset K</pre><button type="button" class="secondary small" data-copy="aw-un-check">Copy</button></div>
-<p class="muted small">The console's own certificate is self-signed: add <code>-k</code> for this check only. HyperX RMM asks you to compare and trust it in step 5.</p>
+<p class="muted small">The console's own certificate is self-signed: add <code>-k</code> for this check only. HX RMM asks you to compare and trust it in step 5.</p>
 </div></div>
 <div data-kind="truenas">
 <div class="tabs mini" role="tablist" aria-label="How to create the account"><button type="button" role="tab" aria-selected="true" data-pane="aw-tn-gui">In TrueNAS (GUI)</button><button type="button" role="tab" aria-selected="false" data-pane="aw-tn-cli">In the TrueNAS shell (CLI)</button></div>
 <div class="pane" id="aw-tn-gui"><ol class="howto">
 <li>Sign in to TrueNAS as an administrator and open <b>Credentials → Users</b>. Click <b>Add</b>.</li>
-<li>Full name <code>HyperX RMM monitoring</code>, username <code>hx-rmm</code>. Turn on <b>Disable Password</b>, set the shell to <b>nologin</b>, and turn off <b>SMB User</b>.</li>
+<li>Full name <code>HX RMM monitoring</code>, username <code>hx-rmm</code>. Turn on <b>Disable Password</b>, set the shell to <b>nologin</b>, and turn off <b>SMB User</b>.</li>
 <li>Under <b>Auxiliary Groups</b>, choose <code>truenas_readonly_administrators</code>. That gives the account the <b>Read-only Administrator</b> role. Save.</li>
-<li>Open <b>API Keys</b> (the user menu at the top right → <b>My API Keys</b>, or <b>Credentials → Users → hx-rmm → API Keys</b>) and click <b>Add</b>. Name <code>HyperX RMM</code>, user <code>hx-rmm</code>, no expiry or a date you track. Save.</li>
+<li>Open <b>API Keys</b> (the user menu at the top right → <b>My API Keys</b>, or <b>Credentials → Users → hx-rmm → API Keys</b>) and click <b>Add</b>. Name <code>HX RMM</code>, user <code>hx-rmm</code>, no expiry or a date you track. Save.</li>
 <li>Copy the key now: TrueNAS shows it only once.</li>
 </ol></div>
 <div class="pane" id="aw-tn-cli" hidden>
 <p>Open <b>System → Shell</b> in TrueNAS (or sign in with SSH as an administrator) and paste this. It creates <code>hx-rmm</code> as a Read-only Administrator without a password and prints its new API key:</p>
 <div class="code"><pre id="aw-tn-create">G=$(sudo midclt call group.query '[["group","=","truenas_readonly_administrators"]]' '{"get":true}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
-sudo midclt call user.create "{\"username\":\"hx-rmm\",\"full_name\":\"HyperX RMM monitoring\",\"group_create\":true,\"groups\":[$G],\"password_disabled\":true,\"shell\":\"/usr/sbin/nologin\",\"smb\":false}" >/dev/null && echo 'hx-rmm created'
-sudo midclt call api_key.create '{"name":"HyperX RMM","username":"hx-rmm"}' | python3 -c 'import json,sys;print("API key:",json.load(sys.stdin)["key"])'</pre><button type="button" class="secondary small" data-copy="aw-tn-create">Copy</button></div>
+sudo midclt call user.create "{\"username\":\"hx-rmm\",\"full_name\":\"HX RMM monitoring\",\"group_create\":true,\"groups\":[$G],\"password_disabled\":true,\"shell\":\"/usr/sbin/nologin\",\"smb\":false}" >/dev/null && echo 'hx-rmm created'
+sudo midclt call api_key.create '{"name":"HX RMM","username":"hx-rmm"}' | python3 -c 'import json,sys;print("API key:",json.load(sys.stdin)["key"])'</pre><button type="button" class="secondary small" data-copy="aw-tn-create">Copy</button></div>
 <p class="muted small">The key is printed once. Copy it for step 4.</p>
 </div></div>
 <div data-kind="vmware">
@@ -907,7 +907,7 @@ read -rsp 'New password for hx-rmm: ' P; echo
 govc sso.user.create -p "$P" hx-rmm
 govc permissions.set -principal hx-rmm@vsphere.local -role ReadOnly -propagate=true /
 unset P GOVC_PASSWORD</pre><button type="button" class="secondary small" data-copy="aw-vw-create">Copy</button></div>
-<p class="muted small">vCenter's certificate is usually signed by its own CA: add <code>export GOVC_INSECURE=1</code> for these commands only. HyperX RMM asks you to compare and trust the certificate in step 5.</p>
+<p class="muted small">vCenter's certificate is usually signed by its own CA: add <code>export GOVC_INSECURE=1</code> for these commands only. HX RMM asks you to compare and trust the certificate in step 5.</p>
 <p>To check the account from the RMM server before step 4:</p>
 <div class="code"><pre id="aw-vw-check">read -rsp 'Password of hx-rmm: ' P; echo
 S=$(curl -sS -X POST -u "hx-rmm@vsphere.local:$P" https://vcenter.example.com/api/session | tr -d '"')
@@ -919,7 +919,7 @@ unset P S</pre><button type="button" class="secondary small" data-copy="aw-vw-ch
 </div>
 
 <div class="wiz-step" data-step="3" hidden>
-<label class="field">Name in HyperX RMM<input id="aw-name" type="text" autocomplete="off" spellcheck="false" maxlength="63"></label>
+<label class="field">Name in HX RMM<input id="aw-name" type="text" autocomplete="off" spellcheck="false" maxlength="63"></label>
 <label class="field">Address<input id="aw-url" type="url" autocomplete="off" spellcheck="false"></label>
 <ul class="hints">
 <li>The name is how the system appears on its card and in alerts: letters, digits and dashes.</li>
@@ -938,7 +938,7 @@ unset P S</pre><button type="button" class="secondary small" data-copy="aw-vw-ch
 </div>
 
 <div class="wiz-step" data-step="5" hidden>
-<p>HyperX RMM now connects from the server with these credentials and reads the system. Nothing is changed.</p>
+<p>HX RMM now connects from the server with these credentials and reads the system. Nothing is changed.</p>
 <div class="row"><button type="button" id="aw-test">Test the connection</button></div>
 <div id="aw-result"></div>
 <div id="aw-cert" hidden></div>

@@ -365,7 +365,7 @@ class Provider:
             return {'zone': zone, 'ids': ids}
         if k == 'hetzner':
             zone = self.hz_zone(fqdn); rel = self.rel(fqdn, zone)
-            recs = [{'value': '"%s"' % v, 'comment': 'HyperX RMM ACME validation'} for v in values]
+            recs = [{'value': '"%s"' % v, 'comment': 'HX RMM ACME validation'} for v in values]
             s, _ = self.http('POST', self.hz_rrset(zone, rel) + '/actions/add_records', json.dumps({'records': recs}).encode(),
                              dict(self.hz_auth(), **{'Content-Type': 'application/json'}))
             if s == 404:   # no TXT set at that name yet

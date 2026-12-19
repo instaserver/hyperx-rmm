@@ -1,8 +1,8 @@
 # Enterprise integrations: SIEM export, ticketing, Intune and Entra ID
 
-Three optional integrations connect HyperX RMM to the tools around it in larger environments. Each one is off until an
+Three optional integrations connect HX RMM to the tools around it in larger environments. Each one is off until an
 administrator finishes its wizard on **Integrations** (pages **SIEM export**, **Ticketing** and **Intune & Entra ID** in
-the Integrations menu, and on **All integrations**). None of them changes a device: they send copies of HyperX RMM's own
+the Integrations menu, and on **All integrations**). None of them changes a device: they send copies of HX RMM's own
 records, open tickets, or read device lists.
 
 All three run inside `hxcommand`. Their settings are in `/etc/hyperx-rmm/integrations/` (root only, mode 0600), their
@@ -83,7 +83,7 @@ a new ticket can be opened).
 The test in the wizard only reads (Jira: the account and the project's issue types; ServiceNow: one incident number;
 Zendesk: the agent). The webhook gets a `ticket.test` event.
 
-**Webhook.** HyperX RMM POSTs JSON and signs it like its notification webhook:
+**Webhook.** HX RMM POSTs JSON and signs it like its notification webhook:
 
 ```
 X-HyperX-Event: ticket.create
@@ -91,7 +91,7 @@ X-HyperX-Timestamp: 1765900000
 X-HyperX-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + "." + body)>
 
 {"source": "hyperx-rmm", "event": "ticket.create", "time": 1765900000, "ref": "vuln:CVE-2026-0001",
- "kind": "vulnerability", "title": "[HyperX RMM] CVE-2026-0001 (high) on 2 devices", "severity": "high", "device": "", "body": "…"}
+ "kind": "vulnerability", "title": "[HX RMM] CVE-2026-0001 (high) on 2 devices", "severity": "high", "device": "", "body": "…"}
 ```
 
 Answer with any 2xx status. A JSON answer with `id` and `url` is shown as the ticket.
@@ -101,7 +101,7 @@ browser). Tickets opened: `/var/lib/hyperx-rmm/command/tickets.json`.
 
 ## Intune and Entra ID device sync (read only)
 
-Compares the devices that run the HyperX agent with **Microsoft Intune** and **Entra ID**, through Microsoft Graph, and
+Compares the devices that run the HX agent with **Microsoft Intune** and **Entra ID**, through Microsoft Graph, and
 marks each one:
 
 | Status | Meaning |
@@ -113,24 +113,24 @@ marks each one:
 | Entra ID only | Joined or registered in Entra ID, not enrolled in Intune |
 | Unmanaged | Neither in Intune nor in Entra ID |
 
-It also lists Intune devices without the HyperX agent. Devices are matched by name (short name, case-insensitive). A
+It also lists Intune devices without the HX agent. Devices are matched by name (short name, case-insensitive). A
 sync runs every 6 hours (1 to 24, adjustable) and with **Sync now**. Optionally a notification is sent when a Windows
 device newly shows up without Intune management.
 
 **App registration.** Read permissions only: Microsoft Graph application permissions
-`DeviceManagementManagedDevices.Read.All` and `Device.Read.All`, with admin consent. HyperX RMM never writes to Intune
+`DeviceManagementManagedDevices.Read.All` and `Device.Read.All`, with admin consent. HX RMM never writes to Intune
 or Entra ID. Without an Intune licence (or without consent for the Intune permission) it compares with Entra ID only and
 says so. With the Azure CLI, signed in as an administrator:
 
 ```
-APP=$(az ad app create --display-name 'HyperX RMM device sync' --sign-in-audience AzureADMyOrg --query appId -o tsv)
+APP=$(az ad app create --display-name 'HX RMM device sync' --sign-in-audience AzureADMyOrg --query appId -o tsv)
 az ad sp create --id "$APP" >/dev/null
 az ad app permission add --id "$APP" --api 00000003-0000-0000-c000-000000000000 \
   --api-permissions 2f51be20-0bb4-4fed-bf7b-db946066c75e=Role 7438b122-aefc-4978-80ed-43db9fcc7715=Role
 az ad app permission admin-consent --id "$APP"
 echo "Tenant ID: $(az account show --query tenantId -o tsv)"
 echo "Client ID: $APP"
-echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HyperX RMM' --years 1 --query password -o tsv)"
+echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HX RMM' --years 1 --query password -o tsv)"
 ```
 
 The RMM server needs outbound HTTPS to `login.microsoftonline.com` and `graph.microsoft.com`.

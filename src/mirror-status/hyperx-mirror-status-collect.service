@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX mirror status: read-only collection
+Description=HX mirror status: read-only collection
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -I /opt/hyperx-mirror-status/hxmirror_status.py collect

@@ -1,8 +1,8 @@
-# HyperX Anti-Virus
+# HX Anti-Virus
 
-HyperX Anti-Virus is malware protection built into the HyperX RMM agent for Windows and Linux. It is not an
+HX Anti-Virus is malware protection built into the HX RMM agent for Windows and Linux. It is not an
 integration with another product: the engine runs inside the agent, takes its policy and signatures from your
-HyperX RMM server, and reports what it finds there. It does what an endpoint protection platform does:
+HX RMM server, and reports what it finds there. It does what an endpoint protection platform does:
 
 - **Real-time file checks.** New and changed files in watched folders are checked within a second against known-bad
   SHA-256 hashes and content rules. On Linux the engine can also **block a known-bad program before it starts**
@@ -15,25 +15,25 @@ HyperX RMM server, and reports what it finds there. It does what an endpoint pro
 - **Quarantine.** A detected file is moved into a quarantine on the device, encoded so it cannot run or be picked up by
   other scanners (the encoding keeps files inert; it is not secret-keeping encryption). It can be
   restored (and is then allowed on that device) or deleted for good.
-- **Network isolation.** A compromised device can be cut off from everything except this HyperX RMM server (and DNS
+- **Network isolation.** A compromised device can be cut off from everything except this HX RMM server (and DNS
   and DHCP), so you can still investigate and release it. Linux uses an nftables table, Windows the Windows Firewall.
 - **Scans.** Quick scans (running programs, startup locations and the places malware lands) and full scans (every
   local file, at low priority), on demand or on a schedule.
-- **Detections to work.** Every detection arrives on **Security › HyperX Anti-Virus** with the file, hash, process,
+- **Detections to work.** Every detection arrives on **Security › HX Anti-Virus** with the file, hash, process,
   command line, user and what the engine did, gets a state (new, in progress, resolved, false positive) and a history,
   and goes out as a notification and the `av.detection` webhook.
 
 ## Where to find it
 
-- **Security › HyperX Anti-Virus** (`#antivirus`): *Detections*, *Devices* (protection state, scan, isolate,
+- **Security › HX Anti-Virus** (`#antivirus`): *Detections*, *Devices* (protection state, scan, isolate,
   release), *Policy*, and *Signatures* (rules, blocked hashes, allowed files, hash feeds, and the EICAR test).
-- **Device page › Security tab › HyperX Anti-Virus**: the engine state of one device, its detections and quarantine,
+- **Device page › Security tab › HX Anti-Virus**: the engine state of one device, its detections and quarantine,
   and the response buttons.
 
 ## Turning it on
 
-Nothing runs on any device until an Administrator (or a role with *Manage HyperX Anti-Virus*) turns it on: on
-**Security › HyperX Anti-Virus › Policy**, **Edit policy**, tick **Protection on** and save. Covered devices start the
+Nothing runs on any device until an Administrator (or a role with *Manage HX Anti-Virus*) turns it on: on
+**Security › HX Anti-Virus › Policy**, **Edit policy**, tick **Protection on** and save. Covered devices start the
 engine within five minutes of their next check-in.
 
 | Setting | Default | What it does |
@@ -109,7 +109,7 @@ action is refused rather than carried out somewhere else.
 
 ## Responding
 
-Every response is a signed HyperX Command ticket for that device's agent, the same as every other device action. The
+Every response is a signed HX Command ticket for that device's agent, the same as every other device action. The
 browser names a device and a detection, never a path or a process: the agent looks the detection up in its own
 records, checks the ticket's signature, and refuses anything else.
 
@@ -140,9 +140,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "C:\ProgramData\HyperXAgent\
 
 | Permission | Kind | Allows |
 | --- | --- | --- |
-| HyperX Anti-Virus | device | See detections, quarantine and device protection; ask a device for its live state |
+| HX Anti-Virus | device | See detections, quarantine and device protection; ask a device for its live state |
 | Anti-Virus response | device, can need four-eyes approval | Scans, quarantine, restore, delete, end a process, isolate and release, work detections |
-| Manage HyperX Anti-Virus | server, can need four-eyes approval | Policy, custom rules, blocked hashes, the allow list. Only Administrators save a behaviour rule that ends processes |
+| Manage HX Anti-Virus | server, can need four-eyes approval | Policy, custom rules, blocked hashes, the allow list. Only Administrators save a behaviour rule that ends processes |
 | Administrator | | Hash feeds (they can carry API keys) |
 
 Every change is written to the [audit log](AUDIT.md).
@@ -153,7 +153,7 @@ Every change is written to the [audit log](AUDIT.md).
   fanotify for exec blocking, the kernel process connector for new processes (with a `/proc` poll where the kernel
   does not offer it), and nftables for isolation. Scans run as `nice`/`ionice` idle-class child processes. The
   engine restarts itself when the agent updates.
-- **Agent, Windows.** A scheduled task, *HyperX Anti-Virus*, runs the engine as SYSTEM at startup (and starts it again
+- **Agent, Windows.** A scheduled task, *HX Anti-Virus*, runs the engine as SYSTEM at startup (and starts it again
   within a minute if it stops): a FileSystemWatcher for the watched folders, WMI process-start events, a small
   compiled helper for hashing, rule matching and the quarantine, and Windows Firewall rules for isolation.
 - **Server.** The agent sends reports to the sentinel receiver like every other report. A root timer,
@@ -163,12 +163,12 @@ Every change is written to the [audit log](AUDIT.md).
 
 ## Limits
 
-- **Macs are not covered.** The engine runs in the Windows and Linux agents, from the first release that includes HyperX Anti-Virus; agents update by themselves.
+- **Macs are not covered.** The engine runs in the Windows and Linux agents, from the first release that includes HX Anti-Virus; agents update by themselves.
 - **Windows cannot block a program before it starts** without a kernel driver; a known-bad program is ended and
   quarantined as soon as its start is seen. Process events come from WMI about once a second, so a process that
   lives for less than that can be missed by behaviour rules (its file is still checked when it is written).
 - **Signatures are hashes, content strings and command-line rules,** not machine-learning models or a cloud
-  reputation service. Keep Microsoft Defender (or your existing product) on Windows; HyperX Anti-Virus runs beside
+  reputation service. Keep Microsoft Defender (or your existing product) on Windows; HX Anti-Virus runs beside
   it. [Security posture](POSTURE.md) still reports Defender's state.
 - **Isolation still allows DNS** to the device's resolvers, so name resolution keeps working for the agent. As in
   most commercial products, that leaves room for DNS tunnelling.

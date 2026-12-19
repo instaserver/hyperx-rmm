@@ -73,7 +73,7 @@ function SetPassword {
         $u.SetPassword($pw)
         $u.SetInfo()
         $script:Changed = $true
-        $u.Put('Description', 'Local administrator managed by HyperX RMM')
+        $u.Put('Description', 'Local administrator managed by HX RMM')
         $u.Put('UserFlags', ([int](Prop $u 'UserFlags')) -bor $DONT_EXPIRE)
         $u.SetInfo()
         (AdminGroup).Add($u.Path)

@@ -14,7 +14,7 @@ async function api(path,body,query){
  const opt={credentials:'same-origin',cache:'no-store',headers:{'X-HX-Network':'1'}};
  if(body!==undefined){opt.method='POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}
  const r=await fetch('api/'+path+(query||''),opt);let d={};try{d=await r.json();}catch(e){}
- if(r.status===401||r.status===403)throw Error(d.error||'HyperX RMM sign-in and the administrator workstation are required.');
+ if(r.status===401||r.status===403)throw Error(d.error||'HX RMM sign-in and the administrator workstation are required.');
  if(!r.ok)throw Error(d.error||('Request failed (HTTP '+r.status+')'));return d;}
 async function send(body,done){if(busy)return null;busy=true;document.body.classList.add('busy');
  try{const d=await api('request',body);if(done)msg(done);await load();return d;}catch(e){msg(e.message,true);return null;}finally{busy=false;document.body.classList.remove('busy');}}
@@ -248,7 +248,7 @@ function init(){
  document.body.classList.add('view-'+VIEW);
  if($('trap-form')){$('trap-form').addEventListener('submit',trapSave);$('trap-form').addEventListener('input',()=>{trapsTouched=true;});}
  for(const e of document.querySelectorAll('[data-view]'))e.hidden=e.dataset.view!==VIEW;
- if(VIEW==='discovery')document.title='HyperX RMM · Network discovery';
+ if(VIEW==='discovery')document.title='HX RMM · Network discovery';
  if(window.top!==window)document.body.classList.add('embedded');  // the dashboard shows its own page heading
  if(VIEW==='discovery')legend();
  $('add').addEventListener('click',()=>form(null));

@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id);
 const n=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e;};
 const add=(p,...c)=>{p.append(...c.filter(x=>x!==null&&x!==undefined&&x!==false));return p;};
 const NAME=/^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
-const CAT={backup:'Backups',cluster:'Cluster',collector:'HyperX RMM',rmm:'HyperX RMM',https:'Endpoints',probe:'Uptime probes',rep:'Replication',storage:'Storage',tls:'Certificates',netdev:'Network devices',automation:'Automation'};
+const CAT={backup:'Backups',cluster:'Cluster',collector:'HX RMM',rmm:'HX RMM',https:'Endpoints',probe:'Uptime probes',rep:'Replication',storage:'Storage',tls:'Certificates',netdev:'Network devices',automation:'Automation'};
 const DEVKEY=new Set(['agent','ops','patch','baseline','posture','checks','vuln']);
 const RANK={critical:0,warning:1};
 let D=null,at=0,busy=null,C=null,cAt=0,canAck=false,ro=false;

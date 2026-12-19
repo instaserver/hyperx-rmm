@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Patch management</title><link rel="stylesheet" href="patches.css?v=1.7.0"><script defer src="patches.js?v=1.7.1"></script><link rel="stylesheet" href="/auth/theme/command-patches.css?v=80c800dec3"><script src="/auth/readonly.js?v=1.0.0" data-app="patches"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HX RMM · Patch management</title><link rel="stylesheet" href="patches.css?v=1.7.0"><script defer src="patches.js?v=1.7.1"></script><link rel="stylesheet" href="/auth/theme/command-patches.css?v=53741a290c"><script src="/auth/readonly.js?v=1.0.0" data-app="patches"></script></head>
 <body><!-- HX PATCH CENTER 1.7.0 --><main>
-<header><div><div class="eyebrow">PATCHING / PATCH MANAGEMENT</div><h1>Patch management <small>1.7.0</small></h1><p>Windows, Linux and macOS updates through the HyperX agent: approve, schedule in rings, follow results and restarts.</p></div>
+<header><div><div class="eyebrow">PATCHING / PATCH MANAGEMENT</div><h1>Patch management <small>1.7.0</small></h1><p>Windows, Linux and macOS updates through the HX agent: approve, schedule in rings, follow results and restarts.</p></div>
 <div class="head-right"><span id="chip-command" class="chip">Checking…</span><span id="chip-scheduler" class="chip">Scheduler</span><span id="chip-snapshot" class="chip">Snapshots</span><button type="button" id="pause" class="secondary">Pause patching</button></div></header>
 <p id="message" role="status"></p>
 <div class="kpis" id="kpis"></div>
@@ -20,7 +20,7 @@
 <select id="assign-ring" aria-label="Ring for selected hosts"></select><button type="button" class="secondary" id="assign">Set ring</button>
 <button type="button" class="secondary" id="scan">Scan now</button><button type="button" id="install">Install approved…</button></div>
 <div class="table-wrap"><table class="grid" id="hosts-table"><thead><tr><th class="check"><input type="checkbox" id="hosts-all" aria-label="Select all hosts"></th><th>Host</th><th>Ring</th><th>Agent</th><th>Pending</th><th>Approved</th><th>Restart</th><th>Last scan</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
-<p class="muted small">Hosts need HyperX agent 1.0.0 or later for detailed scans and installs. Proxmox VE nodes are not patched here. Only hosts in a ring are patched on a schedule. "Install approved…" ignores ring delays but still installs only approved updates.</p>
+<p class="muted small">Hosts need HX agent 1.0.0 or later for detailed scans and installs. Proxmox VE nodes are not patched here. Only hosts in a ring are patched on a schedule. "Install approved…" ignores ring delays but still installs only approved updates.</p>
 </section>
 
 <section class="panel" data-view="updates" hidden>

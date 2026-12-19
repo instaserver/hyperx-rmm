@@ -1,4 +1,4 @@
-"""HyperX RMM network devices: agentless devices (switches, printers, UPS, anything with an address) and network scans.
+"""HX RMM network devices: agentless devices (switches, printers, UPS, anything with an address) and network scans.
 
 Two parts, both read-only towards the devices:
 
@@ -704,7 +704,7 @@ def record_scan(job, state, data, now=None, path=None):
         if state != 'completed':
             scan['error'] = _clean((data or {}).get('error') or 'The agent could not run the scan', 120)
             if scan['error'] in ('ValueError', 'PermissionError'):
-                scan['error'] += ' (the agent may need the next HyperX RMM release for network scans)'
+                scan['error'] += ' (the agent may need the next HX RMM release for network scans)'
         else:
             rows = (data or {}).get('hosts') if isinstance(data, dict) else None
             found = 0

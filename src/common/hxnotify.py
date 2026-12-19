@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM notifications: e-mail, Microsoft Teams, ntfy, Gotify, Discord, Slack, Pushover, Matrix, a signed JSON webhook
+"""HX RMM notifications: e-mail, Microsoft Teams, ntfy, Gotify, Discord, Slack, Pushover, Matrix, a signed JSON webhook
 and browser push.
 
 One settings file for every sender, /etc/hyperx-rmm/notify.json (root-only, 0600). Administration → Notifications
@@ -372,7 +372,7 @@ def _gotify(c, m, opener):
 
 
 def _discord(c, m, opener):
-    _post(c['url'], {'username': 'HyperX RMM', 'allowed_mentions': {'parse': []}, 'embeds': [{
+    _post(c['url'], {'username': 'HX RMM', 'allowed_mentions': {'parse': []}, 'embeds': [{
         'title': _clip(m['subject'], 256), 'description': _clip(m['body'], 4000), 'footer': {'text': m['severity'].upper()},
         'color': {'info': 0x3B82F6, 'warning': 0xF59E0B, 'critical': 0xEF4444}[m['severity']]}]}, opener)
 
@@ -640,9 +640,9 @@ def summary(items, kind, cfg, now):
     """One message for a list of held notices."""
     n = len(items); top = max((i['severity'] for i in items), key=rank)
     if kind == 'digest':
-        subject = f'HyperX RMM daily digest: {n} notice' + ('s' if n != 1 else '')
+        subject = f'HX RMM daily digest: {n} notice' + ('s' if n != 1 else '')
     else:
-        subject = f'HyperX RMM: {n} notice' + ('s' if n != 1 else '') + ' held during quiet hours'
+        subject = f'HX RMM: {n} notice' + ('s' if n != 1 else '') + ' held during quiet hours'
     lines = []
     for sev in reversed(SEVERITIES):
         for i in (i for i in items if i['severity'] == sev):
@@ -745,7 +745,7 @@ def test(name, cfg=None, opener=None, actor=''):
     except Invalid as e:
         return False, str(e)
     by = f' by {actor}' if actor else ''
-    m = _message('HyperX RMM test notice', f'This is a test from HyperX RMM{by}. The {LABEL[name]} channel works.',
+    m = _message('HX RMM test notice', f'This is a test from HX RMM{by}. The {LABEL[name]} channel works.',
                  'info', event='test')
     return deliver(name, c, m, opener)
 
@@ -754,7 +754,7 @@ def test_routing(cfg=None, opener=None, actor='', now=None, state=None):
     """HX NOTIFY 1.1: one test notice at each severity through the normal routing (minimum severity, quiet hours,
     digest), so an administrator sees where info, warning and critical notices really go. Returns {severity: outcome}."""
     by = f' by {actor}' if actor else ''
-    return {sev: send(f'HyperX RMM routing test ({sev})', f'This is a {sev} test notice from HyperX RMM{by}. It followed the '
+    return {sev: send(f'HX RMM routing test ({sev})', f'This is a {sev} test notice from HX RMM{by}. It followed the '
                       f'same routing as a real {sev} notice.', cfg=cfg, opener=opener, severity=sev, now=now, state=state)
             for sev in ('info', 'warning', 'critical')}
 

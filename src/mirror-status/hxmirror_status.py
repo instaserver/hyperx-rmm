@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""HyperX mirror status service 1.0.0: a read-only JSON status for a Proxmox Offline Mirror host.
+"""HX mirror status service 1.0.0: a read-only JSON status for a Proxmox Offline Mirror host.
 
-Runs on the mirror host (not on the HyperX RMM server). Install it from the RMM server with
+Runs on the mirror host (not on the HX RMM server). Install it from the RMM server with
 `sudo hxmirror install-status root@MIRROR-HOST`, which copies this folder over SSH and runs install.sh.
-HyperX RMM's package mirror integration then reads http://MIRROR-HOST:61209/api/v1/status.
+HX RMM's package mirror integration then reads http://MIRROR-HOST:61209/api/v1/status.
 
   hxmirror_status.py collect   write /var/lib/hyperx-mirror-status/status.json (timer, every 15 seconds)
   hxmirror_status.py serve     answer GET /api/v1/status to the allowed addresses only

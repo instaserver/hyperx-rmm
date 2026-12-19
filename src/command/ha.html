@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · High availability</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="ha.css?v=1.0.0"><script defer src="ha.js?v=1.0.0"></script><link rel="stylesheet" href="/auth/theme/command-ha.css?v=f8a4de6731"><script src="/auth/readonly.js?v=1.0.0" data-app="ha"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HX RMM · High availability</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="ha.css?v=1.0.0"><script defer src="ha.js?v=1.0.0"></script><link rel="stylesheet" href="/auth/theme/command-ha.css?v=a3469e1847"><script src="/auth/readonly.js?v=1.0.0" data-app="ha"></script></head>
 <body><!-- HX HIGH AVAILABILITY 1.0 --><main>
 <header><div><div class="eyebrow">ADMINISTRATION / HIGH AVAILABILITY</div><h1>High availability <small>1.0</small></h1><p>A warm standby server restores this server's nightly backup every hour, so it can take over if this one is lost. Agents carry a list of addresses to try, and agents at remote sites can reach this server through one relay agent. Failover is never automatic: a person promotes the standby on its console.</p></div>
 <div class="head-right"><span id="chip-standby" class="chip">Loading…</span><span id="chip-relays" class="chip">Relays</span></div></header>
@@ -10,10 +10,10 @@
 <div id="standby"></div>
 <details class="ha-howto"><summary>How to add a standby, and how to fail over</summary>
 <ol class="small">
-<li>Install the same HyperX RMM release on a second Debian 13 server with the normal install command. Do not finish its setup wizard.</li>
+<li>Install the same HX RMM release on a second Debian 13 server with the normal install command. Do not finish its setup wizard.</li>
 <li>On the standby: <code>sudo hyperx-rmm-standby init</code>. It prints an <code>allow</code> command.</li>
 <li>Run that command on this server. It prints a <code>connect</code> line; run it on the standby and enter the backup key (<code>sudo hyperx-rmm-backup key</code> on this server).</li>
-<li>The standby now fetches and restores the newest backup every hour, with HyperX RMM stopped and agent logins closed. It is as fresh as the last backup: use Back up now on the Backups page before planned work.</li>
+<li>The standby now fetches and restores the newest backup every hour, with HX RMM stopped and agent logins closed. It is as fresh as the last backup: use Back up now on the Backups page before planned work.</li>
 <li>To fail over: power this server off, then on the standby run <code>sudo hyperx-rmm-standby promote</code> and <code>sudo hyperx-rmm-standby repoint</code>. Agents move to it by themselves through their fallback list.</li>
 </ol>
 <p class="muted small">Full steps: docs/HIGH-AVAILABILITY.md.</p>

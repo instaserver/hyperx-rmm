@@ -12,7 +12,7 @@ async function api(path,body){
  const opt={credentials:'same-origin',cache:'no-store',headers:{'X-HX-Integrations':'1'}};
  if(body!==undefined){opt.method='POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}
  const r=await fetch('api/'+path,opt);let d={};try{d=await r.json();}catch(e){}
- if(r.status===401||r.status===403)throw Object.assign(Error(d.error||'HyperX RMM sign-in and the administrator workstation are required.'),{data:d});
+ if(r.status===401||r.status===403)throw Object.assign(Error(d.error||'HX RMM sign-in and the administrator workstation are required.'),{data:d});
  if(!r.ok)throw Object.assign(Error(d.error||('Request failed (HTTP '+r.status+')')),{data:d});return d;}
 const when=t=>t?new Date(t*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
 function tag(text,level){return el('span','tag'+(level?' '+level:''),text);}
@@ -83,7 +83,7 @@ read -rp 'Portainer user: ' U; read -rsp 'Password: ' PW; echo
 J=$(python3 -c 'import json,sys;print(json.dumps({"username":sys.argv[1],"password":sys.argv[2]}))' "$U" "$PW")
 JWT=$(curl -sk -X POST "$P/api/auth" -H 'Content-Type: application/json' -d "$J" | python3 -c 'import json,sys;print(json.load(sys.stdin)["jwt"])')
 ID=$(curl -sk "$P/api/users/me" -H "Authorization: Bearer $JWT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Id"])')
-B=$(python3 -c 'import json,sys;print(json.dumps({"description":"HyperX RMM","password":sys.argv[1]}))' "$PW")
+B=$(python3 -c 'import json,sys;print(json.dumps({"description":"HX RMM","password":sys.argv[1]}))' "$PW")
 curl -sk -X POST "$P/api/users/$ID/tokens" -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' -d "$B" | python3 -c 'import json,sys;print(json.load(sys.stdin)["rawAPIKey"])'
 unset PW J B JWT`;}
 function body(){return {url:cleanUrl(),token:$('pw-token').value.trim(),pin:pinned};}

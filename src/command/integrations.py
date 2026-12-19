@@ -1,4 +1,4 @@
-"""HyperX RMM integrations 1.0.0: Portainer and Docker hosts, set up with wizards on the Integrations page.
+"""HX RMM integrations 1.0.0: Portainer and Docker hosts, set up with wizards on the Integrations page.
 
 Both are optional. The core installs and runs without them; Custom Patching Actions use them for the Portainer and
 Docker steps.
@@ -296,7 +296,7 @@ def parse_probe(out):
 def docker_check(host, kinds, broker):
     """Run the read-only probe on an enrolled Linux agent through the Script Library path."""
     need(isinstance(host, str) and HOST.fullmatch(host), 'Choose a device')
-    need(kinds.get(host) == 'linux', f'{host} is not an enrolled Linux agent. Docker hosts must be Linux devices with the HyperX agent.')
+    need(kinds.get(host) == 'linux', f'{host} is not an enrolled Linux agent. Docker hosts must be Linux devices with the HX agent.')
     d = broker({'op': 'run', 'host': host, 'name': 'Integrations: check Docker', 'shell': 'bash', 'body': PROBE, 'timeout': 60,
                 'actor': 'Integrations', 'target': 'Docker host check'}, 300)
     out = d.get('output') or ''

@@ -26,7 +26,7 @@ function Unfenced([string]$p, [bool]$whole = $false) {
     $full = [IO.Path]::GetFullPath($p).TrimEnd('\').ToLowerInvariant()
     try { $i = Get-Item -LiteralPath $p -Force -ErrorAction Stop; if ($i.Target) { $t = @($i.Target)[0]; if ($t) { $full = [IO.Path]::GetFullPath([string]$t).TrimEnd('\').ToLowerInvariant() } } } catch { }
     foreach ($f in $Fenced) {
-        Need (-not ($full -eq $f -or $full.StartsWith($f + '\') -or ($whole -and $f.StartsWith($full + '\')))) "The HyperX agent's own folder cannot be read or changed from here"
+        Need (-not ($full -eq $f -or $full.StartsWith($f + '\') -or ($whole -and $f.StartsWith($full + '\')))) "The HX agent's own folder cannot be read or changed from here"
     }
     $p
 }

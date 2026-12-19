@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM audit log: one tamper-evident record of every administrator action, from every service.
+"""HX RMM audit log: one tamper-evident record of every administrator action, from every service.
 
 Every service sends its records to one writer, hxaudit.service (user hxaudit), over a local socket
 (/run/hyperx-audit/audit.sock, group hxaudit). The writer is the only process that can change the database
@@ -15,7 +15,7 @@ Tamper evidence
     rebuilt from scratch, unless the journal was rewritten too. `head` prints the newest hash to keep elsewhere.
   Someone with root on the server can still destroy the log; what they cannot do is change it unnoticed.
 
-What is recorded: who (HyperX RMM user), from which workstation, which service, what action, on what, the result,
+What is recorded: who (HX RMM user), from which workstation, which service, what action, on what, the result,
 and a few request fields. Passwords, tokens, keys and codes are never recorded (see summarize()).
 
   hyperx-rmm-audit verify [--json]     check the hash chain and the journal checkpoints (exit code 1 if broken)
@@ -487,7 +487,7 @@ def serve():
         pass
     with Writer(SOCKET, DB) as srv:
         os.chmod(SOCKET, 0o660)   # the group (hxaudit) may add records; nobody else may connect
-        print('HyperX audit writer ready on', SOCKET, flush=True)
+        print('HX audit writer ready on', SOCKET, flush=True)
         srv.serve_forever()
 
 
@@ -502,14 +502,14 @@ def verify_notify(r, send=None):
     problems = ([r['problem']['reason']] if r.get('problem') else []) + list(r.get('checkpoints', {}).get('problems') or [])
     if r.get('ok'):
         print('Audit log verified: %d records, chain intact' % r.get('records', 0), flush=True); return 0
-    body = ('The HyperX RMM audit log was changed: its hash chain no longer checks out.\n\n' + '\n'.join('- ' + p for p in problems[:10]) +
+    body = ('The HX RMM audit log was changed: its hash chain no longer checks out.\n\n' + '\n'.join('- ' + p for p in problems[:10]) +
             '\n\nKeep a copy of %s and of the journal (journalctl -u %s) before anything else, then find out who had root '
             'access to the server. Check it again with: sudo hyperx-rmm-audit verify' % (DB, UNIT))
     try:
         if send is None:
             import hxnotify
             send = hxnotify.send
-        print('Audit log BROKEN; notice: ' + str(send('HyperX RMM: the audit log was changed', body, severity='critical')), flush=True)
+        print('Audit log BROKEN; notice: ' + str(send('HX RMM: the audit log was changed', body, severity='critical')), flush=True)
     except Exception as e:
         print('Audit log BROKEN; notice not sent: ' + type(e).__name__, flush=True)
     return 1

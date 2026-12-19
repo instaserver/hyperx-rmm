@@ -1,4 +1,4 @@
-"""HX API 1.2: the OpenAPI 3.1 description of the HyperX RMM REST API (GET /api/v1/openapi.json, and docs/openapi.json).
+"""HX API 1.2: the OpenAPI 3.1 description of the HX RMM REST API (GET /api/v1/openapi.json, and docs/openapi.json).
 
 Built from the same names the server uses (ENDPOINTS, hxapi.KINDS and STATES), so a new endpoint without a description
 fails tests/test_openapi.py. Answers are described loosely (objects with the fields docs/API.md lists): the API adds
@@ -54,7 +54,7 @@ def spec(version, kinds, states):
         '/requests': dict(_get('This token\'s approval requests', 'Newest first.', [_q('state', 'Only this state', states)], listing=True, tag='Approval requests'),
                           post={'summary': 'Ask for an action', 'tags': ['Approval requests'],
                                 'description': 'Needs a token with "Read and request approval". The action runs only after a person '
-                                               'approves it in HyperX RMM. Answers 202 with the request in state pending.',
+                                               'approves it in HX RMM. Answers 202 with the request in state pending.',
                                 'requestBody': {'required': True, 'content': {'application/json': {'schema': {'$ref': '#/components/schemas/NewRequest'}}}},
                                 'responses': {'202': {'description': 'Waiting for approval', 'content': {'application/json': {'schema': {'$ref': '#/components/schemas/Request'}}}},
                                               '413': {'$ref': '#/components/responses/Error'}, '415': {'$ref': '#/components/responses/Error'}, **ERRORS}}),
@@ -63,11 +63,11 @@ def spec(version, kinds, states):
     }
     return {
         'openapi': '3.1.0',
-        'info': {'title': 'HyperX RMM API', 'version': version,
+        'info': {'title': 'HX RMM API', 'version': version,
                  'description': 'Read devices, alerts, vulnerabilities and patches, and ask for approved actions. Every call is in the '
                                 'audit log. See docs/API.md.',
                  'license': {'name': 'PolyForm Noncommercial 1.0.0', 'identifier': 'PolyForm-Noncommercial-1.0.0'}},
-        'servers': [{'url': '/api/v1', 'description': 'This HyperX RMM server'}],
+        'servers': [{'url': '/api/v1', 'description': 'This HX RMM server'}],
         'security': [{'token': []}],
         'tags': [{'name': 'Read'}, {'name': 'Approval requests'}],
         'paths': paths,

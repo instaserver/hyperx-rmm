@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""HyperX RMM warm standby: a second server that restores the primary's nightly self-backup on a schedule.
+"""HX RMM warm standby: a second server that restores the primary's nightly self-backup on a schedule.
 
-The standby is a normal HyperX RMM install that never finishes its own setup. Every hour it asks the primary, over
+The standby is a normal HX RMM install that never finishes its own setup. Every hour it asks the primary, over
 SSH with a pinned host key, for the newest self-backup archive (still encrypted), and when there is a new one it checks
-it and restores it with HyperX RMM kept stopped. It reports what it restored on every visit, so the primary shows the
+it and restores it with HX RMM kept stopped. It reports what it restored on every visit, so the primary shows the
 standby's lag on Administration > High availability and Sentinel warns when it falls behind.
 
-Failover is never automatic. A person runs `hyperx-rmm-standby promote` on the standby, which starts HyperX RMM there.
+Failover is never automatic. A person runs `hyperx-rmm-standby promote` on the standby, which starts HX RMM there.
 Agents already carry the standby's address as a fallback server (see hxha.py), and the standby has the primary's SSH
 host keys, so they reconnect without being enrolled again.
 
@@ -372,7 +372,7 @@ def fence(log=print):
 
 
 def sync(log=print, restore=None, pull_fn=None):
-    """One scheduled visit: report, fetch the newest archive if it is new, restore it with HyperX RMM stopped."""
+    """One scheduled visit: report, fetch the newest archive if it is new, restore it with HX RMM stopped."""
     import hxbackup
     cfg = config()
     need(cfg.get('role') == 'standby', 'This server is not a standby (run hyperx-rmm-standby connect first)'
@@ -391,7 +391,7 @@ def sync(log=print, restore=None, pull_fn=None):
             set_status(last_sync=now, ok=True, error=None, primary_newest=(meta or {}).get('name'))
             log('Nothing new: the standby already has ' + (status().get('restored_name') or 'no backup (the primary has none yet)'))
             return None
-        log(f'Fetched {meta["name"]} ({meta["size"]} bytes). Restoring with HyperX RMM stopped...')
+        log(f'Fetched {meta["name"]} ({meta["size"]} bytes). Restoring with HX RMM stopped...')
         key = hxbackup.load_key(BACKUP_KEY)
         need(hxbackup.read_header(path).get('key_id') == hxbackup.key_id(key),
              'The backup key on this standby does not match the primary\'s; run hyperx-rmm-standby connect again')
@@ -486,7 +486,7 @@ def repoint(address=None, resolve=socket.gethostbyname_ex):
             sk.connect(('192.0.2.1', 9)); mine.add(sk.getsockname()[0])     # no packet is sent
     except OSError:
         pass
-    for label, name in (('HyperX RMM URL', hxsettings.OPS_HOST.split(':')[0]), ('Agent SSH address', hxsettings.SERVER_ADDRESS)):
+    for label, name in (('HX RMM URL', hxsettings.OPS_HOST.split(':')[0]), ('Agent SSH address', hxsettings.SERVER_ADDRESS)):
         try:
             got = set(resolve(name)[2])
         except OSError:
@@ -498,7 +498,7 @@ def repoint(address=None, resolve=socket.gethostbyname_ex):
 
 
 # ================================================================================================ command line
-USAGE = """hyperx-rmm-standby: warm standby for HyperX RMM (see docs/HIGH-AVAILABILITY.md)
+USAGE = """hyperx-rmm-standby: warm standby for HX RMM (see docs/HIGH-AVAILABILITY.md)
 
 On the standby server
   hyperx-rmm-standby init                          make the standby's key and print it
@@ -581,12 +581,12 @@ def main(argv=None):
         down = '--primary-is-down' in args
         cfg = config(); s = status()
         need(cfg.get('role') == 'standby', 'This server is not a standby')
-        print(f'This makes {cfg.get("name")} the HyperX RMM server, with the backup {s.get("restored_name")} '
+        print(f'This makes {cfg.get("name")} the HX RMM server, with the backup {s.get("restored_name")} '
               f'(made {when(s.get("restored_created"))}, {lag_text(s)}). Changes since then are not here.')
         print('Make sure the old primary is off and stays off: two servers must never run at the same time.')
         typed = input(f'Type {cfg.get("name")} to promote this standby: ').strip()
         problems = promote(typed, down)
-        print('Promoted. HyperX RMM is running here.')
+        print('Promoted. HX RMM is running here.')
         for p in problems:
             print('  needs attention: ' + p)
         print('\nNext: point people and agents here. Run: sudo hyperx-rmm-standby repoint')

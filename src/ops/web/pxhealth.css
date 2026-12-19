@@ -1,4 +1,4 @@
-/* HyperX RMM Proxmox health & ZFS 1.0 */
+/* HX RMM Proxmox health & ZFS 1.0 */
 .ph-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .ph-areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:14px 0}
 .ph-area{padding:12px 14px;cursor:pointer;text-align:left;color:var(--text);font:inherit}

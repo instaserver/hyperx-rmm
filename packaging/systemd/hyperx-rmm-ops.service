@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM web dashboard
+Description=HX RMM web dashboard
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -23,7 +23,7 @@ ReadWritePaths=/var/lib/hyperx-rmm/psa
 # IT documentation: articles, checklists and encrypted passwords (HX IT DOCS 1.0): group-shared, setgid folder. The
 # password vault key (/etc/hyperx-rmm/itdocs/itdocs.key) is read through group hxops-itdocs.
 ReadWritePaths=/var/lib/hyperx-rmm/itdocs
-# Help requests from the HyperX Help app (replies, states, settings): group-shared, setgid folder.
+# Help requests from the HX Help app (replies, states, settings): group-shared, setgid folder.
 ReadWritePaths=/var/lib/hyperx-rmm/help
 # Client portal accounts (HX PORTAL 1.0): Administrators create, invite and turn off accounts here.
 ReadWritePaths=/var/lib/hyperx-rmm/portal

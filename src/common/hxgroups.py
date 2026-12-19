@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM device groups, tags and custom fields.
+"""HX RMM device groups, tags and custom fields.
 
 One SQLite file (/var/lib/hyperx-rmm/groups/groups.sqlite3) holds:
 

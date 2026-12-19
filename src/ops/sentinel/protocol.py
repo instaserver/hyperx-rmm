@@ -9,13 +9,13 @@ ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report
 BOOT=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' enroll" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-bootstrap\Z')
 MAX_AGENTS=500
 INBOX_MAX=2*1048576 # stored reports; inventories are the largest
-# HX HELP 1.0.0: help requests from the HyperX Help app wait in inbox/help (one file per request) until
+# HX HELP 1.0.0: help requests from the HX Help app wait in inbox/help (one file per request) until
 # hyperx-rmm-help.timer (root, hxhelp.py sync) takes them. HELP_OUT holds, per device, what the app may show:
 # the end-user settings and that device's requests with the replies meant for the person (written by root).
 HELP_INBOX=INBOX/'help'
 HELP_OUT=HOME/'help'
 HELP_PENDING=20      # requests from one device waiting to be taken; more are refused until the timer has run
-# HX ANTIVIRUS 1.0: HyperX Anti-Virus reports (engine state and detections) wait in inbox/av, one file per report, until
+# HX ANTIVIRUS 1.0: HX Anti-Virus reports (engine state and detections) wait in inbox/av, one file per report, until
 # hyperx-rmm-av.timer (root, hxav.py sync) takes them. AV_OUT holds the signature bundle and, per device, whether
 # protection is on and its policy (written by root); the agent fetches them with mode "av_status".
 AV_INBOX=INBOX/'av'
@@ -292,7 +292,7 @@ def validate_config(r,host,kind,now):
         elif isinstance(v,list) and len(v)<=400 and all(isinstance(x,str) and len(x)<=200 for x in v): d['facts'][k]=[''.join(c if c.isprintable() else ' ' for c in x) for x in v]
     return d
 
-# HX HELP 1.0.0: a request for help typed by the person signed in on the device (HyperX Help app). The account comes
+# HX HELP 1.0.0: a request for help typed by the person signed in on the device (HX Help app). The account comes
 # from the owner of the file the app dropped for the agent (Windows SID / Linux uid), never from the app's own claim.
 HELP_ID=re.compile(r'[0-9a-f]{32}\Z')
 HELP_SID=re.compile(r'(?:S-1-[0-9]{1,14}(?:-[0-9]{1,10}){1,15}|uid:[0-9]{1,10})\Z')
@@ -356,7 +356,7 @@ def validate_hyperv(r,host,kind,now):
         except (ValueError,TypeError,AttributeError): continue
     return d
 
-# HX ANTIVIRUS 1.0: one HyperX Anti-Virus report: the engine's state and new detections. A bad event is dropped, never the
+# HX ANTIVIRUS 1.0: one HX Anti-Virus report: the engine's state and new detections. A bad event is dropped, never the
 # report; identity comes from the forced command.
 AV_ID=re.compile(r'[0-9a-f]{32}\Z'); AV_SHA=re.compile(r'[0-9a-f]{64}\Z'); AV_REV=re.compile(r'[0-9a-f]{1,32}\Z')
 AV_TYPES=('file','process','behavior','canary','exec'); AV_SEV=('low','medium','high','critical')
@@ -375,7 +375,7 @@ def av_scan(v,now):
                 detections=av_int(v.get('detections'),0,10**7),state=v.get('state') if v.get('state') in ('running','completed','failed','stopped') else 'completed',
                 error=av_text(v.get('error'),200),by=av_text(v.get('by'),40))
 def validate_av(r,host,kind,now):
-    need(kind in ('linux','windows'),'HyperX Anti-Virus runs on Windows and Linux agents')
+    need(kind in ('linux','windows'),'HX Anti-Virus runs on Windows and Linux agents')
     d=dict(host=host,kind=kind,mode='av',sampled=num(r.get('sampled'),now-7*86400,now+300),received=now,version=string(r.get('version'),32),state={},events=[])
     st=r.get('state'); need(isinstance(st,dict),'Invalid engine state')
     s=d['state']
@@ -454,7 +454,7 @@ def receive(r,host,kind,now=None):
     return host
 
 def help_status(host,kind):
-    """HX HELP 1.0.0: what the HyperX Help app on this device may show (written by hxhelp.py sync)."""
+    """HX HELP 1.0.0: what the HX Help app on this device may show (written by hxhelp.py sync)."""
     need(registry()[1].get(host,{}).get('kind')==kind,'Agent no longer enrolled')
     try: d=read_json(HELP_OUT/(host+'.json'),65536)
     except FileNotFoundError: d=None

@@ -1,9 +1,9 @@
-/* HX ANTIVIRUS 1.0: HyperX Anti-Virus, the endpoint protection engine built into the Windows and Linux agents.
- *  - Security > HyperX Anti-Virus (#antivirus): detections to work, device protection with scan / isolate / release, the
+/* HX ANTIVIRUS 1.0: HX Anti-Virus, the endpoint protection engine built into the Windows and Linux agents.
+ *  - Security > HX Anti-Virus (#antivirus): detections to work, device protection with scan / isolate / release, the
  *    policy, and the signatures (built-in and custom rules, custom hashes, the allow list and hash feeds).
- *  - Device page, Security tab: the "HyperX Anti-Virus" card (#hd-av).
- * Data and changes go through HyperX Command (/updates/command/av/api/), which checks the role (HyperX Anti-Virus to
- * look, Anti-Virus response to act on a device, Manage HyperX Anti-Virus for the policy and signatures) and writes every
+ *  - Device page, Security tab: the "HX Anti-Virus" card (#hd-av).
+ * Data and changes go through HX Command (/updates/command/av/api/), which checks the role (HX Anti-Virus to
+ * look, Anti-Virus response to act on a device, Manage HX Anti-Virus for the policy and signatures) and writes every
  * request to the audit log. A response action names a device and a detection, never a path: the agent looks the
  * detection up in its own records and checks the signed ticket again. */
 (() => {
@@ -58,7 +58,7 @@ function table(heads, rows, empty) {
  return h('div', {class: 'hd-table-wrap'}, h('table', {class: 'hd-table'}, h('thead', {}, h('tr', {}, heads.map(x => h('th', {scope: 'col', text: x})))),
   h('tbody', {}, rows.map(r => h('tr', {}, r.map(v => h('td', {}, v instanceof Node ? v : (v === null || v === undefined || v === '' ? '—' : String(v)))))))));
 }
-const devLink = name => h('a', {href: '#device/' + encodeURIComponent(name) + '/agents', text: name, title: 'Open the device (its Security tab has the HyperX Anti-Virus card)'});
+const devLink = name => h('a', {href: '#device/' + encodeURIComponent(name) + '/agents', text: name, title: 'Open the device (its Security tab has the HX Anti-Virus card)'});
 const what = d => d.name || d.rule || TYPE[d.type] || d.type;
 const where = d => d.path || d.process || (d.cmdline ? d.cmdline.slice(0, 120) : '');
 
@@ -69,7 +69,7 @@ function note(w, text, bad) {
  if (m) { m.textContent = text || ''; m.className = 'es-msg' + (bad ? ' es-bad' : ''); }
 }
 
-// Device actions become HyperX Command jobs: follow one until it ends and say how it went.
+// Device actions become HX Command jobs: follow one until it ends and say how it went.
 async function follow(w, job, label, done) {
  note(w, label + ' · sent to ' + job.host + '…');
  for (let i = 0; i < 90; i++) {
@@ -106,7 +106,7 @@ async function act(w, body, label, ask, after) {
 const scan = (w, host, type) => act(w, {action: 'scan', host, type}, (type === 'full' ? 'Full' : 'Quick') + ' scan of ' + host,
  type === 'full' ? 'Start a full scan of ' + host + '? It reads every local file at low priority and can take hours on a large disk.' : null);
 const isolate = (w, host, on) => act(w, {action: 'isolate', host, on, confirm: true}, (on ? 'Isolate ' : 'Release ') + host,
- on ? 'Isolate ' + host + ' from the network?\n\nIt can then talk only to this HyperX RMM server (and DNS/DHCP). Everything else, file shares, the internet and other devices, is blocked until you release it. Use it on a device you believe is compromised.'
+ on ? 'Isolate ' + host + ' from the network?\n\nIt can then talk only to this HX RMM server (and DNS/DHCP). Everything else, file shares, the internet and other devices, is blocked until you release it. Use it on a device you believe is compromised.'
     : 'Release ' + host + ' from isolation? Its normal network access comes back at once.');
 const respond = (w, host, d, op) => act(w, {action: 'respond', host, id: d.id, op, confirm: true}, OPS[op],
  OPS[op] + ' of this detection on ' + host + '?' + (op === 'delete' ? '\n\nThe file is deleted for good (from quarantine too). It cannot be restored.' : op === 'restore' ? '\n\nThe file goes back where it was and its SHA-256 is allowed on that device, so it is not quarantined again.' : ''));
@@ -157,7 +157,7 @@ function detailBox(can, devRow) {
   h('div', {class: 'av-detail-head'}, h('h2', {text: what(d)}), close),
   h('dl', {class: 'av-dl'}, facts.flatMap(([k, v]) => [h('dt', {text: k}), h('dd', {}, v instanceof Node ? v : String(v))])),
   resp.some(Boolean) ? h('div', {class: 'es-bar'}, h('span', {class: 'es-sub', text: 'On the device:'}), ...resp) : null,
-  resp.some(Boolean) && !ready ? h('p', {class: 'es-note', text: (devRow && devRow.not_ready) || 'The device is not ready for actions now (offline, its command channel is not connected, or its agent does not have HyperX Anti-Virus yet).'}) : null,
+  resp.some(Boolean) && !ready ? h('p', {class: 'es-note', text: (devRow && devRow.not_ready) || 'The device is not ready for actions now (offline, its command channel is not connected, or its agent does not have HX Anti-Virus yet).'}) : null,
   work.some(Boolean) ? h('div', {class: 'es-bar'}, h('span', {class: 'es-sub', text: 'Work it:'}), ...work) : null,
   h('h3', {class: 'es-h3', text: 'History'}),
   d.history && d.history.length ? h('ul', {class: 'av-history'}, d.history.map(x => h('li', {}, h('span', {class: 'es-sub', text: when(x.at) + ' · ' + x.by + ' · '}), x.text))) : h('p', {class: 'hd-empty muted', text: 'Nothing yet.'}),
@@ -196,15 +196,15 @@ function problems(st) {
 function drawCard() {
  const box = $('hd-av');
  if (!box) return;
- const head = h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'HyperX Anti-Virus'}), h('p', {text: 'Malware protection built into the agent: real-time file and process checks, quarantine and network isolation'})),
+ const head = h('div', {class: 'hd-panel-head'}, h('div', {}, h('h2', {text: 'HX Anti-Virus'}), h('p', {text: 'Malware protection built into the agent: real-time file and process checks, quarantine and network isolation'})),
   h('div', {class: 'es-head'}, h('span', {id: 'avc-msg', class: 'es-msg' + (notes.card && notes.card.bad ? ' es-bad' : ''), text: (notes.card || {}).text || ''})));
  const card = (...body) => box.replaceChildren(h('article', {class: 'panel hd-panel es-card av-card'}, head, ...body, h('div', {id: 'avc-detail'})));
  if (!C) return card(h('p', {class: 'hd-empty muted', text: lastErr || 'Loading…'}));
  const st = C.state || {};
  const can = C.can || {};
  const parts = [];
- if (C.status === 'unsupported') return card(h('p', {class: 'hd-empty muted', text: 'HyperX Anti-Virus runs on Windows and Linux devices.'}));
- if (C.status === 'off') parts.push(h('p', {class: 'es-note', text: C.policy_enabled ? 'This device is outside the policy (its platform or device group is not covered).' : 'HyperX Anti-Virus is off. Turn it on in Security > HyperX Anti-Virus > Policy.'}));
+ if (C.status === 'unsupported') return card(h('p', {class: 'hd-empty muted', text: 'HX Anti-Virus runs on Windows and Linux devices.'}));
+ if (C.status === 'off') parts.push(h('p', {class: 'es-note', text: C.policy_enabled ? 'This device is outside the policy (its platform or device group is not covered).' : 'HX Anti-Virus is off. Turn it on in Security > HX Anti-Virus > Policy.'}));
  if (C.status === 'isolated') parts.push(h('p', {class: 'es-note es-bad', text: 'This device is isolated from the network' + (st.isolated_at ? ' since ' + when(st.isolated_at) : '') + '. It can reach only this server until it is released.'}));
  parts.push(engineStats(st, C.status, C.reported), ...problems(st));
  if (can.respond && !ro()) {
@@ -237,7 +237,7 @@ document.addEventListener('click', e => { if (e.target.closest('#device [data-hd
 window.addEventListener('hashchange', () => setTimeout(route, 0));
 setTimeout(route, 0);
 
-// ------------------------------------------------------------------------------------------------ HyperX Anti-Virus page
+// ------------------------------------------------------------------------------------------------ HX Anti-Virus page
 let F = null, fbusy = false, view = 'detections', editing = false;
 async function page(force) {
  if (location.hash !== '#antivirus' || (fbusy && !force) || !$('av-body')) return;
@@ -288,7 +288,7 @@ function drawDevices() {
  });
  return [!ok ? h('p', {class: 'es-note', text: 'Command execution is turned off or an update is running, so scans and isolation cannot be sent now (Command Center).'}) : null,
   h('div', {class: 'panel av-list'}, table(['Device', 'Platform', 'Protection', 'Agent', 'Hashes / rules / behaviours', 'Open', 'Last scan', 'Last report', ''], rows, q ? 'No device matches the filter.' : 'No devices yet. Enrolled devices appear here.')),
-  h('p', {class: 'es-sub', text: 'Scans and isolation need the device online, with an agent that has HyperX Anti-Virus (agents update by themselves). Protected infrastructure hosts (Settings) are never isolated.'})];
+  h('p', {class: 'es-sub', text: 'Scans and isolation need the device online, with an agent that has HX Anti-Virus (agents update by themselves). Protected infrastructure hosts (Settings) are never isolated.'})];
 }
 
 // -------------------------------------------------------------------------------------------------------------- policy
@@ -338,7 +338,7 @@ function policyForm() {
   for (const k of ['schedule', 'schedule_type', 'notify']) pol[k] = f[k].value;
   for (const k of ['schedule_day', 'schedule_hour', 'max_file_mb', 'isolation_failsafe_minutes', 'retention_days', 'feed_max']) pol[k] = +f[k].value;
   for (const k of ['watch_linux', 'watch_windows', 'exclude_paths', 'exclude_processes', 'isolation_allow']) pol[k] = lines(f[k]);
-  if (pol.enabled && !F.policy.enabled && !confirm('Turn HyperX Anti-Virus on? Every covered device starts the engine within a few minutes of its next check-in.')) return;
+  if (pol.enabled && !F.policy.enabled && !confirm('Turn HX Anti-Virus on? Every covered device starts the engine within a few minutes of its next check-in.')) return;
   if (pol.ransomware_isolate && !F.policy.ransomware_isolate && !confirm('Isolate a device automatically when one of its ransomware canary files is changed? The device keeps only its connection to this server until someone releases it.')) return;
   try { await post({action: 'policy', policy: pol}); editing = false; note('page', 'Policy saved; devices pick it up within five minutes'); await page(true); }
   catch (x) { err.textContent = x.message; }

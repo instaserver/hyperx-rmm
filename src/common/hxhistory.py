@@ -1,4 +1,4 @@
-"""HyperX RMM metric history: hourly and daily rollups next to the raw samples, so charts reach back years.
+"""HX RMM metric history: hourly and daily rollups next to the raw samples, so charts reach back years.
 
 The collectors keep every sample for raw_days. Each run also folds the samples into an hourly table (average, peak,
 low and sample count per hour) and the hours into a daily table, kept for hourly_days and daily_days. Charts pick the

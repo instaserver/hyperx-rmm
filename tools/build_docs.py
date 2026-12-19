@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the HyperX RMM documentation site (static HTML) from README.md, CHANGELOG.md and docs/*.md.
+"""Build the HX RMM documentation site (static HTML) from README.md, CHANGELOG.md and docs/*.md.
 
 Python standard library only. The GitHub Pages workflow (.github/workflows/docs.yml) runs it and publishes the result;
 run it locally with:
@@ -22,7 +22,7 @@ import html, pathlib, posixpath, re, shutil, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO_URL = 'https://github.com/instaserver/hyperx-rmm'
 BLOB_URL = REPO_URL + '/blob/main/'
-SITE_NAME = 'HyperX RMM'
+SITE_NAME = 'HX RMM'
 
 # Sidebar sections. A doc not named here lands in "More", so a new doc never goes missing from the site.
 SECTIONS = [

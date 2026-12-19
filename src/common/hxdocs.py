@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM device documentation: notes, runbooks, links and attachments per device.
+"""HX RMM device documentation: notes, runbooks, links and attachments per device.
 
 One SQLite file (/var/lib/hyperx-rmm/docs/docs.sqlite3, folder shared with the dashboard through group hxops-docs)
 holds, for each device name:

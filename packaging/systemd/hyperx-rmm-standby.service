@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM warm standby sync (restores the primary's newest self-backup with HyperX RMM stopped)
+Description=HX RMM warm standby sync (restores the primary's newest self-backup with HX RMM stopped)
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/hyperx-rmm-standby/standby.json

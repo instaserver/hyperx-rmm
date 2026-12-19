@@ -1,4 +1,4 @@
-/* HyperX RMM Configuration checks 1.0: baseline checks, drift and the compliance view. Every value is rendered as text
+/* HX RMM Configuration checks 1.0: baseline checks, drift and the compliance view. Every value is rendered as text
    (CSP: no inline script). Nothing here changes a device. The only things saved from this page (through the
    Integrations service) are which checks are on and accepted failures with a reason and an end date. */
 (()=>{'use strict';const $=id=>document.getElementById(id);if(!$('checks'))return;
@@ -12,7 +12,7 @@ function table(head,rows){const w=n('div','tablewrap'),t=n('table'),h=n('thead')
  for(const r of rows){const x=n('tr');for(const c of r){const td=n('td');if(c instanceof Node)td.append(c);else td.textContent=c===null||c===undefined||c===''?'—':String(c);x.append(td);}b.append(x);}t.append(h,b);w.append(t);return w;}
 async function post(route,body){const r=await fetch('/updates/command/integrations/api/checks/'+route,{method:'POST',cache:'no-store',credentials:'same-origin',
  headers:{'Content-Type':'application/json','X-HX-Integrations':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});let d={};try{d=await r.json();}catch(e){}
- if(!r.ok)throw Error(d.error||(r.status===403?'Read-only access: ask a HyperX RMM administrator to make this change':'HTTP '+r.status));return d;}
+ if(!r.ok)throw Error(d.error||(r.status===403?'Read-only access: ask an HX RMM administrator to make this change':'HTTP '+r.status));return d;}
 const SEV={high:'critical',medium:'warning',low:'unknown'};const KIND={linux:'Linux',windows:'Windows'};
 const FW={cis8:'CIS Controls v8',nist_csf2:'NIST CSF 2.0',iso27001:'ISO/IEC 27001:2022',cyber_essentials:'Cyber Essentials'};
 const STATE={met:['ck-pass','Met'],partial:['ck-warn','Partly met'],not_met:['ck-fail','Not met'],no_data:['ck-none','No data']};
@@ -57,7 +57,7 @@ function renderCompliance(box){const fw=$('ck-fw').value,f=D.compliance[fw];if(!
   for(const e of c.evidence.filter(e=>e.source!=='check'))ev.append(line(e.title+': '+e.passed+' pass, '+e.failed+' fail',e.failed));
   const ck=c.evidence.filter(e=>e.source==='check');if(ck.length){const bad=ck.filter(e=>e.failed);ev.append(line('Configuration checks: '+(ck.length-bad.length)+' of '+ck.length+' pass on every device',bad.length));
    if(bad.length){const det=n('details','ck-ev-more');det.append(n('summary','small',bad.length+' failing'));for(const e of bad)det.append(line(e.id+' '+e.title+': '+e.failed+' device'+(e.failed>1?'s':''),true));ev.append(det);}}
-  if(!c.evidence.length)ev.append(n('span','muted small','Not measured by HyperX RMM: keep evidence elsewhere.'));return [c.id,c.name===c.id?'':c.name,pill(cls,label),ev];})),n('p','muted small',D.note||''));}
+  if(!c.evidence.length)ev.append(n('span','muted small','Not measured by HX RMM: keep evidence elsewhere.'));return [c.id,c.name===c.id?'':c.name,pill(cls,label),ev];})),n('p','muted small',D.note||''));}
 function renderDrift(box){const by=Object.fromEntries(D.checks.map(c=>[c.id,c]));const rows=D.drift||[];
  box.replaceChildren(rows.length?table(['When','Device','Check','Title'],rows.map(d=>[when(d.at),d.host,d.check,by[d.check]?.title||''])):n('p','empty','No drift in the last 30 days: no check that passed has started failing.'),
   add(n('div','ck-acts'),smallButton(D.settings.drift_alerts?'Turn drift alerts off':'Turn drift alerts on',async b=>{b.disabled=true;try{await post('drift',{on:!D.settings.drift_alerts});refreshSoon('Saved',b);}catch(x){b.textContent=x.message;}})));}

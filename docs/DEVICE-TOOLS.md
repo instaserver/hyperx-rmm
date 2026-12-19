@@ -69,7 +69,7 @@ its contents.
 
 ## Turning it off
 
-On the HyperX RMM server, as root:
+On the HX RMM server, as root:
 
 ```bash
 sudo touch /etc/hyperx-rmm/remote/device-tools.disabled    # off for every device

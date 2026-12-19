@@ -1,6 +1,6 @@
 # Integrations: Portainer, Docker hosts, Synology, the package mirror and UPS
 
-Integrations are optional. HyperX RMM installs and runs without them. The **Integrations** menu (below
+Integrations are optional. HX RMM installs and runs without them. The **Integrations** menu (below
 Administration) has one page per integration (Proxmox VE & Backup Server, Portainer, Docker hosts, Synology, Package
 mirror, UPS) and **All integrations**, which shows them together. Open the page of the one to add. Each one has a wizard that explains every step, with a **GUI** tab (do it in a web page) and a **CLI** tab (do it
 from a terminal) wherever both are possible.
@@ -15,10 +15,10 @@ pages too; see [ENTERPRISE-INTEGRATIONS.md](ENTERPRISE-INTEGRATIONS.md).
 with a card and a page each; see [APPLIANCES.md](APPLIANCES.md).
 
 **VMware vSphere** reads ESXi hosts, datastores and VMs through vCenter with a Read-only account and links each VM to
-the HyperX agent inside it; see [VMWARE.md](VMWARE.md).
+the HX agent inside it; see [VMWARE.md](VMWARE.md).
 
-**Hyper-V** lists the VMs of every Hyper-V host that runs the HyperX Windows agent, with no setup and no credentials,
-and links each VM to the HyperX agent inside it; see [HYPERV.md](HYPERV.md).
+**Hyper-V** lists the VMs of every Hyper-V host that runs the HX Windows agent, with no setup and no credentials,
+and links each VM to the HX agent inside it; see [HYPERV.md](HYPERV.md).
 
 **Cloudflare Tunnel** opens the dashboard and the client portal to the internet without opening a port, for
 everyone or only for people Cloudflare Access lets in; agents keep their own connection. See
@@ -54,7 +54,7 @@ The wizard has four steps:
 2. **Portainer address**, for example `https://portainer.example.com:9443` or `https://192.0.2.20:9443`.
 3. **Access token**, in either tab:
    - **GUI:** in Portainer, click your user name (top right) → **My account** → **Access tokens** → **Add access
-     token**, enter a description such as `HyperX RMM` (newer versions also ask for your password), then copy the
+     token**, enter a description such as `HX RMM` (newer versions also ask for your password), then copy the
      token. Portainer shows it only once.
    - **CLI:** the wizard shows a script, already filled in with your address, that asks for the Portainer user name
      and password, signs in once, creates the token and prints it. It needs `curl` and `python3` and runs on any Linux
@@ -72,7 +72,7 @@ choose stacks that the last refresh saw; at run time the steps always read the c
 
 ## Docker hosts
 
-A Docker host is an enrolled **Linux** agent that runs Docker. Portainer is not needed. HyperX RMM reaches Docker
+A Docker host is an enrolled **Linux** agent that runs Docker. Portainer is not needed. HX RMM reaches Docker
 through the Script Library's audited path (root SSH with the managed trust): no Docker API port is opened and nothing
 is installed on the device. Every check, stop and start shows up in the Script Library run history.
 
@@ -80,7 +80,7 @@ The wizard has three steps:
 
 1. **Before you start**:
    - **CLI:** install Docker on Debian or Ubuntu with `sudo apt-get install -y docker.io docker-compose` (or Docker's
-     own packages), check it with `sudo docker version` and `sudo docker ps -a`, and install the HyperX agent from
+     own packages), check it with `sudo docker version` and `sudo docker ps -a`, and install the HX agent from
      **Devices → Add a device** if the device has none.
    - **GUI:** the same in the RMM web pages: add the agent from **Devices → Add a device**, then check that the
      device is listed under **Devices → All devices **, filtered to Linux.
@@ -111,14 +111,14 @@ vulnerabilities, read the same way (read only); see
 Shows the health and capacity of one or more Synology NAS: every volume on **Storage capacity** (status, used and
 total space, 30 days of capacity history), a drive-health row per NAS, and one card per NAS on the overview. A
 degraded or crashed volume or a failing drive is critical; a volume 80 % full is a warning and 90 % is critical. Read
-only: HyperX RMM never changes anything on the NAS. Two-factor sign-in, several NAS and a capacity-alert switch per NAS
+only: HX RMM never changes anything on the NAS. Two-factor sign-in, several NAS and a capacity-alert switch per NAS
 are supported. With Vulnerability Intelligence on, each NAS's DSM version is also compared with Synology's security
 advisories ([VULNERABILITIES.md](VULNERABILITIES.md#how-a-device-is-checked)).
 
 **What you need:** DSM 6.2 or 7 reachable over HTTPS from the RMM server (port 5001 by default), and **one DSM account
 in the administrators group**. DSM gives volume and drive health only to administrators; there is no read-only role.
 Use a dedicated account such as `hx-rmm` with **No access** to every shared folder. Two-factor sign-in works: the wizard
-asks for one code, DSM then trusts HyperX RMM as a device (DSM's "trusted device" token) and never asks again.
+asks for one code, DSM then trusts HX RMM as a device (DSM's "trusted device" token) and never asks again.
 
 **What is stored:** address, user name, password, trusted-device token and, for DSM's self-signed certificate, its
 SHA-256 fingerprint, in `/etc/hyperx-rmm/integrations/synology.json` (root only, 0600). None of them is sent to a
@@ -135,7 +135,7 @@ The wizard (**Integrations › Synology › Add a Synology NAS**) has five steps
    - **CLI:** over SSH on the NAS:
      ```
      read -rsp 'Password for hx-rmm: ' P; echo
-     sudo synouser --add hx-rmm "$P" 'HyperX RMM monitoring' 0 '' 0 && sudo synogroup --memberadd administrators hx-rmm && echo 'hx-rmm created'
+     sudo synouser --add hx-rmm "$P" 'HX RMM monitoring' 0 '' 0 && sudo synogroup --memberadd administrators hx-rmm && echo 'hx-rmm created'
      unset P
      synogroup --get administrators | grep -F '[hx-rmm]' && echo 'hx-rmm is an administrator'
      ```
@@ -167,12 +167,12 @@ Shows an offline package mirror (for example Proxmox Offline Mirror) on **Patchi
 synchronization, schedule and progress), its disk use on **Storage capacity**, and a card on the overview. The status
 address is a setting.
 
-HyperX RMM reads one JSON status document over HTTP or HTTPS on every collection (every 15 seconds). It holds no
+HX RMM reads one JSON status document over HTTP or HTTPS on every collection (every 15 seconds). It holds no
 secrets, so plain HTTP is accepted.
 
 ### The mirror status service
 
-Proxmox Offline Mirror has no status API, so HyperX RMM ships one: `src/mirror-status/` (installed on the RMM server in
+Proxmox Offline Mirror has no status API, so HX RMM ships one: `src/mirror-status/` (installed on the RMM server in
 `/opt/hyperx-rmm/mirror-status/`). It runs **on the mirror host**: a collector every 15 seconds (as root, read only:
 `/etc/proxmox-offline-mirror.cfg`, each mirror's `last` snapshot link and its `Release`/`InRelease` validity, the sync
 job's systemd state and journal, disk space, a running `proxmox-offline-mirror mirror snapshot create`) and a small
@@ -218,7 +218,7 @@ Settings: `/etc/hyperx-rmm/integrations/mirror.json` (root only, 0600).
 
 Shows the power and battery status of one or more UPS (on battery or on line power, battery charge, remaining
 runtime, load), sends a notification when something changes, and can shut devices down in order when the power is out
-for too long. HyperX RMM is a **NUT client**: it reads the UPS from a NUT server (`upsd`, TCP 3493) that already talks to
+for too long. HX RMM is a **NUT client**: it reads the UPS from a NUT server (`upsd`, TCP 3493) that already talks to
 the UPS. It only sends `LIST UPS` and `LIST VAR`: it never signs in to the NUT server, never sends a command to the UPS
 and never changes a setting, so no NUT password is needed or stored.
 
@@ -231,7 +231,7 @@ Debian or Ubuntu computer with the UPS on USB can run one.
 
 The wizard (**Integrations › UPS › Add a UPS**) has four steps:
 
-1. **Before you start**: what HyperX RMM reads and what it never does.
+1. **Before you start**: what HX RMM reads and what it never does.
 2. **Set up the NUT server**, in either tab:
    - **GUI (NAS):** Synology DSM → Control Panel → Hardware & Power → UPS: *Enable UPS support* (USB UPS), *Enable
      network UPS server*, *Permitted DiskStation devices* → add the RMM server's IP address. DSM's UPS name is `ups`.
@@ -285,7 +285,7 @@ three times in a row (about 15 seconds), and when it can be read again.
 
 **Integrations › UPS › Create a shutdown plan** shuts devices down step by step: every device of a step at once, then
 the plan waits until they are off (or the step's wait time is over) before the next step. For example *Virtual
-machines* (wait 180 seconds) and then *Proxmox nodes*. Devices need the HyperX agent; Linux devices power off through
+machines* (wait 180 seconds) and then *Proxmox nodes*. Devices need the HX agent; Linux devices power off through
 `systemctl poweroff` and Windows devices through `shutdown.exe /s /f` with the "power failure" reason, both through the
 Script Library's audited path, so each one is in its run history. A Proxmox VE node stops its own guests before it powers
 off, so VMs without the agent are shut down cleanly too. When the RMM server itself is a VM on one of those nodes, it

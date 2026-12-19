@@ -2,7 +2,7 @@
 """Change the administrator and agent networks after setup.
 
 The setup wizard writes the networks into several settings files and into the Advanced configuration of the
-HyperX RMM proxy host in Nginx Proxy Manager. This module changes all of them together, then restarts the
+HX RMM proxy host in Nginx Proxy Manager. This module changes all of them together, then restarts the
 services that read them. It runs as root, either from the console or from Settings → Networks (Update Center
 starts it in its own systemd unit, because the change restarts Update Center too).
 
@@ -191,7 +191,7 @@ def apply(admin, agents, etc=ETC, opt=OPT, client=None, step=print, restart_serv
     for path, change in settings_files(etc, admin, agents):
         if path.exists():
             rewrite(path, change)
-    step('Restart the HyperX RMM services')
+    step('Restart the HX RMM services')
     restart_services()
     return {'admin': admin, 'agents': agents}
 
@@ -241,7 +241,7 @@ def start_job(admin, agents, operator, client, var=VAR, launch=None, check_clien
     path = job_path(job_id, var)
     save_job(path, job)
     cmd = ['systemd-run', '--quiet', '--collect', '--unit=hyperx-rmm-networks-' + job_id,
-           '--description=HyperX RMM network change', '/usr/bin/python3', '-I', str(OPT / 'common' / 'hxnetworks.py'),
+           '--description=HX RMM network change', '/usr/bin/python3', '-I', str(OPT / 'common' / 'hxnetworks.py'),
            'run', job_id]
     r = (launch or subprocess.run)(cmd, capture_output=True, text=True, timeout=60)
     if r.returncode:
@@ -273,7 +273,7 @@ def run_job(job_id, **kw):
 # ---------------------------------------------------------------------------------------------------- console
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='hyperx-rmm-networks', description='Show or change the HyperX RMM networks.')
+    p = argparse.ArgumentParser(prog='hyperx-rmm-networks', description='Show or change the HX RMM networks.')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('show', help='show the administrator and agent networks')
     sub.add_parser('publish', help='render the proxy host configuration again with the current networks')

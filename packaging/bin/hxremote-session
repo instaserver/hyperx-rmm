@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HX REMOTE EXTRAS 1.0.0: session recording and end-user consent for HyperX RMM remote sessions.
+"""HX REMOTE EXTRAS 1.0.0: session recording and end-user consent for HX RMM remote sessions.
 
 Writes /etc/hyperx-rmm/remote/sessions.json (root-owned). Open sessions keep the settings they started with;
 new sessions use the new ones.
@@ -17,7 +17,7 @@ USAGE = '''Usage: hxremote-session status
        hxremote-session record max-total GB           keep at most GB gigabytes, oldest deleted first (default 50)
        hxremote-session consent windows-desktop on|off  ask the signed-in Windows user to allow remote desktop
        hxremote-session consent linux-terminal on|off   ask the person at the Linux desktop to allow a terminal
-       hxremote-session consent windows-terminal on|off ask the signed-in Windows user to allow PowerShell (HyperX Help app)
+       hxremote-session consent windows-terminal on|off ask the signed-in Windows user to allow PowerShell (HX Help app)
        hxremote-session consent timeout SECONDS       how long the prompt waits (10-90, default 30)
        hxremote-session consent unattended allow|deny when nobody is signed in: start anyway, or refuse
        hxremote-session recordings                    list kept recordings

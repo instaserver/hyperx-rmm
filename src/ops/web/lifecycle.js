@@ -34,7 +34,7 @@ async function post(body) {
  const r = await fetch('/api/lifecycle', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-HX-Lifecycle': '1'}, body: JSON.stringify(body)});
  let j = {};
  try { j = await r.json(); } catch (e) { /* not JSON */ }
- if (!r.ok) throw Error(j.error || (r.status === 403 ? 'Read-only access: ask a HyperX RMM administrator to make this change' : 'The change was not saved (HTTP ' + r.status + ')'));
+ if (!r.ok) throw Error(j.error || (r.status === 403 ? 'Read-only access: ask an HX RMM administrator to make this change' : 'The change was not saved (HTTP ' + r.status + ')'));
  return j;
 }
 async function act(msg, body, done) {
@@ -293,7 +293,7 @@ function settingsView() {
    field('Default workstation replacement cost', f.cost_workstation), field('Default server replacement cost', f.cost_server),
    field('Currency', f.currency, 'Three letters, such as USD or EUR. Shown next to every cost.')),
   admin ? h('div', {class: 'lc-actions', 'data-hx-change': true}, h('button', {type: 'submit', class: 'button', text: 'Save settings'}), msg) : h('p', {class: 'muted', text: 'Changing these needs the Settings permission.'})),
-  h('p', {class: 'muted lc-note', text: 'Reminders: once a day at most, HyperX RMM sends one notification (Administration › Notifications) listing warranties and licenses that started ending soon or expired. Each one is notified once per stage.'})];
+  h('p', {class: 'muted lc-note', text: 'Reminders: once a day at most, HX RMM sends one notification (Administration › Notifications) listing warranties and licenses that started ending soon or expired. Each one is notified once per stage.'})];
 }
 const VIEWS = {devices: ['Devices', devicesView], licenses: ['Licenses', licensesView], plan: ['Refresh plan', planView], settings: ['Settings', settingsView]};
 function render() {

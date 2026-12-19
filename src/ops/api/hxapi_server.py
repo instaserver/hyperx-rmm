@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM REST API 1.1 (/api/v1): read devices, clients, groups, alerts, inventory, vulnerabilities, patches and
+"""HX RMM REST API 1.1 (/api/v1): read devices, clients, groups, alerts, inventory, vulnerabilities, patches and
 incidents with a scoped token, and ask for actions an administrator approves. See docs/API.md.
 
 Runs as hxapi.service (a dynamic user in groups hxapi, hxaudit and hxops-groups) on 127.0.0.1:8450, published by
@@ -319,7 +319,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             client = client_of(self.client_address[0], self.headers)
             if client is None:
                 action = 'v1.refused'
-                raise Fail(403, 'The API is limited to the administrator networks, through the HyperX RMM address')
+                raise Fail(403, 'The API is limited to the administrator networks, through the HX RMM address')
             if LIMITS.slowed(client, now):
                 self.reply(429, {'error': 'Too many refused tokens from this address; wait a minute'}, {'Retry-After': '60'}); return
             token, why = hxapi.authenticate(self.headers.get('Authorization'), client, now)
@@ -327,7 +327,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 LIMITS.refused(client, now); action = 'v1.auth'; detail = {'reason': why}
                 msg = {'network': 'This token cannot be used from this address', 'expired': 'This token has expired',
                        'revoked': 'This token was revoked'}.get(why, 'Send a valid token: Authorization: Bearer hxr_...')
-                self.reply(401, {'error': msg}, {'WWW-Authenticate': 'Bearer realm="HyperX RMM"'}); return
+                self.reply(401, {'error': msg}, {'WWW-Authenticate': 'Bearer realm="HX RMM"'}); return
             if not LIMITS.call(token['id'], now):
                 action = 'v1.rate'
                 self.reply(429, {'error': 'More than %d calls a minute; slow down' % RATE}, {'Retry-After': '60'}); return
@@ -339,7 +339,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(400, {'error': str(e)[:300]})
         except Exception as e:
             print('API error on %s: %s' % (path[:80], type(e).__name__), flush=True)
-            self.reply(503, {'error': 'HyperX RMM API unavailable; see the hxapi journal'})
+            self.reply(503, {'error': 'HX RMM API unavailable; see the hxapi journal'})
         finally:
             who = ('token:%s (%s)' % (token['name'], token['prefix'])) if token else 'anonymous'
             detail = dict(detail, method='POST' if post else 'GET', path=path[:120], http_status=self.status,
@@ -366,11 +366,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if post:
             if parts != ['requests']: raise Fail(405, 'Only POST /api/v1/requests changes anything, and it only asks')
             r = hxapi.create_request(token, self.body(), client, allowed, hxapi.patches(), now)
-            # The approval.requested webhook is queued by HyperX Command (api_access.announce): this service cannot write
+            # The approval.requested webhook is queued by HX Command (api_access.announce): this service cannot write
             # the root-only webhook store.
             return 'v1.requests.create', ', '.join(r['hosts'][:5]), r
         if not parts:
-            return 'v1.whoami', '', {'api': 'HyperX RMM', 'version': VERSION, 'server_time': now, 'endpoints': ENDPOINTS,
+            return 'v1.whoami', '', {'api': 'HX RMM', 'version': VERSION, 'server_time': now, 'endpoints': ENDPOINTS,
                                      'token': {k: token[k] for k in ('prefix', 'name', 'role', 'scope', 'expires', 'networks')}}
         if parts[0] == 'devices':
             devs, sampled = fleet()
@@ -422,7 +422,7 @@ class Server(http.server.ThreadingHTTPServer):
 
 def main():
     os.umask(0o007)
-    print('HyperX RMM API %s on %s:%d' % (VERSION, HXS.BIND, PORT), flush=True)
+    print('HX RMM API %s on %s:%d' % (VERSION, HXS.BIND, PORT), flush=True)
     Server((HXS.BIND, PORT), Handler).serve_forever()
 
 

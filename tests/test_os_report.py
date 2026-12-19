@@ -1,4 +1,4 @@
-"""Operating System column in All Devices: agents report their OS, the server names it (port of HyperX Agent 1.8.2)."""
+"""Operating System column in All Devices: agents report their OS, the server names it (port of HX Agent 1.8.2)."""
 import importlib.util, pathlib, shutil, subprocess, tempfile, unittest
 from helpers import ROOT
 

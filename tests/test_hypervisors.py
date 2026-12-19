@@ -41,7 +41,7 @@ class Model(unittest.TestCase):
                H.vm('hyperv', 'g1', 'SQL01', 'running', heartbeat='lost', oldest_checkpoint=1000, replication='critical')]
         p = H.problems(vms, ['FS01', 'DC01'], now=1000 + 30 * 86400)
         levels = [lv for lv, _ in p]
-        self.assertIn(('warning', '1 VM with a HyperX agent not running: DC01 (DC01)'), p)
+        self.assertIn(('warning', '1 VM with an HX agent not running: DC01 (DC01)'), p)
         self.assertIn('critical', levels)
         self.assertTrue(any('checkpoint older than 7 days: SQL01' in t for _, t in p))
         self.assertTrue(any('without guest tools: NEW01' in t for _, t in p))
@@ -93,7 +93,7 @@ class VMware(unittest.TestCase):
         texts = [p['text'] for p in i['problems']]
         self.assertIn('ESXi host esx02.example.com is not responding', texts)
         self.assertIn('Datastore ssd01 is 85 % full', texts)
-        self.assertIn('1 VM with a HyperX agent not running: DC01 (DC01)', texts)
+        self.assertIn('1 VM with an HX agent not running: DC01 (DC01)', texts)
         self.assertTrue(any('without guest tools: appliance' in t for t in texts))
         rows = {r[0]: r for r in i['table']['rows']}
         self.assertEqual(rows['fileserver'][-1], 'FS01'); self.assertEqual(rows['fileserver'][5], 'fs01.example.com')

@@ -83,7 +83,7 @@ async function awTest(btn){await guard(btn,async()=>{msg('');$('aw-result').repl
   $('aw-cert').hidden=true;const r=el('div','result bad');r.append(el('h3','','Not connected'),el('p','',e.message),awHints(e.message));$('aw-result').replaceChildren(r);}});}
 $('aw-test').addEventListener('click',()=>awTest($('aw-test')));
 $('aw-save').addEventListener('click',()=>guard($('aw-save'),async()=>{if(!awTested)return;const b=awBody();await api('appliances/save',b);$('aw').hidden=true;$('aw-token').value='';$('aw-key').value='';
- msg(`${b.name} added. HyperX RMM reads it every five minutes.`);await load();}));
+ msg(`${b.name} added. HX RMM reads it every five minutes.`);await load();}));
 function openAppliance(kind,x){if(!S)return;awKind=kind;awEditing=x||null;awPin=null;awTested=false;const k=AK[kind];
  for(const e of $('aw').querySelectorAll('[data-kind]'))e.hidden=e.dataset.kind!==kind;
  $('aw-title').textContent=x?`Sign in again: ${x.name}`:`Add ${kind==='unifi'?'a UniFi console':kind==='truenas'?'a TrueNAS system':kind==='vmware'?'a vCenter':k.label}`;

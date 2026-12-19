@@ -1,7 +1,7 @@
 """Small client for the Nginx Proxy Manager API on this server (http://127.0.0.1:81/api).
 
-Used by the setup wizard to publish the HyperX RMM URL: its self-signed certificate and one proxy host
-whose Advanced configuration carries every HyperX RMM location, rendered from packaging/npm/*.conf.tmpl.
+Used by the setup wizard to publish the HX RMM URL: its self-signed certificate and one proxy host
+whose Advanced configuration carries every HX RMM location, rendered from packaging/npm/*.conf.tmpl.
 """
 import json, pathlib, secrets, urllib.error, urllib.request
 

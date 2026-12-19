@@ -19,8 +19,8 @@ window.hxXfer=(()=>{
  function apply(){
   const files=on&&feats.files,clip=on&&feats.clipboard;
   $('files').disabled=!files;$('clipsync').disabled=!clip;
-  $('files').title=files?'Upload and download files (or drag files onto the screen)':feats.agent?'File transfer needs a newer HyperX agent on this device':on?'File transfer is turned off for this device on the RMM server':'Connect first';
-  $('clipsync').parentElement.title=clip?'Copy text between this browser and the remote clipboard automatically':feats.agent?'Clipboard sync needs a newer HyperX agent on this device':on?'Clipboard sync is turned off for this device on the RMM server':'Connect first';
+  $('files').title=files?'Upload and download files (or drag files onto the screen)':feats.agent?'File transfer needs a newer HX agent on this device':on?'File transfer is turned off for this device on the RMM server':'Connect first';
+  $('clipsync').parentElement.title=clip?'Copy text between this browser and the remote clipboard automatically':feats.agent?'Clipboard sync needs a newer HX agent on this device':on?'Clipboard sync is turned off for this device on the RMM server':'Connect first';
   if(!files)show(false);
  }
  function place(){const nav=$('bar'),top=document.fullscreenElement||!nav?8:Math.max(8,Math.round(nav.getBoundingClientRect().bottom)+6);document.documentElement.style.setProperty('--xf-top',top+'px');}

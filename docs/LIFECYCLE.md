@@ -64,7 +64,7 @@ what replacing them is estimated to cost, and how many have no cost yet. Set def
 
 ## Reminders
 
-Once a day at most, HyperX RMM sends one notification through the channels under Administration › Notifications,
+Once a day at most, HX RMM sends one notification through the channels under Administration › Notifications,
 listing the warranties and licenses that started ending soon or expired since the last reminder. Each warranty and
 license is notified once when it enters the warning window and once when it expires. If no channel is set up, the
 reminder waits until one is.

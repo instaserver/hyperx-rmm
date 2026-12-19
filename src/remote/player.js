@@ -50,7 +50,7 @@ async function play(from){
  if(!res.ok){status(await res.text());overlay('This recording cannot be played.');return;}
  const rd=byteReader(res.body);
  try{
-  const magic=await rd.read(MAGIC.length);if(!magic||decoder.decode(magic)!==MAGIC)throw Error('Not a HyperX session recording');
+  const magic=await rd.read(MAGIC.length);if(!magic||decoder.decode(magic)!==MAGIC)throw Error('Not an HX session recording');
   if(!await rd.line(4096))throw Error('Damaged recording header');
   status(clock.paused?'Paused':'Playing');let count=0;
   while(mine===gen){
@@ -94,7 +94,7 @@ setInterval(()=>{if(!clock.paused&&gen&&position<total)showTime();},500);
   meta=await r.json();
  }catch(e){status('Recording unavailable');overlay(e.message);return;}
  const label=meta.kind==='desktop'?'Remote desktop':'Terminal';
- $('title').textContent=(meta.host||'Device')+' · '+label;document.title='HyperX RMM · '+$('title').textContent;
+ $('title').textContent=(meta.host||'Device')+' · '+label;document.title='HX RMM · '+$('title').textContent;
  $('meta').textContent=[meta.operator&&((portal?'Technician ':'Operator ')+meta.operator),meta.start&&new Date(meta.start*1000).toLocaleString(),meta.duration!=null&&('Length '+fmt(meta.duration*1000)),Math.round((meta.bytes||0)/1048576*10)/10+' MB',meta.open&&'Still recording'].filter(Boolean).join(' · ');
  total=(meta.duration||0)*1000;$('seek').max=String(total);
  const dl=$('download');dl.href='recordings/'+sid;dl.download=sid+'.hxrec';dl.hidden=false;$('delete').hidden=!!meta.open||meta.can_delete===false||!!meta.kept;

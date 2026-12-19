@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM warm standby: fetch and restore the primary's newest backup
+Description=HX RMM warm standby: fetch and restore the primary's newest backup
 [Timer]
 OnBootSec=10min
 OnCalendar=hourly

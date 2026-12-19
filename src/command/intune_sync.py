@@ -1,7 +1,7 @@
-"""HyperX RMM Intune and Entra ID device sync 1.0.0: compare the devices HyperX RMM manages with Microsoft Intune and
+"""HX RMM Intune and Entra ID device sync 1.0.0: compare the devices HX RMM manages with Microsoft Intune and
 Entra ID, and flag the ones that are not managed (no Intune enrolment), not compliant or stale there.
 
-Read only, both ways: HyperX RMM reads the device lists through Microsoft Graph with an app registration that has only
+Read only, both ways: HX RMM reads the device lists through Microsoft Graph with an app registration that has only
 read permissions (DeviceManagementManagedDevices.Read.All and Device.Read.All). It never writes to Intune or Entra ID
 and never changes a device; the result is a report on the Integrations page (and a notification when a device newly
 shows up as unmanaged, if the administrator asked for one).
@@ -255,8 +255,8 @@ def _notify(names):
         try:
             import hxnotify
             if hxnotify.configured():
-                hxnotify.send('HyperX RMM: %d device%s not managed by Intune' % (len(names), 's' if len(names) > 1 else ''),
-                              'These Windows devices have the HyperX agent but no Intune enrolment:\n' + '\n'.join(names[:50]) +
+                hxnotify.send('HX RMM: %d device%s not managed by Intune' % (len(names), 's' if len(names) > 1 else ''),
+                              'These Windows devices have the HX agent but no Intune enrolment:\n' + '\n'.join(names[:50]) +
                               '\n\nSee Integrations > Intune and Entra ID. Nothing was changed.', severity='warning')
         except Exception: pass
     threading.Thread(target=body, daemon=True, name='intune-notify').start()
@@ -304,7 +304,7 @@ def handle(r, d, who, log, kinds, opener=None):
         cfg.update(changed=time.time(), changed_by=who); _write(FILE, cfg)
         rep = compare(kinds, managed, entra, cfg['stale_days']); rep.update(synced=time.time(), error=None, intune=managed is not None, intune_note=why, version=VERSION)
         _write(RESULT, rep)
-        log(who, 'Intune and Entra ID sync connected (read only): %d HyperX devices, %d in Intune, %d in Entra ID' % (rep['counts']['rmm'], rep['counts']['intune'], rep['counts']['entra']))
+        log(who, 'Intune and Entra ID sync connected (read only): %d HX devices, %d in Intune, %d in Entra ID' % (rep['counts']['rmm'], rep['counts']['intune'], rep['counts']['entra']))
         return public()
     if r == 'sync':
         rep = sync(kinds, opener); log(who, 'Intune and Entra ID sync run: %d not managed by Intune' % (rep['counts']['unmanaged'] + rep['counts']['entra_only']))

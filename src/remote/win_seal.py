@@ -2,7 +2,7 @@
 
 The Windows tools and the Script Library type a runner into the agent's PowerShell session. Anything typed there, and
 every script file PowerShell runs, is a script block: with Script Block Logging on (a Group Policy many sites turn on,
-and one of HyperX RMM's own configuration checks), Windows writes its full text to the
+and one of HX RMM's own configuration checks), Windows writes its full text to the
 Microsoft-Windows-PowerShell/Operational log (event 4104). A password, key or vault secret written into that text
 would end up in the event log and in every SIEM that collects it.
 

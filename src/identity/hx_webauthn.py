@@ -1,7 +1,7 @@
 """HX PASSKEYS 1.0: WebAuthn passkeys as a second factor, with the standard library and python3-cryptography.
 
 A passkey replaces the 6-digit authenticator code after the password; the password is still needed. Registration
-asks for no attestation ("none"): HyperX RMM trusts the public key it is given while the person is signed in and has
+asks for no attestation ("none"): HX RMM trusts the public key it is given while the person is signed in and has
 just entered a current authenticator code. Sign-in checks, as the WebAuthn Level 2 specification says:
 
   client data   type (webauthn.create or webauthn.get), the challenge this server issued, and the origin
@@ -93,7 +93,7 @@ def cose_key(m):
     from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
     need(isinstance(m, dict), 'Invalid passkey key')
     kty, alg = m.get(1), m.get(3)
-    need(alg in ALGORITHMS, 'This passkey uses an algorithm HyperX RMM does not accept')
+    need(alg in ALGORITHMS, 'This passkey uses an algorithm HX RMM does not accept')
     try:
         if alg == ES256:
             need(kty == 2 and m.get(-1) == 1 and len(m.get(-2) or b'') == 32 and len(m.get(-3) or b'') == 32, 'Invalid passkey key')
@@ -188,7 +188,7 @@ def authenticate(resp, chal, rp_id, origin, cred):
 
 def creation_options(chal, rp_id, user, existing):
     """What the browser's navigator.credentials.create() needs (binary values as base64url; the page decodes them)."""
-    return {'challenge': chal, 'rp': {'id': rp_id, 'name': 'HyperX RMM'},
+    return {'challenge': chal, 'rp': {'id': rp_id, 'name': 'HX RMM'},
             'user': {'id': b64u(hashlib.sha256(('hyperx-rmm:' + user).encode()).digest()[:16]), 'name': user, 'displayName': user},
             'pubKeyCredParams': [{'type': 'public-key', 'alg': a} for a in ALGORITHMS],
             'excludeCredentials': [{'type': 'public-key', 'id': c['id']} for c in existing],

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM four-eyes approvals: a risky action waits until a second person approves it.
+"""HX RMM four-eyes approvals: a risky action waits until a second person approves it.
 
 When a role needs approval for a permission (see hxrbac), the service that receives the request files it here instead
 of running it. The request is bound to the requester, the service, the route and the exact request body (SHA-256 of
@@ -138,7 +138,7 @@ def request(user, client, service, path, body, perm, hosts):
                          _summary(service, path, perm, hosts, body), json.dumps(detail, ensure_ascii=False)[:4000], fp))
         r = c.execute('SELECT * FROM requests WHERE id=?', (cur.lastrowid,)).fetchone()
     _audit(service, 'approval.request', user, '#%d %s' % (r['id'], r['summary']), client=client, permission=perm, hosts=hosts)
-    # Browser push for the new request is sent by HyperX Command (approvals.Notifier): only root can read the push keys.
+    # Browser push for the new request is sent by HX Command (approvals.Notifier): only root can read the push keys.
     return public(r)
 
 
@@ -164,7 +164,7 @@ def decide(rid, decision, session, note='', can=None):
         raise Error('Unknown request')
     who = session.get('user') if isinstance(session, dict) else None
     if not who:
-        raise Error('Sign in to HyperX RMM')
+        raise Error('Sign in to HX RMM')
     if can is None:
         import hxrbac
         can = hxrbac.can

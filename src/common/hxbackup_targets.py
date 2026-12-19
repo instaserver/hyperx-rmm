@@ -1,7 +1,7 @@
-"""Optional copy targets for HyperX RMM self-backups: S3 (any S3-compatible storage), Synology, Proxmox Backup Server.
+"""Optional copy targets for HX RMM self-backups: S3 (any S3-compatible storage), Synology, Proxmox Backup Server.
 
 Each archive is already encrypted with the backup key (hxbackup), so a target only ever stores ciphertext. Every
-target keeps its newest `keep` archives (default: the local number) and removes older HyperX RMM archives it made.
+target keeps its newest `keep` archives (default: the local number) and removes older HX RMM archives it made.
 
   s3        Amazon S3 or an S3-compatible service (MinIO, Wasabi, Backblaze B2, Synology C2, ...). Signature V4,
             one PUT per archive (up to 5 GB). The access key needs PutObject, ListBucket and DeleteObject on the prefix.
@@ -260,10 +260,10 @@ class S3:
 
     def test(self):
         probe = self.prefix + '.hyperx-rmm-write-test'
-        self.call('PUT', probe, body=b'HyperX RMM write test\n', length=22)
+        self.call('PUT', probe, body=b'HX RMM write test\n', length=22)
         found = self.list()
         self.call('DELETE', probe)
-        return f'Connected to {self.bucket}: writing, listing and deleting work ({len(found)} HyperX RMM backups there).'
+        return f'Connected to {self.bucket}: writing, listing and deleting work ({len(found)} HX RMM backups there).'
 
     def copy(self, path, keep):
         name = os.path.basename(path); size = os.path.getsize(path)
@@ -365,11 +365,11 @@ class Synology:
         with self.session():
             self._apis(); self._ensure_folder()
             import io
-            data = b'HyperX RMM write test\n'
+            data = b'HX RMM write test\n'
             self._upload('.hyperx-rmm-write-test', io.BytesIO(data), len(data))
             found = self._list()
             self.dsm._post('SYNO.FileStation.Delete', 'delete', dict(path=json.dumps([self.t['folder'] + '/.hyperx-rmm-write-test'])), version=2)
-        return f'Connected to {self.t["url"]}: writing to {self.t["folder"]} works ({len(found)} HyperX RMM backups there).'
+        return f'Connected to {self.t["url"]}: writing to {self.t["folder"]} works ({len(found)} HX RMM backups there).'
 
     def copy(self, path, keep):
         name = os.path.basename(path); size = os.path.getsize(path)
@@ -395,7 +395,7 @@ class PBS:
     def cmd(self, *args, timeout=120):
         need(os.path.exists(PBS_CLIENT), 'proxmox-backup-client is not installed on this server. Install it from Proxmox\'s '
                                          'pbs-client repository (see docs/BACKUP.md), then try again.')
-        # The backup unit sees a read-only file system outside the HyperX RMM folders: the client's home is ours.
+        # The backup unit sees a read-only file system outside the HX RMM folders: the client's home is ours.
         home = pathlib.Path(os.environ.get('HX_BACKUP_STATE', '/var/lib/hyperx-rmm/self-backup')) / 'pbs-client'
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
         env = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': str(home), 'PBS_REPOSITORY': self.repository(),
@@ -420,7 +420,7 @@ class PBS:
             groups = []
         mine = [g for g in groups if isinstance(g, dict) and g.get('backup-id') == self.t['backup_id']]
         return (f'Connected to {self.t["datastore"]} on {self.t["server"]}' +
-                (f' ({mine[0].get("backup-count", 0)} HyperX RMM backups there).' if mine else '.'))
+                (f' ({mine[0].get("backup-count", 0)} HX RMM backups there).' if mine else '.'))
 
     def copy(self, path, keep):
         name = os.path.basename(path)

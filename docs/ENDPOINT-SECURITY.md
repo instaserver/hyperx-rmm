@@ -8,8 +8,8 @@ recovery keys of encrypted disks where you can find them when a device asks for 
   stored for it.
 - **Security → Recovery keys**: every device with stored keys, and the BitLocker devices that have none yet.
 
-This page manages the antivirus already on a device (Microsoft Defender, ClamAV, Defender for Endpoint). HyperX RMM's own
-engine, built into the agent, is [HyperX Anti-Virus](ANTIVIRUS.md).
+This page manages the antivirus already on a device (Microsoft Defender, ClamAV, Defender for Endpoint). HX RMM's own
+engine, built into the agent, is [HX Anti-Virus](ANTIVIRUS.md).
 
 ![Antivirus & encryption on a Windows device](assets/screenshot-antivirus-encryption.png)
 
@@ -64,7 +64,7 @@ machine may still need it.
 Under **Add a recovery key by hand** on a device's Security tab: the kind, the volume, an optional BitLocker protector
 ID, a note, and the key. FileVault personal recovery keys (`XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`) and BitLocker recovery
 passwords (48 digits, each group is checked) are checked for their form. The same key for the same volume is stored
-once. Mac devices can get keys this way although HyperX RMM cannot reach them yet.
+once. Mac devices can get keys this way although HX RMM cannot reach them yet.
 
 LUKS passphrases cannot be read back from a device, and macOS gives a personal recovery key only when FileVault is
 turned on or the key is replaced, which needs a FileVault user's password. Both are typed in for that reason.

@@ -10,7 +10,7 @@ import hxbackup_targets as T    # noqa: E402
 
 
 def server(root):
-    """A small fake HyperX RMM server below root."""
+    """A small fake HX RMM server below root."""
     root = pathlib.Path(root)
     files = {'etc/hyperx-rmm/rmm.json': '{"ops_url": "https://ops.example.com"}',
              'etc/hyperx-rmm/notify.json': '{"smtp": {"password": "secret"}}',

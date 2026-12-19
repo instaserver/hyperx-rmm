@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A small read-only client for the HyperX RMM REST API (docs/API.md), standard library only.
+"""A small read-only client for the HX RMM REST API (docs/API.md), standard library only.
 
     export HXRMM_URL=https://ops.example.com HXRMM_TOKEN=hxr_...
     python3 hxrmm_api.py devices                     every device (all pages), as JSON lines
@@ -14,7 +14,7 @@ As a module:
     for d in api.each('devices'): print(d['name'], d['online'])
 
 It only reads. Asking for an action (POST /api/v1/requests) is left to your own code on purpose: such a request waits
-for a person's approval in HyperX RMM anyway.
+for a person's approval in HX RMM anyway.
 """
 import json, os, ssl, sys, urllib.error, urllib.parse, urllib.request
 

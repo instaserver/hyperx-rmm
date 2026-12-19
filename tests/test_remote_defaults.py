@@ -95,7 +95,7 @@ class RemoteBranding(unittest.TestCase):
     def test_remote_pages_say_hyperx_rmm(self):
         for f in ('remote/terminal.html', 'remote/desktop.html', 'command/index.html', 'command/patches.html'):
             title = re.search(r'<title>([^<]*)</title>', (ROOT / 'src' / f).read_text()).group(1)
-            self.assertTrue(title.startswith('HyperX RMM'), f)
+            self.assertTrue(title.startswith('HX RMM'), f)
             self.assertNotIn('HYPERX REMOTE', (ROOT / 'src' / f).read_text(), f)
 
 

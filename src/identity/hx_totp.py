@@ -47,7 +47,7 @@ def match(secret, code, last=-1, now=None):
     return found
 
 
-def uri(secret, user, issuer='HyperX RMM'):
+def uri(secret, user, issuer='HX RMM'):
     label = urllib.parse.quote(issuer + ':' + user, safe=':@')
     q = urllib.parse.urlencode({'secret': secret, 'issuer': issuer, 'algorithm': 'SHA1', 'digits': DIGITS, 'period': STEP}, quote_via=urllib.parse.quote)
     return 'otpauth://totp/' + label + '?' + q

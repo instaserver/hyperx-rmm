@@ -26,7 +26,7 @@ Secrets
   refused. Nothing secret is ever listed; exporting a private key needs the Export private keys permission and is
   written to the audit log first. The self-backup carries the store and the key together, like the secrets vault.
 
-Cryptography is done by /usr/bin/openssl (keys, CSRs, the internal CA, PKCS#12), as everywhere in HyperX RMM.
+Cryptography is done by /usr/bin/openssl (keys, CSRs, the internal CA, PKCS#12), as everywhere in HX RMM.
 
 Command line (root on the server; never prints a key):
 
@@ -1261,7 +1261,7 @@ def dns_delete(did, actor):
 # ---------------------------------------------------------------- internal CA
 
 # ---------------------------------------------------------------- Windows Server CA (Active Directory Certificate Services)
-# HyperX RMM sends the CSR to the CA from a domain-joined Windows device with the HyperX agent (the CA itself or any
+# HX RMM sends the CSR to the CA from a domain-joined Windows device with the HX agent (the CA itself or any
 # member server): certificates_windows.ps1 submits it there as SYSTEM, so the CA sees the device's computer account,
 # which needs Enroll on the template. The private key never leaves this server.
 ADCS_CONFIG = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}\\[^\\"\x00-\x1f]{1,64}\Z')
@@ -1358,7 +1358,7 @@ def ca_info():
 
 def ca_create(d, actor):
     need(isinstance(d, dict) and set(d) <= {'name', 'key_type', 'years', 'organization'}, 'Unknown field')
-    name = name_of(d.get('name') or 'HyperX RMM Internal CA')
+    name = name_of(d.get('name') or 'HX RMM Internal CA')
     org = text_of(d.get('organization') or '', 64, 'Organization')
     kt = key_type_of(d.get('key_type') or 'ec384')
     years = int_of(d.get('years', 10), 1, 30, 'Years')
@@ -1721,10 +1721,10 @@ def alerts(now=None, send=None, emit=None, state_path=None):
         if sent.get(sha) == key:
             continue
         what = 'expired %d days ago' % int(-days) if days < 0 else 'expires in %d days' % int(days)
-        subject = 'HyperX RMM: certificate %s %s' % (it['name'][:80], what)
+        subject = 'HX RMM: certificate %s %s' % (it['name'][:80], what)
         lines = ['Certificate: %s' % it['name'], 'Names: %s' % ', '.join(it['names'][:10]), 'Valid until: %s' % _date(it['not_after'])]
         if it['managed']:
-            lines.append('Managed by HyperX RMM; ' + ('it renews by itself. Check Security > Certificates & SSL for renewal problems.' if it['auto']
+            lines.append('Managed by HX RMM; ' + ('it renews by itself. Check Security > Certificates & SSL for renewal problems.' if it['auto']
                                                      else 'renew it by hand (it does not renew by itself).'))
         if it['where']:
             lines.append('Found at: ' + '; '.join(it['where'][:10]))
@@ -1736,7 +1736,7 @@ def alerts(now=None, send=None, emit=None, state_path=None):
     if last is not None:
         for h in hist:
             if h['event'] in ('failed', 'deploy_failed'):
-                subject = 'HyperX RMM: %s for certificate %s' % ('renewal failed' if h['event'] == 'failed' else 'install failed', (h['name'] or '?')[:80])
+                subject = 'HX RMM: %s for certificate %s' % ('renewal failed' if h['event'] == 'failed' else 'install failed', (h['name'] or '?')[:80])
                 out.append(('notify', send(subject, '%s\n%s%s' % (h['name'] or '', ('Device: %s\n' % h['host']) if h['host'] else '', h['message']), 'warning')))
                 emit('certificate.failed', {'name': h['name'], 'event': h['event'], 'device': h['host'], 'message': h['message']}, [h['host']] if h['host'] else ())
             elif h['event'] in ('issued', 'renewed', 'imported'):

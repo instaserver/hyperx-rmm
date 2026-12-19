@@ -1,4 +1,4 @@
-"""HX SSL AUTOMATION 1.0.0: SSL/TLS scans of network endpoints, run by the HyperX RMM server.
+"""HX SSL AUTOMATION 1.0.0: SSL/TLS scans of network endpoints, run by the HX RMM server.
 
 A scan target is a host name, an IP address or a range (CIDR, up to 1024 addresses) with up to 16 ports. For every
 address and port that answers TLS it records the certificate, whether it is trusted and matches the name, which TLS

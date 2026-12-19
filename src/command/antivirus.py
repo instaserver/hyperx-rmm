@@ -1,10 +1,10 @@
-"""HX ANTIVIRUS 1.0: Security > HyperX Anti-Virus, served by hxcommand under /updates/command/av/.
+"""HX ANTIVIRUS 1.0: Security > HX Anti-Virus, served by hxcommand under /updates/command/av/.
 
 The page (src/ops/web/av.js) reads the store kept by hxav.py (detections, device protection, policy, signatures) and
 sends two kinds of changes here:
 
 * Server-side changes (detection state, policy, custom hashes and rules, allow list, hash feeds) go straight to hxav.
-* Response actions on a device become signed HyperX Command tickets for that device's agent, queued in hxcommand's job
+* Response actions on a device become signed HX Command tickets for that device's agent, queued in hxcommand's job
   table like every other device action:
 
       av_scan:<ticket>:quick|full                 start a scan
@@ -15,9 +15,9 @@ sends two kinds of changes here:
   The browser names a device and a detection, never a path or a process: the agent looks the detection up in its own
   records. The agent checks every ticket again (signature, form, protected hosts for isolation).
 
-Permissions (hxrbac): HyperX Anti-Virus (see the page and ask a device for its live state), Anti-Virus response (scan,
+Permissions (hxrbac): HX Anti-Virus (see the page and ask a device for its live state), Anti-Virus response (scan,
 quarantine, restore, delete, end a process, isolate and release, work detections; four-eyes approvable) and Manage
-HyperX Anti-Virus (policy, custom hashes and rules, allow list). Hash feeds can carry an API key: Administrators only.
+HX Anti-Virus (policy, custom hashes and rules, allow list). Hash feeds can carry an API key: Administrators only.
 Every change goes to the audit log through hxcommand.
 """
 import json, re, secrets, threading, time, urllib.parse
@@ -25,7 +25,7 @@ import json, re, secrets, threading, time, urllib.parse
 import hxav
 
 C = None   # the hxcommand module, set by start() / web()
-ACTOR = 'HyperX Anti-Virus'
+ACTOR = 'HX Anti-Virus'
 TICKET = r'[0-9a-f]{32}'
 WIRES = (re.compile(r'av_scan:' + TICKET + r':(quick|full)\Z'), re.compile(r'av_file:' + TICKET + r':(quarantine|restore|delete|kill):[0-9a-f]{32}\Z'),
          re.compile(r'av_isolate:' + TICKET + r':(on|off)\Z'))
@@ -53,7 +53,7 @@ def wire_ok(action):
 
 
 def allowed(host, kind, action):
-    """hxcommand's mutation hook: only HyperX Anti-Virus tickets of the fixed forms, for Windows and Linux agents.
+    """hxcommand's mutation hook: only HX Anti-Virus tickets of the fixed forms, for Windows and Linux agents.
     Isolation is never sent to a protected infrastructure host."""
     if kind not in ('windows', 'linux') or not wire_ok(action):
         return False
@@ -74,17 +74,17 @@ def version_ok(v):
 
 
 def agent(host):
-    """The fleet row of an agent that can take HyperX Anti-Virus tickets now."""
+    """The fleet row of an agent that can take HX Anti-Virus tickets now."""
     need(isinstance(host, str) and C.NAME.fullmatch(host), 'Invalid device')
     try:
         a = next((x for x in C.fleet() if x['name'] == host), None)
     except Exception:
         raise Error('The device list is not available right now (the fleet snapshot is stale); try again in a minute')
     need(a, 'Not an enrolled device')
-    need(a['kind'] in ('windows', 'linux'), 'HyperX Anti-Virus runs on Windows and Linux devices')
+    need(a['kind'] in ('windows', 'linux'), 'HX Anti-Virus runs on Windows and Linux devices')
     need(a['ready'], host + ' is not ready: it must be online with its command channel connected')
     need(version_ok(C.CHANNEL_VERSIONS.get((host, a['kind']))) and C.AV_CAPS.get((host, a['kind'])) is True,
-         'The agent on ' + host + ' does not have HyperX Anti-Virus yet; it updates by itself within minutes of a new release')
+         'The agent on ' + host + ' does not have HX Anti-Virus yet; it updates by itself within minutes of a new release')
     return a
 
 
@@ -261,15 +261,15 @@ def _publish():
     try:
         hxav.publish()
     except Exception as e:
-        print('HyperX Anti-Virus publish:', type(e).__name__, str(e)[:200], flush=True)
+        print('HX Anti-Virus publish:', type(e).__name__, str(e)[:200], flush=True)
 
 
 def _refresh():
     try:
-        print('HyperX Anti-Virus feeds:', hxav.refresh_feeds(force=True), flush=True)
+        print('HX Anti-Virus feeds:', hxav.refresh_feeds(force=True), flush=True)
         hxav.publish()
     except Exception as e:
-        print('HyperX Anti-Virus feeds:', type(e).__name__, str(e)[:200], flush=True)
+        print('HX Anti-Virus feeds:', type(e).__name__, str(e)[:200], flush=True)
     finally:
         _feeds_running.clear()
 

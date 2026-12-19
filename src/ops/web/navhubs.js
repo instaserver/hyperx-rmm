@@ -1,7 +1,7 @@
 /* HX RMM LAYOUT 2.1: two pages that gather what used to be spread over several menus.
  *  - Virtualization › Hosts (#hosts): every hypervisor host in one list, whatever the platform: Proxmox VE nodes (from
- *    /api/status, drawn by app.js), ESXi hosts of each connected vCenter and Hyper-V hosts that run the HyperX agent
- *    (both from HyperX Integrations, /updates/command/integrations/api/state). "Add host" is a wizard that asks for the
+ *    /api/status, drawn by app.js), ESXi hosts of each connected vCenter and Hyper-V hosts that run the HX agent
+ *    (both from HX Integrations, /updates/command/integrations/api/state). "Add host" is a wizard that asks for the
  *    platform and then opens that platform's own connection wizard, which stays the one place a connection is made.
  *  - Backups › Device backups (#device-backups): every file and image backup plan with its last and next run, from
  *    /updates/command/file-backup/api/state (narrowed by the server to the devices the person's role may see).
@@ -35,12 +35,12 @@ const PLATFORMS=[
   needs:['A shell on one Proxmox VE 8 or 9 node, as root','The address of the cluster (any node, port 8006)','Optional: a Proxmox Backup Server address, for backup compliance'],
   action:'Open the Proxmox VE wizard',page:'#int-proxmox'},
  {id:'vmware',logo:'vmware',name:'VMware vSphere',what:'ESXi hosts, datastores and every VM, read through vCenter.',
-  how:'A read-only vCenter account. HyperX RMM reads hosts and VMs through vCenter\'s REST API and changes nothing.',
+  how:'A read-only vCenter account. HX RMM reads hosts and VMs through vCenter\'s REST API and changes nothing.',
   needs:['vCenter Server 7 or 8 (a single ESXi host without vCenter has no REST API)','A vCenter account with the Read-only role, for example hx-rmm@vsphere.local','The vCenter address, for example https://vcenter.example.com'],
   action:'Open the vCenter wizard',page:'#int-vmware',frame:'/updates/command/integrations/?only=vmware&add=vmware'},
- {id:'hyperv',logo:'hyperv',name:'Microsoft Hyper-V',what:'Every VM of each Hyper-V host, reported by the HyperX agent on the host.',
-  how:'Nothing to connect and no credentials: install the HyperX Windows agent on the Hyper-V host. Its VMs appear within 15 minutes.',
-  needs:['Windows Server 2016 or later, or Windows 10 or 11, with the Hyper-V role','The HyperX Windows agent installed on the host (Devices › Add a device)'],
+ {id:'hyperv',logo:'hyperv',name:'Microsoft Hyper-V',what:'Every VM of each Hyper-V host, reported by the HX agent on the host.',
+  how:'Nothing to connect and no credentials: install the HX Windows agent on the Hyper-V host. Its VMs appear within 15 minutes.',
+  needs:['Windows Server 2016 or later, or Windows 10 or 11, with the Hyper-V role','The HX Windows agent installed on the host (Devices › Add a device)'],
   action:'Install the agent on the host',page:'#enroll'},
 ];
 let integ=null,integErr=null,integAt=0,wizard={open:false,step:1,platform:null};
@@ -70,7 +70,7 @@ function hostRows(){
  for(const h of integ?.hyperv?.hosts||[]){
   const lv=h.stale?'warning':'healthy';
   rows.push({platform:'hyperv',level:lv,cells:[link(`#device/${encodeURIComponent(h.name)}/agents`,h.name,'Open '+h.name),pl('hyperv'),status(lv,h.stale?'Report overdue':'Reporting'),
-   `${h.running} of ${h.vms} VMs running`,'HyperX agent',ago(h.sampled)]});
+   `${h.running} of ${h.vms} VMs running`,'HX agent',ago(h.sampled)]});
  }
  return rows;
 }
@@ -104,7 +104,7 @@ function wizardDraw(){
  const close=el('button','button secondary hxv-close','Close');close.type='button';close.addEventListener('click',()=>{wizard.open=false;wizardDraw();});head.append(close);
  const body=el('div','hxv-wbody'),p=PLATFORMS.find(x=>x.id===wizard.platform);
  if(wizard.step===1){
-  body.append(el('p','','Which platform runs the host? HyperX RMM supports these three.'));
+  body.append(el('p','','Which platform runs the host? HX RMM supports these three.'));
   const grid=el('div','hx-os-grid hxv-os-grid');
   for(const x of PLATFORMS){const b=el('button','hx-os');b.type='button';b.dataset.os=x.id;b.setAttribute('aria-pressed',String(wizard.platform===x.id));
    const ic=logo(x.logo);ic.classList.add('hx-os-icon');const t=el('span');t.append(el('strong','',x.name),el('small','',x.what));b.append(ic,t,el('span','hx-os-indicator'));

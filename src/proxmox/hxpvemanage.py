@@ -1,4 +1,4 @@
-"""HyperX RMM Proxmox management: ZFS pools, VLAN networks (SDN) and cluster wizards.
+"""HX RMM Proxmox management: ZFS pools, VLAN networks (SDN) and cluster wizards.
 
 Loaded by hxproxmox.py (init(px) hands over the connector module).
 
@@ -17,7 +17,7 @@ and is written to the audit log with its result.
   VLANs    create a VLAN network as an SDN VNet in a VLAN zone (the zone is created on a bridge when needed) and apply
            SDN; delete a VNet no guest uses. Host interfaces are never edited, so the management network stays up.
   Cluster  read-only wizards: pre-flight checks and the exact commands to create a cluster, join a node and add a
-           QDevice. Proxmox VE accepts these only from root on the nodes (no API token can), so HyperX RMM checks and
+           QDevice. Proxmox VE accepts these only from root on the nodes (no API token can), so HX RMM checks and
            prepares, and you paste the commands.
 """
 import ipaddress, re, time
@@ -72,9 +72,9 @@ def commands(token_id=None):
     t = token_id or TOKEN
     user, _, name = t.partition('!')
     return dict(create='\n'.join(['pveum role add %s -privs "%s"' % (ROLE, ','.join(PRIVS)),
-                                  'pveum user add %s --comment "HyperX RMM changes"' % user,
+                                  'pveum user add %s --comment "HX RMM changes"' % user,
                                   'pveum acl modify / -user %s -role %s' % (user, ROLE),
-                                  'pveum user token add %s %s --privsep 0 --comment "HyperX RMM changes"' % (user, name)]),
+                                  'pveum user token add %s %s --privsep 0 --comment "HX RMM changes"' % (user, name)]),
                 update='\n'.join(['pveum role modify %s -privs "%s"' % (ROLE, ','.join(PRIVS)),
                                   'pveum acl modify / -user %s -role %s' % (user, ROLE)]),
                 remove='pveum user token remove %s %s' % (user, name), role=ROLE, privileges=','.join(PRIVS), user=user, token=t)
@@ -106,12 +106,12 @@ def setup(d, actor):
     token_id, secret = str(d.get('token_id', '')).strip(), str(d.get('secret', '')).strip()
     need(px.TOKEN_ID.fullmatch(token_id), 'Token ID must look like %s (user@realm!token)' % TOKEN)
     need(not token_id.startswith('root@'), 'Use a dedicated user, not root')
-    need(token_id != c.get('token_id'), 'Use a second token, not the everyday HyperX RMM token')
+    need(token_id != c.get('token_id'), 'Use a second token, not the everyday HX RMM token')
     need(px.SECRET.fullmatch(secret), 'Secret must be the token value Proxmox showed (8-4-4-4-12 hex characters)')
     trial = px.PVE(dict(c, token_id=token_id, secret=secret), timeout=15)
     perms = trial.call('GET', '/access/permissions') or {}
     extra = sorted(p for p in FORBIDDEN if p in px.granted(perms))
-    need(not extra, 'This token can do far more than HyperX RMM needs (%s). Use the %s role from the commands.' % (', '.join(extra), ROLE))
+    need(not extra, 'This token can do far more than HX RMM needs (%s). Use the %s role from the commands.' % (', '.join(extra), ROLE))
     missing = report(perms)
     need(any(not v for v in missing.values()), 'The token has none of the rights for changes yet (%s). Run the commands, then test again.'
          % ', '.join(sorted({p for v in missing.values() for p in v})))
@@ -234,7 +234,7 @@ def zfs_destroy(d, actor):
     node, name = d.get('node'), d.get('name')
     need(isinstance(node, str) and NODE.fullmatch(node), 'Choose a node')
     need(isinstance(name, str) and POOL.fullmatch(name), 'Choose a pool')
-    need(name != 'rpool', 'The boot pool (rpool) is never destroyed from HyperX RMM')
+    need(name != 'rpool', 'The boot pool (rpool) is never destroyed from HX RMM')
     need(d.get('confirm') == '%s/%s' % (node, name), 'Type %s/%s to confirm' % (node, name))
     api = pve()
     c = px.load()
@@ -384,7 +384,7 @@ def plan(d):
         need(cl is None, 'These nodes are already in cluster %s' % (cl or {}).get('name'))
         name = d.get('name')
         need(isinstance(name, str) and CLUSTER.fullmatch(name), 'Cluster name: 1-15 letters, digits and -')
-        need(len(nodes) == 1, 'Connect HyperX RMM to the node that creates the cluster')
+        need(len(nodes) == 1, 'Connect HX RMM to the node that creates the cluster')
         n = nodes[0]
         bad = blocking([n['name']])
         chk(not bad, 'Address, DNS and time of %s are healthy' % n['name'], '; '.join(f['title'] for f in bad))
@@ -444,7 +444,7 @@ def plan(d):
         cmds.append(dict(where='on every cluster node, as root', text='apt update && apt install corosync-qdevice'))
         cmds.append(dict(where='on one cluster node, as root (needs root SSH to the QDevice host once)', text='pvecm qdevice setup %s\npvecm status' % host))
     return dict(kind=kind, checks=checks, ready=all(c['ok'] for c in checks if not c['text'].startswith('A second corosync link')), commands=cmds,
-                note='Proxmox VE accepts cluster changes only from root on the nodes, so HyperX RMM checks and prepares them; paste the commands yourself.')
+                note='Proxmox VE accepts cluster changes only from root on the nodes, so HX RMM checks and prepares them; paste the commands yourself.')
 
 
 def handle(a, d, actor):

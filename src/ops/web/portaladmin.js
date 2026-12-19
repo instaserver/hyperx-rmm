@@ -57,7 +57,7 @@ function settingsPanel() {
  const nets = S.networks && S.networks.length ? S.networks.join(' ') : null;
  return h('article', {class: 'panel pa-panel'}, h('h2', {text: 'Client portal'}),
   h('p', {}, 'The people at your clients sign in at ', h('a', {href: S.url, target: '_blank', rel: 'noopener', text: S.url}),
-   ' with their own portal account (password and authenticator app) and see only their company\'s devices and tickets. A portal account is not a HyperX RMM user: it never reaches the console, scripts, remote access or any agent.'),
+   ' with their own portal account (password and authenticator app) and see only their company\'s devices and tickets. A portal account is not an HX RMM user: it never reaches the console, scripts, remote access or any agent.'),
   h('p', {class: 'pa-state', 'data-on': st.enabled ? '1' : '0', text: st.enabled ? 'The client portal is on.' : 'The client portal is off: nobody can sign in to it.'}),
   form,
   h('h3', {text: 'Who can reach it'}),
@@ -121,12 +121,12 @@ function mobilePanel() {
   const sc = document.createElement('script'); sc.src = '/auth/qrcode.js?v=1.0.0'; sc.dataset.hxQr = '1'; sc.onload = () => render(); document.head.append(sc);
  }
  return h('article', {class: 'panel pa-panel pa-mobile'}, h('div', {},
-  h('h2', {text: 'HyperX RMM on your phone'}),
+  h('h2', {text: 'HX RMM on your phone'}),
   h('p', {}, 'Technicians open ', h('a', {href: '/m/', text: url}), ' on a phone: devices, alerts with acknowledge, approvals, help requests and tickets, with quick device actions. Everything uses your own sign-in and role, so it can do no more than the dashboard lets you.'),
   h('ol', {}, h('li', {text: 'Scan the code with the phone\'s camera, or type the address.'}), h('li', {text: 'Sign in as usual (password and authenticator code).'}),
    h('li', {text: 'Add it to the Home Screen: Share › Add to Home Screen on iPhone and iPad, or the browser menu › Install app on Android.'}),
    h('li', {text: 'Turn on push in the app to get alerts and approval requests.'})),
-  h('p', {class: 'pa-muted', text: 'The phone must reach HyperX RMM from an administrator network, for example over your VPN, like the console.'})), qr);
+  h('p', {class: 'pa-muted', text: 'The phone must reach HX RMM from an administrator network, for example over your VPN, like the console.'})), qr);
 }
 function render() {
  const root = $('portal-root');

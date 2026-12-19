@@ -1,4 +1,4 @@
-/* HyperX RMM Security posture 1.0: read-only page. One column per check, one row per device. Every value is rendered as
+/* HX RMM Security posture 1.0: read-only page. One column per check, one row per device. Every value is rendered as
    text (CSP: no inline script). Nothing here changes a device, and nothing is fixed automatically. */
 (()=>{'use strict';const $=id=>document.getElementById(id);if(!$('posture'))return;
 const n=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e;};
@@ -26,7 +26,7 @@ function rows(){const q=$('ps-search').value.trim().toLowerCase(),kind=$('ps-kin
 function detail(h){const tr=n('tr','ps-detail'),td=n('td');td.colSpan=CHECKS.length+2;const g=n('div','ps-detail-grid');
  for(const [k,label] of CHECKS){const c=h.checks[k];if(!c||c.level==='na')continue;const box=n('div','ps-box');box.dataset.level=c.level==='info'||c.level==='na'?'unknown':c.level;
   add(box,n('h4','',label),pill(c));const ul=n('ul');for(const line of c.detail||[])ul.append(n('li','',line));if(ul.children.length)box.append(ul);g.append(box);}
- const foot=n('p','muted ps-small','Reported '+when(h.sampled)+(h.version?' by agent '+h.version:'')+'. Changes on the device show here within an hour. Fix findings on the device or through Patch management; HyperX RMM does not change them for you.');
+ const foot=n('p','muted ps-small','Reported '+when(h.sampled)+(h.version?' by agent '+h.version:'')+'. Changes on the device show here within an hour. Fix findings on the device or through Patch management; HX RMM does not change them for you.');
  add(td,g,foot);tr.append(td);return tr;}
 function render(){if(!D)return;const t=$('ps-time');
  if(D.waiting&&!(D.hosts||[]).length){t.textContent='Waiting for collection';}else{t.textContent='Collected '+ago(D.sampled);}

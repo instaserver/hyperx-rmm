@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM browser push (Web Push): alerts and approval requests on phones and desktops, through the browser's own
+"""HX RMM browser push (Web Push): alerts and approval requests on phones and desktops, through the browser's own
 push service, with no app store app and no third-party account.
 
 How it works
@@ -169,7 +169,7 @@ def check_endpoint(endpoint):
     host = (u.hostname or '').lower()
     _need(u.scheme == 'https' and not u.username and not u.password and u.port in (None, 443), 'Invalid push address')
     _need(any(host == h or host.endswith('.' + h) for h in PUSH_HOSTS),
-          'This browser uses a push service HyperX RMM does not know (' + (host[:80] or 'none') + ')')
+          'This browser uses a push service HX RMM does not know (' + (host[:80] or 'none') + ')')
     return endpoint
 
 
@@ -369,7 +369,7 @@ def main(argv):
         out = {'available': not why, 'problem': why, 'key': KEYS.exists(), 'devices': [public_device(i, d) for i, d in dev.items()]}
         print(json.dumps(out, indent=2)); return 0
     if argv[:1] == ['test'] and len(argv) <= 2:
-        sent, failed, why = send('test', 'HyperX RMM test notice', 'Browser push works on this device. (Sent from the server console.)',
+        sent, failed, why = send('test', 'HX RMM test notice', 'Browser push works on this device. (Sent from the server console.)',
                                  who=argv[1] if len(argv) == 2 else None)
         print(f'Sent to {sent}, failed {failed}' + (f': {why}' if why else '')); return 0 if sent else 1
     if argv == ['rotate-keys', '--confirm']:

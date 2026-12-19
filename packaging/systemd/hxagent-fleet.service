@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX Agent Fleet read-only release compliance collector
+Description=HX Agent Fleet read-only release compliance collector
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 /opt/hyperx-rmm/ops/agent-fleet/fleet.py

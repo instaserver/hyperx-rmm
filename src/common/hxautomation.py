@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM automation workflows: when something happens, tell people, record it and prepare the next step.
+"""HX RMM automation workflows: when something happens, tell people, record it and prepare the next step.
 
 A workflow is a trigger, optional conditions and up to five actions:
 
@@ -11,19 +11,19 @@ A workflow is a trigger, optional conditions and up to five actions:
               vulnerability   a new vulnerability finding on a device (at or above a risk level, optionally only
                               known exploited)
               event           a server event: a device goes offline or enrolls, a patch run finishes (or fails), a
-                              user asks for help, a certificate expires soon or fails to renew or install, HyperX
+                              user asks for help, a certificate expires soon or fails to renew or install, HX
                               Anti-Virus finds a threat (read from the webhook journal, hxwebhooks.journal)
   conditions  device in / not in a group, has / lacks a tag, platform, name pattern, severity at least, time of day,
               weekday, device covered / not covered by a policy (hxpolicies) (all or any must hold)
   actions     notify          through the notification channels (hxnotify) with a severity
               incident        open an automation incident; Sentinel shows it in the Incident center until an
                               administrator closes it on the Automation page
-              tag / group     add the device to a tag or a static group (HyperX RMM data, not the device)
+              tag / group     add the device to a tag or a static group (HX RMM data, not the device)
               check           a read-only check: the device's current health, or an uptime probe run now
               approval        an approval request for a Script Library script, a Patch management install or a
                               Proxmox snapshot of the device
               playbook        an auto-fix playbook on the device (see below)
-              ticket          open a ticket for the device (HyperX PSA, hxpsa), once while the same ticket is open
+              ticket          open a ticket for the device (HX PSA, hxpsa), once while the same ticket is open
 
 Only a playbook can change a device without a person in the loop, and only when an administrator made both the
 playbook automatic and turned on auto-fix for the server. Any other script, patch or snapshot happens when an
@@ -81,7 +81,7 @@ EVENT_TRIGGERS = {
     'help.requested': 'A user asks for help',
     'certificate.expiring': 'A certificate is about to expire',
     'certificate.failed': 'A certificate renewal or install fails',
-    'av.detection': 'HyperX Anti-Virus finds a threat',
+    'av.detection': 'HX Anti-Virus finds a threat',
 }
 PATCH_FAILED = ('failed', 'partial', 'timeout', 'error')
 CONDITIONS = {
@@ -798,7 +798,7 @@ def a_incident(c, a, wf, wid, ev, ctx):
 
 
 def a_ticket(a, wf, ev, actor):
-    """Open a PSA ticket for the event's device (HyperX PSA, hxpsa)."""
+    """Open a PSA ticket for the event's device (HX PSA, hxpsa)."""
     dev = ev.get('device')
     if not dev:
         return 'skipped', 'No device for a ticket'
@@ -944,10 +944,10 @@ def settle_fixes(c, now, ctx):
             import hxnotify
             if state in ('fixed', 'done'):
                 if pb.get('notify_fixed'):
-                    hxnotify.send('HyperX Auto-fix: %s fixed %s' % (r['name'], r['device']), body, severity='info')
+                    hxnotify.send('HX Auto-fix: %s fixed %s' % (r['name'], r['device']), body, severity='info')
                 continue
             if pb.get('escalate', 'critical') != 'off':
-                hxnotify.send('HyperX Auto-fix: %s did not fix %s' % (r['name'], r['device']), body, severity=pb['escalate'])
+                hxnotify.send('HX Auto-fix: %s did not fix %s' % (r['name'], r['device']), body, severity=pb['escalate'])
         except Exception:
             pass
         if pb.get('escalate_incident', True):
@@ -1141,7 +1141,7 @@ def perform(c, wf, wid, ev, ctx):
                 body = notify_body(wf, ev, notes)
                 if a['message']:
                     body = a['message'] + '\n\n' + body
-                res = ('ok', hxnotify.send('HyperX Automation: ' + wf['name'], body, severity=a['severity']))
+                res = ('ok', hxnotify.send('HX Automation: ' + wf['name'], body, severity=a['severity']))
             elif kind == 'incident':
                 res = a_incident(c, a, wf, wid, ev, ctx)
             elif kind in ('tag', 'group'):
@@ -1453,7 +1453,7 @@ def main(argv):
     if argv[:1] == ['run']:
         with single():
             n = run()
-        print('HyperX Automation: acted on %d event%s' % (n, '' if n == 1 else 's'))
+        print('HX Automation: acted on %d event%s' % (n, '' if n == 1 else 's'))
         return 0
     if argv[:1] == ['list']:
         for w in snapshot()['workflows']:
@@ -1464,7 +1464,7 @@ def main(argv):
     if argv[:1] == ['fixes']:
         with single(str(DB) + '.fixes.lock'):
             n = run_fixes()
-        print('HyperX Auto-fix: ran %d playbook%s' % (n, '' if n == 1 else 's'))
+        print('HX Auto-fix: ran %d playbook%s' % (n, '' if n == 1 else 's'))
         return 0
     if argv[:1] == ['playbooks']:
         snap = snapshot()

@@ -1,4 +1,4 @@
-"""HyperX RMM settings: one place for everything that used to be hardcoded for one lab.
+"""HX RMM settings: one place for everything that used to be hardcoded for one lab.
 
 Every service reads /etc/hyperx-rmm/rmm.json (written by the setup wizard, root-owned, world-readable,
 no secrets in it). The installer copies this module next to each service, the same way identity_session.py
@@ -28,7 +28,7 @@ DEFAULTS = {
     'proxy': '127.0.0.1',
     'admin_networks': ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
     'host_domain': '',
-    'server_name': 'the HyperX RMM server',
+    'server_name': 'the HX RMM server',
     'protected_hosts': [],
     'server_address': '',
     'server_ip': '',

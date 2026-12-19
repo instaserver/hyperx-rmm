@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM Proxmox connector (VM status and snapshots)
+Description=HX RMM Proxmox connector (VM status and snapshots)
 After=network-online.target
 Wants=network-online.target
 

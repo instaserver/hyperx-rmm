@@ -45,7 +45,7 @@ class Card(unittest.TestCase):
         s = V.build({'HV01': 'windows', 'FS01': 'windows', 'DC01': 'windows', 'WEB01': 'linux'}, {'HV01': self.rep(), 'FS01': None}, NOW)
         self.assertEqual(s['level'], 'critical')
         texts = [p['text'] for p in s['problems']]
-        self.assertIn('1 VM with a HyperX agent not running: DC01 (DC01)', texts)
+        self.assertIn('1 VM with an HX agent not running: DC01 (DC01)', texts)
         self.assertIn('1 VM without a guest heartbeat: LAB-TEST', texts)
         self.assertIn('Replication not healthy for 1 VM: DC01', texts)
         self.assertTrue(any('checkpoint older than 7 days: old-fileserver' in t for t in texts))
@@ -67,7 +67,7 @@ class Card(unittest.TestCase):
                 mock.patch.object(V.time, 'time', return_value=NOW):
             V.check({'HV01': 'windows'}); self.assertEqual(sent, [])               # first reading: quiet
             V.check({'HV01': 'windows', 'DC01': 'windows'})                       # DC01 now has an agent: its VM is off
-            self.assertEqual(sent, ['1 VM with a HyperX agent not running: DC01 (DC01)'])
+            self.assertEqual(sent, ['1 VM with an HX agent not running: DC01 (DC01)'])
             V.check({'HV01': 'windows', 'DC01': 'windows'}); self.assertEqual(len(sent), 1)
             V.handle('alerts', {'on': False}, 'admin', lambda *a: None, {})
             self.assertIs(V.public({})['alerts'], False)

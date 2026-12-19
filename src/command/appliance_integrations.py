@@ -1,8 +1,8 @@
-"""HyperX RMM appliance integrations 1.1.0: Home Assistant, OPNsense and pfSense, UniFi Network, TrueNAS and VMware vCenter.
+"""HX RMM appliance integrations 1.1.0: Home Assistant, OPNsense and pfSense, UniFi Network, TrueNAS and VMware vCenter.
 
 Optional and read only. Each system is added with a wizard on the Integrations page (api/appliances/*, served through
 integrations.web after hxcommand's private-network, workstation, sign-in and role checks: changing them needs the
-Settings permission, like every other integration). HyperX RMM only reads: it never calls an API that changes the
+Settings permission, like every other integration). HX RMM only reads: it never calls an API that changes the
 system, and every wizard asks for an account limited to reading where the product has one.
 
 What is read, every POLL seconds and when someone clicks "Check now":
@@ -17,7 +17,7 @@ What is read, every POLL seconds and when someone clicks "Check now":
                      Administrator account
     VMware vCenter   the vSphere Automation REST API (vCenter Server 7.0 Update 2 and later), signed in as a user with
                      the built-in Read-only role: ESXi hosts (connection state), datastores (capacity), every VM (power
-                     state, vCPU, memory, guest host name and IP from VMware Tools) and which HyperX agent runs in it
+                     state, vCPU, memory, guest host name and IP from VMware Tools) and which HX agent runs in it
                      (hxhypervisors.match). The session is deleted after each reading.
 
 Settings: /etc/hyperx-rmm/integrations/appliances.json (root only, 0600)
@@ -280,7 +280,7 @@ def read_opnsense(c, cfg):
     parts['firmware'] = _optional(g('/api/core/firmware/status'), denied, 'System: Firmware')
     parts['gateways'] = _optional(g('/api/routes/gateway/status'), denied, 'System: Gateways')
     if not any(isinstance(v, dict) for v in parts.values()):
-        if denied: raise Problem('OPNsense accepted the key, but the user may read none of the pages HyperX RMM reads. Give it the privileges in step 2.')
+        if denied: raise Problem('OPNsense accepted the key, but the user may read none of the pages HX RMM reads. Give it the privileges in step 2.')
         raise Problem('This address does not answer like OPNsense (no /api/core/firmware/status)')
     return parse_opnsense(parts, denied)
 
@@ -320,7 +320,7 @@ def read_pfsense(c, cfg):
                  system=_optional(g('/api/v2/status/system'), denied, 'GET /api/v2/status/system'),
                  gateways=_optional(g('/api/v2/status/gateways'), denied, 'GET /api/v2/status/gateways'))
     if not any(isinstance(v, dict) for v in parts.values()):
-        if denied: raise Problem('pfSense accepted the key, but it may read none of the endpoints HyperX RMM reads. Give it the read privileges in step 2.')
+        if denied: raise Problem('pfSense accepted the key, but it may read none of the endpoints HX RMM reads. Give it the read privileges in step 2.')
         raise Problem('This address does not answer like pfSense with the REST API package v2 (no /api/v2/system/version). Install the package first (step 2).')
     return parse_pfsense(parts, denied)
 
@@ -573,7 +573,7 @@ HOST_BAD = {'DISCONNECTED': 'disconnected', 'NOT_RESPONDING': 'not responding'}
 
 
 def agents():
-    """Host names of the enrolled HyperX agents (set by start()); empty in tests and before the service started."""
+    """Host names of the enrolled HX agents (set by start()); empty in tests and before the service started."""
     try: return list((CTX.get('registered') or dict)())
     except Exception: return []
 
@@ -613,9 +613,9 @@ def parse_vmware(version, hosts, vms_by_host, datastores, guests, agent_names=()
     vtext = text(ver.get('version'), 30) + (f' (build {text(ver.get("build"), 20)})' if ver.get('build') else '')
     connected = sum(str(h.get('connection_state') or '').upper() == 'CONNECTED' for h in hosts if isinstance(h, dict))
     facts = [('vCenter', vtext), ('ESXi hosts', f'{connected} of {len(names)} connected'),
-             ('VMs', f'{s["running"]} of {s["total"]} running'), ('With a HyperX agent', s['with_agent']),
+             ('VMs', f'{s["running"]} of {s["total"]} running'), ('With an HX agent', s['with_agent']),
              ('Datastores', len(datastores) if isinstance(datastores, list) else '')]
-    if s['without_agent']: problems.append(problem('info', f'{len(s["without_agent"])} running VM{"" if len(s["without_agent"]) == 1 else "s"} without a HyperX agent'))
+    if s['without_agent']: problems.append(problem('info', f'{len(s["without_agent"])} running VM{"" if len(s["without_agent"]) == 1 else "s"} without an HX agent'))
     out = result('VMware vCenter', vtext, ', '.join(sorted(names.values())[:3]), facts, problems, hxhypervisors.ROW_HEAD, hxhypervisors.rows(inv, agent_names))
     out['hypervisor'] = s
     # HX RMM LAYOUT 2.1: one row per ESXi host for Virtualization › Hosts (every platform's hosts in one list).
@@ -751,7 +751,7 @@ def _event(text, notify, alerts=True):
         def body():
             try:
                 import hxnotify
-                if hxnotify.configured(): hxnotify.send('HyperX RMM: ' + text[:120], text)
+                if hxnotify.configured(): hxnotify.send('HX RMM: ' + text[:120], text)
             except Exception: pass
         threading.Thread(target=body, daemon=True, name='appliance-notify').start()
 

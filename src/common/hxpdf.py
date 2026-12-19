@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A small PDF writer for HyperX RMM reports: headings, paragraphs, figure tiles and tables, standard library only.
+"""A small PDF writer for HX RMM reports: headings, paragraphs, figure tiles and tables, standard library only.
 
 The pages are A4 landscape and use the two built-in PDF fonts Helvetica and Helvetica-Bold (WinAnsi encoding), so no
 font file is embedded and every PDF reader shows them. Text that does not fit a table cell is cut with an ellipsis;
@@ -122,7 +122,7 @@ def _esc(s):
 
 
 class Document:
-    def __init__(self, title, subtitle='', author='HyperX RMM', brand=None, logo=None, cover=False, footer=''):
+    def __init__(self, title, subtitle='', author='HX RMM', brand=None, logo=None, cover=False, footer=''):
         """brand: accent colour (RGB 0-1) for bars, tiles and table headers. logo: JPEG bytes (see jpeg_info).
         cover: leave the first page empty for cover()."""
         self.title, self.subtitle, self.author = _clean(title), _clean(subtitle), _clean(author)
@@ -304,7 +304,7 @@ class Document:
                             % (pages_id, PAGE_W, PAGE_H, f1, f2, xobj, stream)))
         objs[catalog - 1] = b'<< /Type /Catalog /Pages %d 0 R >>' % pages_id
         objs[pages_id - 1] = b'<< /Type /Pages /Kids [%s] /Count %d >>' % (b' '.join(b'%d 0 R' % k for k in kids), len(kids))
-        info = add(b'<< /Title (%s) /Producer (HyperX RMM) /CreationDate (D:%s) >>' % (
+        info = add(b'<< /Title (%s) /Producer (HX RMM) /CreationDate (D:%s) >>' % (
             _esc(self.title), time.strftime('%Y%m%d%H%M%S', time.gmtime(now)).encode() + b'Z'))
         out = bytearray(b'%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'); offsets = []
         for n, body in enumerate(objs, 1):

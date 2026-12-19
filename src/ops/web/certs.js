@@ -287,7 +287,7 @@ function drawDetail() {
  if (c.has_cert) for (const [f, t] of [['cert', 'Certificate'], ['fullchain', 'Full chain'], ['chain', 'Chain']]) acts.push(btn(t, async () => { try { save(await call('download?fmt=' + f + '&id=' + c.id, null, {get: true, blob: true})); } catch (e) { say('detail', e.message, true); } }, {change: false, title: 'Download (PEM, no private key)'}));
  if (c.has_cert && c.targets.length && O.can_deploy) acts.push(btn('Install everywhere', () => act('detail', () => call('certs/deploy', {id: c.id, hosts: [...new Set(c.targets.map(t => t.host))]}))));
  if (O.can_manage && c.has_cert && !c.revoked) acts.push(btn('Revoke…', () => { const r = prompt('Revoke ' + c.name + '? Reason: unspecified, keyCompromise, superseded or cessationOfOperation', 'superseded'); if (r) act('detail', () => call('certs/revoke', {id: c.id, reason: r.trim()})); }, {danger: true}));
- if (O.is_admin) acts.push(btn('Delete', () => { if (confirm('Delete ' + c.name + ' from HyperX RMM? Nothing is removed from devices.')) act('detail', async () => { const j = await call('certs/delete', {id: c.id}); sel = null; D = null; return j; }); }, {danger: true}));
+ if (O.is_admin) acts.push(btn('Delete', () => { if (confirm('Delete ' + c.name + ' from HX RMM? Nothing is removed from devices.')) act('detail', async () => { const j = await call('certs/delete', {id: c.id}); sel = null; D = null; return j; }); }, {danger: true}));
  parts.push(h('div', {class: 'cm-actions'}, acts), msgBox('detail'));
  // export with key
  if (c.has_cert && O.can_keys) {
@@ -492,7 +492,7 @@ function drawSetup() {
   O.can_deploy ? h('div', {class: 'cm-inline'}, h('span', {class: 'muted', text: 'Trust it on a device:'}), dev, btn('Trust', () => act('setup', () => call('trust', {host: dev.value}))), btn('Remove', () => act('setup', () => call('trust', {host: dev.value, remove: true})))) : null,
   h('p', {class: 'muted', text: 'Computers trust certificates from the internal CA once they trust the CA itself: add it to devices here, or by group policy (Trusted Root Certification Authorities).'}));
  } else {
-  const cn = input({value: 'HyperX RMM Internal CA', maxlength: 64}), org = input({maxlength: 64, placeholder: 'Optional'}), kt = select(Object.entries(O.key_types), 'ec384'), yrs = h('input', {type: 'number', min: 1, max: 30, value: 10});
+  const cn = input({value: 'HX RMM Internal CA', maxlength: 64}), org = input({maxlength: 64, placeholder: 'Optional'}), kt = select(Object.entries(O.key_types), 'ec384'), yrs = h('input', {type: 'number', min: 1, max: 30, value: 10});
   cab.replaceChildren(h('p', {class: 'muted', text: 'A private certificate authority for names the public CAs do not issue for: servers on your network (fs01.corp.example.com), short names, IP addresses, appliances. Its key stays encrypted on this server.'}),
    O.can_manage ? h('div', {}, h('div', {class: 'cm-grid'}, field('Name', cn), field('Organization', org), field('Key', kt), field('Valid for (years)', yrs)),
     h('div', {class: 'cm-actions'}, btn('Create the internal CA', () => act('setup', () => call('ca/create', {name: cn.value.trim(), organization: org.value.trim(), key_type: kt.value, years: +yrs.value})), {primary: true}))) : null);
@@ -529,7 +529,7 @@ function drawAdcs() {
   O.can_manage ? h('div', {class: 'cm-inline'}, btn('Test', () => act('setup', () => call('adcs/test', {id: a.id}))), btn('Delete', () => { if (confirm('Delete ' + a.name + '? Certificates it issued stay valid.')) act('setup', () => call('adcs/delete', {id: a.id})); }, {disabled: a.used > 0})) : '']),
   'No Windows Server CA yet. Add your Active Directory Certificate Services CA to issue certificates your domain already trusts.'),
   O.can_manage ? h('details', {class: 'cm-more', open: !O.adcs.length && !O.accounts.length}, h('summary', {text: 'Add a Windows Server CA'}),
-   h('p', {class: 'muted', text: 'Requests are sent from a domain-joined Windows device with the HyperX agent (the CA server itself or any member server), as that device\'s computer account. Give the computer account (or Domain Computers) Enroll on the template, and set the template\'s subject name to Supply in the request. The private key never leaves this server.'}),
+   h('p', {class: 'muted', text: 'Requests are sent from a domain-joined Windows device with the HX agent (the CA server itself or any member server), as that device\'s computer account. Give the computer account (or Domain Computers) Enroll on the template, and set the template\'s subject name to Supply in the request. The private key never leaves this server.'}),
    h('div', {class: 'cm-grid'}, field('Send requests from', dev, 'A domain-joined Windows device that is online'), h('div', {class: 'cm-field'}, h('span', {text: 'Find the CAs of its domain'}), h('div', {class: 'cm-inline'}, found, btn('Find', find, {change: false})))),
    h('div', {class: 'cm-grid'}, field('CA', config, 'Host name\\CA name, as certutil shows it under Config'), field('Default template', tpl, 'The template\'s short name (not its display name)'), field('Name', name)), tplList,
    h('div', {class: 'cm-actions'}, btn('Add and test', () => act('setup', () => call('adcs/add', {host: dev.value, config: config.value.trim(), template: tpl.value.trim(), name: name.value.trim() || undefined})), {primary: true}))) : null);

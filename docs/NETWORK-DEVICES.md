@@ -1,11 +1,11 @@
 # Network devices
 
 **Devices → Network devices** covers devices that cannot run an agent: switches, routers, printers, UPS and anything
-else with an IP address. HyperX RMM reads them over SNMP v2c or v3, or only pings them, and raises Sentinel incidents
+else with an IP address. HX RMM reads them over SNMP v2c or v3, or only pings them, and raises Sentinel incidents
 and notifications like it does for agents. **Devices → Network discovery** finds them with read-only scans from your
 Linux agents and draws them on the network map ([details](NETWORK-DISCOVERY.md)).
 
-Everything here only reads. HyperX RMM never sends SNMP SET requests, never logs in to a device and never tries
+Everything here only reads. HX RMM never sends SNMP SET requests, never logs in to a device and never tries
 passwords. Give it a read-only community or a read-only SNMP v3 user.
 
 ## Monitored devices
@@ -19,7 +19,7 @@ Add a device with **Add a device**, or pick a host from **Network discovery** an
 | Check every | 1, 5, 15 or 60 minutes. A device that fails, or has an open incident, is checked on every Sentinel run (about every 30 seconds) |
 | Watched ports | Switches: interface names as the switch reports them (`Gi1/0/1`). A watched port that goes down raises an incident; a port an administrator turned off does not |
 
-**Test now** reads the device once from the server and shows what HyperX RMM sees, without saving. Communities and
+**Test now** reads the device once from the server and shows what HX RMM sees, without saving. Communities and
 passwords are stored on the server only (`/etc/hyperx-rmm/integrations/network-devices.json`, root, mode 0600) and are
 never sent back to the browser; leave the field empty when editing to keep the stored one. They are also removed from
 the audit log record of the change.
@@ -110,7 +110,7 @@ execution to be on (Command Center).
 Hosts that did not answer a later scan stay in the list, marked *Not in last scan*; **Forget selected** removes them.
 The default port list (22, 80, 443, 445, 3389, 9100) can be changed with **Save these ports as the default**.
 
-Scans need the agent of the HyperX RMM release that includes this page. An older agent answers that the scan is not
+Scans need the agent of the HX RMM release that includes this page. An older agent answers that the scan is not
 supported; it updates itself with the next release.
 
 ## Who can do what

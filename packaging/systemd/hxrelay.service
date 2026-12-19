@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX RMM agent relay hub (links from relay agents at remote sites, to the local SSH server)
+Description=HX RMM agent relay hub (links from relay agents at remote sites, to the local SSH server)
 After=network-online.target ssh.service
 Wants=network-online.target
 [Service]

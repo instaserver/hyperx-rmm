@@ -109,16 +109,16 @@ function antivirusWindows(d) {
 }
 function antivirusLinux(d) {
  const out = [], c = d.clamav, m = d.mdatp;
- if (!c && !m) out.push(h('p', {class: 'hd-empty muted', text: 'No antivirus found. HyperX RMM works with ClamAV (apt install clamav clamav-daemon) and Microsoft Defender for Endpoint.'}));
+ if (!c && !m) out.push(h('p', {class: 'hd-empty muted', text: 'No antivirus found. HX RMM works with ClamAV (apt install clamav clamav-daemon) and Microsoft Defender for Endpoint.'}));
  if (m) out.push(h('div', {class: 'hdx-stats'}, stat('Defender for Endpoint', m.healthy ? pill('ok', m.mode || 'Healthy') : pill('bad', 'Not healthy')),
   stat('Real-time protection', yes(m.realtime)), stat('Definitions', h('b', {}, m.signature_version || '—', ' ', sigAge(m.signature_updated))), stat('Version', m.version)));
  if (c) out.push(h('div', {class: 'hdx-stats'}, stat('ClamAV', h('b', {text: c.version || 'Installed'})), stat('Scanner daemon', yes(c.daemon, 'Running', 'Stopped')),
   stat('Signature updates', yes(c.updater, 'Running', 'Stopped')), stat('Signatures', h('b', {}, c.signature_version || '—', ' ', sigAge(c.signature_updated)))));
  const s = d.last_scan;
- if (d.scanning) out.push(h('p', {class: 'es-note', text: 'A scan started from HyperX RMM is running now.'}));
+ if (d.scanning) out.push(h('p', {class: 'es-note', text: 'A scan started from HX RMM is running now.'}));
  if (s && s.started) {
   const n = (s.infected || []).length;
-  out.push(h('h3', {class: 'es-h3', text: 'Last scan from HyperX RMM'}), h('div', {class: 'hdx-stats'}, stat('Started', when(s.started)), stat('Kind', s.kind === 'full' ? 'Full' : 'Quick'),
+  out.push(h('h3', {class: 'es-h3', text: 'Last scan from HX RMM'}), h('div', {class: 'hdx-stats'}, stat('Started', when(s.started)), stat('Kind', s.kind === 'full' ? 'Full' : 'Quick'),
    stat('Engine', s.engine), stat('Finished', d.scanning ? pill('warn', 'Running') : h('b', {text: when(s.finished)})),
    stat('Scanned files', s.summary && s.summary['Scanned files']), stat('Infected', n ? pill('bad', String(n)) : pill('ok', '0'))),
    n ? table(['Infected file'], s.infected.map(x => [h('span', {class: 'es-mono', text: x})])) : null);
@@ -201,7 +201,7 @@ async function reveal(k) {
  await loadState();
 }
 async function del(k) {
- if (busy || !confirm('Delete this stored ' + (KIND[k.kind] || k.kind) + ' recovery key of ' + host + ' for good? If the disk still uses it and the device asks for it, it cannot be recovered from HyperX RMM.')) return;
+ if (busy || !confirm('Delete this stored ' + (KIND[k.kind] || k.kind) + ' recovery key of ' + host + ' for good? If the disk still uses it and the device asks for it, it cannot be recovered from HX RMM.')) return;
  busy = true;
  try { await call('keys/delete', {host, id: k.id}); say('Key deleted'); }
  catch (e) { say(e.message, true); }
@@ -212,15 +212,15 @@ function draw() {
  const box = $('hd-endsec');
  if (!box) return;
  if (!S) { box.replaceChildren(card(h('p', {class: 'hd-empty muted', text: lastErr || 'Loading…'}))); return; }
- if (!S.can_view) { box.replaceChildren(card(h('p', {class: 'hd-empty muted', text: 'Your role does not include Antivirus and encryption. Ask a HyperX RMM administrator.'}))); return; }
+ if (!S.can_view) { box.replaceChildren(card(h('p', {class: 'hd-empty muted', text: 'Your role does not include Antivirus and encryption. Ask an HX RMM administrator.'}))); return; }
  const parts = [];
- if (!S.available) parts.push(h('p', {class: 'es-note', text: (S.kind === null ? 'Live antivirus and encryption details need a Windows or Linux device that HyperX RMM can reach.' : 'The device cannot be asked now: ' + (S.reason || 'not available')) + ' Stored recovery keys are below.'}));
+ if (!S.available) parts.push(h('p', {class: 'es-note', text: (S.kind === null ? 'Live antivirus and encryption details need a Windows or Linux device that HX RMM can reach.' : 'The device cannot be asked now: ' + (S.reason || 'not available')) + ' Stored recovery keys are below.'}));
  else if (!L) parts.push(h('p', {class: 'hd-empty muted', text: 'Not checked yet.'}));
  else {
   parts.push(h('h3', {class: 'es-h3', text: 'Antivirus'}), ...(S.kind === 'windows' ? antivirusWindows(L) : antivirusLinux(L)));
   parts.push(h('h3', {class: 'es-h3', text: 'Disk encryption'}), ...encryptionPart(L));
  }
- parts.push(h('h3', {class: 'es-h3', text: 'Recovery keys stored in HyperX RMM'}), ...keysPart());
+ parts.push(h('h3', {class: 'es-h3', text: 'Recovery keys stored in HX RMM'}), ...keysPart());
  box.replaceChildren(card(...parts));
 }
 function card(...body) {

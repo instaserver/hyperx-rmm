@@ -1,4 +1,4 @@
-/* HyperX RMM theme 1.0.0
+/* HX RMM theme 1.0.0
  * Loaded, without defer, in the <head> of every console page (<script src="/auth/theme.js">), before the first paint.
  * Sets <html data-theme="dark|light"> from the choice kept in this browser: Dark (the default), Light, or System (the
  * operating system's setting, followed live). The light rules come from tools/build_theme.py.

@@ -1,5 +1,5 @@
 [Unit]
-Description=HyperX Sentinel independent collection cadence
+Description=HX Sentinel independent collection cadence
 [Timer]
 OnBootSec=30s
 OnUnitInactiveSec=30s

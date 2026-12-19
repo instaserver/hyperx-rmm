@@ -1,4 +1,4 @@
-/* HX HELP 1.0.0: Help requests (#help). Requests people sent from the HyperX Help app on their devices
+/* HX HELP 1.0.0: Help requests (#help). Requests people sent from the HX Help app on their devices
  * (src/common/hxhelp.py). Data: GET /api/help, screenshots: GET /api/help/screenshot, changes: POST /api/help.
  * Everyone who sees the dashboard reads requests. Replying, notes, taking, states and tickets need the Help requests
  * permission on the request's device; the app's settings need Settings. Text from devices is always shown as text. */
@@ -84,7 +84,7 @@ function listPanel() {
  return box;
 }
 function rowsList(rows) {
- if (!rows.length) return h('p', {class: 'muted hq-rows', text: S.requests.length ? 'Nothing here.' : (S.settings.enabled ? 'No help requests yet.' : 'No help requests yet. Turn on the HyperX Help app in the settings below so people can send them.')});
+ if (!rows.length) return h('p', {class: 'muted hq-rows', text: S.requests.length ? 'Nothing here.' : (S.settings.enabled ? 'No help requests yet.' : 'No help requests yet. Turn on the HX Help app in the settings below so people can send them.')});
  return h('ul', {class: 'hq-rows'}, ...rows.map(r => h('li', {},
   h('button', {type: 'button', class: 'hq-row' + (r.id === sel ? ' hq-sel' : ''), 'aria-current': r.id === sel ? 'true' : null, onclick: () => { sel = r.id; render(true); }},
    h('span', {class: 'hq-row-top'}, h('strong', {text: r.subject}), r.urgency === 'high' ? pill('hq-high', 'High') : null),
@@ -121,7 +121,7 @@ function detailPanel(r) {
   h('span', {class: 'hq-m-head', text: `${m.by} · ${when(m.at)}${m.kind === 'note' ? ' · internal note' : m.kind === 'reply' ? ' · reply' : ''}`}),
   h('div', {class: 'hq-text', text: m.text})))));
  if (edit) {
-  const text = h('textarea', {rows: '4', maxlength: '4000', placeholder: 'Write a reply. It appears in HyperX Help on ' + r.host + '.', 'aria-label': 'Reply'});
+  const text = h('textarea', {rows: '4', maxlength: '4000', placeholder: 'Write a reply. It appears in HX Help on ' + r.host + '.', 'aria-label': 'Reply'});
   text.value = draft[r.id] || ''; text.addEventListener('input', () => { draft[r.id] = text.value; });
   const next = h('select', {'aria-label': 'State after replying'}, h('option', {value: '', text: 'Keep state'}), ...S.states.map(s => h('option', {value: s.key, text: 'Then: ' + s.label})));
   const send = kind => act(msg, {action: kind, id: r.id, text: text.value, ...(kind === 'reply' && next.value ? {state: next.value} : {})}, () => { draft[r.id] = ''; });
@@ -152,12 +152,12 @@ function confirmButton(label, run) {
 function settingsPanel() {
  const st = S.settings, can = S.can_settings === true && !(typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true);
  const box = h('section', {class: 'panel hq-settings'});
- const head = h('div', {class: 'hq-tools'}, h('h2', {text: 'HyperX Help app'}),
+ const head = h('div', {class: 'hq-tools'}, h('h2', {text: 'HX Help app'}),
   pill(st.enabled ? 'hq-resolved' : 'hq-off', st.enabled ? 'On for every device' : 'Off'),
   h('button', {type: 'button', class: 'button secondary', 'aria-expanded': String(showSettings), text: showSettings ? 'Hide settings' : 'Settings', onclick: () => { showSettings = !showSettings; render(true); }}));
  box.append(head);
  const status = S.status || {};
- box.append(h('p', {class: 'muted', text: (st.enabled ? 'People see a HyperX Help icon in the Windows notification area, or "Request IT help" in the Linux application menu, within a few minutes. ' : 'Turned off, the app is removed from devices at their next check-in. ') +
+ box.append(h('p', {class: 'muted', text: (st.enabled ? 'People see an HX Help icon in the Windows notification area, or "Request IT help" in the Linux application menu, within a few minutes. ' : 'Turned off, the app is removed from devices at their next check-in. ') +
   (status.synced ? 'Last checked for new requests ' + ago(status.synced) + '.' : 'Waiting for the first check (hyperx-rmm-help.timer).')}));
  if (!showSettings) return box;
  const f = {};
@@ -166,7 +166,7 @@ function settingsPanel() {
  const num = (k, label, lo, hi) => { f[k] = h('input', {type: 'number', min: String(lo), max: String(hi), value: String(st[k]), disabled: !can}); return h('label', {}, label, f[k]); };
  const msg = h('span', {class: 'hq-msg', role: 'status'});
  box.append(h('div', {class: 'hq-form'},
-  check('enabled', 'Show the HyperX Help app on every device with an agent'),
+  check('enabled', 'Show the HX Help app on every device with an agent'),
   field('company', 'Company name shown in the app', {maxlength: '60', placeholder: 'Example Ltd'}),
   field('welcome', 'Welcome text', {maxlength: '300'}),
   field('phone', 'Support phone', {maxlength: '40'}), field('email', 'Support e-mail', {maxlength: '120', placeholder: 'help@example.com'}),

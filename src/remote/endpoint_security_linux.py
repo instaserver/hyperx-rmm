@@ -159,7 +159,7 @@ def status(a):
 
 def start_scan(a, full):
     need(which('systemd-run'), 'systemd-run is needed to start a scan')
-    need(not scanning(), 'A scan started from HyperX RMM is already running on this device')
+    need(not scanning(), 'A scan started from HX RMM is already running on this device')
     m = mdatp()
     paths = ['/'] if full else [p for p in QUICK if os.path.isdir(p)]
     if m and not which('clamscan'):

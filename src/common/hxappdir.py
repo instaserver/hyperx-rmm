@@ -1,4 +1,4 @@
-"""HyperX RMM Application directory: the links on Administration > Application directory.
+"""HX RMM Application directory: the links on Administration > Application directory.
 
 Edited in the web page (the editor saves through hxcommand, which runs as root) and read by the collector, which puts
 the list in the dashboard snapshot. Stored in /etc/hyperx-rmm/integrations/app-directory.json (root only, 0600):

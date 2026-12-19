@@ -1,6 +1,6 @@
 name: Release
 
-# One cumulative HyperX RMM release, tagged v<VERSION> (for example v1.0.0-Build001), with
+# One cumulative HX RMM release, tagged v<VERSION> (for example v1.0.0-Build001), with
 #   hyperx-rmm-<VERSION>.tar.gz, hyperx-rmm-release.json (versions, changelog, checksum) and SHA256SUMS.
 #
 # * Push to main that changes VERSION: a general release, offered by every server's Update Center.
@@ -48,7 +48,7 @@ jobs:
           import sys; sys.path.insert(0, 'tools'); import release as R
           v = sys.argv[1]
           entry = next((n for ver, d, n in R.changelog() if ver == v), '')
-          print(entry + '\n\n---\nInstall or update from **Update Center** on your HyperX RMM server.\n\n'
+          print(entry + '\n\n---\nInstall or update from **Update Center** on your HX RMM server.\n\n'
                 'New server on Debian 13: download `hyperx-rmm-%s.tar.gz`, then run as root:\n\n'
                 '```\ntar xzf hyperx-rmm-%s.tar.gz && ./hyperx-rmm-%s/installer/install.sh\n```' % (v, v, v))
           EOF
@@ -70,4 +70,4 @@ jobs:
           flags="--latest"
           if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; fi
           gh release create "v$v" dist/hyperx-rmm-$v.tar.gz dist/hyperx-rmm-release.json dist/SHA256SUMS \
-            --title "HyperX RMM $v" --target "$GITHUB_SHA" --notes-file notes.md $flags
+            --title "HX RMM $v" --target "$GITHUB_SHA" --notes-file notes.md $flags

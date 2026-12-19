@@ -29,7 +29,7 @@ Merged into `main`. Everything here is in 1.5.0-Build006 or an earlier release.
 | | Software: package library, app deployment (winget, Chocolatey, APT) and app policies | #49 |
 | | Policies and maintenance windows | #44 |
 | | Smart alerting: learned baselines, alert grouping and auto-fix playbooks | #51 |
-| | HyperX Help: end-user help app, portal and session consent | #50 |
+| | HX Help: end-user help app, portal and session consent | #50 |
 | | Endpoint file backup to S3 or Proxmox Backup Server | #52 |
 | | Proxmox: health checks, cluster recommendations and ZFS monitoring | #42 |
 | | Proxmox: Networks & VLANs with labels, guest NIC identification and a UniFi cross-check | #53 |
@@ -39,7 +39,7 @@ Merged into `main`. Everything here is in 1.5.0-Build006 or an earlier release.
 | | macOS management: Patch Center installs and restarts, Script Library, launchd services and processes | #65 |
 | | App catalog: third-party applications updated automatically, per application, through Patch Center rings | |
 | F2 | Notification channels: ntfy, Gotify, Discord, Slack, signed webhook; routing, quiet hours, daily digest | #7 |
-| F3 | Self-backup and restore of the HyperX RMM server: nightly encrypted archive and copies | #8 |
+| F3 | Self-backup and restore of the HX RMM server: nightly encrypted archive and copies | #8 |
 | F4 | Device groups, tags and custom fields | #5 |
 | F5 | Audit log: tamper-evident record of every administrator action | #6 |
 | O1 | Third-party application updates (winget, Flatpak, Snap), approved by hand in Patch Center | #11 |

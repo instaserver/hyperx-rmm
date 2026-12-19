@@ -1,6 +1,6 @@
 # Architecture
 
-The full plan, with diagrams, is the "HyperX RMM: architecture and phased plan" document shared with the owner.
+The full plan, with diagrams, is the "HX RMM: architecture and phased plan" document shared with the owner.
 This is the short version.
 
 ## Server (Debian 13)
@@ -136,7 +136,7 @@ day. See [LIFECYCLE.md](LIFECYCLE.md).
 ## High availability
 
 A warm standby (a second install that never finishes setup) pulls the newest self-backup every hour as `hxstandby`
-over SSH and restores it with HyperX RMM stopped and agent logins closed; it reports what it restored, so
+over SSH and restores it with HX RMM stopped and agent logins closed; it reports what it restored, so
 Administration › High availability and Sentinel show its lag. `hyperx-rmm-standby promote` on the standby is the only
 way it starts. Agent relays are Linux agents at remote sites that carry their site's SSH connections over one upgraded
 TLS link to `hxrelay` (127.0.0.1:8451), which connects them to the local SSH server. See

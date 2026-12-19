@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM upgrades: install a cumulative release on a running server, with a backup and automatic roll back.
+"""HX RMM upgrades: install a cumulative release on a running server, with a backup and automatic roll back.
 
 Update Center starts this in its own systemd unit (hyperx-rmm-upgrade-<job>), so it keeps running when the install
 restarts Update Center itself. It can also be run by hand as root:
@@ -11,7 +11,7 @@ restarts Update Center itself. It can also be run by hand as root:
   hyperx-rmm-upgrade status                                installed version and the last upgrade
 
 An install goes through these steps, each written to the job's state.json for Update Center's progress bar:
-  checks   the archive is a HyperX RMM release, newer than what is installed, and every Python file compiles
+  checks   the archive is an HX RMM release, newer than what is installed, and every Python file compiles
   backup   program files, units and commands that the install replaces are saved (the newest KEEP backups stay)
   install  installer/provision.py install from the new release: settings, keys, accounts and data are kept
   health   every service that ran before the install runs again
@@ -152,12 +152,12 @@ def sha256(path):
 
 def read_release(archive):
     """VERSION, RELEASE.json and CHANGELOG.md from an archive, without unpacking it. Raises Failed when it is not a
-    HyperX RMM release."""
+    HX RMM release."""
     with tarfile.open(archive, 'r:gz') as t:
         names = t.getnames()
         need(names, 'The archive is empty')
         top = names[0].split('/')[0]
-        need(re.fullmatch(r'(?:hyperx-rmm|hxrmm)-' + LABEL.pattern[:-2], top), 'This is not a HyperX RMM release archive')
+        need(re.fullmatch(r'(?:hyperx-rmm|hxrmm)-' + LABEL.pattern[:-2], top), 'This is not an HX RMM release archive')
         out = {}
         for n in ('VERSION', 'RELEASE.json', 'CHANGELOG.md'):
             try:
@@ -244,7 +244,7 @@ def restore(job, name):
     meta = json.loads((BACKUPS / (name + '.json')).read_text())
     archive = BACKUPS / (name + '.tar.gz')
     need(archive.is_file(), 'Backup archive missing: ' + name)
-    job.log(f'Restoring backup {name} (HyperX RMM {meta.get("version")})')
+    job.log(f'Restoring backup {name} (HX RMM {meta.get("version")})')
     if OPT.exists():
         aside = OPT.with_name('.hyperx-rmm.restore-' + secrets.token_hex(3))
         OPT.rename(aside)
@@ -269,7 +269,7 @@ def restore(job, name):
 # --- Services --------------------------------------------------------------------------------------------------
 
 def services():
-    """HyperX RMM services (provision.SERVICES of the installed release)."""
+    """HX RMM services (provision.SERVICES of the installed release)."""
     try:
         text = (OPT / 'installer' / 'provision.py').read_text()
         m = re.search(r'^SERVICES = \(([^)]*)\)', text, re.M)
@@ -332,7 +332,7 @@ def run_install(job):
         need(info['version'] == spec['target'], 'The archive holds a different version than expected')
         cur = installed()
         if cur and key(cur):
-            need(key(info['version']) > key(cur), f'HyperX RMM {cur} is installed; {info["version"]} is not newer. Use Roll back to go back.')
+            need(key(info['version']) > key(cur), f'HX RMM {cur} is installed; {info["version"]} is not newer. Use Roll back to go back.')
         need(shutil.disk_usage(VAR).free > 4 * archive.stat().st_size + 512 * 1024 * 1024, 'Not enough free disk space in ' + str(VAR))
         WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
         work = pathlib.Path(tempfile.mkdtemp(prefix='upgrade-', dir=WORK))
@@ -347,7 +347,7 @@ def run_install(job):
                 bad.append(str(p.relative_to(src)))
         need(not bad, 'Python files that do not compile: ' + ', '.join(bad[:5]))
         before = active(services())
-        job.log(f'Installing HyperX RMM {info["version"]} over {cur or "an unversioned install"}')
+        job.log(f'Installing HX RMM {info["version"]} over {cur or "an unversioned install"}')
         job.step('checks', 'done')
 
         job.step('backup')
@@ -374,7 +374,7 @@ def run_install(job):
                 restore(job, job.state['backup'])
                 restart(job, before)
                 wait_running(job, before)
-                job.finish('rolled_back', f'The install failed and HyperX RMM {installed()} was put back. Reason: {msg}')
+                job.finish('rolled_back', f'The install failed and HX RMM {installed()} was put back. Reason: {msg}')
             except Exception as r:
                 job.finish('failed', f'The install failed ({msg}) and putting the backup back failed too ({r}). '
                                      f'Restore it by hand: hyperx-rmm-upgrade rollback {job.state.get("backup")}')
@@ -398,11 +398,11 @@ def run_install(job):
             publish_agents(job)
             job.step('agents', 'done', f'Agent {new} published; agents update on their next check')
         except Exception as e:
-            job.finish('agents_failed', f'HyperX RMM {installed()} is installed, but publishing the agents failed: {e}. '
+            job.finish('agents_failed', f'HX RMM {installed()} is installed, but publishing the agents failed: {e}. '
                                         'Try again with: hyperx-rmm-upgrade publish-agents')
             return False
     job.step('done', 'done')
-    job.finish('succeeded', f'HyperX RMM {installed()} is installed.')
+    job.finish('succeeded', f'HX RMM {installed()} is installed.')
     return True
 
 
@@ -460,7 +460,7 @@ def run_rollback(job):
         wait_running(job, before)
         job.step('health', 'done')
         job.step('done', 'done')
-        job.finish('succeeded', f'HyperX RMM {installed()} is back.')
+        job.finish('succeeded', f'HX RMM {installed()} is back.')
         return True
     except Exception as e:
         job.finish('failed', f'Roll back failed: {e}')
@@ -518,7 +518,7 @@ def main(argv):
         return 0 if execute(d) else 1
     if cmd == ['backups']:
         for b in backups():
-            print(f'{b["name"]}  HyperX RMM {b["version"]}  {time.strftime("%Y-%m-%d %H:%M", time.localtime(b["created"]))}')
+            print(f'{b["name"]}  HX RMM {b["version"]}  {time.strftime("%Y-%m-%d %H:%M", time.localtime(b["created"]))}')
         return 0
     if cmd == ['publish-agents']:
         need(os.geteuid() == 0, 'Run as root')

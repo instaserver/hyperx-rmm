@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyperX RMM software inventory and Vulnerability Intelligence 1.1.
+"""HX RMM software inventory and Vulnerability Intelligence 1.1.
 
 Run by hyperx-rmm-vuln.timer (every 15 minutes) as root:
 
@@ -744,10 +744,10 @@ def remediation(f, host):
         if not f.get('fixed'):
             return dict(kind='image', text='No fixed %s package for this image\'s release yet. Watch the advisory, or move to an image based on a newer release. Used by %s on %s.' % (f['package_name'], names, host))
         return dict(kind='image', text='Use a newer %s image whose %s is %s or later (a new tag or a rebuilt image), then recreate %s on %s %s. '
-                    'HyperX RMM does not pull images or restart containers.' % (im['ref'], f['package_name'], f['fixed'], names, host, how))
+                    'HX RMM does not pull images or restart containers.' % (im['ref'], f['package_name'], f['fixed'], names, host, how))
     if f['scheme'] == 'synology':
         if not f.get('fixed'): return dict(kind='none', text='Synology has no fixed DSM release for this yet. Apply the mitigation in the advisory.')
-        return dict(kind='nas', text='Update DSM to %s or later in DSM: Control Panel > Update & Restore. HyperX RMM does not update DSM.' % f['fixed'], url=(f.get('refs') or [''])[0])
+        return dict(kind='nas', text='Update DSM to %s or later in DSM: Control Panel > Update & Restore. HX RMM does not update DSM.' % f['fixed'], url=(f.get('refs') or [''])[0])
     if f['scheme'] == 'build':
         return dict(kind='windows-update', text=('Install %s or a later cumulative update' % f['kb']) + ' through Patch management, then restart.',
                     kb=f.get('kb'), url=f.get('kb_url') or '')
@@ -892,14 +892,14 @@ def notify(con, rows, cfg, now, send=None):
     for c, h in fresh: by.setdefault(c['cve'], (c, []))[1].append(h['host'])
     crit = any(c['level'] == 'critical' for c, _ in by.values())
     hosts = sorted({h for _, hs in by.values() for h in hs})
-    subject = 'HyperX RMM: %d new vulnerabilit%s on %d device%s' % (len(by), 'y' if len(by) == 1 else 'ies', len(hosts), '' if len(hosts) == 1 else 's')
+    subject = 'HX RMM: %d new vulnerabilit%s on %d device%s' % (len(by), 'y' if len(by) == 1 else 'ies', len(hosts), '' if len(hosts) == 1 else 's')
     lines = []
     for c, hs in sorted(by.values(), key=lambda x: (-LEVELS.index(x[0]['level']), x[0]['cve']))[:25]:
         lines.append('%s [%s] %s' % (c['cve'], c['level'].upper(), '; '.join(c['why'])))
         lines.append('  %s on %s' % (c['package'], ', '.join(sorted(set(hs))[:10]) + (' and more' if len(set(hs)) > 10 else '')))
         lines.append('  Proposed fix: ' + c['fix']['text'])
     if len(by) > 25: lines.append('... and %d more. See Security › Vulnerabilities.' % (len(by) - 25))
-    lines += ['', 'Nothing has been changed on any device. Review and approve fixes in HyperX RMM under Security › Vulnerabilities and Patch management.']
+    lines += ['', 'Nothing has been changed on any device. Review and approve fixes in HX RMM under Security › Vulnerabilities and Patch management.']
     if send is None:
         import hxnotify
         send = hxnotify.send
@@ -959,7 +959,7 @@ def feed_health(status, previous, now, send=None):
     if send is None:
         import hxnotify
         send = hxnotify.send
-    try: return send('HyperX RMM: %d vulnerability feed%s not updated for a day' % (len(newly), '' if len(newly) == 1 else 's'),
+    try: return send('HX RMM: %d vulnerability feed%s not updated for a day' % (len(newly), '' if len(newly) == 1 else 's'),
                      '\n'.join(lines), severity='warning')
     except Exception as e: return 'failed: ' + type(e).__name__
 
@@ -975,7 +975,7 @@ def overdue_reminder(data, cfg, now, send=None, path=None):
     if not late: return None
     late.sort(key=lambda x: (x[1]['due'], -LEVELS.index(x[0]['level'])))
     hosts = sorted({h['host'] for _, h in late})
-    subject = 'HyperX RMM: %d vulnerabilit%s past the fix-by date on %d device%s' % (len(late), 'y' if len(late) == 1 else 'ies', len(hosts), '' if len(hosts) == 1 else 's')
+    subject = 'HX RMM: %d vulnerabilit%s past the fix-by date on %d device%s' % (len(late), 'y' if len(late) == 1 else 'ies', len(hosts), '' if len(hosts) == 1 else 's')
     lines = ['%s [%s] %s on %s: due %s. %s' % (c['cve'], c['level'].upper(), h['package'], h['host'], time.strftime('%Y-%m-%d', time.localtime(h['due'])), h['fix']['text']) for c, h in late[:30]]
     if len(late) > 30: lines.append('... and %d more. See Security › Vulnerabilities (Status: Overdue).' % (len(late) - 30))
     lines += ['', 'Nothing has been changed on any device. Approve the fixes in Patch management, or record an accepted risk with a reason and an end date.']
@@ -1208,7 +1208,7 @@ OSV_ECOSYSTEM = re.compile(r'(?:Debian:\d{1,2}|Ubuntu:\d\d\.\d\d(?::LTS)?|Rocky 
 
 
 def clean_request(d):
-    if not (isinstance(d, dict) and d.get('format') == 'hyperx-rmm-vuln-request'): raise ValueError('Not a HyperX RMM bundle request (hyperx-rmm-vuln bundle request)')
+    if not (isinstance(d, dict) and d.get('format') == 'hyperx-rmm-vuln-request'): raise ValueError('Not an HX RMM bundle request (hyperx-rmm-vuln bundle request)')
     osv = d.get('osv') or []
     if not (isinstance(osv, list) and len(osv) <= 40 and all(isinstance(e, str) and OSV_ECOSYSTEM.fullmatch(e) for e in osv)): raise ValueError('Invalid OSV release list in the request')
     m = d.get('msrc_months', 6)
@@ -1243,7 +1243,7 @@ def bundle_create(req, out, key, now=None):
 
 BUNDLE_HELP = """Offline feed bundles (sites without internet access):
 
-  On the offline HyperX RMM server:
+  On the offline HX RMM server:
     hyperx-rmm-vuln bundle request > request.json        what the bundle must hold (releases in use, feeds on)
   On a computer with internet access (python3 and openssl):
     python3 hxvuln.py bundle create --request request.json --out feeds.hxvuln [--key signing.key]

@@ -1,6 +1,6 @@
 # Roles, permissions and four-eyes approval
 
-Every person in HyperX RMM has one role. Two are built in, and Administrators can add custom roles at
+Every person in HX RMM has one role. Two are built in, and Administrators can add custom roles at
 **Administration › Users & roles › Roles**.
 
 | Role | Can |
@@ -26,7 +26,7 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Local admin passwords | device | The Local admin passwords page and the device card: which devices have a managed local administrator password, for which account, and when it changes ([details](LOCAL-ADMIN-PASSWORDS.md)) |
 | Change local admin passwords | device | Give a device a new local administrator password now. Can need four-eyes approval |
 | Show local admin passwords | device | Show a stored local administrator password; each one is written to the audit log first. Can need four-eyes approval. Only Administrators change the policy and delete earlier passwords |
-| HyperX Anti-Virus | device | The HyperX Anti-Virus page and device card: detections, quarantine and device protection; ask a device for its live engine state ([details](ANTIVIRUS.md)) |
+| HX Anti-Virus | device | The HX Anti-Virus page and device card: detections, quarantine and device protection; ask a device for its live engine state ([details](ANTIVIRUS.md)) |
 | Anti-Virus response | device | Scan devices, quarantine, restore and delete detected files, end processes, isolate devices and release them, work detections. Can need four-eyes approval |
 | Device commands | device | Command actions (diagnostics, inventories, service and process control, agent updates), patch scans |
 | Install patches | device | Start and cancel patch installations |
@@ -44,12 +44,12 @@ Directory, Entra ID and OpenID Connect tabs, which offer custom roles too.
 | Certificates | server-wide | See the Certificate Management pages: managed certificates, expiry, discovered certificates and SSL scans |
 | Manage certificates | server-wide | Request, renew, import and revoke certificates; ACME accounts, Windows Server CAs, DNS providers, the internal CA, SSL scans and settings. Can need four-eyes approval |
 | Export private keys | server-wide | Download certificates with their private keys (PEM or PFX); each export is written to the audit log first. Can need four-eyes approval |
-| Manage HyperX Anti-Virus | server-wide | The HyperX Anti-Virus policy, custom rules, blocked hashes and the allow list. Can need four-eyes approval. Only Administrators change hash feeds (they can carry API keys) and save behaviour rules that end processes |
+| Manage HX Anti-Virus | server-wide | The HX Anti-Virus policy, custom rules, blocked hashes and the allow list. Can need four-eyes approval. Only Administrators change hash feeds (they can carry API keys) and save behaviour rules that end processes |
 | Device groups and docs | server-wide | Device groups, tags, custom fields, device documentation |
 | Proxmox | server-wide | Proxmox snapshots, backups, guest agents, node maintenance |
 | Proxmox changes | server-wide | Create and destroy ZFS pools, create and delete VLAN networks (SDN), set up the Proxmox management token. Can need four-eyes approval |
 | File backup | per device | Back up now, restore files to the device, test storage from it, stop a run ([file backup](FILE-BACKUP.md)); make an image now and download a recovery kit ([image backup](IMAGE-BACKUP.md)) |
-| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, file backup storage and plans, HyperX RMM updates |
+| Settings | server-wide | Integrations, notifications, probes, alerts, backups, enrollment, networks, automation workflows, policies and maintenance windows, file backup storage and plans, HX RMM updates |
 
 Seeing pages needs no permission: every role sees every page.
 
@@ -67,7 +67,7 @@ Tick **Four-eyes approval** for Run scripts, Device commands, Change with remote
 actions wait for a second person. For Administrators the same choice is on the Roles tab (keep at least two
 Administrators if you turn it on).
 
-1. The person starts the action as usual. Instead of running it, HyperX RMM files an approval request and says so:
+1. The person starts the action as usual. Instead of running it, HX RMM files an approval request and says so:
    *Needs a second person's approval: request #12 was sent.*
 2. Someone else whose role holds the same permission on the same devices opens **Users & roles › Approvals**, checks
    what the request does (devices, script, options) and approves or declines it. Nobody can decide their own request.

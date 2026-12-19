@@ -311,7 +311,7 @@ function draw() {
   h('p', {text: `Work on ${host} without opening a session. ${S.kind === 'windows' ? 'Runs as SYSTEM through the agent PowerShell channel.' : 'Runs as root over the managed SSH trust, or through the agent where root SSH logins are off.'} Every request is written to the audit log.`})),
   h('span', {id: 'tl-msg', class: 'tl-msg', role: 'status'}));
  if (S.error || !S.available || !S.can_view) {
-  const why = S.error || (!S.can_view ? 'Your role does not include Remote tools for this device. Ask a HyperX RMM administrator.' : S.reason || 'Not available for this device right now.');
+  const why = S.error || (!S.can_view ? 'Your role does not include Remote tools for this device. Ask an HX RMM administrator.' : S.reason || 'Not available for this device right now.');
   root.replaceChildren(h('article', {class: 'panel hd-panel'}, head, h('p', {class: 'tl-empty', text: why})));
   return;
  }
