@@ -84,12 +84,12 @@ deleting workflows, approving, rejecting and closing incidents are recorded with
 
 ## On the server
 
-- Engine: `hyperx-rmm-automation.timer` runs `hxautomation.py run` every minute as root (the notification settings are
+- Engine: `hxrmm-automation.timer` runs `hxautomation.py run` every minute as root (the notification settings are
   root only).
-- Store: `/var/lib/hyperx-rmm/automation/automation.sqlite3`, shared with the dashboard through the
+- Store: `/var/lib/hxrmm/automation/automation.sqlite3`, shared with the dashboard through the
   `hxops-automation` group. Runs, decided requests and closed incidents are kept for 90 days.
 - `hxautomation list` lists workflows and their last run; `hxautomation approvals` lists waiting requests;
   `hxautomation playbooks` lists auto-fix playbooks and their runs.
-- Server events: every event is kept for seven days in the webhook store (`/var/lib/hyperx-rmm/webhooks`, root only),
+- Server events: every event is kept for seven days in the webhook store (`/var/lib/hxrmm/webhooks`, root only),
   and each workflow remembers the last one it read.
-- Auto-fix steps: `hyperx-rmm-autofix.timer` runs `hxautomation.py fixes` every minute as root.
+- Auto-fix steps: `hxrmm-autofix.timer` runs `hxautomation.py fixes` every minute as root.

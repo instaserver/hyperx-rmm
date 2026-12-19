@@ -75,7 +75,7 @@ minutes, and the agent only knows the actions below.
 | --- | --- |
 | **Patch Center** | Lists the updates `softwareupdate --list` finds, classified as *Security Updates* (security responses, XProtect and other security updates), *Updates* (macOS point releases, Safari, Command Line Tools) or *Upgrades* (a new major macOS, never auto-approved). Approvals, rings, maintenance windows and restarts work as for Windows and Linux. The agent installs exactly the approved labels with `softwareupdate --install`; updates that need a restart finish when the Mac restarts, which Patch Center does one minute later when the ring allows it |
 | **Script Library** | Bash scripts run on Macs as well as Linux devices (**All macOS** is a built-in group). A Mac script runs as root with `/bin/bash` (bash 3.2), in its own session, with the run's time limit; stopping the run stops it and everything it started. `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin` only: call anything else (Homebrew, for example) by its full path |
-| **Command Center** | Diagnostics, fresh heartbeat, patch scan, agent status and logs, signed agent update, time settings, the launchd job list, the process list, and start, stop or restart of an approved launchd job or stop of an approved process (`/etc/hyperx-rmm/command/service-policy.json` and `process-policy.json`, as for Linux) |
+| **Command Center** | Diagnostics, fresh heartbeat, patch scan, agent status and logs, signed agent update, time settings, the launchd job list, the process list, and start, stop or restart of an approved launchd job or stop of an approved process (`/etc/hxrmm/command/service-policy.json` and `process-policy.json`, as for Linux) |
 
 A Script Library run uses a signed, single-use `script_open` ticket: the agent opens one more connection over its own
 enrolled SSH identity and the server hands that connection to the Remote broker, which sends the script with its
@@ -98,7 +98,7 @@ On the RMM server, as root:
 
 ```bash
 # No scripts on any Mac (or put a list of host names in "hosts")
-sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/macos-scripts.json
+sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hxrmm/remote/macos-scripts.json
 ```
 
 On one Mac, in Terminal:

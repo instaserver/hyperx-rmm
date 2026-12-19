@@ -80,12 +80,12 @@ client's devices and tickets, open tickets and reply. See [PORTAL.md](PORTAL.md)
 ## Where it is stored
 
 Clients, sites and assignments live in the device groups database,
-`/var/lib/hyperx-rmm/groups/groups.sqlite3` (tables `clients`, `sites`, `client_devices`), and roles keep their client
-limit in `/var/lib/hyperx-rmm/identity/roles.json`. Both are in the nightly self-backup.
+`/var/lib/hxrmm/groups/groups.sqlite3` (tables `clients`, `sites`, `client_devices`), and roles keep their client
+limit in `/var/lib/hxrmm/identity/roles.json`. Both are in the nightly self-backup.
 
 On the server:
 
 ```
-sudo python3 /opt/hyperx-rmm/common/hxclients.py list          # clients, sites and device counts
-sudo python3 /opt/hyperx-rmm/common/hxclients.py device FS01   # the client and site of one device
+sudo python3 /opt/hxrmm/common/hxclients.py list          # clients, sites and device counts
+sudo python3 /opt/hxrmm/common/hxclients.py device FS01   # the client and site of one device
 ```

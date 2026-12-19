@@ -6,8 +6,8 @@ application menu on Linux), describes the problem, can add a screenshot, and sen
 from a drop folder only the person's own account can write to, names that account from the file's owner, and sends
 it over its enrolled SSH identity (mode "help"). The Sentinel receiver keeps it in /var/lib/hxsentinel/inbox/help.
 
-hyperx-rmm-help.timer (root, every 30 seconds) runs "hxhelp.py sync", which:
-  1. takes new requests into the help store, one SQLite file in /var/lib/hyperx-rmm/help (folder shared with the
+hxrmm-help.timer (root, every 30 seconds) runs "hxhelp.py sync", which:
+  1. takes new requests into the help store, one SQLite file in /var/lib/hxrmm/help (folder shared with the
      dashboard through group hxops-help), screenshots included;
   2. sends a notice on the notification channels (hxnotify), queues the "help.requested" webhook event, and opens a
      ticket in the ticketing integration (or on Workspace › Tickets when none is set up) when "Open a ticket for every
@@ -31,7 +31,7 @@ from contextlib import contextmanager
 import base64, json, os, pathlib, re, sqlite3, sys, time
 import hxshared
 
-DB = pathlib.Path(os.environ.get('HX_HELP_DB', '/var/lib/hyperx-rmm/help/help.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_HELP_DB', '/var/lib/hxrmm/help/help.sqlite3'))
 SENTINEL = pathlib.Path(os.environ.get('HX_HELP_SENTINEL', '/var/lib/hxsentinel'))
 INBOX = SENTINEL / 'inbox' / 'help'
 OUT = SENTINEL / 'help'
@@ -312,7 +312,7 @@ def apply(action, d, actor, now=None):
     raise Error('Unknown action')
 
 
-# ---------------------------------------------------------------- sync (root, hyperx-rmm-help.timer)
+# ---------------------------------------------------------------- sync (root, hxrmm-help.timer)
 
 def _enrolled():
     """{host: kind} from the Sentinel registry."""
@@ -441,7 +441,7 @@ def _emit(event, data, hosts):
 
 def _ticket(r, body):
     """HX HELP 1.1: the ticketing integration when one is set up, otherwise a ticket on Workspace › Tickets."""
-    sys.path.insert(0, '/opt/hyperx-rmm/command')
+    sys.path.insert(0, '/opt/hxrmm/command')
     try:
         import ticketing
         cfg = ticketing.settings()
@@ -547,7 +547,7 @@ def sync(now=None):
     if DB.exists() or new:
         ticketing = False
         try:
-            ticketing = pathlib.Path('/etc/hyperx-rmm/integrations/ticketing.json').exists()
+            ticketing = pathlib.Path('/etc/hxrmm/integrations/ticketing.json').exists()
         except OSError:
             pass
         with db(True) as c:

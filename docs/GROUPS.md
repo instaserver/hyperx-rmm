@@ -102,7 +102,7 @@ Nothing here changes a device or sends it work: groups only choose devices.
 
 ## For other features: `hxgroups`
 
-`src/common/hxgroups.py` (installed in `/opt/hyperx-rmm/common`, on every service's import path) resolves a group to
+`src/common/hxgroups.py` (installed in `/opt/hxrmm/common`, on every service's import path) resolves a group to
 device names, so patching, scripts and vulnerability reports can target a group:
 
 ```python
@@ -118,9 +118,9 @@ more". On the server, `hxgroups list`, `hxgroups members GROUP` and `hxgroups de
 
 ## Storage
 
-`/var/lib/hyperx-rmm/groups/groups.sqlite3` (folder `root:hxops-groups`, mode 2770). The dashboard service
-(`hyperx-rmm-ops`) is the only writer; it runs with the `hxops-groups` group and may write only that folder. The
-device list comes from the agent fleet snapshot (`/var/lib/hyperx-rmm/ops/agent-fleet.json`). The last 1,000 changes
+`/var/lib/hxrmm/groups/groups.sqlite3` (folder `root:hxops-groups`, mode 2770). The dashboard service
+(`hxrmm-ops`) is the only writer; it runs with the `hxops-groups` group and may write only that folder. The
+device list comes from the agent fleet snapshot (`/var/lib/hxrmm/ops/agent-fleet.json`). The last 1,000 changes
 are kept with who made them; the page shows the latest 25 under Recent changes.
 
 Limits: 200 tags, 200 groups, 50 custom fields, 20 conditions per group, 5,000 devices per static group.

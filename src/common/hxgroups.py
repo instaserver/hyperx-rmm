@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HX RMM device groups, tags and custom fields.
 
-One SQLite file (/var/lib/hyperx-rmm/groups/groups.sqlite3) holds:
+One SQLite file (/var/lib/hxrmm/groups/groups.sqlite3) holds:
 
   tags          a name and a colour; any number of tags per device
   groups        static (a list of devices) or dynamic (rules on operating system, platform, tag, name pattern or
@@ -18,7 +18,7 @@ Other features (CVE, patching, scripts) resolve a group to device names with
     hxgroups.groups_of('FS01')                   # -> [{'id': 4, 'name': ...}, ...]
     hxgroups.values_for('FS01')                  # -> {'device': {'site': 'Branch'}, 'client': {'contract': 'Gold'}}
 
-The device list is the agent fleet snapshot (/var/lib/hyperx-rmm/ops/agent-fleet.json): every enrolled or expected
+The device list is the agent fleet snapshot (/var/lib/hxrmm/ops/agent-fleet.json): every enrolled or expected
 device with its platform (windows / linux) and operating system name. Nothing here changes a device or sends it work.
 
 Command line (run as root on the server):
@@ -31,8 +31,8 @@ from contextlib import contextmanager
 import fnmatch, json, os, pathlib, re, sqlite3, sys, time
 import hxshared
 
-DB = pathlib.Path(os.environ.get('HX_GROUPS_DB', '/var/lib/hyperx-rmm/groups/groups.sqlite3'))
-FLEET = pathlib.Path(os.environ.get('HX_GROUPS_FLEET', '/var/lib/hyperx-rmm/ops/agent-fleet.json'))
+DB = pathlib.Path(os.environ.get('HX_GROUPS_DB', '/var/lib/hxrmm/groups/groups.sqlite3'))
+FLEET = pathlib.Path(os.environ.get('HX_GROUPS_FLEET', '/var/lib/hxrmm/ops/agent-fleet.json'))
 
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 TAG = re.compile(r'[A-Za-z0-9][A-Za-z0-9 _.:-]{0,31}\Z')

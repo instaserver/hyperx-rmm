@@ -182,7 +182,7 @@ class Tunnel(unittest.TestCase):
         self.assertNotIn(fake_token(), path.read_text())
         self.assertEqual(path.with_suffix('.token').read_text(), fake_token())
         self.assertEqual(oct(path.with_suffix('.token').stat().st_mode & 0o777), '0o600')
-        self.assertIn('hyperx-rmm-tunnel-setup-' + job['id'], ' '.join(launched[0]))
+        self.assertIn('hxrmm-tunnel-setup-' + job['id'], ' '.join(launched[0]))
 
         calls, published = [], []
 
@@ -209,7 +209,7 @@ class Tunnel(unittest.TestCase):
         self.assertEqual((self.etc / 'tunnel' / 'token.env').read_text(), 'TUNNEL_TOKEN=' + fake_token() + '\n')
         self.assertEqual(oct((self.etc / 'tunnel' / 'token.env').stat().st_mode & 0o777), '0o600')
         self.assertEqual(published, [1])
-        self.assertIn(['systemctl', 'restart', 'hyperx-rmm-tunnel.service'], calls)
+        self.assertIn(['systemctl', 'restart', 'hxrmm-tunnel.service'], calls)
         self.assertTrue(self.t.settings())
 
         off = self.t.start_job('disable', {}, 'admin', '192.0.2.5', launch=lambda cmd, **kw: Ok())
@@ -237,7 +237,7 @@ class Tunnel(unittest.TestCase):
             self.t.shutil.which = orig
         self.assertEqual(done['state'], 'done', done['error'])
         self.assertEqual(self.t.settings()['access'], False)
-        self.assertIn(['systemctl', 'disable', '--now', 'hyperx-rmm-tunnel-keys.timer'], calls)
+        self.assertIn(['systemctl', 'disable', '--now', 'hxrmm-tunnel-keys.timer'], calls)
 
     def test_setup_needs_a_token(self):
         with self.assertRaises(self.t.Invalid):

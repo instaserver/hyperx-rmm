@@ -38,8 +38,8 @@ function statusPanel(){
     ['Client portal',!s.enabled?'—':s.access===false||s.portal_open?'Everyone (portal sign-in)':'Behind Cloudflare Access too'],
     ['On since',when(s.since)],['Access signing keys',s.access===false||!s.enabled?'Not used':s.keys_fetched?'Refreshed '+when(s.keys_fetched):'—'],['cloudflared',s.cloudflared||'Not installed yet']]));
   const j=jobLine();if(j)p.append(j);
-  if(s.enabled&&!s.connected&&!running())p.append(el('p','pxw-p pxw-warn','cloudflared runs but has no connection to Cloudflare. Check the tunnel token and that the server may reach the internet on port 7844 (journalctl -u hyperx-rmm-tunnel).'));
-  if(S.through_tunnel){p.append(el('p','pxw-p pxw-note','You opened HX RMM through the tunnel. To change or turn off the tunnel, use a computer on an administrator network, or hyperx-rmm-tunnel on the server.'));return p;}
+  if(s.enabled&&!s.connected&&!running())p.append(el('p','pxw-p pxw-warn','cloudflared runs but has no connection to Cloudflare. Check the tunnel token and that the server may reach the internet on port 7844 (journalctl -u hxrmm-tunnel).'));
+  if(S.through_tunnel){p.append(el('p','pxw-p pxw-note','You opened HX RMM through the tunnel. To change or turn off the tunnel, use a computer on an administrator network, or hxrmm-tunnel on the server.'));return p;}
   const a=el('div','pxw-actions');
   if(s.enabled&&!editing){
     const ch=el('button','button secondary','Change settings');ch.type='button';ch.disabled=running();ch.addEventListener('click',()=>{editing=true;draw();});a.append(ch);

@@ -16,7 +16,7 @@ Each phase is checked once on a fresh Debian 13 VM before it merges. With Proxmo
    - The first sign-in asks for two-factor setup, and sign-in works afterwards.
    - Nginx Proxy Manager at `http://<vm-ip>:81` shows one proxy host for the Ops URL, status Online, with the
      self-signed certificate.
-   - `hyperx-rmm-setup-url` says setup has finished, and port 8440 no longer answers.
+   - `hxrmm-setup-url` says setup has finished, and port 8440 no longer answers.
 5. Roll the VM back to `clean` when you are done.
 
-If anything fails, the wizard shows the step and the error. `journalctl -u hyperx-rmm-setup` has the details.
+If anything fails, the wizard shows the step and the error. `journalctl -u hxrmm-setup` has the details.

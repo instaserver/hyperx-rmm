@@ -64,7 +64,8 @@ class Versions(unittest.TestCase):
 
     def test_install_command_names_the_release(self):
         v = (ROOT / 'VERSION').read_text().strip()
-        cmd = f'curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v{v}/hyperx-rmm-{v}.tar.gz'
+        a = 'hyperx-rmm' if R.parse(v)[0] < 2 else 'hxrmm'
+        cmd = f'curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v{v}/{a}-{v}.tar.gz'
         for rel in R.INSTALL_DOCS:
             self.assertIn(cmd, (ROOT / rel).read_text(), rel)
         (self.r / 'README.md').write_text('<!-- install-command -->\n```\nold\n```\n<!-- /install-command -->\n')
@@ -143,7 +144,7 @@ class Archive(unittest.TestCase):
             self.assertEqual(ta.read_bytes(), tb.read_bytes(), 'same files must give the same archive')
             m = json.loads((pathlib.Path(a) / B.MANIFEST).read_text())
             v = (ROOT / 'VERSION').read_text().strip()
-            self.assertEqual((m['schema'], m['version'], m['package']['name']), (2, v, f'hyperx-rmm-{v}.tar.gz'))
+            self.assertEqual((m['schema'], m['version'], m['package']['name']), (2, v, f'hxrmm-{v}.tar.gz'))
             self.assertEqual(m['package']['sha256'], hashlib.sha256(ta.read_bytes()).hexdigest())
             self.assertEqual(m['changelog'][0]['version'], v)
             sums = (pathlib.Path(a) / 'SHA256SUMS').read_text()
@@ -301,6 +302,42 @@ class Handoff(Upgrade):
 
     def test_plain_release_does_not_hand_over(self):
         self.assertFalse(UP.hands_over({'release': {}}, self.t))
+
+
+class NewReleaseHandoff(Upgrade):
+    """This release's side of a handoff: run_handoff installs, checks services, publishes agents or rolls back."""
+
+    def handoff(self, extra=b''):
+        archive = tiny_release(self.t, '2.0.0-Build016', extra)
+        src, _ = UP.unpack(archive, self.t / 'unpacked')
+        d = UP.new_job('install', target='2.0.0-Build016', package=str(archive), sha256=UP.sha256(archive), source={'type': 'github'}, operator='t')
+        first = UP.Job(d, UP.INSTALL_STEPS)            # what the 1.x tool did before it handed over
+        first.step('checks', 'done')
+        name = UP.backup(first, src)
+        first.step('backup', 'done')
+        orig = UP.Job.run
+
+        def run(job, *args, **kw):
+            args = (sys.executable,) + args[1:] if str(args[0]).endswith('python3') else args
+            return orig(job, *args, **kw)
+        with mock.patch.object(UP.Job, 'run', run):
+            job = UP.Job(d, UP.INSTALL_STEPS, resume=True)
+            ok = UP.run_handoff(job, src, archive, name)
+        return ok, json.loads((d / 'state.json').read_text())
+
+    def test_installs_and_finishes_the_job(self):
+        ok, st = self.handoff()
+        self.assertTrue(ok, st)
+        self.assertEqual(st['state'], 'succeeded')
+        self.assertEqual([s['state'] for s in st['steps']], ['done'] * 6, 'the 1.x steps are kept')
+        self.assertEqual((self.opt / 'VERSION').read_text().strip(), '2.0.0-Build016')
+        self.assertEqual(self.published, [1])
+
+    def test_failure_puts_the_backup_back(self):
+        ok, st = self.handoff(b'pathlib.Path(OPT.decode(),"VERSION").write_text("half\\n");sys.exit(3)\n')
+        self.assertFalse(ok)
+        self.assertEqual(st['state'], 'rolled_back', st['detail'])
+        self.assertEqual((self.opt / 'VERSION').read_text().strip(), '1.0.0-Build001')
 
 
 class FakeResp(io.BytesIO):

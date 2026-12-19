@@ -158,7 +158,7 @@ function settingsPanel() {
  box.append(head);
  const status = S.status || {};
  box.append(h('p', {class: 'muted', text: (st.enabled ? 'People see an HX Help icon in the Windows notification area, or "Request IT help" in the Linux application menu, within a few minutes. ' : 'Turned off, the app is removed from devices at their next check-in. ') +
-  (status.synced ? 'Last checked for new requests ' + ago(status.synced) + '.' : 'Waiting for the first check (hyperx-rmm-help.timer).')}));
+  (status.synced ? 'Last checked for new requests ' + ago(status.synced) + '.' : 'Waiting for the first check (hxrmm-help.timer).')}));
  if (!showSettings) return box;
  const f = {};
  const field = (k, label, attrs) => { f[k] = h('input', {type: 'text', value: st[k], disabled: !can, ...attrs}); return h('label', {}, label, f[k]); };
@@ -185,7 +185,7 @@ function render(force) {
  const root = $('hq-root'), live = $('hq-live');
  if (!root) return;
  if (live) { const open = S ? S.requests.filter(r => r.state !== 'resolved').length : 0; live.textContent = !S ? (failed ? 'Unavailable' : 'Loading…') : `${open} open`; live.className = 'af-tag ' + (S ? 'af-good' : failed ? 'af-warn' : ''); }
- if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Help requests are unavailable. Check hyperx-rmm-ops.service.' : 'Loading…'})); return; }
+ if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Help requests are unavailable. Check hxrmm-ops.service.' : 'Loading…'})); return; }
  const active = document.activeElement;
  if (!force && active && root.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.tagName === 'SELECT')) return; // never under someone typing
  if (sel && !S.requests.some(r => r.id === sel)) sel = null;

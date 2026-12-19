@@ -1,6 +1,6 @@
 """HX RMM settings: one place for everything that used to be hardcoded for one lab.
 
-Every service reads /etc/hyperx-rmm/rmm.json (written by the setup wizard, root-owned, world-readable,
+Every service reads /etc/hxrmm/rmm.json (written by the setup wizard, root-owned, world-readable,
 no secrets in it). The installer copies this module next to each service, the same way identity_session.py
 is shipped. Values are read once at import; services are restarted after the settings change.
 
@@ -17,11 +17,11 @@ Keys
   protected_hosts  host names (fnmatch patterns) whose services, processes and patches Ops never changes:
                    hypervisors, domain controllers, backup servers. Replaces HyperX Ops' fixed list of lab infrastructure names.
   portal_networks  networks the client portal (/portal/) may be reached from (CIDR list, IPv4 or IPv6; 0.0.0.0/0 and
-                   ::/0 mean anywhere). Empty: the administrator networks. Changed with hyperx-rmm-networks portal.
+                   ::/0 mean anywhere). Empty: the administrator networks. Changed with hxrmm-networks portal.
 """
 import fnmatch, ipaddress, json, os, pathlib, urllib.parse
 
-CONFIG = pathlib.Path(os.environ.get('HXRMM_CONFIG', '/etc/hyperx-rmm/rmm.json'))
+CONFIG = pathlib.Path(os.environ.get('HXRMM_CONFIG', '/etc/hxrmm/rmm.json'))
 DEFAULTS = {
     'ops_url': 'https://ops.invalid',
     'bind': '127.0.0.1',
@@ -81,7 +81,7 @@ PORTAL_NETWORKS = tuple(ipaddress.ip_network(n) for n in S['portal_networks']) o
 SERVER_NAME = S['server_name']
 SERVER_ADDRESS = (S['server_address'] or urllib.parse.urlsplit(OPS_URL).hostname).lower()
 SERVER_IP = S['server_ip']
-STATE = pathlib.Path('/var/lib/hyperx-rmm')
+STATE = pathlib.Path('/var/lib/hxrmm')
 UPDATE_INHIBIT = STATE / 'update-inhibit'   # present while Update Center runs a package; Command pauses
 
 

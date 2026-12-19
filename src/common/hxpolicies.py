@@ -25,7 +25,7 @@ Maintenance windows
   is one-off (a start and an end) or weekly (weekdays, a start time and a length, in the server's time zone, like
   Patch Center rings).
 
-Storage: the device groups database (/var/lib/hyperx-rmm/groups/groups.sqlite3, tables policies and windows), which the
+Storage: the device groups database (/var/lib/hxrmm/groups/groups.sqlite3, tables policies and windows), which the
 dashboard writes and Sentinel, Patch Center and the automation engine read. Every change is in the audit log (the
 dashboard's POST /api/policies) and in the policies' Recent changes.
 

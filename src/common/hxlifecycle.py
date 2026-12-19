@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HX RMM asset lifecycle: warranties, software licenses, hardware age and refresh planning.
 
-One SQLite file (/var/lib/hyperx-rmm/docs/lifecycle.sqlite3, in the device documentation folder that the dashboard
+One SQLite file (/var/lib/hxrmm/docs/lifecycle.sqlite3, in the device documentation folder that the dashboard
 shares through group hxops-docs) holds:
 
   assets    per device: purchase date, warranty end and coverage, supplier, order reference, replacement cost,
@@ -21,7 +21,7 @@ Administrators and roles with the "Device groups and docs" permission change it;
 permission. Read-only users see everything. Nothing here changes a device.
 
 Two scheduled reports use it (src/common/hxreports.py): "Warranties & licenses" and "Hardware age & refresh plan".
-hyperx-rmm-reports.timer also calls remind() every minute; it sends at most one notification a day, listing the
+hxrmm-reports.timer also calls remind() every minute; it sends at most one notification a day, listing the
 warranties and licenses that entered the warning window or expired since the last reminder.
 
 Command line (run as root on the server):
@@ -34,8 +34,8 @@ from contextlib import contextmanager
 import datetime, json, os, pathlib, re, sqlite3, sys, time
 import hxshared
 
-DB = pathlib.Path(os.environ.get('HX_LIFECYCLE_DB', '/var/lib/hyperx-rmm/docs/lifecycle.sqlite3'))
-OPS = pathlib.Path(os.environ.get('HX_LIFECYCLE_OPS', '/var/lib/hyperx-rmm/ops'))
+DB = pathlib.Path(os.environ.get('HX_LIFECYCLE_DB', '/var/lib/hxrmm/docs/lifecycle.sqlite3'))
+OPS = pathlib.Path(os.environ.get('HX_LIFECYCLE_OPS', '/var/lib/hxrmm/ops'))
 
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 CURRENCY = re.compile(r'[A-Z]{3}\Z')

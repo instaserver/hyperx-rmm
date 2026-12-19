@@ -34,7 +34,7 @@ per day for the last 30 days. A slow answer or a certificate that expires soon s
 **Who can change them.** Administrators add, edit, test and delete probes. Read-only users see the page without the
 controls. *Test now* runs the probe once from the server and shows the result without saving it.
 
-The list is saved in `/etc/hyperx-rmm/probes.json` (root-owned, world-readable, no secrets). Its format is described
+The list is saved in `/etc/hxrmm/probes.json` (root-owned, world-readable, no secrets). Its format is described
 at the top of `src/common/hxprobes.py`. Up to 100 probes; timeouts are at most 15 seconds.
 
 ## Metric history
@@ -52,6 +52,6 @@ sample count. Charts use the finest data that still covers the range: up to 30 d
 | Hourly averages | 400 days | 31 to 1100 days |
 | Daily averages | 1830 days (5 years) | 90 to 3700 days |
 
-The values are saved in `/etc/hyperx-rmm/history.json` and apply from the collectors' next run. After an upgrade the
+The values are saved in `/etc/hxrmm/history.json` and apply from the collectors' next run. After an upgrade the
 collectors fold the existing 31 days of samples a week at a time, so long ranges fill in within a few minutes. Raw
 samples are only removed once they are folded.

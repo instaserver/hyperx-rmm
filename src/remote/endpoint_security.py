@@ -16,7 +16,7 @@ Recovery keys are kept encrypted by hxrecovery (the secrets vault's key and ciph
   * by hand (Store recovery keys, on the card),
   * by itself: every 10 minutes the broker picks up to `per_round` Windows devices that Security posture reports
     with BitLocker protection on and that are due (no try yet, a failed try more than 6 hours ago, or a good one more
-    than `escrow_days` ago), and reads their recovery passwords. Settings: /etc/hyperx-rmm/remote/endpoint-security.json
+    than `escrow_days` ago), and reads their recovery passwords. Settings: /etc/hxrmm/remote/endpoint-security.json
     {"auto_escrow": true, "escrow_days": 7, "per_round": 5}.
 A key's value never goes to the browser except through keys/reveal, which needs Show recovery keys and is written to
 the audit log before the key is released.
@@ -47,11 +47,11 @@ import hxrecovery
 
 MARK = 'HX ENDPOINT SECURITY 1.0.0'
 APP = pathlib.Path(__file__).resolve().parent
-DISABLED = pathlib.Path(os.environ.get('HX_ENDPOINT_SECURITY_DISABLED', '/etc/hyperx-rmm/remote/endpoint-security.disabled'))
-SETTINGS = pathlib.Path(os.environ.get('HX_ENDPOINT_SECURITY', '/etc/hyperx-rmm/remote/endpoint-security.json'))
-POSTURE = pathlib.Path(os.environ.get('HX_POSTURE_OUT', '/var/lib/hyperx-rmm/ops/posture.json'))
-FLEET = pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json')
-LOG = logging.getLogger('hyperx-remote')
+DISABLED = pathlib.Path(os.environ.get('HX_ENDPOINT_SECURITY_DISABLED', '/etc/hxrmm/remote/endpoint-security.disabled'))
+SETTINGS = pathlib.Path(os.environ.get('HX_ENDPOINT_SECURITY', '/etc/hxrmm/remote/endpoint-security.json'))
+POSTURE = pathlib.Path(os.environ.get('HX_POSTURE_OUT', '/var/lib/hxrmm/ops/posture.json'))
+FLEET = pathlib.Path('/var/lib/hxrmm/ops/agent-fleet.json')
+LOG = logging.getLogger('hxrmm-remote')
 DEFAULTS = {'auto_escrow': True, 'escrow_days': 7, 'per_round': 5}
 ROUND = 600
 

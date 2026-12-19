@@ -8,10 +8,10 @@ Noncommercial 1.0.0).
 1. **No lab data.** Never add host names, IP addresses, domains, share names, Docker stack names, e-mail addresses,
    tokens or paths from any real site. Use `example.com`, `192.0.2.0/24` (RFC 5737) and names such as `FS01`.
    `python3 tools/check_lab_data.py` must pass; CI enforces it.
-2. **No secrets.** Keys, tokens and passwords live only on the installed server (`/etc/hyperx-rmm/`, mode 0600),
+2. **No secrets.** Keys, tokens and passwords live only on the installed server (`/etc/hxrmm/`, mode 0600),
    never in the repository.
 3. **Settings, not constants.** Anything that differs between installs is read through `src/common/hxsettings.py`
-   (or a module-specific file in `/etc/hyperx-rmm/`), never hardcoded.
+   (or a module-specific file in `/etc/hxrmm/`), never hardcoded.
 4. **One cumulative release.** Every release carries every component; see `docs/RELEASES.md`. Start a release
    with `python3 tools/release.py bump`: it also puts the new version in the install command of `README.md` and
    `docs/INSTALL.md`, which must always name the current public release (`tools/release.py check` enforces it).

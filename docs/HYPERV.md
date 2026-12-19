@@ -40,7 +40,7 @@ name, and never a guess between two VMs that fit equally well.
 A monitor in `hxcommand` reads the reports every five minutes and sends a notification (from **Administration ›
 Notifications**) when a new warning or critical problem appears. **Alerts on / off** on the card needs the
 **Settings** permission and is in the Activity and audit logs. Settings are kept in
-`/etc/hyperx-rmm/integrations/hyperv.json`, the last state in `/var/lib/hyperx-rmm/command/hyperv.json`.
+`/etc/hxrmm/integrations/hyperv.json`, the last state in `/var/lib/hxrmm/command/hyperv.json`.
 
 Agents get the Hyper-V report with the release that carries this change; until they update, the card says that no
 Hyper-V host has reported yet.

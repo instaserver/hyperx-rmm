@@ -236,7 +236,7 @@ function drawPolicy() {
  const saved = F.saved && F.saved.saved ? h('p', {class: 'es-sub', text: 'Saved ' + when(F.saved.saved) + ' by ' + F.saved.saved_by}) : null;
  box.replaceChildren(h('div', {class: 'lp-policy-head'}, h('h2', {text: 'Policy'}), F.can_policy && !ro() ? change(button('Edit policy', () => { editing = true; policyForm(); })) : null),
   h('dl', {class: 'lp-dl'}, lines.flatMap(([k, v]) => [h('dt', {text: k}), h('dd', {text: v})])), ...[saved,
-  F.off ? h('p', {class: 'es-note es-bad', text: 'Password changes are turned off on this server (/etc/hyperx-rmm/remote/local-admin.disabled). Stored passwords can still be shown.'}) : null].filter(Boolean));
+  F.off ? h('p', {class: 'es-note es-bad', text: 'Password changes are turned off on this server (/etc/hxrmm/remote/local-admin.disabled). Stored passwords can still be shown.'}) : null].filter(Boolean));
 }
 function policyForm() {
  const box = $('lp-policy'), pol = F.policy;

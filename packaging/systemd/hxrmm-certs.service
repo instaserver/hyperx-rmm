@@ -1,0 +1,17 @@
+[Unit]
+Description=HX RMM certificate notifications: expiring certificates and failed renewals or installs (Certificate Management)
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/common/hxcerts.py alerts
+TimeoutStartSec=110
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+ReadWritePaths=/var/lib/hxrmm/cert-alerts /var/lib/hxrmm/notify /var/lib/hxrmm/webhooks
+InaccessiblePaths=-/etc/hxrmm/agent-release/signing.key -/etc/hxrmm/update-center -/etc/hxrmm/vault
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

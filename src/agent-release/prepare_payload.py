@@ -4,7 +4,7 @@
 Usage: prepare_payload.py OUT_DIR COMMAND_SIGNING_KEY [REMOTE_BROKER_PUBLIC_KEY]
 
 The agent sources in this folder carry placeholders instead of one lab's addresses. This fills them from
-/etc/hyperx-rmm/rmm.json (hxsettings) and the server's keys, writes linux-agent.py, windows-agent.ps1 and macos-agent.py to OUT_DIR,
+/etc/hxrmm/rmm.json (hxsettings) and the server's keys, writes linux-agent.py, windows-agent.ps1 and macos-agent.py to OUT_DIR,
 and refuses if any placeholder is left. `hxagent-release publish OUT_DIR` then signs and publishes them.
 
 Placeholders
@@ -40,7 +40,7 @@ def render_text(s, extra=None):
     values['__HX_TLS_SHA256__'] = tls['sha256'] if tls else ''
     if '__HX_SERVER_IP__' in s:
         if not HXS.SERVER_IP:
-            raise ValueError('server_ip is not set in /etc/hyperx-rmm/rmm.json')
+            raise ValueError('server_ip is not set in /etc/hxrmm/rmm.json')
         values['__HX_SERVER_IP__'] = HXS.SERVER_IP
     # HX HELP 1.0.0: the end-user app travels inside the signed agent payload, which installs it when it is turned on.
     for k, f in (('__HX_HELP_LINUX_B64__', 'linux-help.py'), ('__HX_HELP_WINDOWS_B64__', 'windows-help.ps1')):
@@ -64,7 +64,7 @@ def main(out, key, remote=None):
     xml = ('<RSAKeyValue><Modulus>' + b(bytes.fromhex(mod)) + '</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>').encode()
     extra = {'__HX_COMMAND_PEM_B64__': b(pem), '__HX_COMMAND_XML_B64__': b(xml)}
     if remote:
-        sys.path.insert(0, '/opt/hyperx-rmm/command')
+        sys.path.insert(0, '/opt/hxrmm/command')
         from remote_trust import key as ssh_key
         extra['__HX_REMOTE_PUBLIC_KEY__'] = ssh_key(' '.join(pathlib.Path(remote).read_text().split()[:2]))
     for name in AGENTS:

@@ -32,7 +32,7 @@ device: actions `docs.entry_save`, `docs.entry_pin`, `docs.entry_delete`, `docs.
 
 ## Storage and limits
 
-`/var/lib/hyperx-rmm/docs/docs.sqlite3`, written by the dashboard (group `hxops-docs`). Limits: 200 documents and
+`/var/lib/hxrmm/docs/docs.sqlite3`, written by the dashboard (group `hxops-docs`). Limits: 200 documents and
 50 attachments per device, 1 GB of attachments on the server. It is part of every [self-backup](BACKUP.md).
 
 On the server:

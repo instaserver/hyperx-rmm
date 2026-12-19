@@ -15,10 +15,10 @@ has only these Microsoft Graph *application* permissions (admin consent):
 A permission without consent, or a tenant without the licence a report needs, only hides that part (the card says
 which). HX RMM never writes to Microsoft 365: it does not dismiss risks, assign licences or change a user.
 
-Settings (/etc/hyperx-rmm/integrations/m365.json, root only, 0600). Client secrets never go back to the browser.
+Settings (/etc/hxrmm/integrations/m365.json, root only, 0600). Client secrets never go back to the browser.
     {"tenants": {"CONTOSO": {"tenant_id": "<GUID or domain>", "client_id": "<GUID>", "client_secret": "...",
                              "client": "<HX client id>"|null, "alerts": true, "added": ..., "added_by": ...}}}
-Last readings (/var/lib/hyperx-rmm/command/m365.json, no secrets):
+Last readings (/var/lib/hxrmm/command/m365.json, no secrets):
     {"tenants": {"CONTOSO": {"level": ..., "info": {...}, "error": null, "failures": 0, "checked": ..., "problems": [...]}},
      "events": [...]}
 
@@ -30,9 +30,9 @@ import intune_sync as G   # Microsoft Graph sign-in, paging and error texts (cli
 from intune_sync import Problem, need
 
 VERSION = '1.0.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'm365.json'
-RESULT = pathlib.Path(os.environ.get('HX_M365_STATE', '/var/lib/hyperx-rmm/command/m365.json'))
+RESULT = pathlib.Path(os.environ.get('HX_M365_STATE', '/var/lib/hxrmm/command/m365.json'))
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 CLIENT_REF = re.compile(r'[A-Za-z0-9_-]{1,64}\Z')
 MAX_TENANTS = 100

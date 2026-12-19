@@ -5,7 +5,7 @@ action fails, or node maintenance starts, finishes or stops. Notices go to any o
 for itself which severities it sends, whether it stays quiet at night and whether it waits for one daily digest.
 
 Set it up under **Administration → Notifications** (administrators only, from an administrator network). The page
-saves `/etc/hyperx-rmm/notify.json` (root only, mode 0600) through Update Center. Passwords, tokens and webhook
+saves `/etc/hxrmm/notify.json` (root only, mode 0600) through Update Center. Passwords, tokens and webhook
 addresses are written to the server and never sent back to the browser: the page shows only that one is saved, and
 the host name of a saved webhook address. Leave a secret blank to keep the saved one.
 
@@ -63,7 +63,7 @@ Each channel then applies, in this order:
 Times use the time zone set on the page (an IANA name such as `Europe/London`), or the server's own when it is
 blank.
 
-Held notices are kept in `/var/lib/hyperx-rmm/notify/held.json` (root only) and sent by `hyperx-rmm-notify.timer`,
+Held notices are kept in `/var/lib/hxrmm/notify/held.json` (root only) and sent by `hxrmm-notify.timer`,
 which runs every minute. A summary that fails is tried again five minutes later. Up to 500 notices are held per
 channel and none longer than seven days; turning a channel off drops what it held. If a notice cannot be held (for
 example the folder is missing), it is sent at once instead of being lost.
@@ -184,10 +184,10 @@ notification itself arrives anywhere.
 
 **How it is protected.**
 
-- The server's push key (VAPID, RFC 8292) is made on first use in `/etc/hyperx-rmm/webpush/vapid.json` (root only,
+- The server's push key (VAPID, RFC 8292) is made on first use in `/etc/hxrmm/webpush/vapid.json` (root only,
   mode 0600). Its public half identifies HX RMM to the push services; the private half never leaves the server.
 - Each message is encrypted for one device (RFC 8291): the push service carries it but cannot read it.
-- The devices are kept in `/var/lib/hyperx-rmm/notify/webpush.json` (root only). The server only ever posts to the
+- The devices are kept in `/var/lib/hxrmm/notify/webpush.json` (root only). The server only ever posts to the
   push services listed above, and drops a device when its push service says it is gone.
 - Browser push needs the Debian package `python3-cryptography`. A new install gets it; an upgrade adds it, and if
   that is not possible the Notifications page says so (`sudo apt install python3-cryptography`).
@@ -195,12 +195,12 @@ notification itself arrives anywhere.
 ## On the server
 
 ```
-sudo python3 /opt/hyperx-rmm/common/hxnotify.py status          # channels on, notices held
-sudo python3 /opt/hyperx-rmm/common/hxnotify.py test ntfy       # a test notice on one channel
-sudo python3 /opt/hyperx-rmm/common/hxnotify.py flush           # send what is due now
-sudo hyperx-rmm-push status                                     # browser push: key and devices
-sudo hyperx-rmm-push test [USER]                                # a test push to every device (or one account's)
-sudo hyperx-rmm-push rotate-keys --confirm                      # new push key; every device turns push on again
-journalctl -u hyperx-rmm-notify.service -n 50                   # what the timer sent
+sudo python3 /opt/hxrmm/common/hxnotify.py status          # channels on, notices held
+sudo python3 /opt/hxrmm/common/hxnotify.py test ntfy       # a test notice on one channel
+sudo python3 /opt/hxrmm/common/hxnotify.py flush           # send what is due now
+sudo hxrmm-push status                                     # browser push: key and devices
+sudo hxrmm-push test [USER]                                # a test push to every device (or one account's)
+sudo hxrmm-push rotate-keys --confirm                      # new push key; every device turns push on again
+journalctl -u hxrmm-notify.service -n 50                   # what the timer sent
 journalctl -u hxupdate-center -g Notifications                  # who saved or tested the channels
 ```

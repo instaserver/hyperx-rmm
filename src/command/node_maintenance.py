@@ -28,10 +28,10 @@ import json, os, pathlib, re, secrets, socket, threading, time, traceback, urlli
 from datetime import datetime, timezone
 
 VERSION = '1.0.0'; ACTOR = 'Node maintenance'
-BASE = pathlib.Path(os.getenv('HXNM_STATE', '/var/lib/hyperx-rmm/command/maintenance'))
+BASE = pathlib.Path(os.getenv('HXNM_STATE', '/var/lib/hxrmm/command/maintenance'))
 STATE = BASE / 'state.json'; AUDIT = BASE / 'audit.jsonl'; SETTINGS = BASE / 'settings.json'
-COMPLIANCE = pathlib.Path(os.getenv('HXNM_COMPLIANCE', '/var/lib/hyperx-rmm/ops/compliance.json'))
-PX_SOCK = os.getenv('HXNM_PX_SOCK', '/run/hyperx-proxmox/control.sock')
+COMPLIANCE = pathlib.Path(os.getenv('HXNM_COMPLIANCE', '/var/lib/hxrmm/ops/compliance.json'))
+PX_SOCK = os.getenv('HXNM_PX_SOCK', '/run/hxrmm-proxmox/control.sock')
 MIN_AGENT = (1, 0, 0)
 SERVICES = ('pve-cluster', 'corosync', 'pvedaemon', 'pveproxy', 'pvestatd', 'pve-ha-lrm', 'pve-ha-crm')
 CONFLICTS = {'vzdump', 'qmigrate', 'vzmigrate', 'qmrestore', 'vzrestore', 'qmclone', 'vzclone', 'qmdelsnapshot', 'vzdelsnapshot',

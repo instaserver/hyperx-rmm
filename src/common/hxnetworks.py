@@ -6,25 +6,25 @@ HX RMM proxy host in Nginx Proxy Manager. This module changes all of them togeth
 services that read them. It runs as root, either from the console or from Settings → Networks (Update Center
 starts it in its own systemd unit, because the change restarts Update Center too).
 
-  hyperx-rmm-networks show
-  hyperx-rmm-networks publish     render the proxy host's locations again with the current networks (run by upgrades,
+  hxrmm-networks show
+  hxrmm-networks publish     render the proxy host's locations again with the current networks (run by upgrades,
                                   so locations that are new in a release, such as /api/v1, reach Nginx Proxy Manager)
-  hyperx-rmm-networks set --admin "172.16.10.0/24 172.16.20.0/24" [--agents "172.16.10.0/24"]
-  hyperx-rmm-networks portal "0.0.0.0/0 ::/0"   who may reach the client portal (/portal/); --admin-only goes back to
+  hxrmm-networks set --admin "172.16.10.0/24 172.16.20.0/24" [--agents "172.16.10.0/24"]
+  hxrmm-networks portal "0.0.0.0/0 ::/0"   who may reach the client portal (/portal/); --admin-only goes back to
                                                 the administrator networks. Only /portal/ changes; the console does not.
 
 Only the console command can fix a lockout: the web page refuses a change that would shut out the browser using it.
 """
 import argparse, ipaddress, json, os, pathlib, re, secrets, subprocess, sys, tempfile, time
 
-ETC = pathlib.Path(os.environ.get('HXRMM_ETC', '/etc/hyperx-rmm'))
-VAR = pathlib.Path(os.environ.get('HXRMM_VAR', '/var/lib/hyperx-rmm'))
-OPT = pathlib.Path(os.environ.get('HXRMM_OPT', '/opt/hyperx-rmm'))
+ETC = pathlib.Path(os.environ.get('HXRMM_ETC', '/etc/hxrmm'))
+VAR = pathlib.Path(os.environ.get('HXRMM_VAR', '/var/lib/hxrmm'))
+OPT = pathlib.Path(os.environ.get('HXRMM_OPT', '/opt/hxrmm'))
 JOBS = VAR / 'update-center' / 'networks'
 PRIVATE = tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
 ADMIN_LIMIT, AGENT_LIMIT = 8, 32
 # Long-running services that read the networks when they start. Timers and stopped services are left alone.
-SERVICES = ('hxops-identity.service', 'hyperx-rmm-ops.service', 'hxcommand.service', 'hxremote-native.service',
+SERVICES = ('hxops-identity.service', 'hxrmm-ops.service', 'hxcommand.service', 'hxremote-native.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxupdate-center.service', 'hxportal.service')
 
 
@@ -227,7 +227,7 @@ def start_job(admin, agents, operator, client, var=VAR, launch=None, check_clien
     agents = networks(agents, 'Agent networks', AGENT_LIMIT)
     if check_client and not covers(admin, client):
         raise Invalid(f'Your computer ({client}) is not in these administrator networks, so you would be locked out. '
-                      f'Add its network, or make this change on the server with hyperx-rmm-networks.')
+                      f'Add its network, or make this change on the server with hxrmm-networks.')
     running = latest_job(var)
     if running and running.get('state') in ('queued', 'running') and time.time() - running.get('created', 0) < 600:
         raise Invalid('A network change is already running')
@@ -240,7 +240,7 @@ def start_job(admin, agents, operator, client, var=VAR, launch=None, check_clien
            'admin': admin, 'agents': agents, 'steps': [], 'error': ''}
     path = job_path(job_id, var)
     save_job(path, job)
-    cmd = ['systemd-run', '--quiet', '--collect', '--unit=hyperx-rmm-networks-' + job_id,
+    cmd = ['systemd-run', '--quiet', '--collect', '--unit=hxrmm-networks-' + job_id,
            '--description=HX RMM network change', '/usr/bin/python3', '-I', str(OPT / 'common' / 'hxnetworks.py'),
            'run', job_id]
     r = (launch or subprocess.run)(cmd, capture_output=True, text=True, timeout=60)
@@ -273,7 +273,7 @@ def run_job(job_id, **kw):
 # ---------------------------------------------------------------------------------------------------- console
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='hyperx-rmm-networks', description='Show or change the HX RMM networks.')
+    p = argparse.ArgumentParser(prog='hxrmm-networks', description='Show or change the HX RMM networks.')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('show', help='show the administrator and agent networks')
     sub.add_parser('publish', help='render the proxy host configuration again with the current networks')
@@ -316,7 +316,7 @@ def main(argv=None):
             except (OSError, RuntimeError, ValueError) as e:
                 why = str(e)[:300]
                 time.sleep(10 if attempt < 5 else 0)
-        sys.exit('Nginx Proxy Manager not updated: ' + why + '. Run hyperx-rmm-networks publish again later.')
+        sys.exit('Nginx Proxy Manager not updated: ' + why + '. Run hxrmm-networks publish again later.')
     if not a.admin and not a.agents:
         p.error('give --admin, --agents or both')
     c = current()

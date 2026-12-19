@@ -1,16 +1,16 @@
 """HX RMM Vulnerability Intelligence 1.1: the "Vulnerability feeds" card and wizard on the Integrations page.
 
-Settings: /etc/hyperx-rmm/integrations/vulnerabilities.json (root only, 0600), read by hyperx-rmm-vuln (ops/vuln/hxvuln.py)
+Settings: /etc/hxrmm/integrations/vulnerabilities.json (root only, 0600), read by hxrmm-vuln (ops/vuln/hxvuln.py)
     {"enabled": true, "feeds": {"osv": true, "msrc": true, "kev": true, "epss": true, "nvd": false,
                                 "proxmox": true, "synology": true, "docker": true},
      "nvd_api_key": "", "notify": "high", "msrc_months": 6, "hide_unimportant": true, "offline": false,
      "changed": ..., "changed_by": ...}
-"offline": true means the server downloads nothing; the feeds come from signed bundles (hyperx-rmm-vuln bundle import).
+"offline": true means the server downloads nothing; the feeds come from signed bundles (hxrmm-vuln bundle import).
 
 Off by default. The NVD API key never goes back to the browser; the page only learns whether one is set.
 Routes (after api/): vuln/save, vuln/run, vuln/off, vuln/accept, vuln/unaccept.
 
-Accepted risks: /etc/hyperx-rmm/integrations/vulnerability-exceptions.json (0600)
+Accepted risks: /etc/hxrmm/integrations/vulnerability-exceptions.json (0600)
     {"exceptions": [{"cve": "CVE-2026-0001", "host": "" (every device) or "WEB01", "reason": "...", "until": epoch,
                      "by": "user @ client", "created": epoch}]}
 An accepted risk only hides a finding from alerts and the open counts until its date; it never changes a device.
@@ -18,17 +18,17 @@ An accepted risk only hides a finding from alerts and the open counts until its 
 import json, os, pathlib, re, subprocess, time
 
 VERSION = '1.1.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'vulnerabilities.json'
 EXCEPTIONS = DIR / 'vulnerability-exceptions.json'
 MAX_EXCEPTIONS = 2000
 CVE_ID = re.compile(r'(?:CVE-\d{4}-\d{4,7}|[A-Z][A-Z0-9]{1,15}-[A-Za-z0-9:._-]{3,48})')
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,62}')
 SLA_LEVELS = ('critical', 'high', 'medium', 'low')
-SNAPSHOT = pathlib.Path(os.environ.get('HX_VULN_SNAPSHOT', '/var/lib/hyperx-rmm/ops/vulnerabilities.json'))
-BUNDLE = pathlib.Path(os.environ.get('HX_VULN_BUNDLE', '/var/lib/hyperx-rmm/vuln/feeds/bundle.json'))
+SNAPSHOT = pathlib.Path(os.environ.get('HX_VULN_SNAPSHOT', '/var/lib/hxrmm/ops/vulnerabilities.json'))
+BUNDLE = pathlib.Path(os.environ.get('HX_VULN_BUNDLE', '/var/lib/hxrmm/vuln/feeds/bundle.json'))
 TRUSTED = DIR / 'vulnerability-bundle.pub'
-UNIT = 'hyperx-rmm-vuln.service'
+UNIT = 'hxrmm-vuln.service'
 FEEDS = ('osv', 'msrc', 'kev', 'epss', 'nvd', 'proxmox', 'synology', 'docker')
 NOTIFY = ('off', 'low', 'medium', 'high', 'critical')
 DEFAULTS = dict(enabled=False, feeds=dict(osv=True, msrc=True, kev=True, epss=True, nvd=False, proxmox=True, synology=True, docker=True), nvd_api_key='', notify='high',

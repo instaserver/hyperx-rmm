@@ -111,10 +111,10 @@ class Settings(unittest.TestCase):
 
     def test_service_is_installed(self):
         from helpers import ROOT
-        unit = (ROOT / 'packaging/systemd/hyperx-rmm-snmptrap.service').read_text()
+        unit = (ROOT / 'packaging/systemd/hxrmm-snmptrap.service').read_text()
         self.assertIn('hxsnmptrap.py serve', unit)
         for f in ('installer/provision.py', 'src/setup/setup.py'):
-            self.assertIn("'hyperx-rmm-snmptrap.service'", (ROOT / f).read_text())
+            self.assertIn("'hxrmm-snmptrap.service'", (ROOT / f).read_text())
 
 
 if __name__ == '__main__':

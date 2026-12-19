@@ -75,9 +75,9 @@ that point at another backup server are listed but not checked.
 
 ## How it runs
 
-- `hxproxmox.service` (user `hxproxmox`) holds the tokens in `/var/lib/hyperx-rmm/proxmox` (mode 0600) and is the
+- `hxproxmox.service` (user `hxproxmox`) holds the tokens in `/var/lib/hxrmm/proxmox` (mode 0600) and is the
   only process that talks to Proxmox. It pins each server's certificate fingerprint, confirmed in the wizard.
-- Ops reaches it through `/run/hyperx-proxmox/control.sock` (group `hxops-proxmox`); the collector (root) reads a
+- Ops reaches it through `/run/hxrmm-proxmox/control.sock` (group `hxops-proxmox`); the collector (root) reads a
   short allowlist of read-only paths through the same socket for graphs and compliance.
 - `hxproxmox-provision.service` (root, no network) registers the identity of an agent installed through
   **Install Agent** in the Sentinel registry and builds that one-time installer. The VM creates its own key; no
@@ -180,9 +180,9 @@ anything on the nodes, so changes run with a second, optional **management token
 
 ```
 pveum role add HyperXRMM-Manage -privs "Sys.Audit,Sys.Modify,SDN.Audit,SDN.Allocate,Datastore.Allocate,Datastore.Audit"
-pveum user add hyperx-rmm-manage@pve --comment "HX RMM changes"
-pveum acl modify / -user hyperx-rmm-manage@pve -role HyperXRMM-Manage
-pveum user token add hyperx-rmm-manage@pve manage --privsep 0 --comment "HX RMM changes"
+pveum user add hxrmm-manage@pve --comment "HX RMM changes"
+pveum acl modify / -user hxrmm-manage@pve -role HyperXRMM-Manage
+pveum user token add hxrmm-manage@pve manage --privsep 0 --comment "HX RMM changes"
 ```
 
 The wizard refuses root, the everyday token, and tokens that can manage users, permissions, consoles or VMs.

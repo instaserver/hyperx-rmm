@@ -3,7 +3,7 @@ Description=HX Sentinel read-only incident and historical telemetry collector
 After=network-online.target
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /opt/hyperx-rmm/ops/sentinel/collector.py
+ExecStart=/usr/bin/python3 /opt/hxrmm/ops/sentinel/collector.py
 TimeoutStartSec=110
 UMask=0077
 NoNewPrivileges=yes
@@ -11,4 +11,4 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
-ReadWritePaths=/var/lib/hyperx-rmm/ops /var/lib/hyperx-rmm/sentinel-state -/var/lib/hyperx-rmm/notify -/var/lib/hyperx-rmm/webhooks
+ReadWritePaths=/var/lib/hxrmm/ops /var/lib/hxrmm/sentinel-state -/var/lib/hxrmm/notify -/var/lib/hxrmm/webhooks

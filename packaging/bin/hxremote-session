@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """HX REMOTE EXTRAS 1.0.0: session recording and end-user consent for HX RMM remote sessions.
 
-Writes /etc/hyperx-rmm/remote/sessions.json (root-owned). Open sessions keep the settings they started with;
+Writes /etc/hxrmm/remote/sessions.json (root-owned). Open sessions keep the settings they started with;
 new sessions use the new ones.
 """
 import json, os, sys, tempfile
-sys.path.insert(0, '/opt/hyperx-rmm/remote')
+sys.path.insert(0, '/opt/hxrmm/remote')
 import session_policy as P
 
 USAGE = '''Usage: hxremote-session status

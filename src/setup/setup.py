@@ -15,21 +15,21 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import npm_api  # noqa: E402
 
-OPT = pathlib.Path('/opt/hyperx-rmm')
-ETC = pathlib.Path(os.environ.get('HXRMM_ETC', '/etc/hyperx-rmm'))
-VAR = pathlib.Path(os.environ.get('HXRMM_VAR', '/var/lib/hyperx-rmm'))
+OPT = pathlib.Path('/opt/hxrmm')
+ETC = pathlib.Path(os.environ.get('HXRMM_ETC', '/etc/hxrmm'))
+VAR = pathlib.Path(os.environ.get('HXRMM_VAR', '/var/lib/hxrmm'))
 SETUP = ETC / 'setup'
 PORT = 8440
 USER = re.compile(r'[a-z][a-z0-9_.-]{1,31}\Z')
 DNS = re.compile(r'(?=.{1,253}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]\Z')
 PRIVATE = [ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')]
-SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.timer', 'hyperx-rmm-ops.service', 'hxagent-fleet.timer',
+SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hxrmm-collect.timer', 'hxrmm-ops.service', 'hxagent-fleet.timer',
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
-            'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
-            'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hyperx-rmm-autofix.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
-            'hxrelay.service', 'hyperx-rmm-help.timer', 'hxportal.service', 'hyperx-rmm-certs.timer',
-            'hyperx-rmm-av.timer', 'hyperx-rmm-audit-verify.timer', 'hyperx-rmm-snmptrap.service')
+            'hxrmm-backup.timer', 'hxrmm-vuln.timer', 'hxrmm-notify.timer',
+            'hxrmm-reports.timer', 'hxrmm-automation.timer', 'hxrmm-autofix.timer', 'hxapi.service', 'hxrmm-webhooks.timer',
+            'hxrelay.service', 'hxrmm-help.timer', 'hxportal.service', 'hxrmm-certs.timer',
+            'hxrmm-av.timer', 'hxrmm-audit-verify.timer', 'hxrmm-snmptrap.service')
 PORTS = {'Dashboard': 61211, 'Identity': 8449, 'Command': 8447, 'Remote': 8448, 'Update Center': 8446, 'Agent release': 8445, 'API': 8450, 'Relay hub': 8451,
          'Client portal': 8452}
 COOKIE = 'hxrmm-setup'
@@ -243,7 +243,7 @@ def apply(plan, job, etc=ETC, var=VAR):
         time.sleep(2)
     down = [n for n, p in PORTS.items() if not port_open(p)]
     if down:
-        raise RuntimeError('Not running: ' + ', '.join(down) + '. See journalctl -u hyperx-rmm-ops and the others.')
+        raise RuntimeError('Not running: ' + ', '.join(down) + '. See journalctl -u hxrmm-ops and the others.')
     job.finish(i)
 
     i = job.step('Publish the Windows and Linux agents')
@@ -267,7 +267,7 @@ def apply(plan, job, etc=ETC, var=VAR):
     if not (etc / 'update-center' / 'enabled').exists():
         write(etc / 'update-center' / 'enabled', '', mode=0o600)
     write(etc / 'setup' / 'complete', time.strftime('%Y-%m-%dT%H:%M:%S%z') + '\n', mode=0o600)
-    subprocess.run(['systemctl', 'disable', 'hyperx-rmm-setup.service'], capture_output=True, timeout=30)
+    subprocess.run(['systemctl', 'disable', 'hxrmm-setup.service'], capture_output=True, timeout=30)
     # The page shows the Nginx Proxy Manager details; the wizard stops when the person presses Finish or in 30 minutes.
     stop_later(1800)
     job.result.update(ops_url=s['ops_url'], npm_url=f'http://{s["server_ip"]}:81', npm_email=creds['email'],
@@ -276,8 +276,8 @@ def apply(plan, job, etc=ETC, var=VAR):
 
 
 def stop_later(seconds):
-    subprocess.run(['systemd-run', f'--on-active={int(seconds)}', '--unit=hyperx-rmm-setup-stop-' + secrets.token_hex(3),
-                    'systemctl', 'stop', 'hyperx-rmm-setup.service'], capture_output=True, timeout=30)
+    subprocess.run(['systemd-run', f'--on-active={int(seconds)}', '--unit=hxrmm-setup-stop-' + secrets.token_hex(3),
+                    'systemctl', 'stop', 'hxrmm-setup.service'], capture_output=True, timeout=30)
 
 
 # ---------------------------------------------------------------------------------------------------- defaults
@@ -331,11 +331,11 @@ def code():
 
 
 def session_value():
-    return hmac.new(code().encode(), b'hyperx-rmm-setup-session', 'sha256').hexdigest()
+    return hmac.new(code().encode(), b'hxrmm-setup-session', 'sha256').hexdigest()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    server_version = 'HyperX-RMM-Setup'
+    server_version = 'HX-RMM-Setup'
     sys_version = ''
 
     def log_message(self, fmt, *args):
@@ -378,11 +378,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                           f'{COOKIE}={session_value()}; Path=/; Secure; HttpOnly; SameSite=Strict')])
             else:
                 time.sleep(2)
-                self.send(403, b'Wrong setup code. Run hyperx-rmm-setup-url on the server to see it.', 'text/plain')
+                self.send(403, b'Wrong setup code. Run hxrmm-setup-url on the server to see it.', 'text/plain')
             return
         if u.path in FILES:
             if u.path == '/' and not self.signed_in():
-                self.send(403, b'Open the setup link printed by the installer (run hyperx-rmm-setup-url on the server).', 'text/plain')
+                self.send(403, b'Open the setup link printed by the installer (run hxrmm-setup-url on the server).', 'text/plain')
                 return
             name, ctype = FILES[u.path]
             self.send(200, (HERE / name).read_bytes(), ctype)

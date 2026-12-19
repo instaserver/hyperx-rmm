@@ -11,13 +11,13 @@ import hxdirectory as DIR, hxldap # HX RMM DIRECTORY 1.0.0: Active Directory and
 import hxaudit # HX RMM AUDIT 1.0.0: tamper-evident audit log
 import hxoidc as OIDC # HX RMM OIDC 1.0.0: generic OpenID Connect sign-in (authentik, Keycloak, Okta, Entra ID, ...)
 import hxrbac, hxapprovals # HX RMM ROLES 1.0.0: custom roles, device scope, four-eyes approval
-P=pathlib.Path('/var/lib/hyperx-rmm/identity'); APP=pathlib.Path(__file__).resolve().parent
-PRIVATE=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
+P=pathlib.Path('/var/lib/hxrmm/identity'); APP=pathlib.Path(__file__).resolve().parent
+PRIVATE=pathlib.Path('/etc/hxrmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
 CODE_LIMIT=5; CODE_LOCK=15*60
 STEPUP=5*60; FRESH=10*60 # HX RMM PUSH 1.0.0: a confirmed step-up lasts 5 minutes; a single sign-on account counts as confirmed for 10 minutes after signing in
 MAX_USERS=500; MAX_LOCAL=64; MAX_PASSKEYS=10; PASSKEY_TTL=180; SSO_COOKIE='__Host-hxsso'
 CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
-LOG=logging.getLogger('hyperx-identity')
+LOG=logging.getLogger('hxrmm-identity')
 def audit(r,action,actor='',target='',result='ok',**detail):
     """HX RMM AUDIT 1.0.0: one record in the audit log (sign-ins, accounts, directory settings)."""
     hxaudit.record('identity',action,actor,r.headers.get('X-HX-Client','') if r is not None else '',target,result,detail)

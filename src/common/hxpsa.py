@@ -29,7 +29,7 @@ Client portal (HX PORTAL 1.0)
   their replies are notes "from the client" (no time, never billable). The portal shows a client only the tickets it
   opened there and tickets with at least one shared note, never time, rates, assignees or the history.
 
-Storage: /var/lib/hyperx-rmm/psa/psa.sqlite3 (group hxops-psa, written by the dashboard), in the nightly self-backup.
+Storage: /var/lib/hxrmm/psa/psa.sqlite3 (group hxops-psa, written by the dashboard), in the nightly self-backup.
 
 Who may do what (hxrbac)
   Seeing tickets: everyone who signs in, limited to their clients when their role is limited to clients.
@@ -52,7 +52,7 @@ except ImportError:   # pragma: no cover
     ZoneInfoNotFoundError = Exception
 
 VERSION = '1.0.0'
-DB = pathlib.Path(os.environ.get('HX_PSA_DB', '/var/lib/hyperx-rmm/psa/psa.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_PSA_DB', '/var/lib/hxrmm/psa/psa.sqlite3'))
 PRIORITIES = ('urgent', 'high', 'normal', 'low')
 STATUSES = ('new', 'open', 'waiting', 'resolved', 'closed')
 DONE = ('resolved', 'closed')

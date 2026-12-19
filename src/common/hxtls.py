@@ -4,14 +4,14 @@ A new install publishes its URL with a self-signed certificate. Agents, the enro
 probe then trust exactly that certificate (pinned), next to the normal public CAs. When the URL switches to a
 publicly trusted certificate (Let's Encrypt), the record is removed and only normal TLS validation remains.
 
-/etc/hyperx-rmm/tls/server.json (public data, mode 0644):
+/etc/hxrmm/tls/server.json (public data, mode 0644):
   pem            the certificate (PEM)
   sha256         SHA-256 of the certificate (DER), upper-case hex: the Windows pin
   spki_sha256    base64 SHA-256 of the public key (SubjectPublicKeyInfo): curl --pinnedpubkey
 """
 import base64, hashlib, json, os, pathlib, ssl, subprocess, tempfile
 
-DIR = pathlib.Path(os.environ.get('HXRMM_TLS_DIR', '/etc/hyperx-rmm/tls'))
+DIR = pathlib.Path(os.environ.get('HXRMM_TLS_DIR', '/etc/hxrmm/tls'))
 RECORD = DIR / 'server.json'
 
 

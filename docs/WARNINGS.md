@@ -30,7 +30,7 @@ replication intervals.
 when an incident counts as flapping and how many agents going offline together become one notice. See
 [Smart alerting](SMART-ALERTING.md).
 
-Until the settings are first saved, Sentinel keeps the thresholds and heartbeat in `/etc/hyperx-rmm/ops/sentinel.json`.
+Until the settings are first saved, Sentinel keeps the thresholds and heartbeat in `/etc/hxrmm/ops/sentinel.json`.
 After that, this page is the one place for them.
 
 ## A VM's own replication interval
@@ -43,7 +43,7 @@ without the HX Agent" on All devices.
 
 ## Where it is stored
 
-`/etc/hyperx-rmm/alerts.json` (root, mode 0644, no secrets), written by Update Center:
+`/etc/hxrmm/alerts.json` (root, mode 0644, no secrets), written by Update Center:
 
 ```json
 {

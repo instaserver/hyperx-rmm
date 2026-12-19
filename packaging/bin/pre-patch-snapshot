@@ -3,7 +3,7 @@
 Exit 0: snapshot taken, host is not a Proxmox VM, or Proxmox is not connected in Ops (first line says which).
 Exit 1: snapshot failed (do not patch this host). Exit 2: bad usage. Exit 3: connector not reachable."""
 import json, os, re, socket, sys
-SOCK = os.environ.get('HXPX_SOCK', '/run/hyperx-proxmox/control.sock')
+SOCK = os.environ.get('HXPX_SOCK', '/run/hxrmm-proxmox/control.sock')
 if len(sys.argv) != 2 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,63}', sys.argv[1]):
     print('Usage: pre-patch-snapshot HOSTNAME'); sys.exit(2)
 try:

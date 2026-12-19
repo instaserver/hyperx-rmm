@@ -72,8 +72,8 @@ its contents.
 On the HX RMM server, as root:
 
 ```bash
-sudo touch /etc/hyperx-rmm/remote/device-tools.disabled    # off for every device
-sudo rm /etc/hyperx-rmm/remote/device-tools.disabled       # on again
+sudo touch /etc/hxrmm/remote/device-tools.disabled    # off for every device
+sudo rm /etc/hxrmm/remote/device-tools.disabled       # on again
 ```
 
 Or take the permissions away from a role.

@@ -3,10 +3,10 @@
 push service, with no app store app and no third-party account.
 
 How it works
-  * The server has one VAPID key pair (RFC 8292), made on first use: /etc/hyperx-rmm/webpush/vapid.json (root only,
+  * The server has one VAPID key pair (RFC 8292), made on first use: /etc/hxrmm/webpush/vapid.json (root only,
     mode 0600). The public half is given to browsers; the private half never leaves the server.
   * A signed-in user turns push on for one browser (Administration -> Notifications, or the Approvals page). The
-    browser's push subscription (endpoint and keys) is stored in /var/lib/hyperx-rmm/notify/webpush.json (root only).
+    browser's push subscription (endpoint and keys) is stored in /var/lib/hxrmm/notify/webpush.json (root only).
   * Every message is encrypted for that browser (RFC 8291, aes128gcm), so the push service carries it but cannot
     read it. Only the push services of the browsers themselves are accepted as endpoints (PUSH_HOSTS).
   * Alerts go to every device of an enabled account. Approval requests go only to administrators' devices.
@@ -20,9 +20,9 @@ notify_approval() sends approval requests at once. Needs the python3-cryptograph
 """
 import base64, fcntl, hashlib, hmac, json, os, pathlib, re, secrets, ssl, struct, sys, time, urllib.error, urllib.parse, urllib.request
 
-KEYS = pathlib.Path('/etc/hyperx-rmm/webpush/vapid.json')
-STORE = pathlib.Path('/var/lib/hyperx-rmm/notify/webpush.json')
-USERS = pathlib.Path('/var/lib/hyperx-rmm/identity/users.json')
+KEYS = pathlib.Path('/etc/hxrmm/webpush/vapid.json')
+STORE = pathlib.Path('/var/lib/hxrmm/notify/webpush.json')
+USERS = pathlib.Path('/var/lib/hxrmm/identity/users.json')
 # The push services of Chrome/Edge/Android (FCM), Firefox (Mozilla autopush), Safari/iOS (Apple) and Edge on
 # Windows (WNS). A browser only ever hands out one of these, so anything else is refused: the server never posts to
 # an address a browser could make up.
@@ -35,7 +35,7 @@ RECORD_SIZE = 4096
 TTL = 24 * 3600            # how long a push service keeps a message for a device that is offline
 JWT_LIFE = 12 * 3600
 TIMEOUT = 10
-USER_AGENT = 'HyperX-RMM-Push/1.0'
+USER_AGENT = 'HX-RMM-Push/1.0'
 B64 = re.compile(r'[A-Za-z0-9_-]+=*\Z')
 USER = re.compile(r'[a-z][a-z0-9_.-]{1,31}\Z')
 

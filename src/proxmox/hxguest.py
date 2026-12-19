@@ -15,7 +15,7 @@ Loaded by hxproxmox.py (init(px) hands over the connector module). Flow for one 
 import base64, json, os, re, secrets, socket, time
 
 px = None  # the hxproxmox module
-PROVISION_SOCK = os.getenv('HXPX_PROVISION_SOCK', '/run/hyperx-provision/provision.sock')
+PROVISION_SOCK = os.getenv('HXPX_PROVISION_SOCK', '/run/hxrmm-provision/provision.sock')
 AGENT_HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')   # the agent installers' own host name rule
 CHUNK = 30000                 # bytes per file-write (base64 + form encoding stays under Proxmox's 64 KiB POST limit)
 PROBE_TIMEOUT = 30

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HX SSL AUTOMATION 1.0.0: the certificate store behind Security > Certificates & SSL.
 
-What it keeps (one SQLite file, /var/lib/hyperx-rmm/remote/vault/certs.sqlite3, written by the Remote broker)
+What it keeps (one SQLite file, /var/lib/hxrmm/remote/vault/certs.sqlite3, written by the Remote broker)
   certs       managed certificates: their names, how they are issued (ACME, the internal CA, a Windows Server CA, a CSR
               for a commercial CA, or imported), the current certificate and chain, renewal settings and state. The private key is sealed.
   versions    every certificate issued for a managed certificate (public data only), for the history and the CRL.
@@ -33,15 +33,15 @@ Command line (root on the server; never prints a key):
     hxcerts.py status     key present and matching, counts
     hxcerts.py list       managed certificates with their expiry and state
     hxcerts.py check      unseal every secret and check its seal (exit code 1 when one fails)
-    hxcerts.py alerts     expiry and renewal notifications (hyperx-rmm-certs.timer, as root)
+    hxcerts.py alerts     expiry and renewal notifications (hxrmm-certs.timer, as root)
 """
 from contextlib import contextmanager
 import base64, datetime, hashlib, ipaddress, json, os, pathlib, re, secrets, sqlite3, ssl, subprocess, sys, tempfile, time
 import hxvault
 
 MARK = 'HX SSL AUTOMATION 1.0.0'
-DB = pathlib.Path(os.environ.get('HX_CERTS_DB', '/var/lib/hyperx-rmm/remote/vault/certs.sqlite3'))
-ALERT_STATE = pathlib.Path(os.environ.get('HX_CERTS_ALERTS', '/var/lib/hyperx-rmm/cert-alerts/state.json'))
+DB = pathlib.Path(os.environ.get('HX_CERTS_DB', '/var/lib/hxrmm/remote/vault/certs.sqlite3'))
+ALERT_STATE = pathlib.Path(os.environ.get('HX_CERTS_ALERTS', '/var/lib/hxrmm/cert-alerts/state.json'))
 OPENSSL = os.environ.get('HX_OPENSSL', '/usr/bin/openssl')
 
 Error = hxvault.Error
@@ -1669,7 +1669,7 @@ def check():
 
 def alerts(now=None, send=None, emit=None, state_path=None):
     """Notifications for certificates that expire (managed and discovered) and for renewals and installs that fail,
-    once per certificate and level; and webhook events. Run as root by hyperx-rmm-certs.timer."""
+    once per certificate and level; and webhook events. Run as root by hxrmm-certs.timer."""
     now = now or time.time()
     state_path = pathlib.Path(state_path or ALERT_STATE)
     try:

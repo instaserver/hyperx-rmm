@@ -71,7 +71,7 @@ class Store(unittest.TestCase):
             sys.modules.pop('hxav', None)
             self.av = importlib.import_module('hxav')
         (self.d / 'sentinel/.ssh').mkdir(parents=True)
-        keys = ''.join('command="/opt/hyperx-rmm/sentinel/receiver.py report %s %s" ssh-ed25519 AAAA%d\n' % (h, k, i)
+        keys = ''.join('command="/opt/hxrmm/sentinel/receiver.py report %s %s" ssh-ed25519 AAAA%d\n' % (h, k, i)
                        for i, (h, k) in enumerate((('FS01', 'linux'), ('WS-101', 'windows'), ('MAC-01', 'macos'))))
         (self.d / 'sentinel/.ssh/authorized_keys').write_text(keys)
         (self.d / 'sentinel/inbox/av').mkdir(parents=True)
@@ -277,7 +277,7 @@ class Command(unittest.TestCase):
         self.assertIn("if action.startswith('av_'):return antivirus.allowed", c)
         self.assertIn("antivirus.web(", c)
         self.assertIn("antivirus.start(", c)
-        self.assertIn('-/var/lib/hyperx-rmm/av', (ROOT / 'packaging/systemd/hxcommand.service').read_text())
+        self.assertIn('-/var/lib/hxrmm/av', (ROOT / 'packaging/systemd/hxcommand.service').read_text())
 
 
 class LinuxEngine(unittest.TestCase):

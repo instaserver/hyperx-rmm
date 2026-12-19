@@ -2,27 +2,27 @@
 """HX Command: authenticated, fixed-action dispatch. Never executes operator shell input."""
 from contextlib import contextmanager
 import base64, hashlib, hmac, http.server, ipaddress, json, os, pathlib, pwd, re, secrets, socket, socketserver, sqlite3, struct, subprocess, sys, threading, time, urllib.parse
-ROOT=pathlib.Path('/var/lib/hyperx-rmm/command'); APP=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path('/var/lib/hxrmm/command'); APP=pathlib.Path(__file__).resolve().parent
 from identity_session import identity as ops_identity, read_only as ops_read_only
 import hxrbac # HX RMM ROLES 1.0.0
 import hxsettings as HXS
 import hxtunnel  # HX CLOUDFLARE TUNNEL 1.0
 import hxaudit  # HX RMM AUDIT 1.0.0
 import hxclients  # HX CLIENTS 1.0
-RELEASE_SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); AUTH=pathlib.Path('/etc/hyperx-rmm/update-center/auth.json'); ENABLED=ROOT/'enabled'; KEY=ROOT/'command.key'
+RELEASE_SECRET=pathlib.Path('/etc/hxrmm/agent-release'); AUTH=pathlib.Path('/etc/hxrmm/update-center/auth.json'); ENABLED=ROOT/'enabled'; KEY=ROOT/'command.key'
 REG=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); MARK=HXS.UPDATE_INHIBIT
-FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json'); SOCKET='/run/hyperx-command/agent.sock'
+FLEET=pathlib.Path('/var/lib/hxrmm/ops/agent-fleet.json'); SOCKET='/run/hxrmm-command/agent.sock'
 HOST=HXS.OPS_HOST; PREFIX='/updates/command/'; PROXY=HXS.PROXY; BIND=HXS.BIND; PORT=8447
 NETS=HXS.ADMIN_NETWORKS
 CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
 ACTIONS={'diagnostics':'Collect system diagnostics','services':'Collect service status','patch_scan':'Request existing patch scan','service_inventory':'List services','process_inventory':'List processes','time_health':'Time synchronization health','agent_status':'Agent component and updater status','agent_logs':'Agent task history / status','force_update':'Request signed agent update','heartbeat_now':'Request fresh heartbeat','service_start':'Start approved service','service_stop':'Stop approved service','service_restart':'Restart approved service','process_stop':'Stop approved Linux or macOS process'}
 ID=re.compile(r'[0-9a-f]{32}\Z'); NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 LOCK=threading.RLock(); WAKE=threading.Condition(LOCK); CHANNELS={}; WAITERS={}; SESS={}; FAIL=[]
-RELEASE=pathlib.Path('/var/lib/hyperx-rmm/agent-release/current/release.json')
+RELEASE=pathlib.Path('/var/lib/hxrmm/agent-release/current/release.json')
 VERSION_RE=re.compile(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z')
-HINTS={}; CHANNEL_VERSIONS={}; SERVICE_POLICY=pathlib.Path("/etc/hyperx-rmm/command/service-policy.json")
+HINTS={}; CHANNEL_VERSIONS={}; SERVICE_POLICY=pathlib.Path("/etc/hxrmm/command/service-policy.json")
 SERVICE_NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}\Z")
-PROCESS_POLICY=pathlib.Path("/etc/hyperx-rmm/command/process-policy.json")
+PROCESS_POLICY=pathlib.Path("/etc/hxrmm/command/process-policy.json")
 PROCESS_NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\Z")
 PROCESS_WIRE=re.compile(r"process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})\Z")
 SERVICE_ACTIONS={"service_start","service_stop","service_restart"}
@@ -37,7 +37,7 @@ def private(peer,h):
     try:return peer==PROXY and h.get('Host')==HOST and not any(h.get(k) for k in CF) and all(any(ipaddress.ip_address(h.get(k,'')) in n for n in NETS) for k in ('X-HX-Client','X-HX-Transport'))
     except ValueError:return False
 # HX private console workstation restriction v1
-ADMIN_CONFIG=pathlib.Path('/etc/hyperx-rmm/update-center/private-console.json')
+ADMIN_CONFIG=pathlib.Path('/etc/hxrmm/update-center/private-console.json')
 def admin_client(peer,headers):
     if hxtunnel.edge_client(peer,headers,PROXY,HOST):return True
     try:
@@ -53,7 +53,7 @@ def admin_client(peer,headers):
 
 def registered():
     # Strict parser shared with the existing forced-command registry.
-    sys.path.insert(0,'/opt/hyperx-rmm/ops/sentinel') if '/opt/hyperx-rmm/ops/sentinel' not in sys.path else None
+    sys.path.insert(0,'/opt/hxrmm/ops/sentinel') if '/opt/hxrmm/ops/sentinel' not in sys.path else None
     import protocol
     return protocol.enrolled()
 @contextmanager
@@ -179,7 +179,7 @@ import high_availability, hxha  # HX HIGH AVAILABILITY 1.0: fallback servers, ag
 import software  # HX SOFTWARE 1.0: software inventory changes, package library, deployments and app policies
 import file_backup  # HX FILE BACKUP 1.0: endpoint file backup to S3 or Proxmox Backup Server, restore from the device page
 import antivirus  # HX ANTIVIRUS 1.0: HX Anti-Virus page and response actions (scan, quarantine, isolate)
-SHELL_DIR=pathlib.Path('/run/hyperx-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hyperx-rmm/remote/id_ed25519')
+SHELL_DIR=pathlib.Path('/run/hxrmm-command/shell'); SHELL_SOCKET=str(SHELL_DIR/'shell.sock'); BROKER_KEY=pathlib.Path('/var/lib/hxrmm/remote/id_ed25519')
 SHELL_PENDING={}; SHELL_CAPS={}; DESKTOP_CAPS={}; SCRIPT_CAPS={}; SOFTWARE_CAPS={}; AV_CAPS={}; HANDED=set(); SHELL_WAIT=60
 def shell_request(conn,broker_uid):
     token=None
@@ -489,7 +489,7 @@ class Agent(socketserver.StreamRequestHandler):
                 out['servers']=servers_hint(host)  # HX HIGH AVAILABILITY 1.0: site relay, primary, fallback servers
             elif r.get('mode')=='remote_trust':
                 import remote_trust
-                sys.path.insert(0,'/opt/hyperx-rmm/ops/sentinel') if '/opt/hyperx-rmm/ops/sentinel' not in sys.path else None
+                sys.path.insert(0,'/opt/hxrmm/ops/sentinel') if '/opt/hxrmm/ops/sentinel' not in sys.path else None
                 import protocol
                 out=remote_trust.handle(host,kind,r,protocol.registry()[1])
             elif r.get('mode')=='command_accept':out=accept(host,kind,r)
@@ -581,7 +581,7 @@ class Web(http.server.BaseHTTPRequestHandler):
                 # Agent enrollment downloads (/deploy/...). Enabling first checks the proxy route like the CLI does.
                 self.data();on=p.endswith('/enable')
                 if on and (RELEASE_SECRET/'deployment.enabled').is_file():self.reply(200,{'enabled':True});return
-                r=subprocess.run(['/usr/bin/python3','/opt/hyperx-rmm/agent-release/release.py']+(['enable-deployment','--confirm-private'] if on else ['disable-deployment']),capture_output=True,text=True,timeout=120)
+                r=subprocess.run(['/usr/bin/python3','/opt/hxrmm/agent-release/release.py']+(['enable-deployment','--confirm-private'] if on else ['disable-deployment']),capture_output=True,text=True,timeout=120)
                 if r.returncode:raise Error(('Enrollment could not be turned on: ' if on else 'Enrollment could not be turned off: ')+((r.stderr or r.stdout).strip().splitlines() or ['unknown error'])[-1][:240])
                 self.reply(200,{'enabled':(RELEASE_SECRET/'deployment.enabled').is_file()});return
             if p==PREFIX+'api/compliance/endpoints':

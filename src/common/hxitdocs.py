@@ -29,8 +29,8 @@ Who may do what (hxrbac, all device permissions so that a role limited to client
   works only on items tied to one of its devices.
 
 Storage
-  /var/lib/hyperx-rmm/itdocs/itdocs.sqlite3   (group hxops-itdocs, written by the dashboard)
-  /etc/hyperx-rmm/itdocs/itdocs.key           (root:hxops-itdocs 0640, 32 random bytes in hex, made at install)
+  /var/lib/hxrmm/itdocs/itdocs.sqlite3   (group hxops-itdocs, written by the dashboard)
+  /etc/hxrmm/itdocs/itdocs.key           (root:hxops-itdocs 0640, 32 random bytes in hex, made at install)
   Each password is encrypted with AES-256-CTR by openssl under its own key derived from the vault key and a random
   salt, and sealed with HMAC-SHA256 over its id, salt and ciphertext (hxvault.seal), so a changed, damaged or swapped
   value is refused. The store records which key it was made with. Both files are in the nightly self-backup, so anyone
@@ -46,8 +46,8 @@ import contextlib, hashlib, json, os, pathlib, re, sqlite3, sys, time, urllib.pa
 import hxshared
 
 VERSION = '1.0.0'
-DB = pathlib.Path(os.environ.get('HX_ITDOCS_DB', '/var/lib/hyperx-rmm/itdocs/itdocs.sqlite3'))
-KEY = pathlib.Path(os.environ.get('HX_ITDOCS_KEY', '/etc/hyperx-rmm/itdocs/itdocs.key'))
+DB = pathlib.Path(os.environ.get('HX_ITDOCS_DB', '/var/lib/hxrmm/itdocs/itdocs.sqlite3'))
+KEY = pathlib.Path(os.environ.get('HX_ITDOCS_KEY', '/etc/hxrmm/itdocs/itdocs.key'))
 
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z')
 TAG = re.compile(r'[a-z0-9][a-z0-9._-]{0,31}\Z')

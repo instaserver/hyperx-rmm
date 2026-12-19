@@ -26,7 +26,7 @@ import hxaudit, hxrbac
 
 VERSION = '1.0'
 C = None; DB = None; LOCK = threading.RLock(); STOP = threading.Event(); KICK = threading.Event()
-INVENTORY = pathlib.Path(os.environ.get('HX_INVENTORY_DB', '/var/lib/hyperx-rmm/ops/inventory.db'))
+INVENTORY = pathlib.Path(os.environ.get('HX_INVENTORY_DB', '/var/lib/hxrmm/ops/inventory.db'))
 ACTOR = 'Software'
 TICK = 15; STATUS_EVERY = 30; EXPIRE = 7 * 86400; RUN_TIMEOUT = 3 * 3600; MAX_ATTEMPTS = 5; MAX_MISSES = 3
 EVAL_EVERY = 300; AUTO_AGAIN = 86400; CHANGES_KEEP = 90 * 86400; MAX_CHANGES = 20000

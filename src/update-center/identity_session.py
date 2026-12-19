@@ -1,7 +1,7 @@
 """Read-only browser session validation, independent of agent transport."""
 import hashlib,json,pathlib,re,time
 from http.cookies import SimpleCookie
-STATE=pathlib.Path('/var/lib/hyperx-rmm/identity/sessions.json')
+STATE=pathlib.Path('/var/lib/hxrmm/identity/sessions.json')
 COOKIE='__Host-hxops'
 TOKEN=re.compile(r'[A-Za-z0-9_-]{43}\Z')
 USER=re.compile(r'[a-z][a-z0-9_.-]{1,31}\Z')

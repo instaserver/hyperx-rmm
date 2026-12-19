@@ -4,12 +4,12 @@ import argparse, concurrent.futures, getpass, http.server, json, math, os, pathl
 from datetime import datetime
 from contextlib import closing
 import hxsettings as HXS
-ROOT=pathlib.Path(os.getenv('HX4_STATE','/var/lib/hyperx-rmm/ops'))
+ROOT=pathlib.Path(os.getenv('HX4_STATE','/var/lib/hxrmm/ops'))
 APP=pathlib.Path(__file__).resolve().parent
-CONF=pathlib.Path('/etc/hyperx-rmm/ops/config.json')
+CONF=pathlib.Path('/etc/hxrmm/ops/config.json')
 # HX RMM: the optional Proxmox integration keeps its tokens in the hxproxmox connector only. The collector reads
 # cluster, HA, host, storage and backup data through the connector's read-only relay (root only, fixed paths).
-PROXMOX_SOCK='/run/hyperx-proxmox/control.sock'
+PROXMOX_SOCK='/run/hxrmm-proxmox/control.sock'
 def proxmox_request(data,timeout=45):
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
         s.settimeout(timeout); s.connect(PROXMOX_SOCK); s.sendall(json.dumps(data).encode()+b'\n')
@@ -139,9 +139,9 @@ def ups_extra():
     return hxups.dashboard()
 def portainer_extra():
     """Running and total containers over every Docker environment Portainer lists (its own snapshot counts)."""
-    p=pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR','/etc/hyperx-rmm/integrations'))/'portainer.json'
+    p=pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR','/etc/hxrmm/integrations'))/'portainer.json'
     if not p.exists(): return None
-    sys.path.insert(0,'/opt/hyperx-rmm/command') if '/opt/hyperx-rmm/command' not in sys.path else None
+    sys.path.insert(0,'/opt/hxrmm/command') if '/opt/hxrmm/command' not in sys.path else None
     import integrations
     envs=integrations.Portainer.configured().call('/endpoints')
     if not isinstance(envs,list): return None
@@ -264,7 +264,7 @@ def collect():
     follow_certificate()
     d,ts,errors=native_snapshot(); now=time.time(); s=scrub(d,ts,now); s['native_errors']=errors; s['source']='HX RMM Agent'; s['integrations']={'proxmox':bool(pve_endpoints()),'pbs':proxmox_state()['pbs']}
     from sentinel.resource_bridge import overlay, config_threshold
-    overlay(s,now,config_threshold(pathlib.Path('/etc/hyperx-rmm/ops/sentinel.json')))
+    overlay(s,now,config_threshold(pathlib.Path('/etc/hxrmm/ops/sentinel.json')))
     from native import config as native_config
     existing={r['name'] for r in s['servers']}
     for name in native_config()['expected']:
@@ -387,12 +387,12 @@ def device_history(name,days):
 FILES={'/':('index.html','text/html; charset=utf-8'),'/index.html':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','application/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','application/javascript'),'/hx-logo.png':('hx-logo.png','image/png'),'/hx-datacenter.png':('hx-datacenter.png','image/png'),'/hx-favicon.ico':('hx-favicon.ico','image/x-icon'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png')}
 import socket
 from identity_session import identity as ops_identity, token as ops_token, read_only as ops_read_only
-# (Outside /etc/hyperx-rmm/ops, which the Ops unit makes inaccessible to this service.)
+# (Outside /etc/hxrmm/ops, which the Ops unit makes inaccessible to this service.)
 # HX OPS SECURITY 3.1.0: the dashboard and its actions (rolling reboots) follow the same
 # administrator-workstation list as sign-in. The mode is chosen at install time by a probe through
 # Nginx Proxy Manager that proves which client-address header the proxy overwrites (and so cannot be forged).
 import ipaddress, hxtunnel
-ADMIN_ACCESS=pathlib.Path('/etc/hyperx-rmm/ops-access/admin-access.json'); ADMIN_LIST=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json')
+ADMIN_ACCESS=pathlib.Path('/etc/hxrmm/ops-access/admin-access.json'); ADMIN_LIST=pathlib.Path('/etc/hxrmm/identity/private-console.json')
 EDGE_HEADERS=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
 def client_address(headers,mode):
     if mode=='hx':
@@ -574,7 +574,7 @@ def groups_meta():
 # HX API ACCESS 1.0.0: Administration > API & webhooks (served data comes from HX Command).
 FILES['/api.js']=('api.js','application/javascript; charset=utf-8')
 FILES['/api.css']=('api.css','text/css; charset=utf-8')
-# HX AUTOMATION 1.0: workflows (src/common/hxautomation.py). The engine runs as root on hyperx-rmm-automation.timer;
+# HX AUTOMATION 1.0: workflows (src/common/hxautomation.py). The engine runs as root on hxrmm-automation.timer;
 # the dashboard saves workflows and records approval decisions in the shared store.
 FILES['/automation.js']=('automation.js','application/javascript; charset=utf-8')
 FILES['/automation.css']=('automation.css','text/css; charset=utf-8')
@@ -602,7 +602,7 @@ FILES['/posture.css']=('posture.css','text/css; charset=utf-8')
 FILES['/checks.js']=('checks.js','application/javascript; charset=utf-8')
 FILES['/checks.css']=('checks.css','text/css; charset=utf-8')
 # HX INVENTORY 1.0 + HX VULNERABILITY INTELLIGENCE 1.0: software inventory and vulnerability findings, written by
-# hyperx-rmm-vuln (ops/vuln/hxvuln.py). Read-only here.
+# hxrmm-vuln (ops/vuln/hxvuln.py). Read-only here.
 FILES['/vuln.js']=('vuln.js','application/javascript; charset=utf-8')
 FILES['/vuln.css']=('vuln.css','text/css; charset=utf-8')
 INVENTORY_DB=ROOT/'inventory.db'
@@ -625,7 +625,7 @@ def inventory_search(q):
         rows=[dict(r) for r in con.execute("SELECT p.host,h.kind,p.name,p.version,p.vendor,p.source FROM packages p JOIN hosts h ON h.host=p.host WHERE p.name LIKE ? ESCAPE '\\' OR p.source LIKE ? ESCAPE '\\' ORDER BY p.name COLLATE NOCASE,p.host LIMIT 2001",(like,like))]
     return dict(query=q,rows=rows[:2000],truncated=len(rows)>2000)
 # HX REPORTS 1.0: scheduled PDF and CSV reports (src/common/hxreports.py). The dashboard saves schedules and builds
-# downloads; hyperx-rmm-reports.timer (root) sends them by e-mail.
+# downloads; hxrmm-reports.timer (root) sends them by e-mail.
 # HX CLIENTS 1.0: what a role limited to clients may read (filtered to its devices); everything else is refused.
 CLIENT_ROUTES=('/api/clients','/api/status','/api/agent-fleet','/api/posture','/api/checks','/api/vulnerabilities','/api/inventory',
                '/api/inventory/host','/api/inventory/search','/api/groups','/api/docs','/api/docs/counts','/api/docs/file','/api/history',
@@ -664,7 +664,7 @@ def report_download(q):
     report=hxreports.build(kinds,one('group') or None,freq)
     items=hxreports.files(report,[fmt])
     if len(items)==1: return items[0]
-    return hxreports.bundle(items,'hyperx-reports-csv-'+time.strftime('%Y-%m-%d')+'.zip')
+    return hxreports.bundle(items,'hxrmm-reports-csv-'+time.strftime('%Y-%m-%d')+'.zip')
 PROXMOX_POST=('snapshot','delete','verify','setup','settings','link','forget','pbs_setup','pbs_forget','net_label','manage_setup','manage_forget','zfs_create','zfs_destroy','vlan_create','vlan_delete')
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.0'
@@ -672,7 +672,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # The reply names the journal, so the reason has to be there: the traceback goes to stderr (journald).
         import traceback
         sys.stderr.write('%s %s: %s\n%s'%(self.command,urllib.parse.urlsplit(self.path).path,what,traceback.format_exc())); sys.stderr.flush()
-        self.lifecycle_reply({'error':what+'; see the hyperx-rmm-ops journal'},503)
+        self.lifecycle_reply({'error':what+'; see the hxrmm-ops journal'},503)
     def lifecycle_reply(self, obj, status=200):
         raw=json.dumps(obj).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def proxmox_get(self,u):
@@ -1007,7 +1007,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except hxpsa.Error as e: self.lifecycle_reply({'error':str(e)},400); return
                 if q.get('format',[''])[0]=='csv':
                     raw=hxpsa.billing_csv(rep); self.send_response(200); self.send_header('Content-Type','text/csv; charset=utf-8'); self.send_header('Content-Length',str(len(raw)))
-                    self.send_header('Content-Disposition','attachment; filename="hyperx-billing-%s.csv"'%rep['month'])
+                    self.send_header('Content-Disposition','attachment; filename="hxrmm-billing-%s.csv"'%rep['month'])
                     for k,v in (('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; sandbox")): self.send_header(k,v)
                     self.end_headers(); self.wfile.write(raw); return
                 raw=json.dumps(rep,allow_nan=False).encode(); mime='application/json; charset=utf-8'

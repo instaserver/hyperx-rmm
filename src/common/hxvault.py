@@ -14,8 +14,8 @@ How it works
     released and that device's run fails.
 
 Storage
-  key     /etc/hyperx-rmm/vault/vault.key (hxremote-native, 0600): 32 random bytes in hex, made at install
-  values  /var/lib/hyperx-rmm/remote/vault/vault.sqlite3 (hxremote-native, 0700 folder)
+  key     /etc/hxrmm/vault/vault.key (hxremote-native, 0600): 32 random bytes in hex, made at install
+  values  /var/lib/hxrmm/remote/vault/vault.sqlite3 (hxremote-native, 0700 folder)
   Each value is encrypted with AES-256-CTR by openssl (as the self-backup does) under a key derived for that value
   (HMAC-SHA256 of the vault key and a random salt), and sealed with HMAC-SHA256 over its name, salt and ciphertext,
   so a changed, swapped or damaged value is refused. The vault records which key it belongs to (a key id), so a vault
@@ -34,8 +34,8 @@ Command line (root on the server; read-only):
 from contextlib import contextmanager
 import base64, hashlib, hmac, os, pathlib, re, secrets, sqlite3, subprocess, sys, time
 
-KEY = pathlib.Path(os.environ.get('HX_VAULT_KEY', '/etc/hyperx-rmm/vault/vault.key'))
-DB = pathlib.Path(os.environ.get('HX_VAULT_DB', '/var/lib/hyperx-rmm/remote/vault/vault.sqlite3'))
+KEY = pathlib.Path(os.environ.get('HX_VAULT_KEY', '/etc/hxrmm/vault/vault.key'))
+DB = pathlib.Path(os.environ.get('HX_VAULT_DB', '/var/lib/hxrmm/remote/vault/vault.sqlite3'))
 OPENSSL = os.environ.get('HX_OPENSSL', '/usr/bin/openssl')
 CIPHER = ['-aes-256-ctr', '-pbkdf2', '-iter', '10000', '-md', 'sha256']
 VERSION = b'hxvault-1'

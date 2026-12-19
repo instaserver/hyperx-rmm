@@ -12,7 +12,7 @@ always on). What a portal account sees:
   Tickets    tickets it opened in the portal and tickets with a note a technician shared (hxpsa); with "may open
              tickets", it opens tickets and replies. Time, rates, assignees and internal notes never reach it.
 
-Storage: /var/lib/hyperx-rmm/portal/portal.sqlite3 (group hxops-portal: the portal service and the dashboard), in the
+Storage: /var/lib/hxrmm/portal/portal.sqlite3 (group hxops-portal: the portal service and the dashboard), in the
 nightly self-backup. Passwords: PBKDF2-SHA256 (600,000 rounds), like local console accounts. Invitation tokens and
 session tokens are kept as SHA-256 hashes only.
 
@@ -26,8 +26,8 @@ import contextlib, hashlib, hmac, json, os, pathlib, re, secrets, sqlite3, sys, 
 import hxshared
 
 VERSION = '1.0.0'
-DB = pathlib.Path(os.environ.get('HX_PORTAL_DB', '/var/lib/hyperx-rmm/portal/portal.sqlite3'))
-OPS = pathlib.Path(os.environ.get('HX_OPS_ROOT', '/var/lib/hyperx-rmm/ops'))
+DB = pathlib.Path(os.environ.get('HX_PORTAL_DB', '/var/lib/hxrmm/portal/portal.sqlite3'))
+OPS = pathlib.Path(os.environ.get('HX_OPS_ROOT', '/var/lib/hxrmm/ops'))
 TTL = 8 * 3600                 # a session lasts 8 hours
 INVITE_TTL = 72 * 3600         # an invitation link works for 3 days
 ROUNDS = 600000
@@ -62,7 +62,7 @@ def need(ok, message):
 def _totp():
     try:
         import hx_totp
-    except ImportError:   # installed: /opt/hyperx-rmm/identity; source tree: src/identity
+    except ImportError:   # installed: /opt/hxrmm/identity; source tree: src/identity
         sys.path.append(str(pathlib.Path(__file__).resolve().parent.parent / 'identity'))
         import hx_totp
     return hx_totp

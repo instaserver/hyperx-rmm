@@ -4,7 +4,7 @@ Optional. Added on Administration -> Integrations (wizard) or with `hxmirror add
 one JSON status document from the mirror host, for example the status service HyperX Ops reads from its Proxmox
 Offline Mirror, and shows it on Package mirror and Storage capacity. Nothing is installed or changed on the mirror.
 
-Settings: /etc/hyperx-rmm/integrations/mirror.json (root only, 0600)
+Settings: /etc/hxrmm/integrations/mirror.json (root only, 0600)
     {"name": "MIRROR01", "url": "http://mirror01.example.com:61209/api/v1/status", "pin": null, "added": ..., "added_by": ...,
      "info": {...last check...}}
 
@@ -22,7 +22,7 @@ import hxhttp
 from hxhttp import Problem, need
 
 VERSION = '1.0.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'mirror.json'
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 FPR = re.compile(r'[0-9a-f]{64}\Z')

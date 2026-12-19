@@ -78,9 +78,9 @@ and the map without these controls. The page shows the whole server, so a role l
 
 | Path | Contents |
 | --- | --- |
-| `/etc/hyperx-rmm/integrations/network-sites.json` | Discovery sites (root, 0600). Format at the top of `src/common/hxnetmap.py` |
-| `/var/lib/hyperx-rmm/command/network-discovery.json` | Scans, runs and discovered hosts (root, 0600) |
-| `/var/lib/hyperx-rmm/sentinel-state/network-topology.json` | LLDP, MAC and ARP tables read from switches and routers (root, 0600) |
+| `/etc/hxrmm/integrations/network-sites.json` | Discovery sites (root, 0600). Format at the top of `src/common/hxnetmap.py` |
+| `/var/lib/hxrmm/command/network-discovery.json` | Scans, runs and discovered hosts (root, 0600) |
+| `/var/lib/hxrmm/sentinel-state/network-topology.json` | LLDP, MAC and ARP tables read from switches and routers (root, 0600) |
 
 Gateways are reported by the agent of the HX RMM release that includes this page. Older agents scan as before;
 their subnets are drawn without a gateway until they update.

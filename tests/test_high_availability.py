@@ -367,7 +367,7 @@ class RelaySshd(unittest.TestCase):
         import provision
         self.P = provision
         self.dir = pathlib.Path(tempfile.mkdtemp()); self.sshd = self.dir / 'sshd'; self.sshd.write_text('')
-        self.path = self.dir / 'hyperx-rmm-relay.conf'
+        self.path = self.dir / 'hxrmm-relay.conf'
         self.calls = []
 
     def runner(self, ok):
@@ -397,7 +397,7 @@ class RelaySshd(unittest.TestCase):
         d = pathlib.Path('/etc/ssh/sshd_config.d')
         if not d.is_dir():
             self.skipTest('no sshd_config.d')
-        f = d / 'hyperx-rmm-relay-test.conf'; f.write_text(self.P.RELAY_SSHD); self.addCleanup(f.unlink)
+        f = d / 'hxrmm-relay-test.conf'; f.write_text(self.P.RELAY_SSHD); self.addCleanup(f.unlink)
         def conf(laddr):
             out = subprocess.run(['/usr/sbin/sshd', '-T', '-C', 'user=root,host=x,addr=192.0.2.5,laddr=%s,lport=22' % laddr],
                                  capture_output=True, text=True).stdout
@@ -414,8 +414,8 @@ class Standby(unittest.TestCase):
         self.archives = pathlib.Path(tempfile.mkdtemp())
         self.key = os.urandom(32)
         src = pathlib.Path(tempfile.mkdtemp())
-        p = src / 'etc/hyperx-rmm/rmm.json'; p.parent.mkdir(parents=True); p.write_text('{}')
-        (src / 'opt/hyperx-rmm').mkdir(parents=True); (src / 'opt/hyperx-rmm/VERSION').write_text('1.3.0-Build004\n')
+        p = src / 'etc/hxrmm/rmm.json'; p.parent.mkdir(parents=True); p.write_text('{}')
+        (src / 'opt/hxrmm').mkdir(parents=True); (src / 'opt/hxrmm/VERSION').write_text('1.3.0-Build004\n')
         self.info = B.create(self.key, self.archives, root=src)
 
     def test_publish_and_serve(self):

@@ -1,0 +1,20 @@
+[Unit]
+Description=HX RMM software inventory and Vulnerability Intelligence
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/hxrmm/ops/vuln/hxvuln.py run
+# The first download of the distribution feeds can take a few minutes on a slow line.
+TimeoutStartSec=1800
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hxrmm/ops /var/lib/hxrmm/vuln -/var/lib/hxrmm/webhooks
+InaccessiblePaths=-/etc/hxrmm/agent-release/signing.key -/etc/hxrmm/ops/sentinel-enrollment
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

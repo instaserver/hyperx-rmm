@@ -2,7 +2,7 @@
 """HX RMM outbound webhooks: signed JSON events for incidents, vulnerability findings and patch runs.
 
 Administration > API & webhooks adds receivers (through HX Command, root). Everything lives in one root-only
-SQLite file, /var/lib/hyperx-rmm/webhooks/webhooks.sqlite3 (folder 0700): the receivers with their signing secrets,
+SQLite file, /var/lib/hxrmm/webhooks/webhooks.sqlite3 (folder 0700): the receivers with their signing secrets,
 and an outbox of events waiting to be delivered.
 
 Events
@@ -39,16 +39,16 @@ Delivery
   read into HX RMM or shown.
 
 Sending services call emit(); it never raises and never waits for the network. Every event is also kept for seven
-days in a journal that automation workflows read (journal()), whether or not a receiver wants it. hyperx-rmm-webhooks.timer runs
+days in a journal that automation workflows read (journal()), whether or not a receiver wants it. hxrmm-webhooks.timer runs
 "hxwebhooks.py deliver" every minute.
 
-  hxwebhooks.py deliver      send what is due (run by hyperx-rmm-webhooks.timer)
+  hxwebhooks.py deliver      send what is due (run by hxrmm-webhooks.timer)
   hxwebhooks.py status       receivers and the outbox
 """
 from contextlib import contextmanager
 import hashlib, hmac, http.client, ipaddress, json, os, pathlib, re, secrets, socket, sqlite3, ssl, sys, time, urllib.parse
 
-DB = pathlib.Path(os.environ.get('HX_WEBHOOKS_DB', '/var/lib/hyperx-rmm/webhooks/webhooks.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_WEBHOOKS_DB', '/var/lib/hxrmm/webhooks/webhooks.sqlite3'))
 EVENTS = ('incident.opened', 'incident.changed', 'incident.resolved', 'alert.acknowledged', 'device.offline', 'device.online',
           'device.enrolled', 'device.removed', 'finding.opened', 'finding.resolved', 'patch_run.queued', 'patch_run.finished',
           'approval.requested', 'help.requested', 'certificate.expiring', 'certificate.renewed', 'certificate.deployed',
@@ -58,7 +58,7 @@ NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._()-]{0,47}\Z')
 ID = re.compile(r'[0-9a-f]{12}\Z')
 MAX_HOOKS, MAX_OUTBOX, MAX_BODY, MAX_ATTEMPTS, GIVE_UP = 20, 2000, 256 * 1024, 14, 24 * 3600
 TIMEOUT = 10
-USER_AGENT = 'HyperX-RMM-Webhooks/1.0'
+USER_AGENT = 'HX-RMM-Webhooks/1.0'
 METADATA = {ipaddress.ip_address('169.254.169.254'), ipaddress.ip_address('fd00:ec2::254')}
 
 SCHEMA = '''

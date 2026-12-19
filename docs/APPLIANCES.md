@@ -29,7 +29,7 @@ so HX RMM uses the WebSocket API that TrueNAS 25.04 and later have.
   it. Once trusted, RMM accepts only that certificate; a changed certificate stops the readings until someone runs the
   wizard again.
 - **Stored secrets stay with their server.** Tokens and keys are kept only in
-  `/etc/hyperx-rmm/integrations/appliances.json` (root only, 0600) and are never sent to the browser. *Sign in again*
+  `/etc/hxrmm/integrations/appliances.json` (root only, 0600) and are never sent to the browser. *Sign in again*
   may leave the fields empty to keep them, but only while the kind, the address and the account (TrueNAS user name)
   are unchanged; change any of them and the wizard asks for every secret again, and the old certificate pin is dropped.
 - **Roles and audit log.** Adding, checking, changing alerts and removing need the **Settings** permission (custom
@@ -39,7 +39,7 @@ so HX RMM uses the WebSocket API that TrueNAS 25.04 and later have.
 ## Readings and alerts
 
 A monitor inside `hxcommand` reads every system every five minutes (and at once with **Check now**) and keeps the last
-readings, without credentials, in `/var/lib/hyperx-rmm/command/appliances.json`. Each system shows a level:
+readings, without credentials, in `/var/lib/hxrmm/command/appliances.json`. Each system shows a level:
 
 | Level | When |
 | --- | --- |

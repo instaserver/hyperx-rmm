@@ -1,7 +1,7 @@
-"""Protection & compliance data, written to /var/lib/hyperx-rmm/ops/compliance.json by the root collector.
+"""Protection & compliance data, written to /var/lib/hxrmm/ops/compliance.json by the root collector.
 
 - Certificates: every certificate in this server's Nginx Proxy Manager (the HX RMM URL's own included), plus any
-  extra TLS endpoints added on the compliance page (saved in /etc/hyperx-rmm/compliance/endpoints.json).
+  extra TLS endpoints added on the compliance page (saved in /etc/hxrmm/compliance/endpoints.json).
 - Windows Update and Linux patches: the agents' own patch scans (Sentinel patch reports).
 - Backups: once the Proxmox integration is set up, the newest recovery point of every VM and container on each Proxmox
   Backup Server datastore that a Proxmox VE 'pbs' storage points at (read through the Proxmox connector with the

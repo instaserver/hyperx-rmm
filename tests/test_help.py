@@ -86,7 +86,7 @@ class Store(unittest.TestCase):
                                          AUTH=d / 'authorized_keys')
         self.patch.start()
         hxhelp.INBOX.mkdir(parents=True)
-        hxhelp.AUTH.write_text(''.join('restrict,command="/usr/bin/python3 /opt/hyperx-rmm/ops/sentinel/receiver.py report %s %s" ssh-ed25519 AAAA sentinel-agent\n' % x
+        hxhelp.AUTH.write_text(''.join('restrict,command="/usr/bin/python3 /opt/hxrmm/ops/sentinel/receiver.py report %s %s" ssh-ed25519 AAAA sentinel-agent\n' % x
                                        for x in (('FS01', 'windows'), ('WEB01', 'linux'))))
         self.sent, self.events, self.tickets = [], [], []
 
@@ -255,10 +255,10 @@ class Wiring(unittest.TestCase):
         self.assertIn('hxops-help', provision.GROUPS)
         self.assertEqual(provision.DIRS[provision.VAR / 'help'], ('root', 'hxops-help', 0o2770))
         self.assertEqual(provision.DIRS[pathlib.Path('/var/lib/hxsentinel/inbox/help')], ('hxsentinel', 'hxsentinel', 0o700))
-        self.assertIn('hyperx-rmm-help.timer', provision.SERVICES)
-        unit = (ROOT / 'packaging/systemd/hyperx-rmm-ops.service').read_text()
+        self.assertIn('hxrmm-help.timer', provision.SERVICES)
+        unit = (ROOT / 'packaging/systemd/hxrmm-ops.service').read_text()
         self.assertIn('hxops-help', unit)
-        self.assertIn('ReadWritePaths=/var/lib/hyperx-rmm/help', unit)
+        self.assertIn('ReadWritePaths=/var/lib/hxrmm/help', unit)
         import hxwebhooks
         self.assertIn('help.requested', hxwebhooks.EVENTS)
 
@@ -406,4 +406,4 @@ class BuiltinTickets(unittest.TestCase):
         self.assertEqual((tk[0]['device'], tk[0]['priority']), ('WEB01', 'low'))
 
     def test_service_may_write_tickets(self):
-        self.assertIn('-/var/lib/hyperx-rmm/psa', (ROOT / 'packaging/systemd/hyperx-rmm-help.service').read_text())
+        self.assertIn('-/var/lib/hxrmm/psa', (ROOT / 'packaging/systemd/hxrmm-help.service').read_text())

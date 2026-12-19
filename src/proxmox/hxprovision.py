@@ -2,7 +2,7 @@
 """HX RMM agent provisioning helper 2.0.0 (port of HyperX Ops Proxmox 1.4.0).
 
 The only root part of Install Agent. The Proxmox connector (user hxproxmox) asks it for two things over
-/run/hyperx-provision/provision.sock (root:hxops-proxmox 0660, and the caller must be the hxproxmox user):
+/run/hxrmm-provision/provision.sock (root:hxops-proxmox 0660, and the caller must be the hxproxmox user):
 
   installer {kind}                         -> the current signed-channel agent installer for linux or windows,
                                               built by hxagent-release's own code (release.py), but WITHOUT the shared enrollment
@@ -18,11 +18,11 @@ Usage: hxprovision.py serve | status
 import base64, hashlib, json, os, pathlib, pwd, re, socket, socketserver, subprocess, sys, threading, time, importlib.util
 
 VERSION = '2.0.0'
-SOCK = os.getenv('HXPV_SOCK', '/run/hyperx-provision/provision.sock')
-RELEASE_BASE = pathlib.Path(os.getenv('HXPV_RELEASE_BASE', '/opt/hyperx-rmm/agent-release'))      # templates, runners
-CURRENT = pathlib.Path(os.getenv('HXPV_CURRENT', '/var/lib/hyperx-rmm/agent-release/current'))    # published payloads
-SIGNING = pathlib.Path(os.getenv('HXPV_SIGNING', '/etc/hyperx-rmm/agent-release/signing.key'))
-SENTINEL = pathlib.Path(os.getenv('HXPV_SENTINEL', '/opt/hyperx-rmm/ops/sentinel'))
+SOCK = os.getenv('HXPV_SOCK', '/run/hxrmm-provision/provision.sock')
+RELEASE_BASE = pathlib.Path(os.getenv('HXPV_RELEASE_BASE', '/opt/hxrmm/agent-release'))      # templates, runners
+CURRENT = pathlib.Path(os.getenv('HXPV_CURRENT', '/var/lib/hxrmm/agent-release/current'))    # published payloads
+SIGNING = pathlib.Path(os.getenv('HXPV_SIGNING', '/etc/hxrmm/agent-release/signing.key'))
+SENTINEL = pathlib.Path(os.getenv('HXPV_SENTINEL', '/opt/hxrmm/ops/sentinel'))
 SSH_DIR = pathlib.Path(os.getenv('HXPV_SSH', '/etc/ssh'))
 SERVER = os.getenv('HXPV_SERVER', '')   # empty: hxsettings.SERVER_ADDRESS, as the agent release uses
 CALLER = os.getenv('HXPV_CALLER', 'hxproxmox')

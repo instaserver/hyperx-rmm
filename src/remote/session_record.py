@@ -1,6 +1,6 @@
 """HX REMOTE EXTRAS 1.0.0: opt-in remote session recordings (see session_policy.py).
 
-One file per session in /var/lib/hyperx-rmm/remote/recordings, mode 0600, owned by the broker:
+One file per session in /var/lib/hxrmm/remote/recordings, mode 0600, owned by the broker:
 
     <id>.hxrec   b'HXREC1\\n', one JSON header line, then records [ms u32][type u8][length u32][payload]
     <id>.json    written when the session ends: who, which device, when, how long, size, whether it was cut short
@@ -17,12 +17,12 @@ copies it out of this folder (hxrecshare.py), so the portal never reads it here.
 """
 import json, logging, os, pathlib, re, struct, threading, time
 
-DIR = pathlib.Path(os.environ.get('HX_RECORDING_DIR', '/var/lib/hyperx-rmm/remote/recordings'))
+DIR = pathlib.Path(os.environ.get('HX_RECORDING_DIR', '/var/lib/hxrmm/remote/recordings'))
 MAGIC = b'HXREC1\n'
 ID = re.compile(r'[0-9a-f]{16}\Z')
 DESKTOP_TYPES = (1, 2, 4)
 OUTPUT, SIZE = 64, 65
-LOG = logging.getLogger('hyperx-remote')
+LOG = logging.getLogger('hxrmm-remote')
 _live = set()
 _lock = threading.Lock()
 

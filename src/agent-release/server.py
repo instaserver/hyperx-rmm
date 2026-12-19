@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Private HTTP origin for the existing Ops TLS proxy. Never publish directly."""
 import http.server, ipaddress, json, pathlib, threading
-ROOT=pathlib.Path('/var/lib/hyperx-rmm/agent-release'); SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); LIMIT=8*1024*1024
+ROOT=pathlib.Path('/var/lib/hxrmm/agent-release'); SECRET=pathlib.Path('/etc/hxrmm/agent-release'); LIMIT=8*1024*1024
 ROUTES={'/deploy/linux':('Install-HyperXAgent.sh',True),'/deploy/debian':('Install-HyperXAgent.sh',True),'/deploy/debain':('Install-HyperXAgent.sh',True),'/deploy/ubuntu':('Install-HyperXAgent.sh',True),'/deploy/windows':('Install-HyperXAgent.ps1',True),'/deploy/macos':('Install-HyperXAgent-macOS.sh',True),'/deploy/windows.msi':('HyperX-Agent.msi',True),'/agents/stable/macos.json':('macos.json',False),'/agents/stable/linux.json':('linux.json',False),'/agents/stable/windows.json':('windows.json',False),'/agents/stable/release.json':('release.json',False)}
 EDGE_HEADERS=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-IPCountry','CF-Access-Jwt-Assertion')
 def permitted(peer,headers,proxy,networks,excluded):

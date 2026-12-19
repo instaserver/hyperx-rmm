@@ -6,11 +6,11 @@ read permissions (DeviceManagementManagedDevices.Read.All and Device.Read.All). 
 and never changes a device; the result is a report on the Integrations page (and a notification when a device newly
 shows up as unmanaged, if the administrator asked for one).
 
-Settings (/etc/hyperx-rmm/integrations/intune.json, root only, 0600). The client secret never goes back to the browser.
+Settings (/etc/hxrmm/integrations/intune.json, root only, 0600). The client secret never goes back to the browser.
     {"tenant_id": "<GUID>", "client_id": "<GUID>", "client_secret": "...", "interval_hours": 6, "stale_days": 30,
      "notify": false, "changed": ..., "changed_by": ...}
 
-Last result (/var/lib/hyperx-rmm/command/intune.json):
+Last result (/var/lib/hxrmm/command/intune.json):
     {"synced": ..., "error": null, "intune": true, "counts": {...},
      "devices": [{"name": "WS01", "kind": "windows", "status": "managed"|"noncompliant"|"stale"|"entra_only"|"unmanaged",
                   "intune": {...} | null, "entra": {...} | null}],
@@ -21,9 +21,9 @@ Matching is by device name (short name, case-insensitive): the name an agent rep
 import json, os, pathlib, re, ssl, threading, time, urllib.error, urllib.parse, urllib.request
 
 VERSION = '1.0.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'intune.json'
-RESULT = pathlib.Path(os.environ.get('HX_INTUNE_STATE', '/var/lib/hyperx-rmm/command/intune.json'))
+RESULT = pathlib.Path(os.environ.get('HX_INTUNE_STATE', '/var/lib/hxrmm/command/intune.json'))
 LOGIN = 'https://login.microsoftonline.com'
 GRAPH = 'https://graph.microsoft.com/v1.0'
 GUID = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z')
@@ -32,7 +32,7 @@ MANAGED_FIELDS = 'id,deviceName,operatingSystem,osVersion,complianceState,lastSy
 ENTRA_FIELDS = 'id,deviceId,displayName,operatingSystem,operatingSystemVersion,trustType,isManaged,isCompliant,approximateLastSignInDateTime,accountEnabled'
 MAX_PAGES = 200            # 999 devices a page: 200 000 devices at most
 TIMEOUT = 20
-USER_AGENT = 'HyperX-RMM-IntuneSync/1.0'
+USER_AGENT = 'HX-RMM-IntuneSync/1.0'
 LOCK = threading.RLock()
 CTX = {}
 WAKE = threading.Event()

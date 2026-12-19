@@ -334,9 +334,9 @@ class Wiring(unittest.TestCase):
         self.assertIn('TW.show(2)', ent)
 
     def test_dashboard_may_write_the_store(self):
-        unit = (ROOT / 'packaging/systemd/hyperx-rmm-ops.service').read_text()
+        unit = (ROOT / 'packaging/systemd/hxrmm-ops.service').read_text()
         self.assertIn('hxops-psa', unit)
-        self.assertIn('ReadWritePaths=/var/lib/hyperx-rmm/psa', unit)
+        self.assertIn('ReadWritePaths=/var/lib/hxrmm/psa', unit)
         import provision
         self.assertIn('hxops-psa', provision.GROUPS)
         self.assertEqual(provision.DIRS[provision.VAR / 'psa'], ('root', 'hxops-psa', 0o2770))

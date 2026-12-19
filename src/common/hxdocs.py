@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HX RMM device documentation: notes, runbooks, links and attachments per device.
 
-One SQLite file (/var/lib/hyperx-rmm/docs/docs.sqlite3, folder shared with the dashboard through group hxops-docs)
+One SQLite file (/var/lib/hxrmm/docs/docs.sqlite3, folder shared with the dashboard through group hxops-docs)
 holds, for each device name:
 
   entries      a note (free text), a runbook (numbered steps) or a link (http or https address)
@@ -21,7 +21,7 @@ from contextlib import contextmanager
 import hashlib, json, os, pathlib, re, sqlite3, sys, time, urllib.parse
 import hxshared
 
-DB = pathlib.Path(os.environ.get('HX_DOCS_DB', '/var/lib/hyperx-rmm/docs/docs.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_DOCS_DB', '/var/lib/hxrmm/docs/docs.sqlite3'))
 
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 KINDS = ('note', 'runbook', 'link')

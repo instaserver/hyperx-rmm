@@ -86,7 +86,7 @@
 <li><b>A dedicated vCenter user</b>, for example <code>hx-rmm@vsphere.local</code>, with the built-in <b>Read-only</b> role on the vCenter object, propagated to its children. That account can see everything and change nothing.</li>
 </ul></div>
 <h3>What is stored</h3>
-<p>The address and the access token are kept only on the RMM server, in <code>/etc/hyperx-rmm/integrations/portainer.json</code>, readable by root only. The token is never sent to your browser again. If Portainer uses a self-signed certificate, you compare and trust its fingerprint in step 4, and RMM accepts only that certificate.</p>
+<p>The address and the access token are kept only on the RMM server, in <code>/etc/hxrmm/integrations/portainer.json</code>, readable by root only. The token is never sent to your browser again. If Portainer uses a self-signed certificate, you compare and trust its fingerprint in step 4, and RMM accepts only that certificate.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 
@@ -191,7 +191,7 @@
 <li><b>Two-factor sign-in is fine.</b> If the account uses it (or DSM enforces it for administrators), the wizard asks for one code. DSM then trusts HX RMM as a device and does not ask again.</li>
 </ul>
 <h3>What is stored</h3>
-<p>The address, the user name, the password and the trusted-device token are kept only on the RMM server, in <code>/etc/hyperx-rmm/integrations/synology.json</code>, readable by root only. They are never sent back to your browser. If DSM uses its own self-signed certificate, you compare and trust its fingerprint in step 5, and RMM accepts only that certificate. You can add several NAS, one at a time.</p>
+<p>The address, the user name, the password and the trusted-device token are kept only on the RMM server, in <code>/etc/hxrmm/integrations/synology.json</code>, readable by root only. They are never sent back to your browser. If DSM uses its own self-signed certificate, you compare and trust its fingerprint in step 5, and RMM accepts only that certificate. You can add several NAS, one at a time.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 
@@ -274,7 +274,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 </div>
 <div class="pane" id="mw-inst-host" hidden>
 <p>On the mirror host as root, copy the service from the RMM server and install it (replace both addresses; the second is the RMM server's IP as the mirror sees it):</p>
-<div class="code"><pre id="mw-inst-host-cmd">scp -r root@rmm.example.com:/opt/hyperx-rmm/mirror-status /tmp/hx-mirror-status && sh /tmp/hx-mirror-status/install.sh --allow 192.0.2.10 && rm -rf /tmp/hx-mirror-status</pre><button type="button" class="secondary small" data-copy="mw-inst-host-cmd">Copy</button></div>
+<div class="code"><pre id="mw-inst-host-cmd">scp -r root@rmm.example.com:/opt/hxrmm/mirror-status /tmp/hx-mirror-status && sh /tmp/hx-mirror-status/install.sh --allow 192.0.2.10 && rm -rf /tmp/hx-mirror-status</pre><button type="button" class="secondary small" data-copy="mw-inst-host-cmd">Copy</button></div>
 <p class="muted small">Check it on the mirror host with <code>systemctl status hyperx-mirror-status-api</code> and <code>cat /var/lib/hyperx-mirror-status/status.json</code>. Another tool can serve the same JSON instead; the format is below.</p>
 </div>
 <details><summary class="small">Status format (for other mirror tools)</summary>
@@ -338,7 +338,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <h3>Container images</h3>
 <p>On each Docker host (Integrations &gt; Docker hosts), HX RMM reads the operating system packages inside the images your containers use, through the same audited Script Library path as the Docker host check, and checks them with OSV.dev (Debian, Ubuntu and Alpine images). It creates a stopped container from each new image, copies out the package list and removes it again. Nothing inside a running container is touched, and no image is pulled or changed. Each image is read once; new images are read at the next scan (every 6 hours).</p>
 <h3>No internet access?</h3>
-<p>Turn on <b>offline mode</b> in the next step: the server then downloads nothing, and the feeds come from a <b>signed bundle</b> made on a computer with internet access and copied over. See <code>hyperx-rmm-vuln bundle help</code> on the server.</p>
+<p>Turn on <b>offline mode</b> in the next step: the server then downloads nothing, and the feeds come from a <b>signed bundle</b> made on a computer with internet access and copied over. See <code>hxrmm-vuln bundle help</code> on the server.</p>
 <p class="muted small">The server needs outbound HTTPS to these addresses. Nothing is ever installed or changed on a device by this feature: fixes are proposed, and you approve and run them in Patch management.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
@@ -400,7 +400,7 @@ unset P</pre><button type="button" class="secondary small" data-copy="sw-create"
 <li>It does not replace the NUT server's own shutdown of its host (<code>upsmon</code>, or the NAS's "safe mode"). Keep that as it is.</li>
 <li>An optional <b>shutdown plan</b> (after you add the UPS) shuts your devices down in order, for example virtual machines first and the Proxmox nodes last. It only runs on its own once an administrator <b>armed</b> it; until then it only tells you that its conditions are met.</li>
 </ul>
-<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/ups.json</code> (root only): the NUT server's address and port and the UPS name. Nothing secret.</p>
+<p class="muted small">Stored on the RMM server in <code>/etc/hxrmm/integrations/ups.json</code> (root only): the NUT server's address and port and the UPS name. Nothing secret.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 
@@ -498,7 +498,7 @@ upsc ups ups.status</pre><button type="button" class="secondary small" data-copy
 <li>Nothing is lost while the SIEM is down: events are kept and sent when it answers again (with TCP or TLS; UDP cannot confirm delivery).</li>
 <li>It starts with new events. You can also send up to 30 days of audit history once, in step 4.</li>
 </ul>
-<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/siem.json</code> (root only): the SIEM address, port, protocol and format. Nothing secret.</p>
+<p class="muted small">Stored on the RMM server in <code>/etc/hxrmm/integrations/siem.json</code> (root only): the SIEM address, port, protocol and format. Nothing secret.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 
@@ -575,7 +575,7 @@ HX
 <p>HX RMM opens tickets for <b>Sentinel incidents</b> (a device offline, a failed backup, a full disk) and <b>vulnerabilities</b> (one ticket per CVE, listing the affected devices and the proposed fix). You open them with <b>Create ticket</b> on this page, or HX RMM opens them for new incidents and findings at a level you choose in step 4. Each incident or vulnerability gets one ticket; its number is shown next to it.</p>
 <p>Creating a ticket only writes to the ticketing system. Nothing changes on a device.</p>
 <label class="field">Ticketing system<select id="tw-provider"><option value="jira">Jira (Cloud or Data Center)</option><option value="servicenow">ServiceNow</option><option value="zendesk">Zendesk</option><option value="webhook">Generic webhook (signed JSON)</option></select></label>
-<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/ticketing.json</code> (root only, mode 0600). The token or password never goes back to the browser.</p>
+<p class="muted small">Stored on the RMM server in <code>/etc/hxrmm/integrations/ticketing.json</code> (root only, mode 0600). The token or password never goes back to the browser.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 
@@ -647,7 +647,7 @@ HX
 <h3>Read only</h3>
 <ul class="check-list"><li>The app registration gets only the <b>read</b> permissions <code>DeviceManagementManagedDevices.Read.All</code> and <code>Device.Read.All</code>. HX RMM never writes to Intune or Entra ID and never changes a device.</li>
 <li>Without an Intune licence the sync still works and compares with Entra ID only.</li></ul>
-<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/intune.json</code> (root only, mode 0600). The client secret never goes back to the browser. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
+<p class="muted small">Stored on the RMM server in <code>/etc/hxrmm/integrations/intune.json</code> (root only, mode 0600). The client secret never goes back to the browser. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 
@@ -712,7 +712,7 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HX RMM
 <h3>Read only</h3>
 <ul class="check-list"><li>The app registration gets only the <b>read</b> application permissions <code>Organization.Read.All</code>, <code>AuditLog.Read.All</code>, <code>IdentityRiskyUser.Read.All</code> and <code>IdentityRiskEvent.Read.All</code>. HX RMM never assigns licences, dismisses risks or changes a user.</li>
 <li>Leave out a permission you do not want to grant: that part of the card then says it is not shown.</li></ul>
-<p class="muted small">Stored on the RMM server in <code>/etc/hyperx-rmm/integrations/m365.json</code> (root only, mode 0600). The client secret never goes back to the browser, and is used again only for the same tenant and application. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
+<p class="muted small">Stored on the RMM server in <code>/etc/hxrmm/integrations/m365.json</code> (root only, mode 0600). The client secret never goes back to the browser, and is used again only for the same tenant and application. The RMM server needs outbound HTTPS to <code>login.microsoftonline.com</code> and <code>graph.microsoft.com</code>.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 
@@ -806,7 +806,7 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HX RMM
 <li><b>A dedicated user in the <code>truenas_readonly_administrators</code> group</b> (the built-in <b>Read-only Administrator</b> role), and an <b>API key</b> of that user. That account can read everything and change nothing.</li>
 </ul></div>
 <h3>What is stored</h3>
-<p>The address and the credentials are kept only on the RMM server, in <code>/etc/hyperx-rmm/integrations/appliances.json</code>, readable by root only. They are never sent back to your browser. A stored key is used again only for the same address and account: change either and the wizard asks for it again. If the system uses a self-signed certificate, you compare and trust its fingerprint in step 5, and RMM accepts only that certificate. You can add several systems, one at a time.</p>
+<p>The address and the credentials are kept only on the RMM server, in <code>/etc/hxrmm/integrations/appliances.json</code>, readable by root only. They are never sent back to your browser. A stored key is used again only for the same address and account: change either and the wizard asks for it again. If the system uses a self-signed certificate, you compare and trust its fingerprint in step 5, and RMM accepts only that certificate. You can add several systems, one at a time.</p>
 <div class="row end"><button type="button" data-next>Next</button></div>
 </div>
 

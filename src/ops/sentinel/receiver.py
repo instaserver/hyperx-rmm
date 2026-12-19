@@ -8,7 +8,7 @@ def shell_stream(head,host,kind):
     # Windows agent PowerShell stream, a macOS agent script stream (HX MACOS MANAGEMENT 1.0), or a Linux agent terminal
     # or script stream (HX LINUX AGENT CHANNEL 1.0). Identity comes from the forced command, never from the agent's claim.
     r=json.loads(head.decode('utf-8'));p.need(isinstance(r,dict) and r.get('mode')=='shell_attach' and r.get('host')==host and r.get('kind')==kind and kind in ('windows','macos','linux') and p.enrolled().get(host)==kind,'Agent identity mismatch')
-    s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);s.settimeout(10);s.connect('/run/hyperx-command/agent.sock');s.sendall(json.dumps(dict(host=host,kind=kind,request=r),allow_nan=False).encode()+b'\n')
+    s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);s.settimeout(10);s.connect('/run/hxrmm-command/agent.sock');s.sendall(json.dumps(dict(host=host,kind=kind,request=r),allow_nan=False).encode()+b'\n')
     signal.alarm(7200+300);s.setblocking(True);s.settimeout(None);watch=[0,s];out=sys.stdout.buffer.raw if hasattr(sys.stdout.buffer,'raw') else sys.stdout.buffer
     while s in watch:
         for f in select.select(watch,[],[],60)[0]:
@@ -45,7 +45,7 @@ try:
         if r.get('mode') in ('command_poll','command_result','command_wait','command_accept','remote_trust'):
             p.need(r.get('host')==host and r.get('kind')==kind and p.enrolled().get(host)==kind,'Agent identity mismatch')
             with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
-                signal.alarm(65);s.settimeout(55 if r.get('mode')=='command_wait' else 10);s.connect('/run/hyperx-command/agent.sock');s.sendall(json.dumps(dict(host=host,kind=kind,request=r),allow_nan=False).encode()+b'\n')
+                signal.alarm(65);s.settimeout(55 if r.get('mode')=='command_wait' else 10);s.connect('/run/hxrmm-command/agent.sock');s.sendall(json.dumps(dict(host=host,kind=kind,request=r),allow_nan=False).encode()+b'\n')
                 with s.makefile('rb') as f: reply=f.readline(65537)
             p.need(0<len(reply)<=65536,'Invalid broker response');obj=json.loads(reply);p.need(isinstance(obj,dict) and 'error' not in obj,'Broker rejected request');print(json.dumps(obj))
         elif r.get('mode')=='help_status':   # HX HELP 1.0.0: end-user settings and this device's requests

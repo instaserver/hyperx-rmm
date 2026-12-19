@@ -76,7 +76,7 @@ sends it at once).
   one hash per line, or CSV with the hash in the first column, plain or zipped. Only the first column counts, a web
   page or JSON is refused, redirects are refused (they could carry the API key elsewhere), and a refresh that would drop
   more than 60% of a feed's hashes is refused until someone checks the feed. The abuse.ch MalwareBazaar exports
-  are a good free start. A feed can send an API key in a header; the key is kept in `/etc/hyperx-rmm/av/feeds.json`
+  are a good free start. A feed can send an API key in a header; the key is kept in `/etc/hxrmm/av/feeds.json`
   (mode 0600) and is never shown again.
 
 ### Test it
@@ -157,7 +157,7 @@ Every change is written to the [audit log](AUDIT.md).
   within a minute if it stops): a FileSystemWatcher for the watched folders, WMI process-start events, a small
   compiled helper for hashing, rule matching and the quarantine, and Windows Firewall rules for isolation.
 - **Server.** The agent sends reports to the sentinel receiver like every other report. A root timer,
-  `hyperx-rmm-av.timer`, takes them every 30 seconds into `/var/lib/hyperx-rmm/av/av.sqlite3`, sends notifications
+  `hxrmm-av.timer`, takes them every 30 seconds into `/var/lib/hxrmm/av/av.sqlite3`, sends notifications
   and webhooks, refreshes the hash feeds and publishes the policy and signatures for each device. `hxav status`,
   `hxav detections` and `hxav feeds` show the same on the server's shell.
 

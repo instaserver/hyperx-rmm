@@ -144,7 +144,7 @@ clients' devices in runs, outcome groups and results, and cannot change scripts.
 
 | Path | Contents |
 | --- | --- |
-| `/var/lib/hyperx-rmm/remote/scripts/library.sqlite3` | Scripts, versions, host groups, runs and output |
-| `/etc/hyperx-rmm/remote/script-library.disabled` | If present, no script runs (saving and history still work) |
-| `/etc/hyperx-rmm/remote/macos-scripts.json` | Which Macs take scripts: `{"enabled": true, "hosts": "all"}` or a list of host names |
-| `/etc/hyperx-rmm/remote/linux-agent.json` | Which Linux devices without SSH trust take scripts, tools and the terminal through their agent: `{"enabled": true, "hosts": "all"}` or a list of host names |
+| `/var/lib/hxrmm/remote/scripts/library.sqlite3` | Scripts, versions, host groups, runs and output |
+| `/etc/hxrmm/remote/script-library.disabled` | If present, no script runs (saving and history still work) |
+| `/etc/hxrmm/remote/macos-scripts.json` | Which Macs take scripts: `{"enabled": true, "hosts": "all"}` or a list of host names |
+| `/etc/hxrmm/remote/linux-agent.json` | Which Linux devices without SSH trust take scripts, tools and the terminal through their agent: `{"enabled": true, "hosts": "all"}` or a list of host names |

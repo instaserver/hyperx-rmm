@@ -5,8 +5,8 @@ administrator finishes its wizard on **Integrations** (pages **SIEM export**, **
 the Integrations menu, and on **All integrations**). None of them changes a device: they send copies of HX RMM's own
 records, open tickets, or read device lists.
 
-All three run inside `hxcommand`. Their settings are in `/etc/hyperx-rmm/integrations/` (root only, mode 0600), their
-state in `/var/lib/hyperx-rmm/command/`. Saving, testing and removing them is recorded in the audit log like every
+All three run inside `hxcommand`. Their settings are in `/etc/hxrmm/integrations/` (root only, mode 0600), their
+state in `/var/lib/hxrmm/command/`. Saving, testing and removing them is recorded in the audit log like every
 other change; credentials never are.
 
 ## SIEM export (syslog, CEF or JSON)
@@ -56,8 +56,8 @@ systemctl restart wazuh-manager
 Then choose TCP, port 514, CEF in the wizard. **Splunk**: a TCP input (`[tcp://5514]`, `acceptFrom` the RMM server,
 `sourcetype = cef` with the Splunk Add-on for CEF, or `_json`), or `[tcp-ssl://6514]` for TLS.
 
-Settings: `/etc/hyperx-rmm/integrations/siem.json`. Delivery state (cursors, counters, last error):
-`/var/lib/hyperx-rmm/command/siem-state.json`.
+Settings: `/etc/hxrmm/integrations/siem.json`. Delivery state (cursors, counters, last error):
+`/var/lib/hxrmm/command/siem-state.json`.
 
 ## Ticketing (Jira, ServiceNow, Zendesk, webhook)
 
@@ -96,8 +96,8 @@ X-HyperX-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + "." + body)>
 
 Answer with any 2xx status. A JSON answer with `id` and `url` is shown as the ticket.
 
-Settings: `/etc/hyperx-rmm/integrations/ticketing.json` (the token, password or secret never goes back to the
-browser). Tickets opened: `/var/lib/hyperx-rmm/command/tickets.json`.
+Settings: `/etc/hxrmm/integrations/ticketing.json` (the token, password or secret never goes back to the
+browser). Tickets opened: `/var/lib/hxrmm/command/tickets.json`.
 
 ## Intune and Entra ID device sync (read only)
 
@@ -135,5 +135,5 @@ echo "Secret:    $(az ad app credential reset --id "$APP" --display-name 'HX RMM
 
 The RMM server needs outbound HTTPS to `login.microsoftonline.com` and `graph.microsoft.com`.
 
-Settings: `/etc/hyperx-rmm/integrations/intune.json` (the client secret never goes back to the browser). Last report:
-`/var/lib/hyperx-rmm/command/intune.json`.
+Settings: `/etc/hxrmm/integrations/intune.json` (the client secret never goes back to the browser). Last report:
+`/var/lib/hxrmm/command/intune.json`.

@@ -6,8 +6,8 @@ reported as "at least" instead of stalling the page. Nothing here deletes anythi
 """
 import os, pathlib, shutil, time
 
-BASE = pathlib.Path(os.environ.get('HX_DATA_BASE', '/var/lib/hyperx-rmm'))
-BACKUPS = pathlib.Path(os.environ.get('HX_DATA_BACKUPS', '/var/backups/hyperx-rmm'))
+BASE = pathlib.Path(os.environ.get('HX_DATA_BASE', '/var/lib/hxrmm'))
+BACKUPS = pathlib.Path(os.environ.get('HX_DATA_BACKUPS', '/var/backups/hxrmm'))
 MAX_FILES = 400000
 BUDGET = 8.0          # seconds for one full count
 CACHE_SECONDS = 600

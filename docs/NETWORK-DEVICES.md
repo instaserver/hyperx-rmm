@@ -20,7 +20,7 @@ Add a device with **Add a device**, or pick a host from **Network discovery** an
 | Watched ports | Switches: interface names as the switch reports them (`Gi1/0/1`). A watched port that goes down raises an incident; a port an administrator turned off does not |
 
 **Test now** reads the device once from the server and shows what HX RMM sees, without saving. Communities and
-passwords are stored on the server only (`/etc/hyperx-rmm/integrations/network-devices.json`, root, mode 0600) and are
+passwords are stored on the server only (`/etc/hxrmm/integrations/network-devices.json`, root, mode 0600) and are
 never sent back to the browser; leave the field empty when editing to keep the stored one. They are also removed from
 the audit log record of the change.
 
@@ -41,7 +41,7 @@ support DES.
 ## SNMP traps
 
 Polling finds a problem at the next check; a trap reports it the moment it happens. **SNMP traps** under the device
-list turns on a receiver on this server (the `hyperx-rmm-snmptrap` service, which idles while traps are off).
+list turns on a receiver on this server (the `hxrmm-snmptrap` service, which idles while traps are off).
 
 1. Tick **Receive SNMP traps**, enter a community (a long random word, different from the read communities), and
    press **Save trap settings**. By default the receiver listens on UDP port 162 on every address of this server; set
@@ -55,7 +55,7 @@ are not monitored devices** is ticked. A device added by name is matched by the 
 with another community are ignored as well; the page counts both.
 
 Every accepted trap is listed with its time, device, name and details (the last 500 are kept, in
-`/var/lib/hyperx-rmm/ops/snmp-traps.json`, without the community). Well-known traps get a name and a severity:
+`/var/lib/hxrmm/ops/snmp-traps.json`, without the community). Well-known traps get a name and a severity:
 
 | Trap | Severity |
 | --- | --- |
@@ -122,8 +122,8 @@ controls.
 
 | Path | Contents |
 | --- | --- |
-| `/etc/hyperx-rmm/integrations/network-devices.json` | Devices, SNMP settings and secrets (root, 0600). Format at the top of `src/common/hxnetdev.py` |
-| `/var/lib/hyperx-rmm/command/network-discovery.json` | Scans and discovered hosts (root, 0600) |
-| `/var/lib/hyperx-rmm/ops/network-devices.json` | Last poll of every device for the page, without secrets |
-| `/var/lib/hyperx-rmm/sentinel-state/network-devices.json` | Sentinel's own poll state |
-| `/var/lib/hyperx-rmm/ops/snmp-traps.json` | The last 500 SNMP traps and the receiver's counters, without communities |
+| `/etc/hxrmm/integrations/network-devices.json` | Devices, SNMP settings and secrets (root, 0600). Format at the top of `src/common/hxnetdev.py` |
+| `/var/lib/hxrmm/command/network-discovery.json` | Scans and discovered hosts (root, 0600) |
+| `/var/lib/hxrmm/ops/network-devices.json` | Last poll of every device for the page, without secrets |
+| `/var/lib/hxrmm/sentinel-state/network-devices.json` | Sentinel's own poll state |
+| `/var/lib/hxrmm/ops/snmp-traps.json` | The last 500 SNMP traps and the receiver's counters, without communities |

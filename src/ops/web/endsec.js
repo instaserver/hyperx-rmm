@@ -269,7 +269,7 @@ function drawFleet() {
    e ? (e.ok ? ago(e.tried) + ' · ' + e.message : h('span', {class: 'es-bad', text: ago(e.tried) + ' · ' + e.message})) : '—'];
  }), q ? 'No device matches the filter.' : 'No recovery keys yet. BitLocker keys are stored automatically; FileVault and LUKS keys are added on each device\'s Security tab.'));
  const s = F.settings || {};
- $('rk-note').textContent = s.auto_escrow ? 'BitLocker recovery passwords of online Windows devices are read and stored automatically, and checked again every ' + s.escrow_days + ' days. Settings: /etc/hyperx-rmm/remote/endpoint-security.json.' : 'Automatic storing of BitLocker keys is off (/etc/hyperx-rmm/remote/endpoint-security.json). Use Store recovery keys now on a device\'s Security tab.';
+ $('rk-note').textContent = s.auto_escrow ? 'BitLocker recovery passwords of online Windows devices are read and stored automatically, and checked again every ' + s.escrow_days + ' days. Settings: /etc/hxrmm/remote/endpoint-security.json.' : 'Automatic storing of BitLocker keys is off (/etc/hxrmm/remote/endpoint-security.json). Use Store recovery keys now on a device\'s Security tab.';
 }
 if ($('rk-search')) $('rk-search').addEventListener('input', drawFleet);
 if ($('rk-refresh')) $('rk-refresh').addEventListener('click', fleet);

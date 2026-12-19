@@ -82,12 +82,12 @@ Only an Administrator can delete a stored key.
 
 | What | Where |
 | --- | --- |
-| Key | The [secrets vault](VAULT.md) key, `/etc/hyperx-rmm/vault/vault.key` (`hxremote-native`, mode 0600) |
-| Recovery keys | `/var/lib/hyperx-rmm/remote/vault/recovery.sqlite3` (folder `hxremote-native`, mode 0700) |
+| Key | The [secrets vault](VAULT.md) key, `/etc/hxrmm/vault/vault.key` (`hxremote-native`, mode 0600) |
+| Recovery keys | `/var/lib/hxrmm/remote/vault/recovery.sqlite3` (folder `hxremote-native`, mode 0700) |
 
 Each key is encrypted like a vault secret (AES-256-CTR by openssl under a key derived for that value, sealed with
 HMAC-SHA256) and sealed together with its device, kind, volume and protector ID, so a key moved to another device or
-volume in the database is refused. The self-backup carries the store and the key; `hyperx-rmm-backup restore` checks
+volume in the database is refused. The self-backup carries the store and the key; `hxrmm-backup restore` checks
 that they belong together. **Anyone with a backup archive and the backup key can read the recovery keys**: keep the
 backup key as safe as the keys themselves.
 
@@ -113,7 +113,7 @@ Administrators hold all three and alone can delete a key. Read-only users see ne
 
 ## Settings
 
-`/etc/hyperx-rmm/remote/endpoint-security.json` (root, group `hxremote-native`, mode 0640). Every key is optional:
+`/etc/hxrmm/remote/endpoint-security.json` (root, group `hxremote-native`, mode 0640). Every key is optional:
 
 ```json
 {"auto_escrow": true, "escrow_days": 7, "per_round": 5}
@@ -126,5 +126,5 @@ Administrators hold all three and alone can delete a key. Read-only users see ne
 To turn the card's device actions off for every device (stored keys stay readable):
 
 ```bash
-sudo touch /etc/hyperx-rmm/remote/endpoint-security.disabled
+sudo touch /etc/hxrmm/remote/endpoint-security.disabled
 ```

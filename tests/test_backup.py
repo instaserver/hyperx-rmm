@@ -12,24 +12,24 @@ import hxbackup_targets as T    # noqa: E402
 def server(root):
     """A small fake HX RMM server below root."""
     root = pathlib.Path(root)
-    files = {'etc/hyperx-rmm/rmm.json': '{"ops_url": "https://ops.example.com"}',
-             'etc/hyperx-rmm/notify.json': '{"smtp": {"password": "secret"}}',
-             'etc/hyperx-rmm/backup/backup.key': 'must not be archived',
-             'etc/hyperx-rmm/agent-release/signing.key': 'PRIVATE KEY',
-             'var/lib/hyperx-rmm/command/command.key': 'PRIVATE KEY 2',
-             'var/lib/hyperx-rmm/update-center/downloads/hyperx-rmm-1.0.0-Build001.tar.gz': 'big',
-             'var/lib/hyperx-rmm/backups/old.tar.gz': 'program backup',
-             'var/lib/hyperx-rmm/npm/data/logs/access.log': 'log',
+    files = {'etc/hxrmm/rmm.json': '{"ops_url": "https://ops.example.com"}',
+             'etc/hxrmm/notify.json': '{"smtp": {"password": "secret"}}',
+             'etc/hxrmm/backup/backup.key': 'must not be archived',
+             'etc/hxrmm/agent-release/signing.key': 'PRIVATE KEY',
+             'var/lib/hxrmm/command/command.key': 'PRIVATE KEY 2',
+             'var/lib/hxrmm/update-center/downloads/hyperx-rmm-1.0.0-Build001.tar.gz': 'big',
+             'var/lib/hxrmm/backups/old.tar.gz': 'program backup',
+             'var/lib/hxrmm/npm/data/logs/access.log': 'log',
              'var/lib/hxsentinel/.ssh/authorized_keys': 'command="x" ssh-ed25519 AAAA agent',
              'etc/ssh/ssh_host_ed25519_key': 'HOST KEY', 'etc/ssh/ssh_host_ed25519_key.pub': 'ssh-ed25519 AAAA',
              'etc/ssh/sshd_config': 'not ours',
-             'opt/hyperx-rmm/VERSION': '1.1.0-Build002\n',
-             'opt/hyperx-rmm/installer/provision.py': "SERVICES = ('hxops-identity.service', 'hxsentinel.timer')\n"}
+             'opt/hxrmm/VERSION': '1.1.0-Build002\n',
+             'opt/hxrmm/installer/provision.py': "SERVICES = ('hxops-identity.service', 'hxsentinel.timer')\n"}
     for rel, text in files.items():
         p = root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
-    (root / 'var/lib/hyperx-rmm/npm/letsencrypt/live').mkdir(parents=True)
-    (root / 'var/lib/hyperx-rmm/npm/letsencrypt/live/cert.pem').symlink_to('../archive/cert1.pem')
-    db = root / 'var/lib/hyperx-rmm/ops/history.sqlite3'; db.parent.mkdir(parents=True, exist_ok=True)
+    (root / 'var/lib/hxrmm/npm/letsencrypt/live').mkdir(parents=True)
+    (root / 'var/lib/hxrmm/npm/letsencrypt/live/cert.pem').symlink_to('../archive/cert1.pem')
+    db = root / 'var/lib/hxrmm/ops/history.sqlite3'; db.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(db); con.execute('PRAGMA journal_mode=WAL')
     con.execute('CREATE TABLE t(x)'); con.executemany('INSERT INTO t VALUES(?)', [(i,) for i in range(500)]); con.commit()
     return root, con     # the connection stays open: WAL content not yet checkpointed must still be in the backup
@@ -81,17 +81,17 @@ class Archive(unittest.TestCase):
 
     def test_contents(self):
         names = self.members()
-        for rel in ('etc/hyperx-rmm/rmm.json', 'etc/hyperx-rmm/agent-release/signing.key', 'var/lib/hyperx-rmm/command/command.key',
-                    'var/lib/hxsentinel/.ssh/authorized_keys', 'etc/ssh/ssh_host_ed25519_key', 'var/lib/hyperx-rmm/ops/history.sqlite3',
-                    'var/lib/hyperx-rmm/npm/letsencrypt/live/cert.pem', B.MANIFEST):
+        for rel in ('etc/hxrmm/rmm.json', 'etc/hxrmm/agent-release/signing.key', 'var/lib/hxrmm/command/command.key',
+                    'var/lib/hxsentinel/.ssh/authorized_keys', 'etc/ssh/ssh_host_ed25519_key', 'var/lib/hxrmm/ops/history.sqlite3',
+                    'var/lib/hxrmm/npm/letsencrypt/live/cert.pem', B.MANIFEST):
             self.assertIn(rel, names)
-        for rel in ('etc/hyperx-rmm/backup/backup.key', 'etc/ssh/sshd_config', 'var/lib/hyperx-rmm/backups/old.tar.gz',
-                    'var/lib/hyperx-rmm/npm/data/logs/access.log', 'var/lib/hyperx-rmm/ops/history.sqlite3-wal',
-                    'var/lib/hyperx-rmm/update-center/downloads/hyperx-rmm-1.0.0-Build001.tar.gz', 'opt/hyperx-rmm/VERSION'):
+        for rel in ('etc/hxrmm/backup/backup.key', 'etc/ssh/sshd_config', 'var/lib/hxrmm/backups/old.tar.gz',
+                    'var/lib/hxrmm/npm/data/logs/access.log', 'var/lib/hxrmm/ops/history.sqlite3-wal',
+                    'var/lib/hxrmm/update-center/downloads/hyperx-rmm-1.0.0-Build001.tar.gz', 'opt/hxrmm/VERSION'):
             self.assertNotIn(rel, names)
 
     def test_database_copy_is_complete(self):
-        data = self.members()['var/lib/hyperx-rmm/ops/history.sqlite3']
+        data = self.members()['var/lib/hxrmm/ops/history.sqlite3']
         p = pathlib.Path(tempfile.mkdtemp()) / 'x.sqlite3'; p.write_bytes(data)
         c = sqlite3.connect(p)
         self.assertEqual(c.execute('SELECT count(*) FROM t').fetchone()[0], 500); c.close()
@@ -118,11 +118,12 @@ class Archive(unittest.TestCase):
 
     def test_list_and_prune(self):
         d = pathlib.Path(tempfile.mkdtemp())
-        for stamp in ('20261201-020000', '20261202-020000', '20261203-020000'):
-            (d / f'hyperx-rmm-{stamp}.hxbak').write_bytes(pathlib.Path(self.info['path']).read_bytes())
+        # 1.x archives (hyperx-rmm-...) and 2.0 archives (hxrmm-...) sort by their time, not their name
+        for name in ('hyperx-rmm-20261201-020000', 'hyperx-rmm-20261202-020000', 'hxrmm-20261203-020000'):
+            (d / f'{name}.hxbak').write_bytes(pathlib.Path(self.info['path']).read_bytes())
         (d / 'unrelated.txt').write_text('x')
         rows = B.archives(d)
-        self.assertEqual([r['name'][11:26] for r in rows], ['20261203-020000', '20261202-020000', '20261201-020000'])
+        self.assertEqual([r['name'][-21:-6] for r in rows], ['20261203-020000', '20261202-020000', '20261201-020000'])
         self.assertEqual(B.prune(d, 2), ['hyperx-rmm-20261201-020000.hxbak'])
         self.assertTrue((d / 'unrelated.txt').exists())
 
@@ -134,8 +135,8 @@ class Restore(unittest.TestCase):
         self.info = B.create(self.key, pathlib.Path(tempfile.mkdtemp()), root=self.src)
         # The new server: release installed, setup not done, a different host key.
         self.dst = pathlib.Path(tempfile.mkdtemp())
-        for rel, text in {'opt/hyperx-rmm/VERSION': '1.1.0-Build002\n', 'etc/ssh/ssh_host_ed25519_key': 'NEW HOST KEY',
-                          'etc/hyperx-rmm/rmm.json': '{}', 'opt/hyperx-rmm/installer/provision.py':
+        for rel, text in {'opt/hxrmm/VERSION': '1.1.0-Build002\n', 'etc/ssh/ssh_host_ed25519_key': 'NEW HOST KEY',
+                          'etc/hxrmm/rmm.json': '{}', 'opt/hxrmm/installer/provision.py':
                           "SERVICES = ('hxops-identity.service', 'hxsentinel.timer')\n"}.items():
             p = self.dst / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
         self.calls = []
@@ -145,50 +146,50 @@ class Restore(unittest.TestCase):
 
     def test_restore(self):
         r = B.restore(self.info['path'], self.key, root=self.dst, run_cmd=self.run_cmd, log=lambda *_: None)
-        self.assertEqual((self.dst / 'etc/hyperx-rmm/rmm.json').read_text(), '{"ops_url": "https://ops.example.com"}')
+        self.assertEqual((self.dst / 'etc/hxrmm/rmm.json').read_text(), '{"ops_url": "https://ops.example.com"}')
         self.assertEqual((self.dst / 'etc/ssh/ssh_host_ed25519_key').read_text(), 'HOST KEY')
-        self.assertEqual(os.readlink(self.dst / 'var/lib/hyperx-rmm/npm/letsencrypt/live/cert.pem'), '../archive/cert1.pem')
-        self.assertEqual(B.load_key(self.dst / 'etc/hyperx-rmm/backup/backup.key'), self.key)
+        self.assertEqual(os.readlink(self.dst / 'var/lib/hxrmm/npm/letsencrypt/live/cert.pem'), '../archive/cert1.pem')
+        self.assertEqual(B.load_key(self.dst / 'etc/hxrmm/backup/backup.key'), self.key)
         self.assertEqual(len(r['kept']), 1)
         self.assertEqual(pathlib.Path(r['kept'][0], 'rmm.json').read_text(), '{}')      # the previous files are kept
         self.assertEqual(self.calls[0][:2], ('systemctl', 'stop'))
-        self.assertIn(('systemctl', 'enable', '--now', 'hyperx-rmm-setup.service'), self.calls)   # no setup/complete
+        self.assertIn(('systemctl', 'enable', '--now', 'hxrmm-setup.service'), self.calls)   # no setup/complete
 
     def test_standby_restore_keeps_services_stopped(self):
         # HX HIGH AVAILABILITY 1.0: the warm standby restores every hour; nothing starts and nothing is kept aside.
-        (self.dst / 'etc/hyperx-rmm/setup').mkdir(parents=True)
-        (self.dst / 'etc/hyperx-rmm/setup/complete').write_text('')
+        (self.dst / 'etc/hxrmm/setup').mkdir(parents=True)
+        (self.dst / 'etc/hxrmm/setup/complete').write_text('')
         r = B.restore(self.info['path'], self.key, root=self.dst, run_cmd=self.run_cmd, log=lambda *_: None, standby=True)
-        self.assertEqual((self.dst / 'etc/hyperx-rmm/rmm.json').read_text(), '{"ops_url": "https://ops.example.com"}')
+        self.assertEqual((self.dst / 'etc/hxrmm/rmm.json').read_text(), '{"ops_url": "https://ops.example.com"}')
         self.assertEqual(r['kept'], [])
         self.assertEqual(list(self.dst.glob('etc/*.pre-restore-*')) + list(self.dst.glob('var/lib/*.pre-restore-*')), [])
         flat = [' '.join(c) for c in self.calls]
         self.assertFalse(any('enable --now' in c or c.startswith('systemctl start') or c.startswith('docker start')
                              or 'ensure_npm' in c for c in flat), flat)
-        self.assertIn(('systemctl', 'disable', 'hxsentinel.timer', 'hxops-identity.service', 'hyperx-rmm-setup.service'), self.calls)
+        self.assertIn(('systemctl', 'disable', 'hxsentinel.timer', 'hxops-identity.service', 'hxrmm-setup.service'), self.calls)
 
     def test_refuses_newer_backup(self):
-        (self.dst / 'opt/hyperx-rmm/VERSION').write_text('1.0.0-Build001\n')
+        (self.dst / 'opt/hxrmm/VERSION').write_text('1.0.0-Build001\n')
         with self.assertRaisesRegex(B.Problem, 'older than the backup'):
             B.restore(self.info['path'], self.key, root=self.dst, run_cmd=self.run_cmd, log=lambda *_: None)
         self.assertEqual(self.calls, [])
 
     def test_needs_installed_release(self):
-        (self.dst / 'opt/hyperx-rmm/installer/provision.py').unlink()
+        (self.dst / 'opt/hxrmm/installer/provision.py').unlink()
         with self.assertRaisesRegex(B.Problem, 'not installed'):
             B.restore(self.info['path'], self.key, root=self.dst, run_cmd=self.run_cmd, log=lambda *_: None)
 
     def test_member_filter(self):
         def m(name, kind=tarfile.REGTYPE, link=''):
             t = tarfile.TarInfo(name); t.type = kind; t.linkname = link; return t
-        self.assertTrue(B.member_ok(m('etc/hyperx-rmm/rmm.json')))
+        self.assertTrue(B.member_ok(m('etc/hxrmm/rmm.json')))
         self.assertTrue(B.member_ok(m('etc/ssh/ssh_host_rsa_key.pub')))
-        self.assertTrue(B.member_ok(m('var/lib/hyperx-rmm/a/b', tarfile.SYMTYPE, '../c')))
-        for bad in (m('etc/passwd'), m('/etc/hyperx-rmm/x'), m('etc/hyperx-rmm/../../etc/shadow'), m('etc/ssh/sshd_config'),
-                    m('var/lib/hyperx-rmm/x', tarfile.SYMTYPE, '/etc/shadow'),
-                    m('var/lib/hyperx-rmm/x', tarfile.SYMTYPE, '../../../etc/shadow'),
-                    m('var/lib/hyperx-rmm/x', tarfile.LNKTYPE, 'etc/hyperx-rmm/rmm.json'),
-                    m('var/lib/hyperx-rmm/dev', tarfile.CHRTYPE)):
+        self.assertTrue(B.member_ok(m('var/lib/hxrmm/a/b', tarfile.SYMTYPE, '../c')))
+        for bad in (m('etc/passwd'), m('/etc/hxrmm/x'), m('etc/hxrmm/../../etc/shadow'), m('etc/ssh/sshd_config'),
+                    m('var/lib/hxrmm/x', tarfile.SYMTYPE, '/etc/shadow'),
+                    m('var/lib/hxrmm/x', tarfile.SYMTYPE, '../../../etc/shadow'),
+                    m('var/lib/hxrmm/x', tarfile.LNKTYPE, 'etc/hxrmm/rmm.json'),
+                    m('var/lib/hxrmm/dev', tarfile.CHRTYPE)):
             self.assertFalse(B.member_ok(bad), bad.name)
 
 
@@ -290,7 +291,7 @@ class Targets(unittest.TestCase):
 class Settings(unittest.TestCase):
     def test_folder_must_be_outside_backed_up_folders(self):
         with self.assertRaises(B.Problem):
-            B.normalize({'directory': '/var/lib/hyperx-rmm/backups'})
+            B.normalize({'directory': '/var/lib/hxrmm/backups'})
         self.assertEqual(B.normalize({})['keep'], 14)
 
 

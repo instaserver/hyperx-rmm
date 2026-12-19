@@ -13,7 +13,7 @@ package database are listed with the reason.
 """
 import base64, gzip, json, re, socket, time
 
-BROKER_SOCKET = '/run/hyperx-remote/actions.sock'
+BROKER_SOCKET = '/run/hxrmm-remote/actions.sock'
 IMAGE_ID = re.compile(r'sha256:[0-9a-f]{64}')
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}')
 SCAN_EVERY = 6 * 3600
@@ -55,7 +55,7 @@ def paragraphs(t):
             if s: key = k.strip(); d[key] = v.strip()
         if d: yield d
 def scan(image):
-    r = dk('create', '--network', 'none', '--label', 'hyperx-rmm.scan=1', '--entrypoint', '/hyperx-rmm-scan-not-started', image, t=120)
+    r = dk('create', '--network', 'none', '--label', 'hyperx-rmm.scan=1', '--entrypoint', '/hxrmm-scan-not-started', image, t=120)
     cid = r.stdout.decode().strip()
     if r.returncode != 0 or not re.fullmatch(r'[0-9a-f]{12,64}', cid): return dict(error=txt((r.stderr.decode('utf-8', 'replace').strip().splitlines() or ['docker create failed'])[-1], 160))
     try:

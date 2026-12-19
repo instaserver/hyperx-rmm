@@ -9,12 +9,12 @@ replaces program files and unit files. Nothing here asks questions; the browser 
 """
 import grp, json, os, pathlib, pwd, secrets, shutil, site, socket, subprocess, sys
 
-OPT = pathlib.Path('/opt/hyperx-rmm')
-ETC = pathlib.Path('/etc/hyperx-rmm')
-VAR = pathlib.Path('/var/lib/hyperx-rmm')
+OPT = pathlib.Path('/opt/hxrmm')
+ETC = pathlib.Path('/etc/hxrmm')
+VAR = pathlib.Path('/var/lib/hxrmm')
 UNITS = pathlib.Path('/etc/systemd/system')
 SBIN = pathlib.Path('/usr/local/sbin')
-LIBEXEC = pathlib.Path('/usr/local/libexec/hyperx-rmm')
+LIBEXEC = pathlib.Path('/usr/local/libexec/hxrmm')
 SETUP = ETC / 'setup'
 NPM = ETC / 'npm'
 SETUP_PORT = 8440
@@ -108,7 +108,7 @@ DIRS = {
     ETC / 'backup': ('root', 'root', 0o700),                       # self-backup key and settings
     ETC / 'webpush': ('root', 'root', 0o700),                      # browser push (VAPID) key
     VAR / 'self-backup': ('root', 'root', 0o755),                  # self-backup status (no secrets)
-    pathlib.Path('/var/backups/hyperx-rmm'): ('root', 'root', 0o700),  # self-backup archives
+    pathlib.Path('/var/backups/hxrmm'): ('root', 'root', 0o700),  # self-backup archives
     ETC / 'ha': ('root', 'root', 0o755),                           # high availability: fallback servers (ha.json, no secrets)
     VAR / 'ha': ('root', 'root', 0o700),                           # agent relays (ha.db)
     pathlib.Path('/var/lib/hxstandby'): ('root', 'hxstandby', 0o755),
@@ -117,14 +117,14 @@ DIRS = {
     pathlib.Path('/var/lib/hxstandby/report'): ('hxstandby', 'hxstandby', 0o755),  # what the standby last restored
 }
 
-# Services that run once setup has finished, in start order. hyperx-rmm-setup runs only until then.
-SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hyperx-rmm-collect.timer', 'hyperx-rmm-ops.service', 'hxagent-fleet.timer',
+# Services that run once setup has finished, in start order. hxrmm-setup runs only until then.
+SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hxrmm-collect.timer', 'hxrmm-ops.service', 'hxagent-fleet.timer',
             'hxsentinel.timer', 'hxcommand.service', 'hxremote-native.service', 'hxupdate-center.service',
             'hxagent-release.service', 'hxproxmox.service', 'hxproxmox-provision.service',
-            'hyperx-rmm-backup.timer', 'hyperx-rmm-vuln.timer', 'hyperx-rmm-notify.timer',
-            'hyperx-rmm-reports.timer', 'hyperx-rmm-automation.timer', 'hyperx-rmm-autofix.timer', 'hxapi.service', 'hyperx-rmm-webhooks.timer',
-            'hxrelay.service', 'hyperx-rmm-help.timer', 'hxportal.service', 'hyperx-rmm-certs.timer',
-            'hyperx-rmm-av.timer', 'hyperx-rmm-audit-verify.timer', 'hyperx-rmm-snmptrap.service')
+            'hxrmm-backup.timer', 'hxrmm-vuln.timer', 'hxrmm-notify.timer',
+            'hxrmm-reports.timer', 'hxrmm-automation.timer', 'hxrmm-autofix.timer', 'hxapi.service', 'hxrmm-webhooks.timer',
+            'hxrelay.service', 'hxrmm-help.timer', 'hxportal.service', 'hxrmm-certs.timer',
+            'hxrmm-av.timer', 'hxrmm-audit-verify.timer', 'hxrmm-snmptrap.service')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 
@@ -166,7 +166,7 @@ def compose_yaml(image=NPM_IMAGE):
 services:
   npm:
     image: '{image}'
-    container_name: hyperx-rmm-npm
+    container_name: hxrmm-npm
     restart: unless-stopped
     network_mode: host
     env_file: {NPM}/npm.env
@@ -247,10 +247,10 @@ def copy_program(src):
     for name in ('RELEASE.json', 'CHANGELOG.md'):
         if (src / name).exists():
             write(OPT / name, (src / name).read_bytes())
-    # Every service imports hxsettings; a .pth file puts /opt/hyperx-rmm/common on the system path (works with -I).
+    # Every service imports hxsettings; a .pth file puts /opt/hxrmm/common on the system path (works with -I).
     site_dir = pathlib.Path(site.getsitepackages()[0])   # /usr/local/lib/python3.13/dist-packages on Debian 13
     site_dir.mkdir(parents=True, exist_ok=True)
-    write(site_dir / 'hyperx_rmm.pth', str(OPT / 'common') + '\n')
+    write(site_dir / 'hxrmm.pth', str(OPT / 'common') + '\n')
 
 
 def install_units_and_commands(src):
@@ -276,7 +276,7 @@ def keygen():
     broker = VAR / 'remote' / 'id_ed25519'
     if not broker.exists():
         run('/usr/sbin/runuser', '-u', 'hxremote-native', '--', '/usr/bin/ssh-keygen', '-q', '-t', 'ed25519', '-N', '',
-            '-C', 'hyperx-rmm-remote', '-f', str(broker))
+            '-C', 'hxrmm-remote', '-f', str(broker))
     # Secrets vault key (32 random bytes). Only the Remote broker, which runs scripts, can read it. A restore brings the
     # key back together with the vault, so it is made only when neither exists.
     vault_key = ETC / 'vault' / 'vault.key'
@@ -327,7 +327,7 @@ def ensure_npm():
         write(creds, json.dumps(c, indent=2) + '\n', mode=0o600)
         write(NPM / 'npm.env', npm_env(c['email'], c['password']), mode=0o600)
     write(NPM / 'compose.yml', compose_yaml(), mode=0o600)
-    run(*compose_cmd(), '-f', str(NPM / 'compose.yml'), '-p', 'hyperx-rmm', 'up', '-d', '--pull', 'missing')
+    run(*compose_cmd(), '-f', str(NPM / 'compose.yml'), '-p', 'hxrmm', 'up', '-d', '--pull', 'missing')
 
 
 def compose_cmd():
@@ -350,7 +350,7 @@ def ensure_setup():
         os.chmod(SETUP / 'tls.key', 0o600)
     if not (SETUP / 'code').exists():
         write(SETUP / 'code', secrets.token_urlsafe(18) + '\n', mode=0o600)
-    run('systemctl', 'enable', '--now', 'hyperx-rmm-setup.service')
+    run('systemctl', 'enable', '--now', 'hxrmm-setup.service')
 
 
 def primary_ip():
@@ -382,7 +382,7 @@ def setup_url():
     print('Your browser will warn about the certificate once. Its SHA-256 fingerprint is:')
     print('    ' + fingerprint())
     print()
-    print('Show this again with:  hyperx-rmm-setup-url')
+    print('Show this again with:  hxrmm-setup-url')
 
 
 def ensure_packages():
@@ -414,7 +414,7 @@ def ensure_packages():
 # HX SECURITY REVIEW 1.4.0: the agent relay hub (relay_hub.py) reaches sshd on 127.0.0.2. Connections to that address may
 # only log in as hxsentinel with a key and get no shell, forwarding or terminal, so a relay carries agents and nothing
 # else: nobody at a relay's site can try a password or another account on this server through it.
-RELAY_SSHD_FILE = pathlib.Path('/etc/ssh/sshd_config.d/hyperx-rmm-relay.conf')
+RELAY_SSHD_FILE = pathlib.Path('/etc/ssh/sshd_config.d/hxrmm-relay.conf')
 RELAY_SSHD = """# Written by the HX RMM installer. Connections from the agent relay hub (hxrelay.service) arrive on 127.0.0.2:
 # only enrolled agents (hxsentinel, key login) may use them. Remove hxrelay.service before removing this file.
 Match LocalAddress 127.0.0.2
@@ -456,19 +456,31 @@ def ensure_relay_sshd(path=None, sshd='/usr/sbin/sshd', runner=subprocess.run):
 def standby():
     """True on a warm standby that has not been promoted (see src/common/hxstandby.py)."""
     try:
-        return json.loads(pathlib.Path('/etc/hyperx-rmm-standby/standby.json').read_text()).get('role') == 'standby'
+        return json.loads(pathlib.Path('/etc/hxrmm-standby/standby.json').read_text()).get('role') == 'standby'
     except (OSError, ValueError, AttributeError):
         return False
 
 
+def load_layout():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('hx_layout', pathlib.Path(__file__).resolve().with_name('layout.py'))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 def install(src):
     need(os.geteuid() == 0, 'run as root')
+    layout = load_layout()
+    # A HyperX RMM 1.x server moves to the HX RMM folders, units and commands first (nothing to do on 2.x).
+    layout.migrate(services=SERVICES, log=lambda m: print(m, flush=True))
     ensure_packages()
     ensure_accounts()
     ensure_dirs()
     copy_program(src)
     install_units_and_commands(src)
-    write(SBIN / 'hyperx-rmm-setup-url', f'#!/bin/sh\nexec /usr/bin/python3 {OPT}/installer/provision.py setup-url\n', mode=0o755)
+    layout.link_old_commands(SBIN)
+    write(SBIN / 'hxrmm-setup-url', f'#!/bin/sh\nexec /usr/bin/python3 {OPT}/installer/provision.py setup-url\n', mode=0o755)
     keygen()
     ensure_relay_sshd()
     run('/usr/bin/python3', '-I', str(OPT / 'common' / 'hxbackup.py'), 'init')   # the self-backup key, once
@@ -477,7 +489,7 @@ def install(src):
                     % str(OPT / 'common')], capture_output=True)
     if standby():
         # A warm standby keeps HX RMM stopped until a person promotes it (hxstandby.py); an upgrade leaves it so.
-        print('This server is a warm standby: HX RMM stays stopped. Promote it with: sudo hyperx-rmm-standby promote', flush=True)
+        print('This server is a warm standby: HX RMM stays stopped. Promote it with: sudo hxrmm-standby promote', flush=True)
         return
     ensure_npm()
     if (SETUP / 'complete').exists():

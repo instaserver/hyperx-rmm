@@ -1,0 +1,3 @@
+#!/bin/sh
+# Show or change the administrator and agent networks (also fixes a lockout). See: hxrmm-networks --help
+exec /usr/bin/python3 -I /opt/hxrmm/common/hxnetworks.py "$@"

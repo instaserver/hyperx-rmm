@@ -1,20 +1,20 @@
 [Unit]
 Description=HX RMM audit log writer (tamper-evident record of administrator actions)
-Before=hxops-identity.service hyperx-rmm-ops.service hxcommand.service hxremote-native.service hxupdate-center.service
+Before=hxops-identity.service hxrmm-ops.service hxcommand.service hxremote-native.service hxupdate-center.service
 
 [Service]
 Type=simple
 User=hxaudit
 Group=hxaudit
 # The only writer of the audit database. Services add records through the socket (group hxaudit); see hxaudit.py.
-ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/common/hxaudit.py serve
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/common/hxaudit.py serve
 Restart=always
 RestartSec=2
 UMask=0077
 Environment=PYTHONDONTWRITEBYTECODE=1
-RuntimeDirectory=hyperx-audit
+RuntimeDirectory=hxrmm-audit
 RuntimeDirectoryMode=0750
-ReadWritePaths=/var/lib/hyperx-rmm/audit
+ReadWritePaths=/var/lib/hxrmm/audit
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

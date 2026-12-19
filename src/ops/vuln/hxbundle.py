@@ -2,21 +2,21 @@
 
 A bundle is an uncompressed tar file:
 
-  manifest.json   {"format": "hyperx-rmm-vuln-bundle", "schema": 1, "created": epoch, "request": {...},
+  manifest.json   {"format": "hxrmm-vuln-bundle", "schema": 1, "created": epoch, "request": {...},
                    "attribution": [...], "files": {"osv/Debian_all.zip": {"sha256": "...", "size": n}, ...}}
   manifest.sig    Ed25519 signature of manifest.json (openssl pkeyutl -rawin)
   signing.pub     the signer's public key (for information only: the server checks against the key it trusts)
-  files/...       the feed files, laid out like /var/lib/hyperx-rmm/vuln/feeds/
+  files/...       the feed files, laid out like /var/lib/hxrmm/vuln/feeds/
 
-The offline server trusts one public key (`hyperx-rmm-vuln bundle trust`, kept in
-/etc/hyperx-rmm/integrations/vulnerability-bundle.pub). An import checks the signature with that key, then the size and
+The offline server trusts one public key (`hxrmm-vuln bundle trust`, kept in
+/etc/hxrmm/integrations/vulnerability-bundle.pub). An import checks the signature with that key, then the size and
 SHA-256 of every file, refuses anything not listed in the manifest, links, absolute paths and "..", and refuses a bundle
 older than the one already imported (unless --allow-older). Only then are the files copied into the feeds folder.
 Signing and checking use the openssl command (Ed25519), as elsewhere in HX RMM. Standard library only.
 """
 import hashlib, io, json, os, pathlib, re, shutil, subprocess, tarfile, tempfile, time
 
-FORMAT = 'hyperx-rmm-vuln-bundle'
+FORMAT = 'hxrmm-vuln-bundle'
 OPENSSL = os.environ.get('HX_OPENSSL', '/usr/bin/openssl')
 TRUSTED = 'vulnerability-bundle.pub'
 REL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._ -]{0,120}(?:/[A-Za-z0-9][A-Za-z0-9._ -]{0,120}){0,3}')
@@ -38,7 +38,7 @@ def _openssl(*args, data=None):
 
 
 def default_key():
-    if os.geteuid() == 0 and pathlib.Path('/etc/hyperx-rmm').is_dir(): return pathlib.Path('/etc/hyperx-rmm/integrations/vulnerability-bundle-signing.key')
+    if os.geteuid() == 0 and pathlib.Path('/etc/hxrmm').is_dir(): return pathlib.Path('/etc/hxrmm/integrations/vulnerability-bundle-signing.key')
     return pathlib.Path.home() / '.config' / 'hyperx-rmm' / 'vulnerability-bundle-signing.key'
 
 
@@ -151,7 +151,7 @@ def imported(feeds):
 def install(bundle, integrations, feeds, allow_older=False, now=None):
     now = now or time.time()
     try: pem = (integrations / TRUSTED).read_bytes()
-    except OSError: raise BundleError('No bundle signing key is trusted yet. Run: hyperx-rmm-vuln bundle trust signing.pub') from None
+    except OSError: raise BundleError('No bundle signing key is trusted yet. Run: hxrmm-vuln bundle trust signing.pub') from None
     need(bundle.is_file(), 'No such file: ' + str(bundle))
     try: tf = tarfile.open(bundle, 'r:')
     except tarfile.TarError: raise BundleError('Not an HX RMM feed bundle (not a tar file)') from None

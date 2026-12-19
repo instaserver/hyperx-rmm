@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Manage which enrolled Windows agents may open the Ops interactive PowerShell (Remote Native 2.4.0)."""
 import json, os, sys, tempfile
-sys.path.insert(0,'/opt/hyperx-rmm/remote')
+sys.path.insert(0,'/opt/hxrmm/remote')
 import windows_shell as w
 def save(d):
     fd,tmp=tempfile.mkstemp(dir=w.CONF,prefix='.winshell-')

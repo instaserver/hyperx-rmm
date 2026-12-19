@@ -344,7 +344,7 @@ function render() {
   live.textContent = !S ? (failed ? 'Unavailable' : 'Loading…') : `${plural(S.policies.length, 'policy').replace('policys', 'policies')}${open ? ' · ' + plural(open, 'window') + ' open' : ''}`;
   live.className = 'af-tag ' + (S ? (open ? 'af-warn' : 'af-good') : failed ? 'af-warn' : '');
  }
- if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Policies are unavailable. Check hyperx-rmm-ops.service.' : 'Loading…'})); return; }
+ if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Policies are unavailable. Check hxrmm-ops.service.' : 'Loading…'})); return; }
  root.replaceChildren(...[policiesPanel(), windowsPanel(), devicePanel(), changesPanel()].filter(Boolean));
 }
 function onRoute() { if (location.hash === '#policies') { render(); load(); } }

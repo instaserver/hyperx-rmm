@@ -4,7 +4,7 @@ After=network-online.target
 [Service]
 User=hxagent-release
 Group=hxagent-release
-ExecStart=/usr/bin/python3 /opt/hyperx-rmm/agent-release/server.py
+ExecStart=/usr/bin/python3 /opt/hxrmm/agent-release/server.py
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes

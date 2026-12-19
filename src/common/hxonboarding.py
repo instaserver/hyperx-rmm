@@ -9,7 +9,7 @@ plans) through the APIs it already uses. This module keeps only what a person de
   a step marked done by hand (one the server cannot see, such as reviewing the alert thresholds),
   whether the guide is hidden (it then leaves the top of the sidebar and the dashboard).
 
-State file: /var/lib/hyperx-rmm/groups/onboarding.json (the dashboard may write that group-shared folder; the server
+State file: /var/lib/hxrmm/groups/onboarding.json (the dashboard may write that group-shared folder; the server
 backup includes it). No secrets in it.
 
 {"schema": 1, "hidden": false, "hidden_by": "", "hidden_at": null,
@@ -17,7 +17,7 @@ backup includes it). No secrets in it.
 """
 import json, os, pathlib, tempfile, threading, time
 
-STATE = pathlib.Path(os.environ.get('HX_ONBOARDING', '/var/lib/hyperx-rmm/groups/onboarding.json'))
+STATE = pathlib.Path(os.environ.get('HX_ONBOARDING', '/var/lib/hxrmm/groups/onboarding.json'))
 
 # Every step of the checklist, in order. The page decides whether a step is done from live data; MANUAL steps can also
 # be marked done by hand, because the server cannot tell whether someone looked at them.

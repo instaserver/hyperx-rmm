@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the cumulative release: one archive with every component, its manifest and checksums.
 
-  dist/hyperx-rmm-<VERSION>.tar.gz   unpacks to hyperx-rmm-<VERSION>/ (VERSION, RELEASE.json, CHANGELOG.md, README.md,
+  dist/hxrmm-<VERSION>.tar.gz   unpacks to hxrmm-<VERSION>/ (VERSION, RELEASE.json, CHANGELOG.md, README.md,
                                      installer/, src/, packaging/)
   dist/hyperx-rmm-release.json       what Update Center reads: version, component versions, the changelog, the
                                      archive's size and SHA-256
@@ -10,8 +10,8 @@
 The archive is byte-for-byte reproducible from the same files (fixed owners, times and gzip header), so a build
 tested as a pre-release is the build that is released.
 
-New server:  tar xzf hyperx-rmm-<VERSION>.tar.gz && sudo ./hyperx-rmm-<VERSION>/installer/install.sh
-Upgrade:     Update Center, or  sudo hyperx-rmm-upgrade install hyperx-rmm-<VERSION>.tar.gz
+New server:  tar xzf hxrmm-<VERSION>.tar.gz && sudo ./hxrmm-<VERSION>/installer/install.sh
+Upgrade:     Update Center, or  sudo hxrmm-upgrade install hxrmm-<VERSION>.tar.gz
 """
 import gzip, hashlib, json, os, pathlib, subprocess, sys, tarfile
 
@@ -39,7 +39,7 @@ def commit():
 def manifest(version, package, digest, size):
     m = R.load()
     return {
-        'schema': 2, 'product': 'hyperx-rmm', 'version': version, 'build': R.parse(version)[3], 'commit': commit(),
+        'schema': 2, 'product': 'hxrmm', 'version': version, 'build': R.parse(version)[3], 'commit': commit(),
         'components': {n: {'title': c['title'], 'version': c['version']} for n, c in m['components'].items()},
         'agent_update_number': m['components'].get('agent', {}).get('update_number'),
         'agent_labels': m.get('agent_labels', {}),
@@ -51,7 +51,7 @@ def manifest(version, package, digest, size):
 def build(out_dir):
     version = (ROOT / 'VERSION').read_text().strip()
     R.parse(version)
-    top = f'hyperx-rmm-{version}'
+    top = f'hxrmm-{version}'
     out_dir = pathlib.Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / f'{top}.tar.gz'

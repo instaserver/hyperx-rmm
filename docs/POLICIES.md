@@ -57,8 +57,8 @@ Center does not have is ignored.
 and where each setting comes from. On the server:
 
 ```
-sudo python3 /opt/hyperx-rmm/common/hxpolicies.py device FS01
-sudo python3 /opt/hyperx-rmm/common/hxpolicies.py list
+sudo python3 /opt/hxrmm/common/hxpolicies.py device FS01
+sudo python3 /opt/hxrmm/common/hxpolicies.py list
 ```
 
 ## Maintenance windows
@@ -74,12 +74,12 @@ Sentinel health, and the page shows how many devices are muted.
   time and a length, in the server's time zone, like Patch Center rings; a window may run past midnight). It applies
   to every device, clients, sites, device groups or devices you name.
 
-Ended one-off windows are removed after 30 days. On the server: `sudo python3 /opt/hyperx-rmm/common/hxpolicies.py windows`.
+Ended one-off windows are removed after 30 days. On the server: `sudo python3 /opt/hxrmm/common/hxpolicies.py windows`.
 
 ## Audit and storage
 
 Every change is in the audit log (service *ops*, route `/api/policies`, with the request) and in **Recent changes** on
-the page. Policies and windows live in the device groups database, `/var/lib/hyperx-rmm/groups/groups.sqlite3`
+the page. Policies and windows live in the device groups database, `/var/lib/hxrmm/groups/groups.sqlite3`
 (tables `policies` and `windows`), which is part of the nightly self-backup. Sentinel, Patch Center and the automation
 engine read it; only the dashboard writes it.
 

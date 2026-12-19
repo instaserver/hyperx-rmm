@@ -93,15 +93,15 @@ own devices' records. Every change is written to the [audit log](AUDIT.md).
 
 | | |
 | --- | --- |
-| Store | `/var/lib/hyperx-rmm/docs/lifecycle.sqlite3`, next to the device documentation (group `hxops-docs`, written by the dashboard); part of the [self-backup](BACKUP.md) |
+| Store | `/var/lib/hxrmm/docs/lifecycle.sqlite3`, next to the device documentation (group `hxops-docs`, written by the dashboard); part of the [self-backup](BACKUP.md) |
 | Firmware date | Agents add `bios_date` to their hardware inventory: `Win32_BIOS.ReleaseDate` on Windows, `/sys/class/dmi/id/bios_date` on Linux. Agents that have not updated yet show no estimate |
-| Installs | Counted from the software inventory (`/var/lib/hyperx-rmm/ops/inventory.db`) |
-| Reminders | `hyperx-rmm-reports.timer` calls `hxlifecycle.remind()` after the scheduled reports; it keeps what it sent in the same store |
+| Installs | Counted from the software inventory (`/var/lib/hxrmm/ops/inventory.db`) |
+| Reminders | `hxrmm-reports.timer` calls `hxlifecycle.remind()` after the scheduled reports; it keeps what it sent in the same store |
 
 ### Commands
 
 ```
-sudo python3 -I /opt/hyperx-rmm/common/hxlifecycle.py list       # devices: age, replace-by and warranty
-sudo python3 -I /opt/hyperx-rmm/common/hxlifecycle.py licenses   # licenses: seats, use and expiry
-sudo python3 -I /opt/hyperx-rmm/common/hxlifecycle.py remind     # send the reminder now if anything new is due
+sudo python3 -I /opt/hxrmm/common/hxlifecycle.py list       # devices: age, replace-by and warranty
+sudo python3 -I /opt/hxrmm/common/hxlifecycle.py licenses   # licenses: seats, use and expiry
+sudo python3 -I /opt/hxrmm/common/hxlifecycle.py remind     # send the reminder now if anything new is due
 ```

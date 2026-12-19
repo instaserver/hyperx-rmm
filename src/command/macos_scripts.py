@@ -2,12 +2,12 @@
 
 Script Library runs on a Mac go through a signed, single-use script_open ticket: the agent opens one more connection
 over its enrolled SSH identity and Command hands that stream to the Remote broker. This file decides which Macs may
-be asked: /etc/hyperx-rmm/remote/macos-scripts.json ({"enabled": true, "hosts": "all"} or a list of host names);
+be asked: /etc/hxrmm/remote/macos-scripts.json ({"enabled": true, "hosts": "all"} or a list of host names);
 macos-scripts.disabled next to it turns scripts off on every Mac.
 """
 import json, pathlib, re, stat
 NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
-CONF=pathlib.Path('/etc/hyperx-rmm/remote')
+CONF=pathlib.Path('/etc/hxrmm/remote')
 POLICY=CONF/'macos-scripts.json'
 DISABLED=CONF/'macos-scripts.disabled'
 MIN_AGENT=(1,4,0)

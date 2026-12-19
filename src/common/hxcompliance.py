@@ -1,11 +1,11 @@
 """Extra TLS endpoints whose certificates the compliance page watches (besides Nginx Proxy Manager's own).
 
-Stored in /etc/hyperx-rmm/compliance/endpoints.json as {"tls_endpoints": ["mail.example.com:443", ...]}. The Command
+Stored in /etc/hxrmm/compliance/endpoints.json as {"tls_endpoints": ["mail.example.com:443", ...]}. The Command
 service writes it from the compliance page; the root collector reads it.
 """
 import json, os, pathlib, re, tempfile
 
-FILE = pathlib.Path('/etc/hyperx-rmm/compliance/endpoints.json')
+FILE = pathlib.Path('/etc/hxrmm/compliance/endpoints.json')
 MAX = 50
 _NAME = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\Z')
 

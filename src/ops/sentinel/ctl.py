@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import base64, os, pathlib, pwd, subprocess, sys, tempfile
 import protocol as p
-BASE=pathlib.Path(__file__).resolve().parent; SECRET=pathlib.Path('/etc/hyperx-rmm/ops/sentinel-enrollment')
+BASE=pathlib.Path(__file__).resolve().parent; SECRET=pathlib.Path('/etc/hxrmm/ops/sentinel-enrollment')
 def authwrite(lines):
     user=pwd.getpwnam('hxsentinel');p.atomic(p.AUTH,'\n'.join(lines)+'\n',owner=(user.pw_uid,user.pw_gid))
 def export(rotate=False):

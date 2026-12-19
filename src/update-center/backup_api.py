@@ -1,11 +1,11 @@
 """Administration › Backups: the self-backup status page's API, served by Update Center (root, administrators only).
 
   GET  /updates/api/backup                       status, settings, archives on this server, targets (no secrets)
-  POST /updates/api/backup {"action": "run"}     start a backup now (hyperx-rmm-backup.service)
+  POST /updates/api/backup {"action": "run"}     start a backup now (hxrmm-backup.service)
   POST {"action": "settings", "enabled": true, "keep": 14, "max_age_hours": 36}
   POST {"action": "target", "kind": "s3", "settings": {...}, "trust": "<sha256>"}   test, then save a copy target
   POST {"action": "remove-target", "kind": "s3"}
-Restores are made on the server's console (hyperx-rmm-backup restore), never from the browser.
+Restores are made on the server's console (hxrmm-backup restore), never from the browser.
 """
 import subprocess, time
 import hxbackup as B

@@ -362,7 +362,7 @@ function render(force) {
  const root = $('rp-root'), live = $('rp-live');
  if (!root) return;
  if (live) { live.textContent = !S ? (failed ? 'Unavailable' : 'Loading…') : ro() ? 'Read-only view' : `${S.schedules.length} schedule${S.schedules.length === 1 ? '' : 's'}`; live.className = 'af-tag ' + (S ? 'af-good' : failed ? 'af-warn' : ''); }
- if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Reports are unavailable. Check hyperx-rmm-ops.service.' : 'Loading…'})); return; }
+ if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Reports are unavailable. Check hxrmm-ops.service.' : 'Loading…'})); return; }
  if (!force && editing !== null && root.querySelector('.rp-editor')) return; // a background refresh leaves an open editor alone
  const admin = !ro();
  const preset = {preset: 'client', name: 'Monthly client report', kinds: S.client_kinds || ['health', 'patch', 'backups', 'tickets'], formats: ['pdf'], frequency: 'monthly', monthday: 1, at: '08:00'};

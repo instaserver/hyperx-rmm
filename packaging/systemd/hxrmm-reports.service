@@ -1,0 +1,15 @@
+[Unit]
+Description=HX RMM scheduled reports: build and e-mail the PDF and CSV reports that are due
+After=network-online.target
+[Service]
+Type=oneshot
+# Root: reads the notification settings (/etc/hxrmm/notify.json, root only) and the vulnerability store.
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/common/hxreports.py run
+TimeoutStartSec=600
+UMask=0007
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hxrmm/reports /var/lib/hxrmm/groups /var/lib/hxrmm/docs

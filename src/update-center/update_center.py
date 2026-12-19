@@ -25,8 +25,8 @@ import hxdatastore  # HX DATA 1.0
 import hxalerts
 import hxwebpush  # HX RMM PUSH 1.0.0: browser push devices
 
-ROOT = pathlib.Path('/var/lib/hyperx-rmm/update-center'); CONF = pathlib.Path('/etc/hyperx-rmm/update-center')
-VAR = pathlib.Path('/var/lib/hyperx-rmm'); APP = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path('/var/lib/hxrmm/update-center'); CONF = pathlib.Path('/etc/hxrmm/update-center')
+VAR = pathlib.Path('/var/lib/hxrmm'); APP = pathlib.Path(__file__).resolve().parent
 HOST = HXS.OPS_HOST; PROXY = HXS.PROXY; BIND = HXS.BIND; PORT = 8446
 NETS = HXS.ADMIN_NETWORKS
 MARK = HXS.UPDATE_INHIBIT
@@ -258,7 +258,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def push(self, post, path, actor):
         """HX RMM PUSH 1.0.0: browser push on this device. Everyone manages their own devices; administrators see and
-        can remove every device. The server's public key is made on first use (/etc/hyperx-rmm/webpush/vapid.json)."""
+        can remove every device. The server's public key is made on first use (/etc/hxrmm/webpush/vapid.json)."""
         need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
         user = actor.get('user', ''); admin = hxrbac.is_admin(actor); why = hxwebpush.available()
         if post:
@@ -335,7 +335,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(status, body)
 
     def monitoring(self, post, actor, path):
-        """Uptime probes (/etc/hyperx-rmm/probes.json) and Settings -> Metric history (/etc/hyperx-rmm/history.json).
+        """Uptime probes (/etc/hxrmm/probes.json) and Settings -> Metric history (/etc/hxrmm/history.json).
         Every signed-in user may read them; Read-only users are refused a change (and a test run) before this runs."""
         need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
         if post:
@@ -361,7 +361,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                          'limits': {'probes': hxprobes.MAX_PROBES, 'intervals': hxprobes.INTERVALS}, 'cert_rules': hxprobes.cert_rules({})})
 
     def alerts(self, post, actor):
-        """Settings -> Warnings & thresholds and a VM's expected replication interval (/etc/hyperx-rmm/alerts.json).
+        """Settings -> Warnings & thresholds and a VM's expected replication interval (/etc/hxrmm/alerts.json).
         Every signed-in user may read it; Read-only users are refused a change before this runs."""
         need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
         if post:

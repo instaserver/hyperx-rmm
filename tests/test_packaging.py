@@ -8,8 +8,8 @@ UNITS = ROOT / 'packaging' / 'systemd'
 
 
 def installed_to_repo(path):
-    """Map an installed /opt/hyperx-rmm path back to its file in this repository."""
-    rel = path[len('/opt/hyperx-rmm/'):]
+    """Map an installed /opt/hxrmm path back to its file in this repository."""
+    rel = path[len('/opt/hxrmm/'):]
     top, _, rest = rel.partition('/')
     for src, name in provision.MODULES.items():
         if name == top:
@@ -23,7 +23,7 @@ class Layout(unittest.TestCase):
             self.assertTrue((ROOT / src).is_dir(), src)
 
     def test_services_have_units(self):
-        for name in provision.SERVICES + ('hyperx-rmm-setup.service',):
+        for name in provision.SERVICES + ('hxrmm-setup.service',):
             self.assertTrue((UNITS / name).is_file(), name)
 
     def test_setup_starts_the_same_services(self):
@@ -32,13 +32,13 @@ class Layout(unittest.TestCase):
 
     def test_unit_programs_exist(self):
         for unit in UNITS.iterdir():
-            for path in re.findall(r'/opt/hyperx-rmm/[\w./-]+\.py', unit.read_text()):
+            for path in re.findall(r'/opt/hxrmm/[\w./-]+\.py', unit.read_text()):
                 target = installed_to_repo(path)
                 self.assertTrue(target and target.is_file(), f'{unit.name}: {path}')
 
     def test_commands_point_at_programs(self):
         for tool in (ROOT / 'packaging' / 'bin').iterdir():
-            for path in re.findall(r'/opt/hyperx-rmm/[\w./-]+\.py', tool.read_text()):
+            for path in re.findall(r'/opt/hxrmm/[\w./-]+\.py', tool.read_text()):
                 target = installed_to_repo(path)
                 self.assertTrue(target and target.is_file(), f'{tool.name}: {path}')
 

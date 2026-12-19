@@ -140,7 +140,7 @@ class Scripts(Base):
         self.assertIn('hxfields.prepare(shell, body, fields)', src)
         self.assertIn("if result['state'] == 'success':", src)
         unit = (ROOT / 'packaging' / 'systemd' / 'hxremote-native.service').read_text()
-        self.assertIn('/var/lib/hyperx-rmm/groups', unit)
+        self.assertIn('/var/lib/hxrmm/groups', unit)
 
 
 class ReportAndApi(Base):

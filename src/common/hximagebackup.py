@@ -22,7 +22,7 @@ Bare-metal restore
   it can list and restore every image of the device in the bucket.
 
 Where things are
-  /var/lib/hyperx-rmm/command/file-backup.sqlite3   table image_plans; runs (op image, image_test) and points
+  /var/lib/hxrmm/command/file-backup.sqlite3   table image_plans; runs (op image, image_test) and points
                                                     (kind image, the manifest in archives) with file backup's
 """
 import base64, datetime, json, re, secrets, time

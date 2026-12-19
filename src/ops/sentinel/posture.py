@@ -1,14 +1,14 @@
 """HX POSTURE 1.0: security posture of every agent, for the Posture page.
 
 Agents report facts (protocol.validate_posture); this module decides what is healthy, a warning or critical, using
-/etc/hyperx-rmm/ops/posture.json when an administrator has written one. Read-only: nothing here changes a device,
+/etc/hxrmm/ops/posture.json when an administrator has written one. Read-only: nothing here changes a device,
 and nothing is remediated automatically.
 """
 import fnmatch, json, pathlib, time
 import protocol as p
 
-CONF = pathlib.Path('/etc/hyperx-rmm/ops/posture.json')
-OUT = pathlib.Path('/var/lib/hyperx-rmm/ops/posture.json')
+CONF = pathlib.Path('/etc/hxrmm/ops/posture.json')
+OUT = pathlib.Path('/var/lib/hxrmm/ops/posture.json')
 CHECKS = ('antivirus', 'firewall', 'encryption', 'secure_boot', 'admins', 'updates')
 SEVERITIES = ('critical', 'warning', 'off')
 DEFAULTS = {

@@ -41,11 +41,11 @@ These checks happen in two places:
    Cloudflare Access it also checks the `Cf-Access-Jwt-Assertion` header on every request: an RS256 signature by your team's
    current Access signing keys, the issuer `https://<team>.cloudflareaccess.com`, your application's AUD tag, and the
    expiry. A request without a valid token is refused, whatever its address. The keys are refreshed every hour
-   (`hyperx-rmm-tunnel-keys.timer`).
+   (`hxrmm-tunnel-keys.timer`).
 
-The tunnel token is kept only in `/etc/hyperx-rmm/tunnel/token.env` (root, mode 0600). It is never sent back to your
+The tunnel token is kept only in `/etc/hxrmm/tunnel/token.env` (root, mode 0600). It is never sent back to your
 browser, never written to a job record, and never recorded in the audit log. cloudflared runs as
-`hyperx-rmm-tunnel.service` under its own unprivileged user.
+`hxrmm-tunnel.service` under its own unprivileged user.
 
 ## Before you start
 
@@ -103,7 +103,7 @@ name and the AUD tag. Then choose **Turn on Cloudflare Tunnel**. Update Center t
    else changes.
 3. Saves the token (root only).
 4. Updates the proxy host's locations in Nginx Proxy Manager. If Nginx refuses them, the old ones stay.
-5. Starts `hyperx-rmm-tunnel.service` and waits until cloudflared reports a connection to Cloudflare.
+5. Starts `hxrmm-tunnel.service` and waits until cloudflared reports a connection to Cloudflare.
 
 Then open `https://<your hostname>` from outside your network and sign in. Behind Cloudflare Access, Cloudflare asks
 you to sign in first.
@@ -115,21 +115,21 @@ again.
 ## On the server
 
 ```
-hyperx-rmm-tunnel status
-hyperx-rmm-tunnel setup --no-access                                      # everyone; asks for the token
-hyperx-rmm-tunnel setup --team example --aud <AUD tag> [--portal-open]   # behind Cloudflare Access
-hyperx-rmm-tunnel setup --team example --aud <AUD tag> --keep-token      # change settings, keep the token
-hyperx-rmm-tunnel disable
-journalctl -u hyperx-rmm-tunnel
+hxrmm-tunnel status
+hxrmm-tunnel setup --no-access                                      # everyone; asks for the token
+hxrmm-tunnel setup --team example --aud <AUD tag> [--portal-open]   # behind Cloudflare Access
+hxrmm-tunnel setup --team example --aud <AUD tag> --keep-token      # change settings, keep the token
+hxrmm-tunnel disable
+journalctl -u hxrmm-tunnel
 ```
 
 ## Troubleshooting
 
 | What you see | What to do |
 | --- | --- |
-| Cloudflare error 1033 or 502 | cloudflared is not connected, or the public hostname's service is wrong. Check `journalctl -u hyperx-rmm-tunnel` and that the service is `HTTPS` `127.0.0.1:443`. |
+| Cloudflare error 1033 or 502 | cloudflared is not connected, or the public hostname's service is wrong. Check `journalctl -u hxrmm-tunnel` and that the service is `HTTPS` `127.0.0.1:443`. |
 | 403 from HX RMM without Cloudflare Access | The public hostname differs from the HX RMM URL's hostname, or the service is not `127.0.0.1:443`. |
-| 403 after the Cloudflare Access sign-in | The AUD tag or the team name differs from the Access application, or the Access application does not cover the hostname. Check both on the page, or run `hyperx-rmm-tunnel status`. |
+| 403 after the Cloudflare Access sign-in | The AUD tag or the team name differs from the Access application, or the Access application does not cover the hostname. Check both on the page, or run `hxrmm-tunnel status`. |
 | Cloudflare error 526 or a TLS error | The URL still uses the self-signed certificate: turn on **No TLS Verify** for the public hostname, and set **Origin Server Name** to the hostname. |
 | "Not connected" on the page | The token doesn't belong to this tunnel, or outbound port 7844 is blocked. |
 | Agents outside your network don't report | Expected: agents don't use the tunnel. See the start of this page. |

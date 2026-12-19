@@ -314,9 +314,9 @@ class Bundles(unittest.TestCase):
         finally: H.OFFLINE = False
 
     def test_request(self):
-        req = H.clean_request(dict(format='hyperx-rmm-vuln-request', osv=['Debian:12', 'Alpine:v3.20', 'Ubuntu:24.04:LTS'], msrc_months=6, kev=True, epss=False))
+        req = H.clean_request(dict(format='hxrmm-vuln-request', osv=['Debian:12', 'Alpine:v3.20', 'Ubuntu:24.04:LTS'], msrc_months=6, kev=True, epss=False))
         self.assertEqual(req['osv'], ['Alpine:v3.20', 'Debian:12', 'Ubuntu:24.04:LTS']); self.assertFalse(req['epss']); self.assertTrue(req['proxmox'])
-        for bad in (dict(osv=['Debian:12']), dict(format='hyperx-rmm-vuln-request', osv=['../etc']), dict(format='hyperx-rmm-vuln-request', osv=[], msrc_months=99)):
+        for bad in (dict(osv=['Debian:12']), dict(format='hxrmm-vuln-request', osv=['../etc']), dict(format='hxrmm-vuln-request', osv=[], msrc_months=99)):
             with self.assertRaises(ValueError): H.clean_request(bad)
 
 

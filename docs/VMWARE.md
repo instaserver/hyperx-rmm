@@ -29,7 +29,7 @@ so you can see what still needs one.
 ## Readings and alerts
 
 The reading runs every five minutes and at once with **Check now**, like the appliance integrations, and keeps the
-last result (without credentials) in `/var/lib/hyperx-rmm/command/appliances.json`.
+last result (without credentials) in `/var/lib/hxrmm/command/appliances.json`.
 
 | Level | When |
 | --- | --- |
@@ -43,7 +43,7 @@ Notifications and **Alerts on / off** work as described in [APPLIANCES.md](APPLI
 ## Security
 
 - **HTTPS only**, and vCenter's certificate (usually signed by its own VMCA) is compared and pinned in step 5.
-- **The password stays on the server**, in `/etc/hyperx-rmm/integrations/appliances.json` (root only, 0600). It is
+- **The password stays on the server**, in `/etc/hxrmm/integrations/appliances.json` (root only, 0600). It is
   sent again only to the same address for the same user; change either and the wizard asks for it again.
 - **A session per reading.** Each reading signs in, reads, and deletes its session, so no vCenter session stays open.
 - **Settings permission** to add, check, change alerts or remove; every change is in the Activity and audit logs.

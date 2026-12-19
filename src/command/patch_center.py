@@ -14,7 +14,7 @@ with the same private-network, administrator-workstation and Ops sign-in checks 
 
 Custom Patching Actions (patching_actions.py): steps before and after the restart of any device, built on the
 Patching actions tab, including Portainer and Docker steps (integrations.py). HyperX Ops' single file-server sequence
-(/etc/hyperx-rmm/patch-dependencies.json) is turned into a File server action once, when Patch Center starts. They use the same states (stopping_services runs the before steps, starting_services the after
+(/etc/hxrmm/patch-dependencies.json) is turned into a File server action once, when Patch Center starts. They use the same states (stopping_services runs the before steps, starting_services the after
 steps) and the same rule: if a before step fails, the device is not restarted.
 
 Third-party applications (classification "Applications"): Windows agents list winget updates (Microsoft.WinGet.Client
@@ -32,9 +32,9 @@ VERSION = '1.7.0'; MARK = 'HX PATCH CENTER 1.7.0'
 MIN_AGENT = {'windows': (1, 0, 0), 'linux': (1, 0, 0), 'macos': (1, 4, 0)}; MAX_UPDATES = 40; MAX_LINUX = 100; KINDS = ('windows', 'linux', 'macos'); MAX_RINGS = 8; MAX_HOSTS = 500
 # HyperX Ops matched its lab Proxmox nodes by name here. HX RMM agents refuse patch actions on Proxmox VE themselves.
 LIFECYCLE_HOSTS = re.compile(r'(?!)')
-HOOK = pathlib.Path('/usr/local/libexec/hyperx-rmm/pre-patch-snapshot'); HOOK_TIMEOUT = 900
+HOOK = pathlib.Path('/usr/local/libexec/hxrmm/pre-patch-snapshot'); HOOK_TIMEOUT = 900
 # Ops Proxmox 1.1.0+: told the final state of each run that took a pre-patch snapshot, so it can delete that snapshot later.
-POST_HOOK = pathlib.Path('/usr/local/libexec/hyperx-rmm/post-patch-snapshot'); POST_HOOK_TIMEOUT = 60
+POST_HOOK = pathlib.Path('/usr/local/libexec/hxrmm/post-patch-snapshot'); POST_HOOK_TIMEOUT = 60
 HOOK_ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}
 TICK = 15; STATUS_EVERY = 30; REBOOT_STATUS_EVERY = 10; STATUS_LOST = 30; SCAN_EVERY = 6 * 3600; FETCH_EVERY = 3 * 3600; FETCH_AFTER_SCAN = 600
 RUN_TIMEOUT = 6 * 3600; REBOOT_TIMEOUT = 45 * 60; START_TIMEOUT = 10 * 60; WINDOW_TAIL = 20 * 60
@@ -53,7 +53,7 @@ ACTIVE = ('queued', 'snapshot', 'stopping_services', 'sending', 'installing', 'r
 ACTION_SOCKET = PA.BROKER_SOCKET
 INHIBIT = HXS.UPDATE_INHIBIT  # held by Update Center while it installs a package
 DEP_WAIT_MAX = 2 * 3600; AFTER_STOP = 30 * 60
-LEGACY = pathlib.Path('/etc/hyperx-rmm/patch-dependencies.json')  # HyperX Ops' file-server sequence, migrated at start
+LEGACY = pathlib.Path('/etc/hxrmm/patch-dependencies.json')  # HyperX Ops' file-server sequence, migrated at start
 FINAL = ('succeeded', 'partial', 'failed', 'interrupted', 'timed_out', 'canceled', 'expired', 'skipped')
 C = None; DB = None; PLOCK = threading.RLock(); WIRES = set(); WLOCK = threading.Lock(); STOP = threading.Event(); LAST_TICK = {'at': 0, 'error': None}
 DEPS_BUSY = set(); DLOCK = threading.Lock()
@@ -270,7 +270,7 @@ def inventory(c, host):
 def legacy_report(host):
     """Summary scan from agents before 1.7.0 (sentinel inbox), shown read-only."""
     try:
-        sys.path.insert(0, '/opt/hyperx-rmm/ops/sentinel') if '/opt/hyperx-rmm/ops/sentinel' not in sys.path else None
+        sys.path.insert(0, '/opt/hxrmm/ops/sentinel') if '/opt/hxrmm/ops/sentinel' not in sys.path else None
         import protocol
         r = protocol.report(host, 'patch')
         if isinstance(r, dict): return dict(ok=r.get('ok'), pending=r.get('pending'), reboot=r.get('reboot'), sampled=r.get('sampled'), items=(r.get('items') or [])[:50])

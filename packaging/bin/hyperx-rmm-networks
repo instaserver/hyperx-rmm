@@ -1,3 +1,0 @@
-#!/bin/sh
-# Show or change the administrator and agent networks (also fixes a lockout). See: hyperx-rmm-networks --help
-exec /usr/bin/python3 -I /opt/hyperx-rmm/common/hxnetworks.py "$@"

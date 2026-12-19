@@ -18,11 +18,11 @@ scheduled task "HX Anti-Virus" on Windows). The engine:
     reachable, until someone releases it.
 
 Detections reach the server over the agent's enrolled SSH identity (Sentinel receiver, mode "av"); the receiver keeps
-them in /var/lib/hxsentinel/inbox/av. hyperx-rmm-av.timer (root, every 30 seconds) runs "hxav.py sync", which:
+them in /var/lib/hxsentinel/inbox/av. hxrmm-av.timer (root, every 30 seconds) runs "hxav.py sync", which:
 
-  1. takes new reports into the store (one SQLite file in /var/lib/hyperx-rmm/av): device protection state, detections;
+  1. takes new reports into the store (one SQLite file in /var/lib/hxrmm/av): device protection state, detections;
   2. sends notices (hxnotify) and queues the "av.detection" webhook event;
-  3. refreshes the optional hash feeds when they are due (settings in /etc/hyperx-rmm/av/feeds.json, root 0600);
+  3. refreshes the optional hash feeds when they are due (settings in /etc/hxrmm/av/feeds.json, root 0600);
   4. writes what the agents fetch (mode "av_status"): /var/lib/hxsentinel/av/signatures.json (one bundle for every
      device) and /var/lib/hxsentinel/av/<DEVICE>.json (whether protection is on for it, and its policy).
 
@@ -39,12 +39,12 @@ Command line (root):
 from contextlib import contextmanager
 import hashlib, json, os, pathlib, re, sqlite3, sys, time
 
-DB = pathlib.Path(os.environ.get('HX_AV_DB', '/var/lib/hyperx-rmm/av/av.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_AV_DB', '/var/lib/hxrmm/av/av.sqlite3'))
 SENTINEL = pathlib.Path(os.environ.get('HX_AV_SENTINEL', '/var/lib/hxsentinel'))
 INBOX = SENTINEL / 'inbox' / 'av'
 OUT = SENTINEL / 'av'
 AUTH = SENTINEL / '.ssh' / 'authorized_keys'
-FEEDS = pathlib.Path(os.environ.get('HX_AV_FEEDS', '/etc/hyperx-rmm/av/feeds.json'))
+FEEDS = pathlib.Path(os.environ.get('HX_AV_FEEDS', '/etc/hxrmm/av/feeds.json'))
 
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 ID = re.compile(r'[0-9a-f]{32}\Z')
@@ -660,7 +660,7 @@ def _emit(event, data, hosts):
 # ---- feeds ---------------------------------------------------------------------------------------------------------
 # Optional lists of known-malware SHA-256 hashes, downloaded by this server (never by devices). A feed is a URL that
 # answers text with one hash per line, or CSV with the hash in some column: every 64-hex-character token is taken.
-# An optional header (for example an API key) is kept only in /etc/hyperx-rmm/av/feeds.json (root, 0600).
+# An optional header (for example an API key) is kept only in /etc/hxrmm/av/feeds.json (root, 0600).
 
 FEED_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._()-]{0,39}\Z')
 FEED_MAX_BYTES = 64 * 1024 * 1024
@@ -798,7 +798,7 @@ class _NoRedirect(__import__('urllib.request').request.HTTPRedirectHandler):
 def _fetch(f):
     import urllib.request
     need(f['url'].startswith('https://'), 'Feed address must start with https://')
-    req = urllib.request.Request(f['url'], headers={'User-Agent': 'HyperX-RMM-AV/1.0', **({f['header_name']: f['header_value']} if f.get('header_name') else {})})
+    req = urllib.request.Request(f['url'], headers={'User-Agent': 'HX-RMM-AV/1.0', **({f['header_name']: f['header_value']} if f.get('header_name') else {})})
     with urllib.request.build_opener(_NoRedirect).open(req, timeout=60) as r:
         raw = r.read(FEED_MAX_BYTES + 1)
     need(len(raw) <= FEED_MAX_BYTES, 'The feed is larger than 64 MB')

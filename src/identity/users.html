@@ -171,8 +171,8 @@ echo "Expires:       $EXPIRES"</pre><button type="button" class="small" data-cop
 <li>Open each group and copy its <b>Object ID</b> for step 6. (Groups synced from on-premises Active Directory work too.)</li>
 </ol><p class="muted small">People in more than 200 groups get no group list in the token. For them, use an app role instead: in the app registration open <b>App roles › Create app role</b>, value <code>HyperXRMM.Admin</code>, then assign it in <b>Enterprise applications › HX RMM › Users and groups</b>, and map the value in step 6.</p></div>
 <div class="pane" id="en3-cli" hidden><p>Replace the user names with the people who should have each role.</p><div class="code"><pre id="en3-code">az ad app update --id "$APP" --set groupMembershipClaims=SecurityGroup
-ADM=$(az ad group create --display-name "HX RMM Administrators" --mail-nickname hyperx-rmm-admins --query id -o tsv)
-RO=$(az ad group create --display-name "HX RMM Read-only" --mail-nickname hyperx-rmm-readonly --query id -o tsv)
+ADM=$(az ad group create --display-name "HX RMM Administrators" --mail-nickname hxrmm-admins --query id -o tsv)
+RO=$(az ad group create --display-name "HX RMM Read-only" --mail-nickname hxrmm-readonly --query id -o tsv)
 az ad group member add --group "$ADM" --member-id "$(az ad user show --id alice@example.com --query id -o tsv)"
 az ad group member add --group "$RO" --member-id "$(az ad user show --id bob@example.com --query id -o tsv)"
 echo "HX RMM Administrators: $ADM"
@@ -221,7 +221,7 @@ az ad app permission admin-consent --id "$APP"</pre><button type="button" class=
 <section class="panel"><div class="status-line"><h2>OpenID Connect sign-in</h2><span id="oc-state" class="pill">Off</span></div>
 <p>Adds a <b id="oc-button-preview">Sign in with single sign-on</b> button to the sign-in page, for authentik, Keycloak, Okta, Microsoft Entra ID or any other OpenID Connect provider. The provider checks the password and multifactor authentication; HX RMM reads the person's groups from the sign-in token for the role. You need <b>one</b> application (client) at the provider and its client secret.</p>
 <p class="muted small">Redirect URI for this server: <code class="oidc-redirect"></code></p>
-<p class="note">Local accounts always keep working, so a local administrator with two-factor sign-in is the way in when the provider is unreachable. On the server, <code>python3 /opt/hyperx-rmm/identity/hxoidc.py disable</code> turns this sign-in off.</p></section>
+<p class="note">Local accounts always keep working, so a local administrator with two-factor sign-in is the way in when the provider is unreachable. On the server, <code>python3 /opt/hxrmm/identity/hxoidc.py disable</code> turns this sign-in off.</p></section>
 
 <section class="panel step"><h2><span>1</span>Choose your provider</h2>
 <div class="providers" role="radiogroup" aria-label="Provider">
@@ -322,7 +322,7 @@ echo "Issuer:    https://login.microsoftonline.com/$(az account show --query ten
 </ol>
 <ol class="howto" data-prov="keycloak">
 <li>Go to <b>Groups</b> and create <code>HX RMM Administrators</code> and <code>HX RMM Read-only</code>. Add people at <b>Users › (person) › Groups › Join group</b>.</li>
-<li>Go to <b>Clients › hyperx-rmm › Client scopes</b> and open <b>hyperx-rmm-dedicated</b>. Click <b>Configure a new mapper</b> (or <b>Add mapper › By configuration</b>) and choose <b>Group Membership</b>.</li>
+<li>Go to <b>Clients › hyperx-rmm › Client scopes</b> and open <b>hxrmm-dedicated</b>. Click <b>Configure a new mapper</b> (or <b>Add mapper › By configuration</b>) and choose <b>Group Membership</b>.</li>
 <li>Name and Token Claim Name: <code>groups</code>. <b>Full group path</b>: Off. <b>Add to ID token</b> and <b>Add to userinfo</b>: On. Click <b>Save</b>.</li>
 <li>To use realm roles instead, map the claim <code>realm_access.roles</code> in step 4.</li>
 </ol>

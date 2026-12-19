@@ -114,11 +114,11 @@ store).
 
 ## Where it is stored
 
-`/var/lib/hyperx-rmm/psa/psa.sqlite3`, written by the dashboard (group `hxops-psa`), and in the nightly self-backup.
+`/var/lib/hxrmm/psa/psa.sqlite3`, written by the dashboard (group `hxops-psa`), and in the nightly self-backup.
 
 On the server:
 
 ```
-sudo python3 /opt/hyperx-rmm/common/hxpsa.py list               # open tickets with their SLA state
-sudo python3 /opt/hyperx-rmm/common/hxpsa.py billing 2026-12    # the billing summary of a month, as CSV
+sudo python3 /opt/hxrmm/common/hxpsa.py list               # open tickets with their SLA state
+sudo python3 /opt/hxrmm/common/hxpsa.py billing 2026-12    # the billing summary of a month, as CSV
 ```

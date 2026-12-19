@@ -1,0 +1,26 @@
+[Unit]
+Description=HX RMM Cloudflare Tunnel (cloudflared), turned on in Integrations › Cloudflare Tunnel or with hxrmm-tunnel
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/hxrmm/tunnel/token.env
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/hxrmm/tunnel/token.env
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel --metrics 127.0.0.1:20241 run
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+InaccessiblePaths=-/etc/hxrmm/agent-release -/etc/hxrmm/update-center -/etc/hxrmm/vault -/var/lib/hxrmm
+[Install]
+WantedBy=multi-user.target

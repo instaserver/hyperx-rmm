@@ -8,7 +8,7 @@ newest backup on Proxmox Backup Server when it was never verified (Verify Backup
 for the dashboard collector.
 
 Runs as its own system user (hxproxmox); the Ops web service, the collector and Command (patch hooks) talk to it
-over /run/hyperx-proxmox/control.sock (group hxops-proxmox, 0660): one JSON request line, one JSON reply line.
+over /run/hxrmm-proxmox/control.sock (group hxops-proxmox, 0660): one JSON request line, one JSON reply line.
 
 Usage: hxproxmox.py serve | status | vms | vm HOST | snapshot HOST [--wait] [--note TEXT] | prepatch HOST
        | postpatch HOST STATE | cleanup | map HOST VMID|none|auto | read pve|pbs PATH
@@ -16,8 +16,8 @@ Usage: hxproxmox.py serve | status | vms | vm HOST | snapshot HOST [--wait] [--n
 import base64, hashlib, http.client, importlib.util, json, os, pathlib, re, socket, socketserver, ssl, sys, threading, time, urllib.parse, uuid
 
 VERSION = '2.0.0'
-STATE = pathlib.Path(os.getenv('HXPX_STATE', '/var/lib/hyperx-rmm/proxmox'))
-SOCK = os.getenv('HXPX_SOCK', '/run/hyperx-proxmox/control.sock')
+STATE = pathlib.Path(os.getenv('HXPX_STATE', '/var/lib/hxrmm/proxmox'))
+SOCK = os.getenv('HXPX_SOCK', '/run/hxrmm-proxmox/control.sock')
 CONFIG = STATE / 'config.json'
 PENDING = STATE / 'pending.json'  # pre-patch snapshots waiting for their automatic deletion
 DEFAULT_KEEP = 1
@@ -1350,7 +1350,7 @@ def start_job(kind, fn, *args):
     return dict(j)
 
 
-FLEET = pathlib.Path(os.getenv('HXPX_FLEET', '/var/lib/hyperx-rmm/ops/agent-fleet.json'))
+FLEET = pathlib.Path(os.getenv('HXPX_FLEET', '/var/lib/hxrmm/ops/agent-fleet.json'))
 
 
 def known_agents():
@@ -1630,7 +1630,7 @@ def cli(argv):
 def _load_guest(name='hxguest'):
     spec = importlib.util.spec_from_file_location(name, pathlib.Path(__file__).resolve().with_name(name + '.py'))
     m = importlib.util.module_from_spec(spec)
-    saved, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # no __pycache__ in /opt/hyperx-rmm/proxmox
+    saved, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # no __pycache__ in /opt/hxrmm/proxmox
     try:
         spec.loader.exec_module(m)
     finally:

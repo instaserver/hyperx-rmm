@@ -1,3 +1,0 @@
-#!/bin/sh
-# Back up and restore this HX RMM server (create, list, verify, restore, key, target). See: hyperx-rmm-backup --help
-exec /usr/bin/python3 -I /opt/hyperx-rmm/common/hxbackup.py "$@"

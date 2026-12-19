@@ -3,7 +3,7 @@
 Both are optional. The core installs and runs without them; Custom Patching Actions use them for the Portainer and
 Docker steps.
 
-Portainer (/etc/hyperx-rmm/integrations/portainer.json, root only, 0600)
+Portainer (/etc/hxrmm/integrations/portainer.json, root only, 0600)
     {"url": "https://portainer.example.com:9443", "token": "ptr_...", "pin": "<sha256 of a self-signed certificate>"|null,
      "added": ..., "added_by": ..., "inventory": {"checked": ..., "version": ..., "user": ..., "admin": true,
                                                   "environments": [{"id": 2, "name": "DOCKER01", "type": "docker"}],
@@ -11,7 +11,7 @@ Portainer (/etc/hyperx-rmm/integrations/portainer.json, root only, 0600)
     The token is an access token (X-API-Key); it never leaves this file. A certificate that is not publicly trusted is
     pinned by its SHA-256 fingerprint after the administrator compared it in the wizard.
 
-Docker hosts (/etc/hyperx-rmm/integrations/docker.json, root only, 0600)
+Docker hosts (/etc/hxrmm/integrations/docker.json, root only, 0600)
     {"hosts": {"DOCKER01": {"added": ..., "added_by": ..., "checked": ..., "version": "26.1.5", "compose": "2.26.1",
                             "containers": [{"name": "web", "state": "running", "image": "nginx:1.27", "project": "site"}]}}}
     A Docker host is an enrolled Linux agent. RMM reaches Docker through the Script Library's audited path (root SSH with
@@ -32,7 +32,7 @@ import hyperv_integration  # Hyper-V hosts' VMs, reported by the Windows agent (
 import m365_health  # Microsoft 365 tenant health: licences, MFA, risk (read only)
 
 VERSION = '1.2.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 PORTAINER = DIR / 'portainer.json'; DOCKER = DIR / 'docker.json'
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 CONTAINER = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z')
@@ -144,7 +144,7 @@ class Portainer:
     def call(self, path, method='GET', body=None, auth=True, timeout=None):
         c = self._connect(timeout or self.timeout)
         try:
-            headers = {'Accept': 'application/json', 'User-Agent': 'HyperX-RMM'}
+            headers = {'Accept': 'application/json', 'User-Agent': 'HX-RMM'}
             if auth: headers['X-API-Key'] = self.token
             data = json.dumps(body).encode() if body is not None else (b'' if method == 'POST' else None)
             if data is not None: headers['Content-Type'] = 'application/json'
@@ -255,7 +255,7 @@ def portainer_public():
 
 
 def read_legacy(path):
-    """HyperX Ops' /etc/hyperx-rmm/patch-dependencies.json (root-only), checked as Patch Center 1.5.0 did."""
+    """HyperX Ops' /etc/hxrmm/patch-dependencies.json (root-only), checked as Patch Center 1.5.0 did."""
     st = path.stat()
     need(st.st_uid == LEGACY_UID and st.st_mode & 0o077 == 0, 'it must be root-owned with mode 0600')
     d = json.loads(path.read_text())

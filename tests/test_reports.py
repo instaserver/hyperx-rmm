@@ -193,7 +193,7 @@ class Build(Base):
         r = hxreports.build(['patch', 'inventory'], now=NOW, tz=UTC)
         out = hxreports.files(r, ['pdf', 'csv'])
         names = [x[0] for x in out]
-        self.assertEqual(names, ['hyperx-report-2026-12-16.pdf', 'hyperx-patch-2026-12-16.csv', 'hyperx-inventory-2026-12-16.csv'])
+        self.assertEqual(names, ['hxrmm-report-2026-12-16.pdf', 'hxrmm-patch-2026-12-16.csv', 'hxrmm-inventory-2026-12-16.csv'])
         text = out[1][2].decode('utf-8-sig')
         rows = list(csv.reader(io.StringIO(text)))
         self.assertEqual(rows[0][0], 'device')
@@ -245,7 +245,7 @@ class Run(Base):
         self.assertEqual(len(self.sent), 1)
         subject, body, names, to = self.sent[0]
         self.assertIn('Weekly patch', subject)
-        self.assertEqual(names, ['hyperx-weekly-patch-2026-12-16.pdf', 'hyperx-patch-2026-12-16.csv'])
+        self.assertEqual(names, ['hxrmm-weekly-patch-2026-12-16.pdf', 'hxrmm-patch-2026-12-16.csv'])
         self.assertEqual(to, ['ops@example.com'])
         self.assertIn('Compliant: 50%', body)
         s = hxreports.schedules()[0]
@@ -327,15 +327,15 @@ class Wiring(unittest.TestCase):
         self.assertIn('/reports.js', html)
         js = (ROOT / 'src/ops/web/reports.js').read_text()
         self.assertIn('data-hx-change', js)
-        unit = (ROOT / 'packaging/systemd/hyperx-rmm-ops.service').read_text()
+        unit = (ROOT / 'packaging/systemd/hxrmm-ops.service').read_text()
         self.assertIn('hxops-reports', unit)
-        self.assertIn('/var/lib/hyperx-rmm/reports', unit)
+        self.assertIn('/var/lib/hxrmm/reports', unit)
         import provision
         self.assertIn('hxops-reports', provision.GROUPS)
         self.assertEqual(provision.DIRS[provision.VAR / 'reports'], ('root', 'hxops-reports', 0o2770))
-        self.assertIn('hyperx-rmm-reports.timer', provision.SERVICES)
-        self.assertTrue((ROOT / 'packaging/systemd/hyperx-rmm-reports.service').exists())
-        self.assertTrue((ROOT / 'packaging/bin/hyperx-rmm-reports').exists())
+        self.assertIn('hxrmm-reports.timer', provision.SERVICES)
+        self.assertTrue((ROOT / 'packaging/systemd/hxrmm-reports.service').exists())
+        self.assertTrue((ROOT / 'packaging/bin/hxrmm-reports').exists())
 
 
 # ---------------------------------------------------------------------------------------------- HX CLIENT REPORTS 1.0
@@ -610,7 +610,7 @@ class Builder(ClientBase):
             self.schedule(name='Other', kinds=['custom:999'])
         r = hxreports.build(['patch', 'custom:%d' % rid], now=NOW, tz=UTC)
         names = [f[0] for f in hxreports.files(r, ['csv', 'pdf'])]
-        self.assertTrue(any(n.startswith('hyperx-custom-warranty-check-') for n in names), names)
+        self.assertTrue(any(n.startswith('hxrmm-custom-warranty-check-') for n in names), names)
         self.assertTrue(any(n.endswith('.pdf') for n in names))
         hxreports.apply('delete', {'id': sid}, ME)
         self.assertEqual(hxreports.apply('custom_delete', {'id': rid}, ME), {'ok': True})

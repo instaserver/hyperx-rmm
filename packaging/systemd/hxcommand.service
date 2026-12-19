@@ -3,13 +3,13 @@ Description=HX Command fixed-action broker
 After=network-online.target
 [Service]
 SupplementaryGroups=hxops-proxmox
-ReadWritePaths=/etc/hyperx-rmm/remote/managed /etc/hyperx-rmm/agent-release /etc/hyperx-rmm/compliance -/etc/hyperx-rmm/integrations -/etc/hyperx-rmm/file-backup
+ReadWritePaths=/etc/hxrmm/remote/managed /etc/hxrmm/agent-release /etc/hxrmm/compliance -/etc/hxrmm/integrations -/etc/hxrmm/file-backup
 Type=simple
 User=root
 Group=root
-RuntimeDirectory=hyperx-command
+RuntimeDirectory=hxrmm-command
 RuntimeDirectoryMode=0755
-ExecStart=/usr/bin/python3 /opt/hyperx-rmm/command/command.py
+ExecStart=/usr/bin/python3 /opt/hxrmm/command/command.py
 Restart=on-failure
 RestartSec=3
 UMask=0077
@@ -18,6 +18,6 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
-ReadWritePaths=/var/lib/hyperx-rmm/command /run/hyperx-command -/var/lib/hyperx-rmm/notify /var/lib/hyperx-rmm/approvals -/var/lib/hyperx-rmm/api -/var/lib/hyperx-rmm/webhooks -/var/lib/hyperx-rmm/ha -/etc/hyperx-rmm/ha -/var/lib/hyperx-rmm/av -/var/lib/hxsentinel/av -/etc/hyperx-rmm/av
+ReadWritePaths=/var/lib/hxrmm/command /run/hxrmm-command -/var/lib/hxrmm/notify /var/lib/hxrmm/approvals -/var/lib/hxrmm/api -/var/lib/hxrmm/webhooks -/var/lib/hxrmm/ha -/etc/hxrmm/ha -/var/lib/hxrmm/av -/var/lib/hxsentinel/av -/etc/hxrmm/av
 [Install]
 WantedBy=multi-user.target

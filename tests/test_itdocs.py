@@ -267,9 +267,9 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('localStorage', js)   # a revealed password stays in memory only
 
     def test_dashboard_may_write_the_store_and_read_the_key(self):
-        unit = (ROOT / 'packaging/systemd/hyperx-rmm-ops.service').read_text()
+        unit = (ROOT / 'packaging/systemd/hxrmm-ops.service').read_text()
         self.assertIn('hxops-itdocs', unit)
-        self.assertIn('ReadWritePaths=/var/lib/hyperx-rmm/itdocs', unit)
+        self.assertIn('ReadWritePaths=/var/lib/hxrmm/itdocs', unit)
         import provision
         self.assertIn('hxops-itdocs', provision.GROUPS)
         self.assertEqual(provision.DIRS[provision.VAR / 'itdocs'], ('root', 'hxops-itdocs', 0o2770))

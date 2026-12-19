@@ -255,13 +255,13 @@ class Wiring(unittest.TestCase):
     def test_install_and_backup(self):
         prov = (ROOT / 'installer/provision.py').read_text()
         self.assertIn("VAR / 'shared-recordings': ('hxremote-native', 'hxops-portal', 0o2750)", prov)
-        self.assertIn('/var/lib/hyperx-rmm/shared-recordings', (ROOT / 'packaging/systemd/hxremote-native.service').read_text())
+        self.assertIn('/var/lib/hxrmm/shared-recordings', (ROOT / 'packaging/systemd/hxremote-native.service').read_text())
         portal = (ROOT / 'packaging/systemd/hxportal.service').read_text()
         self.assertNotIn('shared-recordings', portal.split('InaccessiblePaths=', 1)[1].split('\n', 1)[0])
-        self.assertIn('-/var/lib/hyperx-rmm/remote ', portal)   # the recordings themselves stay out of reach
+        self.assertIn('-/var/lib/hxrmm/remote ', portal)   # the recordings themselves stay out of reach
         sys.path.insert(0, str(ROOT / 'src' / 'common'))
         import hxbackup
-        self.assertTrue(hxbackup.excluded('var/lib/hyperx-rmm/shared-recordings/0123456789abcdef.hxrec'))
+        self.assertTrue(hxbackup.excluded('var/lib/hxrmm/shared-recordings/0123456789abcdef.hxrec'))
 
     def test_documented(self):
         doc = (ROOT / 'docs/REMOTE-ACCESS.md').read_text()

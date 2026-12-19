@@ -13,17 +13,17 @@ list built into the agents. This module evaluates three things against those fac
 Nothing here changes a device. Every check carries a manual fix for an administrator; scripts, if any, are run only
 by a person through the Script Library.
 
-Settings (written by the Integrations service): /etc/hyperx-rmm/integrations/config-checks.json, root only
+Settings (written by the Integrations service): /etc/hxrmm/integrations/config-checks.json, root only
     {"disabled": ["LNX-SSH-04"], "drift_alerts": true,
      "exceptions": [{"check": "WIN-AUTH-03", "host": "" or "FS01", "reason": "...", "until": epoch, "by": "..."}]}
-Output: /var/lib/hyperx-rmm/ops/checks.json (page), /var/lib/hyperx-rmm/ops/checks-state.json (drift memory).
+Output: /var/lib/hxrmm/ops/checks.json (page), /var/lib/hxrmm/ops/checks-state.json (drift memory).
 """
 import ipaddress, json, os, pathlib, re, time
 
 VERSION = '1.0.0'
-CONF = pathlib.Path(os.environ.get('HX_CHECKS_SETTINGS', '/etc/hyperx-rmm/integrations/config-checks.json'))
-OUT = pathlib.Path('/var/lib/hyperx-rmm/ops/checks.json')
-STATE = pathlib.Path('/var/lib/hyperx-rmm/ops/checks-state.json')
+CONF = pathlib.Path(os.environ.get('HX_CHECKS_SETTINGS', '/etc/hxrmm/integrations/config-checks.json'))
+OUT = pathlib.Path('/var/lib/hxrmm/ops/checks.json')
+STATE = pathlib.Path('/var/lib/hxrmm/ops/checks-state.json')
 STALE = 3 * 3600
 
 

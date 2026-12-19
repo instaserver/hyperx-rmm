@@ -260,11 +260,11 @@ class Wiring(unittest.TestCase):
         self.assertEqual(hxrbac.classify('ops', '/api/lifecycle', {'action': 'settings_save'}), ('settings', []))
 
     def test_store_and_reminders_can_be_written(self):
-        reports = (ROOT / 'packaging/systemd/hyperx-rmm-reports.service').read_text()
-        self.assertIn('/var/lib/hyperx-rmm/docs', reports)
-        ops = (ROOT / 'packaging/systemd/hyperx-rmm-ops.service').read_text()
-        self.assertIn('ReadWritePaths=/var/lib/hyperx-rmm/docs', ops)
-        self.assertIn("'/var/lib/hyperx-rmm/docs/lifecycle.sqlite3'", (ROOT / 'src/common/hxlifecycle.py').read_text())
+        reports = (ROOT / 'packaging/systemd/hxrmm-reports.service').read_text()
+        self.assertIn('/var/lib/hxrmm/docs', reports)
+        ops = (ROOT / 'packaging/systemd/hxrmm-ops.service').read_text()
+        self.assertIn('ReadWritePaths=/var/lib/hxrmm/docs', ops)
+        self.assertIn("'/var/lib/hxrmm/docs/lifecycle.sqlite3'", (ROOT / 'src/common/hxlifecycle.py').read_text())
 
     def test_agents_report_the_firmware_date(self):
         self.assertIn("'bios_date'", (ROOT / 'src/ops/sentinel/protocol.py').read_text())

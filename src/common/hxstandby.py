@@ -6,17 +6,17 @@ SSH with a pinned host key, for the newest self-backup archive (still encrypted)
 it and restores it with HX RMM kept stopped. It reports what it restored on every visit, so the primary shows the
 standby's lag on Administration > High availability and Sentinel warns when it falls behind.
 
-Failover is never automatic. A person runs `hyperx-rmm-standby promote` on the standby, which starts HX RMM there.
+Failover is never automatic. A person runs `hxrmm-standby promote` on the standby, which starts HX RMM there.
 Agents already carry the standby's address as a fallback server (see hxha.py), and the standby has the primary's SSH
 host keys, so they reconnect without being enrolled again.
 
   On the standby                                     On the primary
-  1. hyperx-rmm-standby init                         2. hyperx-rmm-standby allow 'ssh-ed25519 ...' --name NAME
-  3. hyperx-rmm-standby connect hxstandby1:...           (prints the connect line for step 3)
+  1. hxrmm-standby init                         2. hxrmm-standby allow 'ssh-ed25519 ...' --name NAME
+  3. hxrmm-standby connect hxstandby1:...           (prints the connect line for step 3)
 
 Files on the standby (outside the folders a restore replaces)
-  /etc/hyperx-rmm-standby/       standby.json, id_ed25519 (pull key), known_hosts (primary's pinned key), backup.key
-  /var/lib/hyperx-rmm-standby/   status.json, incoming archives
+  /etc/hxrmm-standby/       standby.json, id_ed25519 (pull key), known_hosts (primary's pinned key), backup.key
+  /var/lib/hxrmm-standby/   status.json, incoming archives
 Files on the primary
   /var/lib/hxstandby/.ssh/authorized_keys   (root, 0644) one forced-command key per standby
   /var/lib/hxstandby/outbox/                (root:hxstandby, 0750) the newest archive, published after each backup
@@ -24,8 +24,8 @@ Files on the primary
 """
 import base64, datetime, fcntl, getpass, hashlib, json, os, pathlib, re, shutil, socket, subprocess, sys, time
 
-ETC = pathlib.Path(os.environ.get('HX_STANDBY_ETC', '/etc/hyperx-rmm-standby'))
-STATE = pathlib.Path(os.environ.get('HX_STANDBY_STATE', '/var/lib/hyperx-rmm-standby'))
+ETC = pathlib.Path(os.environ.get('HX_STANDBY_ETC', '/etc/hxrmm-standby'))
+STATE = pathlib.Path(os.environ.get('HX_STANDBY_STATE', '/var/lib/hxrmm-standby'))
 HOME = pathlib.Path(os.environ.get('HX_STANDBY_HOME', '/var/lib/hxstandby'))
 CONFIG = ETC / 'standby.json'
 KEY = ETC / 'id_ed25519'
@@ -36,14 +36,19 @@ INCOMING = STATE / 'incoming'
 AUTH = HOME / '.ssh' / 'authorized_keys'
 OUTBOX = HOME / 'outbox'
 REPORT_DIR = HOME / 'report'
-SERVE = '/usr/bin/python3 -I /opt/hyperx-rmm/common/hxstandby.py serve'
-ALIAS = 'hyperx-rmm-primary'
+SERVE = '/usr/bin/python3 -I /opt/hxrmm/common/hxstandby.py serve'
+ALIAS = 'hxrmm-primary'
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
-ARCHIVE = re.compile(r'hyperx-rmm-\d{8}-\d{6}\.hxbak\Z')
+ARCHIVE = re.compile(r'(?:hyperx-rmm|hxrmm)-\d{8}-\d{6}\.hxbak\Z')
+def stamp(name):
+    """Sort key for self-backup archives: the time in the name (hyperx-rmm-... from 1.x and hxrmm-... sort together)."""
+    m = re.search(r'(\d{8}-\d{6})\.hxbak\Z', str(name))
+    return m.group(1) if m else str(name)
+
 CODE = 'hxstandby1:'
 AGENT_KEYS = pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys')
 FENCED = AGENT_KEYS.with_name('authorized_keys.standby')
-TIMER = 'hyperx-rmm-standby.timer'
+TIMER = 'hxrmm-standby.timer'
 REQUEST_MAX = 65536
 
 
@@ -154,9 +159,9 @@ def publish(path=None, log=print):
 
 def newest():
     best = None
-    for p in OUTBOX.glob('hyperx-rmm-*.hxbak'):
+    for p in [*OUTBOX.glob('hyperx-rmm-*.hxbak'), *OUTBOX.glob('hxrmm-*.hxbak')]:
         meta = read_json(sidecar(p))
-        if ARCHIVE.fullmatch(p.name) and meta and meta.get('name') == p.name and (best is None or p.name > best[0].name):
+        if ARCHIVE.fullmatch(p.name) and meta and meta.get('name') == p.name and (best is None or stamp(p.name) > stamp(best[0].name)):
             best = (p, meta)
     return best
 
@@ -274,7 +279,7 @@ def init():
 
 
 def decode(code):
-    need(isinstance(code, str) and code.startswith(CODE), 'Paste the whole line that hyperx-rmm-standby allow printed')
+    need(isinstance(code, str) and code.startswith(CODE), 'Paste the whole line that hxrmm-standby allow printed')
     try:
         d = json.loads(base64.urlsafe_b64decode(code[len(CODE):].encode()))
     except ValueError:
@@ -287,7 +292,7 @@ def decode(code):
 
 def connect(code, backup_key, address=None):
     import hxbackup, hxha
-    need(KEY.exists(), 'Run hyperx-rmm-standby init first')
+    need(KEY.exists(), 'Run hxrmm-standby init first')
     d = decode(code)
     need(config().get('role') != 'primary', 'This server was promoted; it cannot become a standby again without a reinstall')
     atomic(KNOWN, f'{ALIAS} {d["hostkey"]}\n', 0o600)
@@ -375,7 +380,7 @@ def sync(log=print, restore=None, pull_fn=None):
     """One scheduled visit: report, fetch the newest archive if it is new, restore it with HX RMM stopped."""
     import hxbackup
     cfg = config()
-    need(cfg.get('role') == 'standby', 'This server is not a standby (run hyperx-rmm-standby connect first)'
+    need(cfg.get('role') == 'standby', 'This server is not a standby (run hxrmm-standby connect first)'
          if cfg.get('role') != 'primary' else 'This server was promoted; it no longer syncs')
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = open(STATE / 'sync.lock', 'w')
@@ -394,7 +399,7 @@ def sync(log=print, restore=None, pull_fn=None):
         log(f'Fetched {meta["name"]} ({meta["size"]} bytes). Restoring with HX RMM stopped...')
         key = hxbackup.load_key(BACKUP_KEY)
         need(hxbackup.read_header(path).get('key_id') == hxbackup.key_id(key),
-             'The backup key on this standby does not match the primary\'s; run hyperx-rmm-standby connect again')
+             'The backup key on this standby does not match the primary\'s; run hxrmm-standby connect again')
         info = restore(path, key, log=log, standby=True)
         fence(log)
         path.unlink(missing_ok=True)
@@ -443,7 +448,7 @@ def promote(name_confirm, primary_is_down=False, run_cmd=None, log=print, ping_f
         except (LookupError, PermissionError):
             pass
     units = units if units is not None else hxbackup.services()
-    prov = 'import sys; sys.path.insert(0, "/opt/hyperx-rmm/installer"); import provision; '
+    prov = 'import sys; sys.path.insert(0, "/opt/hxrmm/installer"); import provision; '
     problems = []
     for cmd in [('systemctl', 'disable', '--now', TIMER),
                 ('/usr/bin/python3', '-I', '-c', prov + 'provision.ensure_npm()'),
@@ -471,7 +476,7 @@ def repoint(address=None, resolve=socket.gethostbyname_ex):
     """After a failover: where agents and people must now find this server. Optionally make ADDRESS the agents' primary."""
     import hxha, hxsettings
     cfg = config()
-    need(cfg.get('role') != 'standby', 'Promote this standby first (hyperx-rmm-standby promote)')
+    need(cfg.get('role') != 'standby', 'Promote this standby first (hxrmm-standby promote)')
     lines = []
     if address:
         ha = hxha.load()
@@ -498,22 +503,22 @@ def repoint(address=None, resolve=socket.gethostbyname_ex):
 
 
 # ================================================================================================ command line
-USAGE = """hyperx-rmm-standby: warm standby for HX RMM (see docs/HIGH-AVAILABILITY.md)
+USAGE = """hxrmm-standby: warm standby for HX RMM (see docs/HIGH-AVAILABILITY.md)
 
 On the standby server
-  hyperx-rmm-standby init                          make the standby's key and print it
-  hyperx-rmm-standby connect CODE [--address A] [--key-file PATH]
+  hxrmm-standby init                          make the standby's key and print it
+  hxrmm-standby connect CODE [--address A] [--key-file PATH]
                                                    pair with the primary (CODE comes from 'allow'); asks for the backup key
-  hyperx-rmm-standby sync                          fetch and restore the newest backup now (the timer does it hourly)
-  hyperx-rmm-standby status                        what was restored, and how far behind it is
-  hyperx-rmm-standby promote [--primary-is-down]   make this standby the primary (asks you to type its name)
-  hyperx-rmm-standby repoint [--address A]         after promotion: check DNS; make A the address agents try first
+  hxrmm-standby sync                          fetch and restore the newest backup now (the timer does it hourly)
+  hxrmm-standby status                        what was restored, and how far behind it is
+  hxrmm-standby promote [--primary-is-down]   make this standby the primary (asks you to type its name)
+  hxrmm-standby repoint [--address A]         after promotion: check DNS; make A the address agents try first
 
 On the primary server
-  hyperx-rmm-standby allow 'ssh-ed25519 ...' --name NAME [--address A] [--primary-address P]
+  hxrmm-standby allow 'ssh-ed25519 ...' --name NAME [--address A] [--primary-address P]
                                                    let a standby pull backups; A is the standby's address for agents
-  hyperx-rmm-standby revoke NAME                   stop a standby from pulling backups
-  hyperx-rmm-standby list                          paired standby servers and the last report
+  hxrmm-standby revoke NAME                   stop a standby from pulling backups
+  hxrmm-standby list                          paired standby servers and the last report
 """
 
 
@@ -535,21 +540,21 @@ def main(argv=None):
         serve(args[0] if args else '')
         return 0
     import hxbackup, hxha
-    need(os.geteuid() == 0, 'Run as root (sudo hyperx-rmm-standby ...)')
+    need(os.geteuid() == 0, 'Run as root (sudo hxrmm-standby ...)')
     os.umask(0o077)
     if cmd == 'init':
         pub = init()
         print('Standby key created. On the PRIMARY server run:\n')
-        print(f"    sudo hyperx-rmm-standby allow '{pub}' --name {socket.gethostname().split('.')[0].upper()} --address {socket.getfqdn()}\n")
-        print('It prints a line starting with "sudo hyperx-rmm-standby connect". Run that line here.')
+        print(f"    sudo hxrmm-standby allow '{pub}' --name {socket.gethostname().split('.')[0].upper()} --address {socket.getfqdn()}\n")
+        print('It prints a line starting with "sudo hxrmm-standby connect". Run that line here.')
     elif cmd == 'allow':
         name = _opt(args, '--name'); address = _opt(args, '--address'); paddr = _opt(args, '--primary-address')
-        need(len(args) == 1, "Use: hyperx-rmm-standby allow 'ssh-ed25519 ...' --name NAME [--address A]")
+        need(len(args) == 1, "Use: hxrmm-standby allow 'ssh-ed25519 ...' --name NAME [--address A]")
         code = allow(args[0], (name or '').upper(), address, primary_address=paddr)
         print(f'{name.upper()} may now pull backups' + (f'; agents will use {address} when this server does not answer.' if address else '.'))
-        print('On the STANDBY server run:\n\n    sudo hyperx-rmm-standby connect ' + code + '\n')
+        print('On the STANDBY server run:\n\n    sudo hxrmm-standby connect ' + code + '\n')
     elif cmd == 'revoke':
-        need(len(args) == 1, 'Use: hyperx-rmm-standby revoke NAME'); revoke(args[0].upper()); print('Revoked.')
+        need(len(args) == 1, 'Use: hxrmm-standby revoke NAME'); revoke(args[0].upper()); print('Revoked.')
     elif cmd == 'list':
         r = hxha.standby_report()
         for n in hxha.paired():
@@ -558,8 +563,8 @@ def main(argv=None):
         print('Health: ' + (' - '.join(h) if h else 'no standby paired'))
     elif cmd == 'connect':
         address = _opt(args, '--address'); keyfile = _opt(args, '--key-file')
-        need(len(args) == 1, 'Use: hyperx-rmm-standby connect CODE')
-        key = hxbackup.load_key(keyfile) if keyfile else hxbackup.parse_key(getpass.getpass("The primary's backup key (HXBK-..., shown there by hyperx-rmm-backup key): "))
+        need(len(args) == 1, 'Use: hxrmm-standby connect CODE')
+        key = hxbackup.load_key(keyfile) if keyfile else hxbackup.parse_key(getpass.getpass("The primary's backup key (HXBK-..., shown there by hxrmm-backup key): "))
         cfg = connect(args[0], key, address)
         print(f'Paired with {cfg["primary"]} as {cfg["name"]}. Fetching the newest backup...')
         r = subprocess.run(['systemctl', 'enable', TIMER], capture_output=True, text=True)
@@ -568,7 +573,7 @@ def main(argv=None):
         else:
             subprocess.run(['systemctl', 'start', TIMER], capture_output=True)
         sync()
-        print('The standby is ready. It checks for a new backup every hour: hyperx-rmm-standby status')
+        print('The standby is ready. It checks for a new backup every hour: hxrmm-standby status')
     elif cmd == 'sync':
         sync()
     elif cmd == 'status':
@@ -589,7 +594,7 @@ def main(argv=None):
         print('Promoted. HX RMM is running here.')
         for p in problems:
             print('  needs attention: ' + p)
-        print('\nNext: point people and agents here. Run: sudo hyperx-rmm-standby repoint')
+        print('\nNext: point people and agents here. Run: sudo hxrmm-standby repoint')
     elif cmd == 'repoint':
         for line in repoint(_opt(args, '--address')):
             print(line)
@@ -602,5 +607,5 @@ if __name__ == '__main__':
     try:
         sys.exit(main())
     except (Problem, ValueError, OSError, subprocess.SubprocessError, KeyboardInterrupt) as e:
-        print('hyperx-rmm-standby: ' + (str(e) or 'cancelled'), file=sys.stderr)
+        print('hxrmm-standby: ' + (str(e) or 'cancelled'), file=sys.stderr)
         sys.exit(1)

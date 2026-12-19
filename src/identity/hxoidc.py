@@ -13,14 +13,14 @@ HX RMM role:
 A person who is in no mapped group cannot sign in. Local accounts (password + authenticator app) always keep working,
 so a local administrator is the break-glass account when the provider is unreachable.
 
-Settings live in /etc/hyperx-rmm/identity/directory/oidc.json (owner hxops-identity, mode 0600).
+Settings live in /etc/hxrmm/identity/directory/oidc.json (owner hxops-identity, mode 0600).
 
 Command line (as root on the RMM server):
-    python3 /opt/hyperx-rmm/identity/hxoidc.py status
-    python3 /opt/hyperx-rmm/identity/hxoidc.py test
-    python3 /opt/hyperx-rmm/identity/hxoidc.py disable
-    python3 /opt/hyperx-rmm/identity/hxoidc.py enable
-    python3 /opt/hyperx-rmm/identity/hxoidc.py set --provider keycloak --issuer URL --client-id ID \\
+    python3 /opt/hxrmm/identity/hxoidc.py status
+    python3 /opt/hxrmm/identity/hxoidc.py test
+    python3 /opt/hxrmm/identity/hxoidc.py disable
+    python3 /opt/hxrmm/identity/hxoidc.py enable
+    python3 /opt/hxrmm/identity/hxoidc.py set --provider keycloak --issuer URL --client-id ID \\
         [--label NAME] [--scopes "openid profile email"] [--group-claim groups] [--username-claim preferred_username] \\
         [--ca-file FILE] [--require-mfa yes|no] [--map "GROUP=admin"]... [--enable]
         (the client secret is read from standard input, or kept when nothing is typed)
@@ -29,7 +29,7 @@ import argparse, base64, getpass, hashlib, hmac, json, os, pathlib, re, secrets,
 import urllib.error, urllib.parse, urllib.request
 import hxrbac  # HX RMM ROLES 1.0.0
 
-PATH = pathlib.Path(os.environ.get('HXRMM_OIDC', '/etc/hyperx-rmm/identity/directory/oidc.json'))
+PATH = pathlib.Path(os.environ.get('HXRMM_OIDC', '/etc/hxrmm/identity/directory/oidc.json'))
 ROLES = {'admin': 'Administrator', 'viewer': 'Read-only'}
 RANK = {'viewer': 1, 'admin': 2}
 CALLBACK = '/auth/sso/oidc/callback'

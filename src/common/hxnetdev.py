@@ -12,7 +12,7 @@ Two parts, both read-only towards the devices:
   ports, reads its ARP table and reverse DNS, and sends back what answered. The hosts found are kept here so they can
   be added as monitored devices.
 
-Settings: /etc/hyperx-rmm/integrations/network-devices.json (root, mode 0600: it holds SNMP communities and v3
+Settings: /etc/hxrmm/integrations/network-devices.json (root, mode 0600: it holds SNMP communities and v3
 passwords). Written by hxcommand, read by Sentinel.
 
 {
@@ -30,7 +30,7 @@ passwords). Written by hxcommand, read by Sentinel.
             "notify": "warning"}
 }
 
-traps     HX SNMP TRAPS 1.0: the optional trap receiver (src/common/hxsnmptrap.py, hyperx-rmm-snmptrap.service). Off
+traps     HX SNMP TRAPS 1.0: the optional trap receiver (src/common/hxsnmptrap.py, hxrmm-snmptrap.service). Off
           until it is turned on; it then listens on UDP bind:port for SNMP v1 and v2c traps and informs that carry one of
           the communities, from monitored devices only unless any_source is true.
 
@@ -38,17 +38,17 @@ kind      switch (interfaces), router (interfaces; read for the network map like
 version   2c, 3, or none (ping only: no SNMP)
 interval  minutes between checks: 1, 5, 15 or 60. A failing device is checked on every Sentinel run.
 
-Scan results: /var/lib/hyperx-rmm/command/network-discovery.json (hxcommand). Poll results:
-/var/lib/hyperx-rmm/sentinel-state/network-devices.json (Sentinel's own state) and the dashboard copy without secrets
-in /var/lib/hyperx-rmm/ops/network-devices.json.
+Scan results: /var/lib/hxrmm/command/network-discovery.json (hxcommand). Poll results:
+/var/lib/hxrmm/sentinel-state/network-devices.json (Sentinel's own state) and the dashboard copy without secrets
+in /var/lib/hxrmm/ops/network-devices.json.
 """
 import ipaddress, json, os, pathlib, re, secrets, tempfile, threading, time
 
 import hxsnmp
 
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'network-devices.json'
-DISCOVERY = pathlib.Path(os.environ.get('HXRMM_DISCOVERY', '/var/lib/hyperx-rmm/command/network-discovery.json'))
+DISCOVERY = pathlib.Path(os.environ.get('HXRMM_DISCOVERY', '/var/lib/hxrmm/command/network-discovery.json'))
 KINDS = ('switch', 'router', 'printer', 'ups', 'other')
 KIND_LABELS = {'switch': 'Switch', 'router': 'Router or firewall', 'printer': 'Printer', 'ups': 'UPS', 'other': 'Other device'}
 VERSIONS = ('2c', '3', 'none')
@@ -429,9 +429,9 @@ def poll(d, now=None):
 # Switches and routers polled over SNMP are also read, at most every TOPOLOGY_MINUTES, for the network map: their LLDP
 # neighbours (LLDP-MIB), the MAC addresses learned on each port (BRIDGE-MIB and Q-BRIDGE-MIB) and, on routers and
 # layer-3 switches, the ARP table (IP-MIB ipNetToMediaTable). Read-only like everything else here. Kept by Sentinel in
-# /var/lib/hyperx-rmm/sentinel-state/network-topology.json (root, 0600); hxnetmap turns it into the map.
+# /var/lib/hxrmm/sentinel-state/network-topology.json (root, 0600); hxnetmap turns it into the map.
 
-TOPOLOGY = pathlib.Path(os.environ.get('HXRMM_NETWORK_TOPOLOGY', '/var/lib/hyperx-rmm/sentinel-state/network-topology.json'))
+TOPOLOGY = pathlib.Path(os.environ.get('HXRMM_NETWORK_TOPOLOGY', '/var/lib/hxrmm/sentinel-state/network-topology.json'))
 TOPOLOGY_MINUTES = 15
 LLDP = {'loc_id': '1.0.8802.1.1.2.1.3.7.1.3', 'loc_desc': '1.0.8802.1.1.2.1.3.7.1.4',
         'chassis_type': '1.0.8802.1.1.2.1.4.1.1.4', 'chassis': '1.0.8802.1.1.2.1.4.1.1.5', 'port_type': '1.0.8802.1.1.2.1.4.1.1.6',

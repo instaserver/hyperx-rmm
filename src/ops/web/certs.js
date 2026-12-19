@@ -110,7 +110,7 @@ async function load(inv) {
   O = await call('overview', null, {get: true});
   if (inv || INV === null || ['cert-inventory', 'cert-scans', 'cert-expiry'].includes(page())) INV = (await call('inventory', null, {get: true})).inventory;
   if (sel !== null) { try { D = await call('cert?id=' + sel, null, {get: true}); } catch (e) { sel = D = null; } }
-  say('top', O.disabled ? 'Certificate automation is turned off on this server (/etc/hyperx-rmm/remote/certificates.disabled).' : '', O.disabled);
+  say('top', O.disabled ? 'Certificate automation is turned off on this server (/etc/hxrmm/remote/certificates.disabled).' : '', O.disabled);
  } catch (e) { say('top', e.message, true); }
  finally { loading = false; }
  draw();

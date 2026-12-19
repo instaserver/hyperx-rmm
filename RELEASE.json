@@ -1,7 +1,10 @@
 {
   "schema": 1,
-  "product": "HyperX RMM",
+  "product": "HX RMM",
   "version": "1.12.0-Build015",
+  "upgrade": {
+    "handoff": 1
+  },
   "previous": {
     "version": "1.11.0-Build014",
     "components": {

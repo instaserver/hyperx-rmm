@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-exec /usr/bin/python3 /opt/hyperx-rmm/ops/sentinel/ctl.py "$@"
+exec /usr/bin/python3 /opt/hxrmm/ops/sentinel/ctl.py "$@"

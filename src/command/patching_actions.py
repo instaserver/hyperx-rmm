@@ -9,7 +9,7 @@ Gates
     least one step had already passed (something may have been stopped), the After restart steps still run, so what
     was stopped is started again.
   * After restart: every step runs, even after a failure, so later "start again" steps still happen. Any failure
-    marks the run failed and sends a warning notice (hxnotify: the channels in /etc/hyperx-rmm/notify.json).
+    marks the run failed and sends a warning notice (hxnotify: the channels in /etc/hxrmm/notify.json).
 
 Steps come from a fixed list; the browser never sends a command. Step scripts that touch a device (run a saved
 script, start or stop a service, check a mount) run through the Remote broker's Script Library on its local action
@@ -23,7 +23,7 @@ import json, re, socket, time
 import hxsettings as HXS
 
 VERSION = '1.0.0'
-BROKER_SOCKET = '/run/hyperx-remote/actions.sock'
+BROKER_SOCKET = '/run/hxrmm-remote/actions.sock'
 MAX_ACTIONS = 50; MAX_STEPS = 12; MAX_DEVICES = 200; OUTPUT = 8 * 1024; POLL = 10
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._()&+-]{0,59}\Z')
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')

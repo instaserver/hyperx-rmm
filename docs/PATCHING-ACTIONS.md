@@ -51,13 +51,13 @@ containers, **Linux service**) are described in [INTEGRATIONS.md](INTEGRATIONS.m
 
 Steps that touch a device (script, service, mount) run through the Script Library over its existing, audited paths:
 root SSH with the managed trust on Linux, the agent's PowerShell session on Windows. Patch Center hands them to the
-Remote service over a local socket (`/run/hyperx-remote/actions.sock`, root only). They show up in the Script
+Remote service over a local socket (`/run/hxrmm-remote/actions.sock`, root only). They show up in the Script
 Library's run history and in **Users → Remote session audit** with the operator "Patch Center". The browser never
 sends a command: steps come from the fixed list above and every setting is checked when you save.
 
 So a device needs what the Script Library needs: Linux SSH trust ready (the agent renews it every few minutes) or agent 1.9.0 with its channel on, or on
 Windows agent 1.4.9 or later with PowerShell enabled (the default on a new install). If the Script Library is turned
-off (`/etc/hyperx-rmm/remote/script-library.disabled`), these steps fail.
+off (`/etc/hxrmm/remote/script-library.disabled`), these steps fail.
 
 ## Notifications
 
@@ -67,5 +67,5 @@ Teams, ntfy, Gotify, Discord, Slack or a signed webhook), following each channel
 
 ## The old file-server sequence
 
-Patch Center 1.6.0 turns an existing `/etc/hyperx-rmm/patch-dependencies.json` into a **File server** action and the
+Patch Center 1.6.0 turns an existing `/etc/hxrmm/patch-dependencies.json` into a **File server** action and the
 Portainer connection, once, on its first start. See [INTEGRATIONS.md](INTEGRATIONS.md#moving-from-hyperx-ops).

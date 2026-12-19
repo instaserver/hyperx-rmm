@@ -62,7 +62,7 @@ tools, Java runtimes, cloud storage and remote access clients. Each has one rule
 - Only an **Administrator** can save a rule that updates automatically, because it installs software by itself. The
   other rules and your own applications need *Approve patches*.
 
-The rules and your own applications are in Patch Center's database (`/var/lib/hyperx-rmm/command/patches.sqlite3`,
+The rules and your own applications are in Patch Center's database (`/var/lib/hxrmm/command/patches.sqlite3`,
 tables `app_rules` and `app_custom`).
 
 ## Windows: install the WinGet PowerShell module once

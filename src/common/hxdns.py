@@ -31,7 +31,7 @@ import hxcerts
 MARK = 'HX SSL AUTOMATION 1.0.0'
 Error = hxcerts.Error
 need = hxcerts.need
-USER_AGENT = 'HyperX-RMM-DNS/1.0'
+USER_AGENT = 'HX-RMM-DNS/1.0'
 TIMEOUT = 20
 CF = 'https://api.cloudflare.com/client/v4'
 DO = 'https://api.digitalocean.com/v2'

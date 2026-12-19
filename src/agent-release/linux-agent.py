@@ -818,7 +818,7 @@ def net_scan_ping(targets,rounds=2,wait=1.5):
         for _ in range(rounds):
             for a in targets:
                 if a in found:continue
-                seq=index[a]&0xffff;payload=b'HyperX-RMM-scan'
+                seq=index[a]&0xffff;payload=b'HX-RMM-scan'
                 pkt=struct.pack('!BBHHH',8,0,checksum(struct.pack('!BBHHH',8,0,0,ident,seq)+payload),ident,seq)+payload
                 try:s.sendto(pkt,(a,0));sent[a]=time.monotonic()
                 except OSError:pass

@@ -38,22 +38,22 @@ not help (or a step that failed) escalates: a notification at the playbook's sev
   mode   approval    every run waits for an administrator's approval first (the default)
          automatic   runs at once, but only while auto-fix is turned on for the server; otherwise it asks for approval
 A playbook runs at most max_runs times per device in 24 hours. The run that is approved or queued keeps a copy of the
-playbook as it was, so a later edit never changes what was approved. Steps run on hyperx-rmm-autofix.timer
+playbook as it was, so a later edit never changes what was approved. Steps run on hxrmm-autofix.timer
 ("hxautomation.py fixes", root) through the Remote broker's Script Library socket, over the same audited path as any
 library run (operator "Auto-fix: <playbook>"); a server with script runs turned off (script-library.disabled) runs none.
 
 Everything a workflow does is written to the audit log (service "automation") and to the workflow's run history.
 Workflows are saved from the dashboard (Management > Automation); the engine runs every minute
-(hyperx-rmm-automation.timer, root) because notification settings are root only.
+(hxrmm-automation.timer, root) because notification settings are root only.
 
-Storage: /var/lib/hyperx-rmm/automation/automation.sqlite3 (group hxops-automation, shared with the dashboard).
+Storage: /var/lib/hxrmm/automation/automation.sqlite3 (group hxops-automation, shared with the dashboard).
 
 Command line (run as root on the server):
 
     hxautomation.py run              evaluate every enabled workflow once (the timer does this)
     hxautomation.py list             workflows with their trigger and last run
     hxautomation.py approvals        pending approval requests
-    hxautomation.py fixes            run the queued auto-fix playbook steps (hyperx-rmm-autofix.timer does this)
+    hxautomation.py fixes            run the queued auto-fix playbook steps (hxrmm-autofix.timer does this)
     hxautomation.py playbooks        auto-fix playbooks and their recent runs
 """
 from contextlib import contextmanager
@@ -61,8 +61,8 @@ import fcntl, fnmatch, json, os, pathlib, re, secrets, sqlite3, sys, time
 import hxshared
 from datetime import datetime, timedelta
 
-DB = pathlib.Path(os.environ.get('HX_AUTOMATION_DB', '/var/lib/hyperx-rmm/automation/automation.sqlite3'))
-OPS = pathlib.Path(os.environ.get('HX_AUTOMATION_OPS', '/var/lib/hyperx-rmm/ops'))
+DB = pathlib.Path(os.environ.get('HX_AUTOMATION_DB', '/var/lib/hxrmm/automation/automation.sqlite3'))
+OPS = pathlib.Path(os.environ.get('HX_AUTOMATION_OPS', '/var/lib/hxrmm/ops'))
 
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 TAG = re.compile(r'[A-Za-z0-9][A-Za-z0-9 _.:-]{0,31}\Z')
@@ -121,7 +121,7 @@ FIX_ID = re.compile(r'[0-9a-f]{16}\Z')
 FIX_ACTIVE = ('approval', 'queued', 'running', 'verifying', 'ran', 'steps_failed')
 FIX_PARALLEL = 4              # fixes (on different devices) whose steps run at the same time
 VERIFY_GRACE = 30 * 60        # verification waits this long for fresh Sentinel data, then reports "could not verify"
-BROKER_SOCKET = os.environ.get('HX_ACTION_SOCKET', '/run/hyperx-remote/actions.sock')
+BROKER_SOCKET = os.environ.get('HX_ACTION_SOCKET', '/run/hxrmm-remote/actions.sock')
 OUTPUT = 2000                 # characters of a step's output kept with the run
 
 
@@ -958,7 +958,7 @@ def settle_fixes(c, now, ctx):
                            ('Auto-fix %s: %s' % (r['name'], msg))[:300], r['workflow'], r['wname'] or r['name']))
 
 
-# --- the step runner (hyperx-rmm-autofix.timer, root)
+# --- the step runner (hxrmm-autofix.timer, root)
 
 def q(v):
     return "'" + v.replace("'", "'\\''") + "'"
@@ -1384,7 +1384,7 @@ def apply(action, d, actor, now=None):
                 return {'ok': True}
             c.execute("UPDATE approvals SET state='approved', decided=?, actor=? WHERE id=?", (now, actor, aid))
             if r['kind'] == 'playbook':
-                # The server runs it (hyperx-rmm-autofix.timer), exactly as the copy kept with the request.
+                # The server runs it (hxrmm-autofix.timer), exactly as the copy kept with the request.
                 n = c.execute("UPDATE fixes SET state='queued' WHERE approval=? AND state='approval'", (aid,)).rowcount
                 c.execute('UPDATE approvals SET result=? WHERE id=?', ('Queued on the server' if n else 'The run no longer exists', aid))
             return {'approval': public_approval(c.execute('SELECT * FROM approvals WHERE id=?', (aid,)).fetchone())}

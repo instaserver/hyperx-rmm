@@ -25,13 +25,13 @@ and a single permission (a page that only wants to show or hide a button) with
 
     hxrbac.can(session, 'scripts', ['FS01'])
 
-Role definitions live in /var/lib/hyperx-rmm/identity/roles.json (written by the identity service, readable by the
+Role definitions live in /var/lib/hxrmm/identity/roles.json (written by the identity service, readable by the
 services in group hxops-session) and are read on every check, so a changed or deleted role takes effect at once.
 Unknown roles, permissions and routes fail closed.
 """
 import json, os, pathlib, re, time
 
-ROLES_FILE = pathlib.Path(os.environ.get('HX_ROLES_FILE', '/var/lib/hyperx-rmm/identity/roles.json'))
+ROLES_FILE = pathlib.Path(os.environ.get('HX_ROLES_FILE', '/var/lib/hxrmm/identity/roles.json'))
 BUILTIN = {'admin': 'Administrator', 'viewer': 'Read-only'}
 ROLE_ID = re.compile(r'c[0-9a-f]{8}\Z')
 MAX_ROLES = 50

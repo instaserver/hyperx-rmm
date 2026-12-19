@@ -16,7 +16,7 @@ expired or unreachable is critical.
 
 Open **Watch more certificates**, enter one server per line as a host name (port 443) or `host:port`, for example
 `mail.example.com` or `fs01.example.com:8443`, and choose **Save list**. Up to 50 servers. The list is kept in
-`/etc/hyperx-rmm/compliance/endpoints.json`. The check reads the certificate the server presents; it does not need
+`/etc/hxrmm/compliance/endpoints.json`. The check reads the certificate the server presents; it does not need
 the certificate to be trusted, so internal and self-signed certificates are covered too.
 
 VM and container backups (last good backup of every VM and container, and non-OK backup tasks of the last 7 days)

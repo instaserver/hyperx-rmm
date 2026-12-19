@@ -31,7 +31,7 @@ HEAD = struct.Struct('>BIH')
 MAX_PAYLOAD = 32768
 MAX_STREAMS = 256
 SSH_HOST = '127.0.0.2'
-SSHD_DROPIN = pathlib.Path('/etc/ssh/sshd_config.d/hyperx-rmm-relay.conf')
+SSHD_DROPIN = pathlib.Path('/etc/ssh/sshd_config.d/hxrmm-relay.conf')
 IDLE = 75
 LINKS = {}                     # host -> Link
 
@@ -58,7 +58,7 @@ def message(host, nonce):
 
 
 def agent_key(host):
-    sys.path.insert(0, '/opt/hyperx-rmm/ops/sentinel') if '/opt/hyperx-rmm/ops/sentinel' not in sys.path else None
+    sys.path.insert(0, '/opt/hxrmm/ops/sentinel') if '/opt/hxrmm/ops/sentinel' not in sys.path else None
     import protocol
     a = protocol.registry()[1].get(host)
     return a['key'] if a and a['kind'] == 'linux' else None

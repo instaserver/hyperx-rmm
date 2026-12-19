@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HX RMM REST API: scoped access tokens and the approval requests made through them.
 
-One SQLite file, /var/lib/hyperx-rmm/api/api.sqlite3 (folder root:hxapi 2770). Two programs use it:
+One SQLite file, /var/lib/hxrmm/api/api.sqlite3 (folder root:hxapi 2770). Two programs use it:
 
   * the API service (ops/api/hxapi_server.py, group hxapi) checks tokens and records approval requests;
   * HX Command (root) creates and revokes tokens and lets an administrator approve or reject requests.
@@ -33,8 +33,8 @@ Approval requests (role request)
 from contextlib import contextmanager
 import hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, sqlite3, sys, time
 
-DB = pathlib.Path(os.environ.get('HX_API_DB', '/var/lib/hyperx-rmm/api/api.sqlite3'))
-PATCHES = pathlib.Path(os.environ.get('HX_API_PATCHES', '/var/lib/hyperx-rmm/api/patches.json'))
+DB = pathlib.Path(os.environ.get('HX_API_DB', '/var/lib/hxrmm/api/api.sqlite3'))
+PATCHES = pathlib.Path(os.environ.get('HX_API_PATCHES', '/var/lib/hxrmm/api/patches.json'))
 
 ROLES = ('read', 'request')
 KINDS = ('patch.approve', 'patch.install', 'patch.reboot')

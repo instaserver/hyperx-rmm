@@ -45,7 +45,7 @@ after steps run anyway so whatever was already stopped is started again.
 default), and a Portainer administrator account (a user that can see the stacks also works).
 
 **What is stored:** the address, one access token and, for a self-signed certificate, its SHA-256 fingerprint. They
-live in `/etc/hyperx-rmm/integrations/portainer.json` (root only, mode 0600) on the RMM server. The token is never
+live in `/etc/hxrmm/integrations/portainer.json` (root only, mode 0600) on the RMM server. The token is never
 sent back to a browser. **Disconnect** deletes the file; delete the token in Portainer too.
 
 The wizard has four steps:
@@ -89,7 +89,7 @@ The wizard has three steps:
    its state, image and Compose project. **Add Docker host** saves the list. **Check again** on the Integrations page
    reads it again after you add containers.
 
-The list is stored in `/etc/hyperx-rmm/integrations/docker.json` (root only, mode 0600). **Remove** is refused while a
+The list is stored in `/etc/hxrmm/integrations/docker.json` (root only, mode 0600). **Remove** is refused while a
 patching action still has Docker steps on that host.
 
 ### Restarting a container
@@ -121,7 +121,7 @@ Use a dedicated account such as `hx-rmm` with **No access** to every shared fold
 asks for one code, DSM then trusts HX RMM as a device (DSM's "trusted device" token) and never asks again.
 
 **What is stored:** address, user name, password, trusted-device token and, for DSM's self-signed certificate, its
-SHA-256 fingerprint, in `/etc/hyperx-rmm/integrations/synology.json` (root only, 0600). None of them is sent to a
+SHA-256 fingerprint, in `/etc/hxrmm/integrations/synology.json` (root only, 0600). None of them is sent to a
 browser. **Remove** deletes the entry; delete the DSM account too.
 
 The wizard (**Integrations › Synology › Add a Synology NAS**) has five steps:
@@ -173,7 +173,7 @@ secrets, so plain HTTP is accepted.
 ### The mirror status service
 
 Proxmox Offline Mirror has no status API, so HX RMM ships one: `src/mirror-status/` (installed on the RMM server in
-`/opt/hyperx-rmm/mirror-status/`). It runs **on the mirror host**: a collector every 15 seconds (as root, read only:
+`/opt/hxrmm/mirror-status/`). It runs **on the mirror host**: a collector every 15 seconds (as root, read only:
 `/etc/proxmox-offline-mirror.cfg`, each mirror's `last` snapshot link and its `Release`/`InRelease` validity, the sync
 job's systemd state and journal, disk space, a running `proxmox-offline-mirror mirror snapshot create`) and a small
 HTTP service on port 61209 that answers only the allowed addresses (the RMM server). Its settings are in
@@ -186,7 +186,7 @@ sudo hxmirror install-status root@mirror01.example.com
 sudo hxmirror install-status admin@mirror01.example.com -- --require-mount --sync-unit my-sync.service --sync-timer my-sync.timer
 ```
 
-Or on the mirror host: `scp -r root@RMM:/opt/hyperx-rmm/mirror-status /tmp/x && sh /tmp/x/install.sh --allow RMM-IP`.
+Or on the mirror host: `scp -r root@RMM:/opt/hxrmm/mirror-status /tmp/x && sh /tmp/x/install.sh --allow RMM-IP`.
 The installer uses `proxmox-mirror-sync.service`/`.timer` and `proxmox-mirror-maintenance.service` when they exist;
 without a sync service, the newest snapshot counts as the last success and health does not need a timer. An earlier
 status service on the same port (`hyperx-pom-health`) is replaced, keeping its allowed addresses.
@@ -212,7 +212,7 @@ The wizard (**Integrations › Package mirror › Connect a package mirror**): 1
 command on the RMM server, or on the mirror host); 2. name and status
 address, with a **GUI** tab (open it in a browser) and a **CLI** tab (a `curl` command to run on the RMM server, to rule
 out a firewall); 3. test and save. From a terminal: `sudo hxmirror add`, `hxmirror show`, `sudo hxmirror remove`.
-Settings: `/etc/hyperx-rmm/integrations/mirror.json` (root only, 0600).
+Settings: `/etc/hxrmm/integrations/mirror.json` (root only, 0600).
 
 ## UPS (Network UPS Tools)
 
@@ -226,7 +226,7 @@ and never changes a setting, so no NUT password is needed or stored.
 Synology and QNAP NAS have one built in (the UPS plugged into the NAS by USB), firewalls offer a NUT package, and any
 Debian or Ubuntu computer with the UPS on USB can run one.
 
-**What is stored:** the NUT server's address and port and the UPS name, in `/etc/hyperx-rmm/integrations/ups.json`
+**What is stored:** the NUT server's address and port and the UPS name, in `/etc/hxrmm/integrations/ups.json`
 (root only, 0600), together with the shutdown plan. Nothing secret.
 
 The wizard (**Integrations › UPS › Add a UPS**) has four steps:
@@ -273,7 +273,7 @@ The same from a terminal on the RMM server:
 ### Status and alerts
 
 A UPS monitor inside `hxcommand` reads every UPS every five seconds and keeps the live state in
-`/var/lib/hyperx-rmm/command/ups-state.json`. Each UPS gets a card on the overview and its own row on
+`/var/lib/hxrmm/command/ups-state.json`. Each UPS gets a card on the overview and its own row on
 **Integrations › UPS**; its status changes are listed under **Activity & events** and in the Activity log. On battery,
 forced shutdown and output off are critical; overloaded, replace battery and bypass are warnings.
 
@@ -327,7 +327,7 @@ A template only fills in the editor. Choose the devices, the stacks or container
 
 ## Older file-server settings
 
-On its first start, Patch Center turns an existing `/etc/hyperx-rmm/patch-dependencies.json` into the Portainer
+On its first start, Patch Center turns an existing `/etc/hxrmm/patch-dependencies.json` into the Portainer
 connection (when none is set up yet) and a patching action named **File server** for the file's host. This runs once,
 and the file is renamed to `patch-dependencies.json.migrated`. The Activity log names the new action.
 

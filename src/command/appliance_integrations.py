@@ -20,14 +20,14 @@ What is read, every POLL seconds and when someone clicks "Check now":
                      state, vCPU, memory, guest host name and IP from VMware Tools) and which HX agent runs in it
                      (hxhypervisors.match). The session is deleted after each reading.
 
-Settings: /etc/hyperx-rmm/integrations/appliances.json (root only, 0600)
+Settings: /etc/hxrmm/integrations/appliances.json (root only, 0600)
     {"systems": {"FW01": {"kind": "opnsense", "url": "https://fw01.example.com", "key": "...", "secret": "...",
                           "pin": "<sha256>"|null, "alerts": true, "added": ..., "added_by": ...}}}
     Secrets (token, key, secret) never leave this file. A saved secret is used again only while the address and the
     account it was saved for stay the same: change either and the wizard asks for it again (security review rule), so
     a stored credential can never be sent to another server.
 
-Last readings: /var/lib/hyperx-rmm/command/appliances.json (no credentials, mode 0600)
+Last readings: /var/lib/hxrmm/command/appliances.json (no credentials, mode 0600)
     {"systems": {"FW01": {"level": "healthy"|"warning"|"critical"|"unknown", "info": {...}, "error": null,
                           "failures": 0, "checked": ..., "problems": [...]}}, "events": [...]}
 
@@ -39,9 +39,9 @@ import hxhttp, hxhypervisors
 from hxhttp import Problem, need
 
 VERSION = '1.1.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'appliances.json'
-RESULT = pathlib.Path(os.environ.get('HX_APPLIANCES_STATE', '/var/lib/hyperx-rmm/command/appliances.json'))
+RESULT = pathlib.Path(os.environ.get('HX_APPLIANCES_STATE', '/var/lib/hxrmm/command/appliances.json'))
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 SECRET_VALUE = re.compile(r'[\x21-\x7e]{8,1024}\Z')
 USER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\Z')
@@ -444,7 +444,7 @@ class WebSocket:
         key = base64.b64encode(secrets.token_bytes(16)).decode()
         host = client.host if client.port in (443, 80) else f'{client.host}:{client.port}'
         self.sock.sendall((f'GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
-                           f'Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: HyperX-RMM\r\n\r\n').encode())
+                           f'Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: HX-RMM\r\n\r\n').encode())
         head = self._until(b'\r\n\r\n', 16384).decode('latin-1')
         line = head.split('\r\n', 1)[0].split(' ')
         code = int(line[1]) if len(line) > 1 and line[1].isdigit() else 0
@@ -785,7 +785,7 @@ def check_one(name, v, read_fn=read):
     return new
 
 
-PROXMOX_SOCK = os.environ.get('HXPX_SOCK', '/run/hyperx-proxmox/control.sock')
+PROXMOX_SOCK = os.environ.get('HXPX_SOCK', '/run/hxrmm-proxmox/control.sock')
 
 
 def share_network_facts(name, facts):

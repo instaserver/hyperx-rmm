@@ -8,7 +8,7 @@ Turned on under Devices > Network devices > SNMP traps (hxnetdev "traps" setting
      "any_source" is on;
   2. drops it unless its community is one of the trap communities (compared in constant time);
   3. answers an inform with a Response, as RFC 3416 asks;
-  4. keeps it in the recent list (/var/lib/hyperx-rmm/ops/snmp-traps.json, the last 500, without communities), which
+  4. keeps it in the recent list (/var/lib/hxrmm/ops/snmp-traps.json, the last 500, without communities), which
      the Network devices page shows;
   5. sends a notification through the notification channels when the trap's severity reaches the "notify" setting,
      at most once per device, trap and interface every 10 minutes, and at most 30 an hour in all.
@@ -18,14 +18,14 @@ are info or warning; linkDown and upsTrapOnBattery are warning. Anything else is
 SNMP v3 traps are not accepted (they need a user per device and an engine ID); the devices' v3 settings are for
 polling only. SNMP v1 traps are converted to v2c form (RFC 3584) so both look the same.
 
-  hxsnmptrap.py serve      run the receiver (hyperx-rmm-snmptrap.service); it idles while traps are off
+  hxsnmptrap.py serve      run the receiver (hxrmm-snmptrap.service); it idles while traps are off
   hxsnmptrap.py recent     print the recent traps
 """
 import collections, hmac, ipaddress, json, os, pathlib, socket, sys, tempfile, time
 import hxsnmp
 from hxsnmp import INTEGER, OCTETS, OID, SEQ, IPADDR, TIMETICKS, items, parts, value, dec_oid, tlv
 
-STATE = pathlib.Path(os.environ.get('HX_SNMPTRAP_STATE', '/var/lib/hyperx-rmm/ops/snmp-traps.json'))
+STATE = pathlib.Path(os.environ.get('HX_SNMPTRAP_STATE', '/var/lib/hxrmm/ops/snmp-traps.json'))
 KEEP = 500
 QUIET = 600            # seconds between notifications for the same device, trap and interface
 HOURLY = 30            # notifications per hour in all

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HX RMM software inventory and Vulnerability Intelligence 1.1.
 
-Run by hyperx-rmm-vuln.timer (every 15 minutes) as root:
+Run by hxrmm-vuln.timer (every 15 minutes) as root:
 
   hxvuln.py run          inventory, then (when turned on) feeds, matching, alerts and the dashboard snapshot
   hxvuln.py inventory    only rebuild the software inventory
@@ -9,11 +9,11 @@ Run by hyperx-rmm-vuln.timer (every 15 minutes) as root:
   hxvuln.py bundle ...   offline feed bundles for sites without internet access (see hxbundle.py and `bundle help`)
 
 Inventory (always on). Agents send their installed packages and programs after every patch scan (every 6 hours).
-This collects the newest report of every enrolled agent into /var/lib/hyperx-rmm/ops/inventory.db (read by the
+This collects the newest report of every enrolled agent into /var/lib/hxrmm/ops/inventory.db (read by the
 dashboard) and inventory.json (one summary row per device).
 
 Vulnerability Intelligence (off until an administrator turns it on under Integrations > Vulnerability feeds; the
-settings live in /etc/hyperx-rmm/integrations/vulnerabilities.json, root only). Feeds are downloaded whole, so no
+settings live in /etc/hxrmm/integrations/vulnerabilities.json, root only). Feeds are downloaded whole, so no
 device name, package list or other inventory data ever leaves this server:
 
   OSV.dev        distribution advisories (Debian, Ubuntu, Rocky Linux, AlmaLinux) from its public download bucket;
@@ -30,30 +30,30 @@ Container images (Integrations > Docker hosts): the operating system packages in
 use are read through the Script Library's audited path (hxcontainers.py) and checked with OSV.dev like a Linux device.
 
 Offline mode: with "offline" in the settings nothing is downloaded; the feeds come from a signed bundle made on a
-connected computer and imported with `hyperx-rmm-vuln bundle import` (hxbundle.py).
+connected computer and imported with `hxrmm-vuln bundle import` (hxbundle.py).
 
-Results go to /var/lib/hyperx-rmm/vuln/vuln.db (findings with first seen, last seen and resolved times) and to
-/var/lib/hyperx-rmm/ops/vulnerabilities.json, which the dashboard shows. New findings at or above the alert level are
+Results go to /var/lib/hxrmm/vuln/vuln.db (findings with first seen, last seen and resolved times) and to
+/var/lib/hxrmm/ops/vulnerabilities.json, which the dashboard shows. New findings at or above the alert level are
 sent through the notification channels (hxnotify). Nothing is ever fixed automatically: proposed fixes are shown for
 an administrator to approve and run through Patch management.
 """
 import csv, fcntl, gzip, json, math, os, pathlib, re, sqlite3, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-for _p in (HERE, HERE.parent / 'sentinel', HERE.parent.parent / 'common', pathlib.Path('/opt/hyperx-rmm/ops/sentinel'), pathlib.Path('/opt/hyperx-rmm/common')):
+for _p in (HERE, HERE.parent / 'sentinel', HERE.parent.parent / 'common', pathlib.Path('/opt/hxrmm/ops/sentinel'), pathlib.Path('/opt/hxrmm/common')):
     if str(_p) not in sys.path: sys.path.append(str(_p))
 import hxversion as V
 import hxadvisories as A
 import hxcontainers as C
 
 VERSION = '1.1.0'
-OPS = pathlib.Path(os.environ.get('HX_VULN_OPS', '/var/lib/hyperx-rmm/ops'))
-STATE = pathlib.Path(os.environ.get('HX_VULN_STATE', '/var/lib/hyperx-rmm/vuln'))
-SETTINGS = pathlib.Path(os.environ.get('HX_VULN_SETTINGS', '/etc/hyperx-rmm/integrations/vulnerabilities.json'))
-EXCEPTIONS = pathlib.Path(os.environ.get('HX_VULN_EXCEPTIONS', '/etc/hyperx-rmm/integrations/vulnerability-exceptions.json'))
-INTEGRATIONS = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+OPS = pathlib.Path(os.environ.get('HX_VULN_OPS', '/var/lib/hxrmm/ops'))
+STATE = pathlib.Path(os.environ.get('HX_VULN_STATE', '/var/lib/hxrmm/vuln'))
+SETTINGS = pathlib.Path(os.environ.get('HX_VULN_SETTINGS', '/etc/hxrmm/integrations/vulnerabilities.json'))
+EXCEPTIONS = pathlib.Path(os.environ.get('HX_VULN_EXCEPTIONS', '/etc/hxrmm/integrations/vulnerability-exceptions.json'))
+INTEGRATIONS = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FEEDS = STATE / 'feeds'
-USER_AGENT = 'HyperX-RMM/' + VERSION + ' (vulnerability feeds; +https://github.com/instaserver/hyperx-rmm)'
+USER_AGENT = 'HX-RMM/' + VERSION + ' (vulnerability feeds; +https://github.com/instaserver/hyperx-rmm)'
 
 OSV_BUCKET = 'https://osv-vulnerabilities.storage.googleapis.com/'
 KEV_URLS = ('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
@@ -1198,7 +1198,7 @@ def bundle_request(now=None):
     ecos = {ecosystem(h)[0] for h in hosts if h['kind'] == 'linux'}
     for r in image_records(containers_state()):
         if r[3]: ecos.add(ecosystem(r[3])[0])
-    return dict(format='hyperx-rmm-vuln-request', schema=1, created=now, osv=sorted(e for e in ecos if e) if cfg['feeds']['osv'] else [],
+    return dict(format='hxrmm-vuln-request', schema=1, created=now, osv=sorted(e for e in ecos if e) if cfg['feeds']['osv'] else [],
                 msrc_months=cfg['msrc_months'] if cfg['feeds']['msrc'] else 0, kev=cfg['feeds']['kev'], epss=cfg['feeds']['epss'],
                 proxmox=cfg['feeds']['proxmox'], synology=cfg['feeds']['synology'])
 
@@ -1208,7 +1208,7 @@ OSV_ECOSYSTEM = re.compile(r'(?:Debian:\d{1,2}|Ubuntu:\d\d\.\d\d(?::LTS)?|Rocky 
 
 
 def clean_request(d):
-    if not (isinstance(d, dict) and d.get('format') == 'hyperx-rmm-vuln-request'): raise ValueError('Not an HX RMM bundle request (hyperx-rmm-vuln bundle request)')
+    if not (isinstance(d, dict) and d.get('format') == 'hxrmm-vuln-request'): raise ValueError('Not an HX RMM bundle request (hxrmm-vuln bundle request)')
     osv = d.get('osv') or []
     if not (isinstance(osv, list) and len(osv) <= 40 and all(isinstance(e, str) and OSV_ECOSYSTEM.fullmatch(e) for e in osv)): raise ValueError('Invalid OSV release list in the request')
     m = d.get('msrc_months', 6)
@@ -1244,15 +1244,15 @@ def bundle_create(req, out, key, now=None):
 BUNDLE_HELP = """Offline feed bundles (sites without internet access):
 
   On the offline HX RMM server:
-    hyperx-rmm-vuln bundle request > request.json        what the bundle must hold (releases in use, feeds on)
+    hxrmm-vuln bundle request > request.json        what the bundle must hold (releases in use, feeds on)
   On a computer with internet access (python3 and openssl):
     python3 hxvuln.py bundle create --request request.json --out feeds.hxvuln [--key signing.key]
         the first run creates the signing key and prints its public key (signing.pub)
   Back on the offline server (once):
-    hyperx-rmm-vuln bundle trust signing.pub             trust that public key
+    hxrmm-vuln bundle trust signing.pub             trust that public key
   Every time:
-    hyperx-rmm-vuln bundle import feeds.hxvuln           check the signature and every file, then use the feeds
-    hyperx-rmm-vuln bundle status                        the imported bundle and its age
+    hxrmm-vuln bundle import feeds.hxvuln           check the signature and every file, then use the feeds
+    hxrmm-vuln bundle status                        the imported bundle and its age
 """
 
 
@@ -1267,16 +1267,16 @@ def bundle_main(args):
         ap.add_argument('--request'); ap.add_argument('--ecosystem', action='append', default=[]); ap.add_argument('--out', required=True)
         ap.add_argument('--key', default=str(hxbundle.default_key()))
         a = ap.parse_args(rest)
-        req = json.loads(pathlib.Path(a.request).read_text()) if a.request else dict(format='hyperx-rmm-vuln-request', osv=[], msrc_months=6)
+        req = json.loads(pathlib.Path(a.request).read_text()) if a.request else dict(format='hxrmm-vuln-request', osv=[], msrc_months=6)
         req['osv'] = sorted(set(req.get('osv') or []) | set(a.ecosystem))
         bundle_create(req, a.out, a.key); return 0
     if cmd == 'trust':
-        if len(rest) != 1: raise SystemExit('Usage: hyperx-rmm-vuln bundle trust signing.pub')
+        if len(rest) != 1: raise SystemExit('Usage: hxrmm-vuln bundle trust signing.pub')
         print('Trusted bundle signing key ' + hxbundle.trust(pathlib.Path(rest[0]), INTEGRATIONS)); return 0
     if cmd == 'import':
-        if not rest: raise SystemExit('Usage: hyperx-rmm-vuln bundle import FILE [--allow-older]')
+        if not rest: raise SystemExit('Usage: hxrmm-vuln bundle import FILE [--allow-older]')
         info = hxbundle.install(pathlib.Path(rest[0]), INTEGRATIONS, FEEDS, allow_older='--allow-older' in rest)
-        print('Imported the bundle created %s (%d files). Start a check with: hyperx-rmm-vuln run' % (time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(info['created'])), info['files']))
+        print('Imported the bundle created %s (%d files). Start a check with: hxrmm-vuln run' % (time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(info['created'])), info['files']))
         if not settings()['offline']: print('Note: the server still downloads feeds itself. Turn on offline mode under Integrations > Vulnerability feeds to use only bundles.')
         return 0
     if cmd == 'status':

@@ -21,7 +21,7 @@ import base64, hashlib, hmac, json, pathlib, re, ssl, time, urllib.error, urllib
 import hxcerts
 
 MARK = 'HX SSL AUTOMATION 1.0.0'
-USER_AGENT = 'HyperX-RMM-ACME/1.0'
+USER_AGENT = 'HX-RMM-ACME/1.0'
 Error = hxcerts.Error
 b64u = hxcerts.b64u
 

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Cloudflare Tunnel for HX RMM: status, setup, disable. See: hxrmm-tunnel --help
+exec /usr/bin/python3 -I /opt/hxrmm/common/hxtunnel.py "$@"

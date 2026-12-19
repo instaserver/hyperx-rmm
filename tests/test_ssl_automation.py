@@ -1136,7 +1136,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("'cert-expiry'(p)", app)
         self.assertTrue(os.access(ROOT / 'packaging/bin/hxcerts', os.X_OK))
         self.assertIn('hxcerts.pair_problem', (ROOT / 'src/common/hxbackup.py').read_text())
-        self.assertIn("'hyperx-rmm-certs.timer'", (ROOT / 'installer/provision.py').read_text())
+        self.assertIn("'hxrmm-certs.timer'", (ROOT / 'installer/provision.py').read_text())
 
     def test_every_action_has_a_device_program(self):
         if aiohttp is None:

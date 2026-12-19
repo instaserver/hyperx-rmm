@@ -391,12 +391,12 @@ class Wiring(unittest.TestCase):
 
     def test_engine_and_store(self):
         import provision
-        self.assertIn('hyperx-rmm-automation.timer', provision.SERVICES)
+        self.assertIn('hxrmm-automation.timer', provision.SERVICES)
         self.assertIn('hxops-automation', provision.GROUPS)
         self.assertEqual(provision.DIRS[provision.VAR / 'automation'], ('root', 'hxops-automation', 0o2770))
-        ops = (ROOT / 'packaging/systemd/hyperx-rmm-ops.service').read_text()
+        ops = (ROOT / 'packaging/systemd/hxrmm-ops.service').read_text()
         self.assertIn('hxops-automation', ops)
-        self.assertIn('/var/lib/hyperx-rmm/automation', ops)
+        self.assertIn('/var/lib/hxrmm/automation', ops)
         sentinel = (ROOT / 'src/ops/sentinel/collector.py').read_text()
         self.assertIn('hxautomation.sentinel_observations', sentinel)
 

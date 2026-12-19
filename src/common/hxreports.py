@@ -27,8 +27,8 @@ gives every PDF a cover page in your own name (HX CLIENT REPORTS 1.0). A weekly
 report covers the seven days before it is sent; a monthly report covers the previous calendar month. Figures that
 describe the current state (pending updates, open findings) are as of the moment the report is made.
 
-Schedules live in /var/lib/hyperx-rmm/reports/reports.sqlite3 (group hxops-reports, written by the dashboard; the
-Read-only role can see them but not change them). hyperx-rmm-reports.timer runs "hxreports.py run" every minute as
+Schedules live in /var/lib/hxrmm/reports/reports.sqlite3 (group hxops-reports, written by the dashboard; the
+Read-only role can see them but not change them). hxrmm-reports.timer runs "hxreports.py run" every minute as
 root: it works out the next send time in the notification time zone (Administration > Notifications), builds the
 reports that are due from the dashboard's own data files and sends them by e-mail through hxnotify. Nothing here
 changes a device.
@@ -44,12 +44,12 @@ from contextlib import contextmanager
 import calendar, csv, datetime, io, json, os, pathlib, re, sqlite3, sys, time, zipfile
 import hxshared
 
-DB = pathlib.Path(os.environ.get('HX_REPORTS_DB', '/var/lib/hyperx-rmm/reports/reports.sqlite3'))
-OPS = pathlib.Path(os.environ.get('HX_REPORTS_OPS', '/var/lib/hyperx-rmm/ops'))
-VULN_DB = pathlib.Path(os.environ.get('HX_REPORTS_VULN_DB', '/var/lib/hyperx-rmm/vuln/vuln.db'))
+DB = pathlib.Path(os.environ.get('HX_REPORTS_DB', '/var/lib/hxrmm/reports/reports.sqlite3'))
+OPS = pathlib.Path(os.environ.get('HX_REPORTS_OPS', '/var/lib/hxrmm/ops'))
+VULN_DB = pathlib.Path(os.environ.get('HX_REPORTS_VULN_DB', '/var/lib/hxrmm/vuln/vuln.db'))
 # Sentinel's incident history (root only): the timer counts the alerts of the whole period from it; the dashboard falls
 # back to the most recent events in sentinel.json.
-SENTINEL_DB = pathlib.Path(os.environ.get('HX_REPORTS_SENTINEL_DB', '/var/lib/hyperx-rmm/sentinel-state/history.sqlite3'))
+SENTINEL_DB = pathlib.Path(os.environ.get('HX_REPORTS_SENTINEL_DB', '/var/lib/hxrmm/sentinel-state/history.sqlite3'))
 
 KINDS = {
     'health': 'Health summary',
@@ -522,7 +522,7 @@ def patch_report(scope, start, end, tz, now):
     if comp is None:
         s['notes'].append('No patch data yet: agents send a patch scan every 6 hours.')
     elif comp.get('stale') or not 0 <= now - (comp.get('sampled') or 0) <= 3600:
-        s['notes'].append('The compliance data is more than an hour old; check hyperx-rmm-collect.timer.')
+        s['notes'].append('The compliance data is more than an hour old; check hxrmm-collect.timer.')
     good = sum(r.get('level') == 'healthy' for r in rows)
     pending = sum(1 for r in rows if (r.get('pending') or 0) > 0)
     reboot = sum(1 for r in rows if r.get('reboot'))
@@ -1346,7 +1346,7 @@ def slug(text):
 def files(report, formats, base=None, brand=None):
     """[(file name, MIME type, bytes)] for the formats asked for: one PDF with every section and one CSV per section."""
     day = _local(report['generated'], report['tz']).strftime('%Y-%m-%d')
-    base = base or 'hyperx-' + slug(report['title'] if len(report['sections']) == 1 else 'report') + (
+    base = base or 'hxrmm-' + slug(report['title'] if len(report['sections']) == 1 else 'report') + (
         '-' + slug(report['group']) if report['group'] else '')
     out = []
     if 'pdf' in formats:
@@ -1354,7 +1354,7 @@ def files(report, formats, base=None, brand=None):
     if 'csv' in formats:
         for s in report['sections']:
             if s['csv']:
-                out.append((f"hyperx-{slug(s['kind'])}{'-' + slug(report['group']) if report['group'] else ''}-{day}.csv", 'text/csv', _csv_bytes(*s['csv'])))
+                out.append((f"hxrmm-{slug(s['kind'])}{'-' + slug(report['group']) if report['group'] else ''}-{day}.csv", 'text/csv', _csv_bytes(*s['csv'])))
     return out
 
 
@@ -1412,7 +1412,7 @@ def deliver(s, now=None, tz=None, scheduled=True, sender=None, only=None):
             return False, str(e), '', []
         except Exception as e:
             return False, 'The report could not be built (' + type(e).__name__ + ')', '', []
-        attach = files(report, s['formats'], 'hyperx-' + slug(s['name']))
+        attach = files(report, s['formats'], 'hxrmm-' + slug(s['name']))
         subject = f"HX RMM report: {s['name']} ({report['period']})"
         ok, why = send_mail(subject, summary_text(report), attach, s.get('recipients') or None)
         return ok, ('Sent to ' + (', '.join(s['recipients']) if s.get('recipients') else 'the E-mail channel recipients')) if ok else why, report['period'], []
@@ -1430,7 +1430,7 @@ def deliver(s, now=None, tz=None, scheduled=True, sender=None, only=None):
     for cl in targets:
         try:
             report = build(s['kinds'], None, s['frequency'], now, tz, scheduled, client=cl['id'])
-            attach = files(report, s['formats'], slug(brand.get('company') or 'hyperx') + '-it-report-' + slug(cl['name']), brand=brand)
+            attach = files(report, s['formats'], slug(brand.get('company') or 'hxrmm') + '-it-report-' + slug(cl['name']), brand=brand)
             to = list(dict.fromkeys(who.get(cl['id'], []) + s.get('recipients', [])))
             ok, why = send_mail(f"{company} IT report for {cl['name']} ({report['period']})", summary_text(report, brand), attach, to or None)
         except Error as e:
@@ -1450,7 +1450,7 @@ def send(s, now=None, tz=None, scheduled=True, sender=None):
 
 
 def run(now=None, sender=None, tz=None):
-    """Send every report that is due. Called every minute by hyperx-rmm-reports.timer. Returns a list of outcomes."""
+    """Send every report that is due. Called every minute by hxrmm-reports.timer. Returns a list of outcomes."""
     now = time.time() if now is None else now
     tz = zone() if tz is None else tz
     out = []
@@ -1516,7 +1516,7 @@ def main(argv):
         need(rest, 'Give a file name')
         group = rest[rest.index('--group') + 1] if '--group' in rest and rest.index('--group') + 1 < len(rest) else None
         client = rest[rest.index('--client') + 1] if '--client' in rest and rest.index('--client') + 1 < len(rest) else None
-        need(client is None or client.isdigit(), 'The client is its number (hyperx-rmm-clients list)')
+        need(client is None or client.isdigit(), 'The client is its number (hxrmm-clients list)')
         report = build(argv[1].split(','), group, 'monthly' if '--monthly' in rest else 'weekly', tz=zone(), client=int(client) if client else None)
         items = files(report, [argv[2]])
         data = items[0][2] if len(items) == 1 else bundle(items, 'x.zip')[2]

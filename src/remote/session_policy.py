@@ -2,7 +2,7 @@
 
 Both are off on a new installation and are turned on by root with `hxremote-session` (never from the browser):
 
-    /etc/hyperx-rmm/remote/sessions.json   (root-owned, 0644)
+    /etc/hxrmm/remote/sessions.json   (root-owned, 0644)
     {
       "recording": {"enabled": false, "desktop": true, "terminal": true,
                     "retention_days": 30, "max_session_mb": 2048, "max_total_gb": 50},
@@ -11,7 +11,7 @@ Both are off on a new installation and are turned on by root with `hxremote-sess
     }
 
 recording  Windows remote desktop pictures and terminal output (Linux SSH, Windows PowerShell) are written to
-           /var/lib/hyperx-rmm/remote/recordings and deleted after retention_days, oldest first when the total
+           /var/lib/hxrmm/remote/recordings and deleted after retention_days, oldest first when the total
            passes max_total_gb. Keystrokes, clipboard text and file contents are never recorded.
 consent    The person signed in on the device must click Allow before the session starts. "unattended" decides
            what happens when nobody is signed in (or the screen is locked): "allow" starts the session, "deny"
@@ -25,7 +25,7 @@ consent everywhere, so a broken policy never records silently and never skips a 
 """
 import json, pathlib, stat
 
-CONF = pathlib.Path('/etc/hyperx-rmm/remote')
+CONF = pathlib.Path('/etc/hxrmm/remote')
 POLICY = CONF / 'sessions.json'
 RECORDING = {'enabled': False, 'desktop': True, 'terminal': True, 'retention_days': 30, 'max_session_mb': 2048, 'max_total_gb': 50}
 CONSENT = {'windows_desktop': False, 'linux_terminal': False, 'windows_terminal': False, 'timeout': 30, 'unattended': 'allow'}

@@ -24,7 +24,7 @@ By itself, every 5 minutes (one round):
     deploy_retry_minutes);
   * scans SSL endpoints that are due (scan_hours) and, when auto_discover is on, discovers certificates on up to
     discover_per_round online devices that are due (discover_days).
-Notifications for expiring certificates and failed renewals come from hxcerts.py alerts (hyperx-rmm-certs.timer).
+Notifications for expiring certificates and failed renewals come from hxcerts.py alerts (hxrmm-certs.timer).
 
 Permissions (hxrbac)
   certs           see Certificate Management (Read-only sees it too)
@@ -45,8 +45,8 @@ import hxcerts, hxacme, hxdns, hxsslscan
 
 MARK = 'HX SSL AUTOMATION 1.0.0'
 APP = pathlib.Path(__file__).resolve().parent
-DISABLED = pathlib.Path(os.environ.get('HX_CERTS_DISABLED', '/etc/hyperx-rmm/remote/certificates.disabled'))
-LOG = logging.getLogger('hyperx-remote')
+DISABLED = pathlib.Path(os.environ.get('HX_CERTS_DISABLED', '/etc/hxrmm/remote/certificates.disabled'))
+LOG = logging.getLogger('hxrmm-remote')
 ROUND = 300
 NAME = device_tools.NAME
 

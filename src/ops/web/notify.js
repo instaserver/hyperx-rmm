@@ -1,5 +1,5 @@
 // Administration → Notifications: delivery channels, routing, quiet hours, the daily digest and "Send test".
-// Update Center (root) reads and writes /etc/hyperx-rmm/notify.json; secrets never come back to the browser.
+// Update Center (root) reads and writes /etc/hxrmm/notify.json; secrets never come back to the browser.
 (()=>{'use strict';
 const page=document.getElementById('events'),filter=document.getElementById('hx-notification-filter');if(!page||!filter)return;
 const API='/updates/api/notifications',H={'X-HX-Update':'1'};

@@ -77,7 +77,7 @@ class InstallerRepair(unittest.TestCase):
 class JournalNamesTheReason(unittest.TestCase):
     def test_store_errors_are_logged(self):
         src = (ROOT / 'src/ops/ops4.py').read_text()
-        self.assertNotRegex(src, r"except Exception: self\.lifecycle_reply\(\{'error':'[^']*see the hyperx-rmm-ops journal")
+        self.assertNotRegex(src, r"except Exception: self\.lifecycle_reply\(\{'error':'[^']*see the hxrmm-ops journal")
         self.assertIn('traceback.format_exc()', src)
         self.assertIn("self.store_failed('Incident store unavailable')", src)
 

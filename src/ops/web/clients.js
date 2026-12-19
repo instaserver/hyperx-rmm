@@ -211,7 +211,7 @@ function renderPage() {
  const root = $('cx-root'), live = $('cx-live');
  if (!root) return;
  if (live) { live.textContent = !S ? (failed ? 'Unavailable' : 'Loading…') : `${plural(S.clients.length, 'client')} · ${plural(Object.keys(S.devices).length, 'device')}`; live.className = 'af-tag ' + (S ? 'af-good' : failed ? 'af-warn' : ''); }
- if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Clients are unavailable. Check hyperx-rmm-ops.service.' : 'Loading…'})); return; }
+ if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Clients are unavailable. Check hxrmm-ops.service.' : 'Loading…'})); return; }
  root.replaceChildren(...[clientsPanel(), devicesPanel(), changesPanel()].filter(Boolean));
 }
 function onRoute() { if (location.hash === '#clients') { renderPage(); load(); } }

@@ -127,5 +127,5 @@ every secret read as `vault.read`. Each run is also in Script Library history wi
 
 | What | Where |
 | --- | --- |
-| Image plans, runs, images you can restore | `/var/lib/hyperx-rmm/command/file-backup.sqlite3` (tables `image_plans`, `runs`, `points`) |
-| Device programs | `/opt/hyperx-rmm/common/hximagebackup_device.py` (Linux and the kit) and `hximagebackup_device.ps1` (Windows) |
+| Image plans, runs, images you can restore | `/var/lib/hxrmm/command/file-backup.sqlite3` (tables `image_plans`, `runs`, `points`) |
+| Device programs | `/opt/hxrmm/common/hximagebackup_device.py` (Linux and the kit) and `hximagebackup_device.ps1` (Windows) |
