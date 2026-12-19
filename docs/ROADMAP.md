@@ -77,12 +77,14 @@ In review, not merged yet.
 | --- | --- | --- |
 | | IT documentation: knowledge base, client documents, checklists and a password vault per client | |
 
-## Later
+## After 2.0
 
-Planned, not started.
+Planned for after the 2.0 releases, not started.
 
 | ID | Feature | Notes |
 | --- | --- | --- |
 | | More DNS providers for ACME DNS-01 validation | Certificate Management already validates by DNS-01 through Cloudflare, Amazon Route 53, Azure DNS, DigitalOcean, Hetzner, deSEC, RFC 2136 (TSIG), acme-dns and manual TXT records, alongside HTTP-01. Add built-in support for the other DNS hosts that offer a record API, starting with Google Cloud DNS, OVHcloud, Gandi, Linode (Akamai), Vultr, Porkbun, Namecheap, GoDaddy, Bunny DNS, IONOS, Infomaniak, DNSimple, NS1, PowerDNS (HTTP API) and Technitium. Each one gets a token-only setup form and a **Test** button like the existing ones, and works with every ACME certificate authority on the Setup page. |
+| | PSA integrations | Sync clients, devices, tickets and time entries with HaloPSA, ConnectWise PSA and similar PSA tools, added through a setup wizard like the other integrations. The built-in tickets keep working without one. |
+| | Third-party backup monitoring | Read backup jobs, last good backup and failures from Veeam and similar backup tools, with alerts and a place on the device page next to HX RMM's own backups. Read only, added through a setup wizard. |
 
 New ideas start as an issue.
