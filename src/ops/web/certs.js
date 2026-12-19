@@ -184,7 +184,12 @@ function drawForm() {
  const tpl = input({maxlength: 64, placeholder: 'The CA\'s default', list: 'cm-tpl-list'}), tplList = h('datalist', {id: 'cm-tpl-list'});
  const tsync = () => { const a = O.adcs.find(x => String(x.id) === wca.value); tpl.placeholder = a ? a.template + ' (the default of this CA)' : ''; tplList.replaceChildren(...(a?.templates || []).map(t => h('option', {value: t}))); };
  wca.addEventListener('change', tsync); tsync();
- const how = select([...O.dns.map(d => ['dns:' + d.id, 'DNS: ' + d.name + ' (' + (O.dns_kinds[d.kind] || d.kind) + ')']), ['http', 'HTTP: a file on a device\'s web server']], O.dns[0] ? 'dns:' + O.dns[0].id : 'http');
+ const how = select([...O.dns.map(d => ['dns:' + d.id, 'DNS: ' + d.name + ' (' + (O.dns_kinds[d.kind] || d.kind) + ')']), ...(O.dns.length ? [] : [['dns', 'DNS (DNS-01): add a DNS provider on the Setup page first']]),
+  ['http', 'HTTP: a file on a device\'s web server']], O.dns[0] ? 'dns:' + O.dns[0].id : 'http');
+ if (!O.dns.length) how.querySelector('option[value="dns"]').disabled = true;
+ // With no DNS provider only HTTP-01 can be chosen, so say where DNS-01 (Cloudflare and the other provider APIs) is set up.
+ const dnsHint = O.dns.length ? null : h('p', {class: 'cm-note'}, 'DNS validation (DNS-01) needs a DNS provider: ' + Object.entries(O.dns_kinds).filter(([k]) => k !== 'manual').map(([, v]) => v.split(' (')[0]).join(', ') + ', or TXT records you add by hand. ',
+  O.can_manage ? h('a', {href: '#cert-setup', text: 'Add one on the Setup page'}) : 'An administrator adds one on the Setup page', ', then come back to this form.');
  const host = select(devOpts()), root = input({placeholder: '/var/www/html or C:\\inetpub\\wwwroot'});
  const validity = h('input', {type: 'number', min: 1, max: 825, value: 397});
  const renew = h('input', {type: 'number', min: 1, max: 120, value: O.settings.renew_days});
@@ -195,7 +200,7 @@ function drawForm() {
  const ca = h('div', {class: 'cm-grid'}, field('Valid for (days)', validity, 'Up to 825; browsers accept private CAs for longer than 398'));
  const adcs = h('div', {class: 'cm-grid'}, field('Windows Server CA', wca, O.adcs.length ? 'The device next to it sends the request; the key stays on this server' : 'Add one on the Setup page first'),
   field('Certificate template', tpl, 'Its short name, such as WebServer. The template sets how long the certificate is valid'), tplList);
- const sync = () => { const v = src.value; acme.hidden = v !== 'acme'; http.hidden = v !== 'acme' || how.value !== 'http'; ca.hidden = v !== 'ca'; adcs.hidden = v !== 'adcs'; renew.closest('label').hidden = v === 'csr'; };
+ const sync = () => { const v = src.value; acme.hidden = v !== 'acme'; if (dnsHint) dnsHint.hidden = v !== 'acme'; http.hidden = v !== 'acme' || how.value !== 'http'; ca.hidden = v !== 'ca'; adcs.hidden = v !== 'adcs'; renew.closest('label').hidden = v === 'csr'; };
  src.addEventListener('change', sync); how.addEventListener('change', sync);
  const target = pre.target ? h('p', {class: 'cm-note', text: 'After it is issued, it will be installed on ' + pre.target.host + ' (' + (O.targets[pre.target.kind]?.label || pre.target.kind) + ') in place of the certificate found there.'}) : null;
  const submit = async () => {
@@ -220,7 +225,7 @@ function drawForm() {
  box.replaceChildren(h('div', {class: 'cm-formhead'}, h('h2', {text: 'New certificate'}), btn('Close', () => { form = null; prefill = null; drawForm(); }, {change: false})),
   h('div', {class: 'cm-grid'}, field('Issued by', src), field('Name (shown here)', name), field('Names on the certificate', names, 'One per line. The first is the common name. *.example.com for a wildcard'),
    field('Key', kt, 'ECDSA P-256 suits most servers; RSA 2048 for old clients and some appliances')),
-  acme, http, ca, adcs, h('div', {class: 'cm-grid'}, field('Renew when this many days are left', renew), field('Notes', notes)),
+  acme, dnsHint, http, ca, adcs, h('div', {class: 'cm-grid'}, field('Renew when this many days are left', renew), field('Notes', notes)),
   h('label', {class: 'cm-check'}, auto, ' Install on its devices after every renewal'), target || '',
   h('div', {class: 'cm-actions'}, btn(src.value === 'csr' ? 'Create the CSR' : 'Create and issue', submit, {primary: true}), msgBox('form')));
  sync();

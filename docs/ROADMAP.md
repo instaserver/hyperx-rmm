@@ -79,4 +79,10 @@ In review, not merged yet.
 
 ## Later
 
-Nothing planned yet beyond this list. New ideas start as an issue.
+Planned, not started.
+
+| ID | Feature | Notes |
+| --- | --- | --- |
+| | More DNS providers for ACME DNS-01 validation | Certificate Management already validates by DNS-01 through Cloudflare, Amazon Route 53, Azure DNS, DigitalOcean, Hetzner, deSEC, RFC 2136 (TSIG), acme-dns and manual TXT records, alongside HTTP-01. Add built-in support for the other DNS hosts that offer a record API, starting with Google Cloud DNS, OVHcloud, Gandi, Linode (Akamai), Vultr, Porkbun, Namecheap, GoDaddy, Bunny DNS, IONOS, Infomaniak, DNSimple, NS1, PowerDNS (HTTP API) and Technitium. Each one gets a token-only setup form and a **Test** button like the existing ones, and works with every ACME certificate authority on the Setup page. |
+
+New ideas start as an issue.
