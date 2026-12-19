@@ -28,7 +28,7 @@ again; make a new one if it is lost. **Revoke** stops it at once and cancels its
 Send the token in a header. The sign-in cookie is never accepted by the API (the proxy does not even pass it on).
 
 ```sh
-curl -H "Authorization: Bearer hxr_0123456789ab_..." https://ops.example.com/api/v1/devices
+curl -H "Authorization: Bearer hxr_0123456789ab_..." https://rmm.example.com/api/v1/devices
 ```
 
 Every call, allowed or refused, is a record in the audit log ([AUDIT.md](AUDIT.md)) with the service `api`, the
@@ -61,7 +61,7 @@ Everything is limited to the token's devices.
 A small read-only client in Python (standard library only) is in [tools/hxrmm_api.py](../tools/hxrmm_api.py):
 
 ```sh
-export HXRMM_URL=https://ops.example.com HXRMM_TOKEN=hxr_...
+export HXRMM_URL=https://rmm.example.com HXRMM_TOKEN=hxr_...
 python3 hxrmm_api.py devices                    # every device, one JSON line each (all pages)
 python3 hxrmm_api.py alerts --level critical    # any endpoint, with its filters as --name value
 ```
@@ -80,7 +80,7 @@ confirmation in Patch management:
 ```sh
 curl -H "Authorization: Bearer hxr_..." -H "Content-Type: application/json" \
      -d '{"kind": "patch.reboot", "params": {"host": "FS01"}, "reason": "Change 1234"}' \
-     https://ops.example.com/api/v1/requests
+     https://rmm.example.com/api/v1/requests
 ```
 
 The answer is `202 Accepted` with the request in state `pending`. It appears under **Waiting for approval** in
@@ -117,7 +117,7 @@ incident, an approval request) goes only to receivers that cover every device.
 Each event is a `POST` with this body:
 
 ```json
-{"id": "5f0c...", "event": "incident.opened", "created": 1765900000, "server": "https://ops.example.com",
+{"id": "5f0c...", "event": "incident.opened", "created": 1765900000, "server": "https://rmm.example.com",
  "data": {"key": "agent:FS01", "device": "FS01", "subject": "FS01", "level": "critical", "message": "Opened: Agent offline"}}
 ```
 

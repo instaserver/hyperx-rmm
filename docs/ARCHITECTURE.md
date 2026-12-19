@@ -9,10 +9,10 @@ This is the short version.
             Internet / LAN
                   |
      Nginx Proxy Manager (Docker, host network, ports 80/443/81)
-                  |  ops.example.com
+                  |  rmm.example.com
    +--------------+---------------------------------------------+
    | 127.0.0.1                                                   |
-   |  Ops API 61211   Identity 8449   Command 8447   API 8450      |
+   |  Dashboard 61211 Identity 8449   Command 8447   API 8450      |
    |  Relay hub 8451 (agent relays, /agents/relay/link)           |
    |  Client portal 8452 (/portal/, its own accounts)            |
    |  Remote 8448     Update Center 8446   Agent release 8445    |
@@ -32,8 +32,8 @@ This is the short version.
 
 ## Agents
 
-- Windows (PowerShell) and Linux (Python) agents, installed from a one-line command shown in Ops. The command uses
-  the Ops URL chosen at install time.
+- Windows (PowerShell) and Linux (Python) agents, installed from a one-line command shown in HX RMM. The command uses
+  the HX RMM URL chosen at install time.
 - Agents report and receive work over SSH to `hxsentinel@<server_address>` with a pinned host key. The command channel
   also hands each agent an ordered address list (its site relay, the primary, fallback servers); every address must
   present the same pinned host key. See [HIGH-AVAILABILITY.md](HIGH-AVAILABILITY.md).
@@ -85,7 +85,7 @@ Agent downloads, updates and relays never accept Cloudflare requests. Off, nothi
 ## Optional Proxmox
 
 Proxmox VE, HA and Proxmox Backup Server endpoints are stored by the Proxmox connector (`hxproxmox`), added through
-the wizard at Integrations › Proxmox VE & Backup Server (Administration › Proxmox status shows it read-only). With none configured, Ops shows "Not configured" and everything else
+the wizard at Integrations › Proxmox VE & Backup Server (Administration › Proxmox status shows it read-only). With none configured, HX RMM shows "Not configured" and everything else
 works. See [PROXMOX.md](PROXMOX.md).
 
 ## Self-backup

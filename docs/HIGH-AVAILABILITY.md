@@ -39,11 +39,16 @@ address list and relays (Settings permission). Pairing, promotion and repointing
 You need the primary's backup key (`sudo hxrmm-backup key` on the primary) and a clean Debian 13 server for the
 standby that can reach the primary on port 22.
 
-1. **On the standby**, install HX RMM. Do not open its setup wizard.
+1. **On the standby**, install the same HX RMM release the primary runs (`cat /opt/hxrmm/VERSION` on the primary
+   shows it; put it in the first line). Do not open its setup wizard.
 
    ```
-   sudo apt-get update && sudo apt-get install -y curl
-   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.4.0-Build005/hyperx-rmm-1.4.0-Build005.tar.gz && tar xzf hyperx-rmm-1.4.0-Build005.tar.gz && sudo ./hyperx-rmm-1.4.0-Build005/installer/install.sh
+   V=2.0.0-Build016
+   sudo apt-get update && sudo apt-get install -y curl ca-certificates
+   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V.tar.gz
+   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V-SHA256SUMS
+   sha256sum -c --ignore-missing hxrmm-$V-SHA256SUMS
+   tar xzf hxrmm-$V.tar.gz && sudo ./hxrmm-$V/installer/install.sh
    sudo hxrmm-standby init
    ```
 
