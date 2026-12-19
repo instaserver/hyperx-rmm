@@ -947,6 +947,9 @@ def stream_slot():
         try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);return f
         except BlockingIOError:f.close()
     raise RuntimeError('Remote session limit reached on this device')
+def stream_dir():
+    return '/root' if os.path.isdir('/root') and os.access('/root',os.X_OK) else '/'
+
 def stream_env():
     return {'PATH':STREAM_PATH,'HOME':'/root','USER':'root','LOGNAME':'root','SHELL':'/bin/bash','LANG':'C.UTF-8','TERM':'xterm-256color','TMPDIR':'/tmp'}
 def stream_connect(kind,token):
@@ -982,7 +985,7 @@ def script_execute(body,limit,send,stopped):
     import threading
     rd,wr=os.pipe()
     try:
-        p=subprocess.Popen(['/bin/bash','/dev/fd/%d'%rd],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,cwd='/root' if os.path.isdir('/root') else '/',env=stream_env(),start_new_session=True,close_fds=True,pass_fds=(rd,))
+        p=subprocess.Popen(['/bin/bash','/dev/fd/%d'%rd],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,cwd=stream_dir(),env=stream_env(),start_new_session=True,close_fds=True,pass_fds=(rd,))
     except BaseException:
         os.close(wr);raise
     finally:
@@ -1057,7 +1060,7 @@ def shell_stream(token):
         pid,master=pty.fork()
         if pid==0:
             try:
-                os.chdir('/root' if os.path.isdir('/root') else '/')
+                os.chdir(stream_dir())
                 os.execve('/bin/bash',['-bash','--login'],stream_env())
             finally:os._exit(127)
         print('Shell session',token[:8],'started',file=sys.stderr,flush=True)
