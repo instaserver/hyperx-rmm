@@ -225,6 +225,27 @@ def share_databases(folder, gid):
             os.chmod(f, (st.st_mode | 0o060) & 0o7777)
 
 
+def compile_program(opt=OPT):
+    """Byte-compile the program once, as root, into root-owned __pycache__ folders that every account can read.
+
+    The services see /opt/hxrmm read-only (ProtectSystem=strict) or run as their own accounts, so they cannot keep a
+    cache there: without this, every service start and every timer run (the collector every 15 seconds) compiled its
+    Python again. Python still checks each cache entry against its source file, so a changed file is never run stale.
+    """
+    import compileall
+    old = os.umask(0o022)
+    try:
+        ok = compileall.compile_dir(str(opt), quiet=2, force=True)
+    finally:
+        os.umask(old)
+    for cache in pathlib.Path(opt).rglob('__pycache__'):
+        os.chmod(cache, 0o755)
+        for f in cache.iterdir():
+            if f.is_file() and not f.is_symlink():
+                os.chmod(f, 0o644)
+    return ok
+
+
 def copy_program(src):
     src = pathlib.Path(src)
     OPT.mkdir(mode=0o755, exist_ok=True)
@@ -247,6 +268,7 @@ def copy_program(src):
         stage.rename(dest)
         if old.exists():
             shutil.rmtree(old)
+    compile_program()
     write(OPT / 'VERSION', (src / 'VERSION').read_text() if (src / 'VERSION').exists() else 'development\n')
     # The cumulative release's component versions and changelog, read by Update Center and the dashboard.
     for name in ('RELEASE.json', 'CHANGELOG.md'):

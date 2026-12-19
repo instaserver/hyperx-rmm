@@ -12,3 +12,7 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 ReadWritePaths=/var/lib/hxrmm/ops /etc/hxrmm/tls
+# The Nginx Proxy Manager sign-in token, reused between runs (tmpfs, root only; see native.npm_token).
+RuntimeDirectory=hxrmm-collect
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
