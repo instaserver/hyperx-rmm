@@ -3,29 +3,51 @@
 Local accounts and Active Directory accounts sign in with a password and then a second factor. Accounts from Entra ID
 or another OpenID Connect provider sign in at that provider instead, with its own second factor.
 
+## Your account security
+
+Click your name at the top right of the dashboard and choose **Security**. Everyone has this page, also Read-only and
+custom-role accounts, and it only ever changes your own account:
+
+- **Authenticator apps**: add another app, such as a spare phone, a password manager or a programmable hardware TOTP
+  token, so a lost phone never locks you out. A code from any of them signs you in. Up to five per account. Adding one
+  needs a current code from an app you already have; removing one is refused while it is your only one. When the first
+  app goes, the next one takes its place and keeps your recovery codes.
+- **Passkeys and security keys**: see below.
+- **Recovery codes**: shows how many are left and makes ten new ones (the old ones stop working) after a current code.
+- **Password** (local accounts): change it after entering the current one. Your other sessions end; this one stays.
+  Active Directory, Entra ID and single sign-on accounts change their password at the directory.
+- **Where you are signed in**: **Sign out everywhere else** ends every other session of your account.
+- **Lost every authenticator app?**: after signing in with a recovery code or a passkey, removes every authenticator
+  app and passkey and signs you out; the next sign-in shows a new QR code.
+
+Entra ID and OpenID Connect accounts see only their sessions: their provider handles two-factor and passkeys.
+
 ## Authenticator app
 
 The first sign-in shows a QR code for an authenticator app (Microsoft Authenticator, Google Authenticator or any TOTP
-app) and then ten recovery codes. Each later sign-in asks for the current 6-digit code, or one recovery code.
-**Users › Move 2FA to a new phone** starts again on a new phone; an Administrator can **Reset 2FA** for someone else.
+app) and then ten recovery codes. Each later sign-in asks for the current 6-digit code from any of your authenticator
+apps, or one recovery code. An Administrator can **Reset 2FA** for someone else on **Users & roles**.
 
 ## Passkeys
 
-A passkey (Windows Hello, Touch ID or Face ID, a phone, or a security key such as a YubiKey) can replace the 6-digit
-code after the password. The authenticator app keeps working too, so a lost passkey never locks anyone out.
+A passkey (Windows Hello, Touch ID or Face ID, a phone, or a hardware security key such as a YubiKey) can replace the
+6-digit code after the password. The authenticator apps keep working too, so a lost passkey never locks anyone out.
 
-To add one, open **Users**, go to **Your passkeys**, give it a name such as *Work laptop*, enter a current
-authenticator code and press **Add a passkey**. Follow the browser's prompt. Up to ten passkeys per account.
+To add one, click your name, choose **Security**, go to **Passkeys and security keys**, pick **This computer or a
+phone** or **A security key (USB, NFC or Bluetooth)**, give it a name such as *Work laptop* or *YubiKey 5 NFC*, enter a
+current authenticator code and press **Add a passkey**. Follow the browser's prompt: for a security key, insert or tap
+it, then touch it or enter its PIN. Up to ten passkeys per account.
 
-To use one, sign in with your password as usual, then press **Use a passkey** instead of typing the code.
+To use one, sign in with your password as usual, then press **Use a passkey or security key** instead of typing the code.
 
 - The passkey belongs to the dashboard's address (its host name). Moving HX RMM to another host name means adding
   passkeys again; the authenticator code still works in the meantime.
-- **Remove** next to a passkey deletes it. **Reset 2FA** (by an Administrator) or **Move 2FA to a new phone** also
-  removes every passkey of that account.
+- **Remove** next to a passkey deletes it. **Reset 2FA** (by an Administrator) or **Lost every authenticator app?**
+  also removes every passkey and authenticator app of that account. A password reset keeps them.
 - Each sign-in checks the browser's answer against a challenge that this server issued for this sign-in, the
   dashboard's address, and the passkey's public key. When the passkey keeps a counter, it must go up each time; a
   counter that goes back is refused, as it suggests a copied passkey.
-- Adding and removing passkeys, and signing in with one, are recorded in the audit log.
+- Adding and removing passkeys and authenticator apps, new recovery codes, password changes and signing in are
+  recorded in the audit log.
 
 Passkeys need the `python3-cryptography` package on the server, which the installer adds.

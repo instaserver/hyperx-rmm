@@ -107,7 +107,7 @@ html:has(.hx-enterprise){scroll-padding-top:104px}.hx-enterprise .brand{width:au
 .hr-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}.hr-actions a[hidden]{display:none!important}.hr-session{margin-top:1.25rem;background:#080e17;border:1px solid #284254;border-radius:14px;overflow:hidden;box-shadow:0 10px 38px #0004}.hr-session[hidden]{display:none!important}.hr-toolbar{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;gap:12px;background:linear-gradient(110deg,#142b3b,#0d1c2b);border-bottom:1px solid #284254;flex-wrap:wrap}.hr-toolbar strong{color:#d8f4fc}.hr-subtitle{display:block;font-size:.75rem;color:#a9bbcd;margin-top:4px}.hr-help{padding:10px 16px;color:#b0bfd2;font-size:.78rem;background:#101e2c}.hr-session iframe{width:100%;height:clamp(360px,64vh,900px);display:block;border:0;background:#060a0f}.hr-expanded iframe{height:85vh}.hr-expanded{border-color:#4b8295}.hr-actions .button{white-space:normal}.hr-actions .button[disabled]{opacity:.55;cursor:not-allowed}@media(max-width:600px){.hr-session iframe{height:60vh}.hr-toolbar{padding:10px}.hr-actions{gap:.4rem}}
 
 /* HX OPS IDENTITY 1.0.0 */
-.hx-users-frame{width:100%;min-height:740px;border:0;display:block;background:transparent}.hx-auth-user{color:#8bdbea;font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;max-width:140px}@media(max-width:720px){.hx-auth-user{display:none}.hx-users-frame{min-height:1000px}}
+.hx-users-frame{width:100%;min-height:740px;border:0;display:block;background:transparent}.hx-auth-user{color:#8bdbea;font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;max-width:140px}@media(max-width:720px){#hx-auth-name{display:none}.hx-users-frame{min-height:1000px}}
 /* HX OPS UX 3.0.0 — compact workspace. Scoped to .hx-ux3 (set on the application shell in index.html). */
 .hx-enterprise.hx-ux3{--hx-header:54px;--hx-rail:228px;--hx-gap:10px}
 html:has(.hx-ux3){scroll-padding-top:64px}
@@ -258,7 +258,7 @@ html:has(.hx-ra-focus){overflow:hidden}
 .hx-enterprise.hx-ux3 #hxwin-console summary{font-size:12px;color:#b7cad9;cursor:pointer}
 .hx-enterprise.hx-ux3 #hxwin-console pre{font-size:12px;margin:6px 0 0;max-height:320px}
 .hx-enterprise.hx-ux3 #hxwin-console p{margin:3px 0}
-@media(max-width:880px){.hx-enterprise.hx-ux3 .top{flex-direction:row;align-items:center;flex-wrap:nowrap;padding:6px 10px;gap:8px}.hx-enterprise.hx-ux3 .hx-menu{min-height:36px;padding:4px 8px}.hx-enterprise.hx-ux3 .headright{margin-left:auto;flex-wrap:nowrap}.hx-enterprise.hx-ux3 .hx-auth-user{display:none}.hx-enterprise.hx-ux3 .hd-hero{flex-direction:row;flex-wrap:wrap;align-items:center}}
+@media(max-width:880px){.hx-enterprise.hx-ux3 .top{flex-direction:row;align-items:center;flex-wrap:nowrap;padding:6px 10px;gap:8px}.hx-enterprise.hx-ux3 .hx-menu{min-height:36px;padding:4px 8px}.hx-enterprise.hx-ux3 .headright{margin-left:auto;flex-wrap:nowrap}.hx-enterprise.hx-ux3 #hx-auth-name,.hx-enterprise.hx-ux3 .hx-auth-user .hx-caret{display:none}.hx-enterprise.hx-ux3 .hd-hero{flex-direction:row;flex-wrap:wrap;align-items:center}}
 @media(max-width:580px){.hx-enterprise.hx-ux3 .top .wordmark{font-size:13px}.hx-enterprise.hx-ux3 .hx-add-top{font-size:0;gap:0;padding:5px 9px}.hx-enterprise.hx-ux3 .hx-add-top .hx-icon{width:17px;height:17px}.hx-enterprise.hx-ux3 #hd-remote-shortcut{display:none}.hx-enterprise.hx-ux3 .hd-hero-actions .button{min-height:30px;padding:4px 10px}.hx-enterprise.hx-ux3 .hd-hero-actions .hd-status{white-space:normal;max-width:none}}
 /*HX OPS LINKS 1.0.0 BEGIN*/
 /* HX OPS LINKS 1.0.0 — clickable cards and the filtered-view bar, compact UI 3.0 style */
@@ -309,3 +309,15 @@ html:has(.hx-ra-focus){overflow:hidden}
 #hx-net-status:empty{display:none}
 /* HX DEVICE PERFORMANCE 1.0.0 */
 .hd-perf-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px}.hd-perf-bar label,.hd-io-pick{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);font-weight:600}.hd-perf-bar .muted{margin:0}.hd-io-pick{margin-left:auto}.hd-io-pick select{max-width:260px}.hd-io-charts{margin-top:4px}#hd-chart .hxh-chart{border:0;background:none;padding:0}.hd-perf-now{margin:18px 0 10px}:is(#hd-chart,#hd-io) .hxh-tip{white-space:nowrap}.hx-enterprise.hx-ux3 #hd-chart svg{max-height:none}@media(max-width:1100px){.hd-io-charts{grid-template-columns:1fr}}
+
+/* HX ACCOUNT SECURITY 1.0: the menu under your name (Security, Sign out) */
+.hx-account{position:relative;display:inline-flex}
+.hx-auth-user.button{gap:6px;max-width:220px;color:#8bdbea}.hx-auth-user .hx-icon{width:16px;height:16px;flex:none}.hx-auth-user .hx-caret{width:14px;height:14px;opacity:.75;transition:transform .15s}
+.hx-auth-user[aria-expanded=true] .hx-caret{transform:rotate(180deg)}
+#hx-auth-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
+.hx-account-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:60;min-width:250px;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 14px 40px #0008}
+.hx-account-who{padding:8px 10px 10px;border-bottom:1px solid var(--border);margin-bottom:4px}.hx-account-who b{display:block;color:var(--text);font-size:13px;overflow:hidden;text-overflow:ellipsis}.hx-account-who small{color:var(--muted);font-size:11px}
+.hx-account-menu [role=menuitem]{display:grid;grid-template-columns:18px 1fr;column-gap:10px;align-items:center;width:100%;padding:9px 10px;border:0;border-radius:7px;background:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;text-decoration:none;cursor:pointer}
+.hx-account-menu [role=menuitem] .hx-icon{width:18px;height:18px;color:var(--accent)}.hx-account-menu [role=menuitem] small{grid-column:2;color:var(--muted);font-size:11px;font-weight:400;margin-top:2px}
+.hx-account-menu [role=menuitem]:hover,.hx-account-menu [role=menuitem]:focus-visible{background:#12324a;outline:none}
+@media(prefers-reduced-motion:reduce){.hx-auth-user .hx-caret{transition:none}}

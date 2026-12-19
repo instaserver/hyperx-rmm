@@ -19,6 +19,7 @@ const SETTINGS=[
  ['Package mirror','repositories','apt, mirror, repository, proxy, cache'],
  ['ACME and DNS provider','cert-setup','acme, lets encrypt, dns provider, cloudflare, route 53, azure, hetzner, desec, rfc 2136, bind, tsig, token, account'],
  ['SSL scan targets','cert-scans','tls scan, ports, targets, weak ciphers'],
+ ['Your account security: passkeys, security keys, authenticator apps','security','my account, security, passkey, security key, yubikey, hardware token, totp, authenticator, two-factor, 2fa, mfa, recovery codes, change password, sign out everywhere, sessions'],
  ['Users, two-factor and roles','users','user, password, two-factor, 2fa, totp, role, permission, rbac, passkey, webauthn, security key, yubikey, windows hello'],
  ['OpenID Connect sign-in','users','oidc, openid, single sign-on, sso, entra, directory'],
  ['Four-eyes approvals','approvals','approval, second person, four eyes, step-up'],

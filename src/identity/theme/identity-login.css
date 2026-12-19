@@ -66,3 +66,10 @@
 :root[data-theme=light] td .chip{background:#e3f1fd;color:#4b5c69}
 :root[data-theme=light] td .chip.warn{background:#f8efe1;color:#6c5018}
 :root[data-theme=light] #appr-count{background:#d2b286;color:#1b1b1b}
+:root[data-theme=light] .security .sec-who b{color:#1d2830}
+:root[data-theme=light] .security .sec-who small{color:#587285}
+:root[data-theme=light] .sec-status li{background:#fcf6ec;border:1px solid #d2b286}
+:root[data-theme=light] .sec-status li.ok{background:#e5f7ef;border-color:#96cab2}
+:root[data-theme=light] .security fieldset.sec-kind{border:0}
+:root[data-theme=light] .security fieldset.sec-kind legend{color:#4b5c69}
+:root[data-theme=light] .security .sec-setup{border:1px solid #cadbeb;background:#f4faff}
