@@ -6,6 +6,8 @@
 # Windows PowerShell 5.1 (.NET Framework 4.5 or later): the C# below sticks to C# 5.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# The agent's folder for shadow-copy links and restore work: HXAgent, or HyperXAgent on an agent not moved from HyperX RMM 1.x yet.
+$hxAgentDir = if ($env:ProgramData -and (Test-Path -LiteralPath (Join-Path $env:ProgramData 'HXAgent'))) { 'HXAgent' } else { 'HyperXAgent' }
 __HXFB_SECRETS__
 $started = Get-Date
 $out = @{ ok = $false }
@@ -525,7 +527,7 @@ public class Bounded : Stream {
                     $res = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume = $v; Context = 'ClientAccessible' }
                     if ($res.ReturnValue -ne 0) { throw ('code ' + $res.ReturnValue) }
                     $sc = Get-CimInstance -ClassName Win32_ShadowCopy | Where-Object { $_.ID -eq $res.ShadowID }
-                    $link = Join-Path $env:ProgramData ('HyperXAgent\hxfb-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
+                    $link = Join-Path $env:ProgramData ($hxAgentDir + '\hxfb-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
                     $null = New-Item -ItemType Directory -Force -Path (Split-Path $link)
                     cmd.exe /c mklink /d "$link" ($sc.DeviceObject + '\') | Out-Null
                     if (-not (Test-Path -LiteralPath $link)) { throw 'could not open the shadow copy' }
@@ -542,7 +544,7 @@ public class Bounded : Stream {
     } elseif ($job.op -eq 'restore') {
         $dest = [string]$job.dest
         if ($dest) { $null = New-Item -ItemType Directory -Force -Path $dest; $work = Join-Path $dest ('.hx-restore-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) }
-        else { $work = Join-Path $env:ProgramData ('HyperXAgent\hx-restore-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) }
+        else { $work = Join-Path $env:ProgramData ($hxAgentDir + '\hx-restore-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) }
         $r = [HxFileBackup.Engine]::Restore($s3, $job.location, $dest, [string[]]@($job.only), $hxfbKey, $work)
         $r.ok = $true
     } else { throw 'Unknown operation' }

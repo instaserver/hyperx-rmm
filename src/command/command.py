@@ -575,8 +575,8 @@ class Web(http.server.BaseHTTPRequestHandler):
                 # audited POST that needs the Settings permission, and only while enrollment is on.
                 self.data();need((RELEASE_SECRET/'deployment.enabled').is_file(),'Turn on agent enrollment first');cur=RELEASE.parent.resolve();info=windows_msi(cur)
                 need(info,'No Windows MSI in the current agent release. Install the wixl package, then run: sudo hxagent-release refresh-installers')
-                raw=(cur/'HyperX-Agent.msi').read_bytes();need(len(raw)==info['size'] and hashlib.sha256(raw).hexdigest()==info['sha256'],'The MSI does not match the release; publish agents again')
-                self.send_response(200);self.send_header('Content-Type','application/x-msi');self.send_header('Content-Disposition','attachment; filename="HyperX-Agent.msi"');self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(raw);return
+                raw=(cur/(info['file'] if info.get('file') in ('HX-Agent.msi','HyperX-Agent.msi') else 'HX-Agent.msi')).read_bytes();need(len(raw)==info['size'] and hashlib.sha256(raw).hexdigest()==info['sha256'],'The MSI does not match the release; publish agents again')
+                self.send_response(200);self.send_header('Content-Type','application/x-msi');self.send_header('Content-Disposition','attachment; filename="HX-Agent.msi"');self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(raw);return
             if post and p in (PREFIX+'api/enrollment/enable',PREFIX+'api/enrollment/disable'):
                 # Agent enrollment downloads (/deploy/...). Enabling first checks the proxy route like the CLI does.
                 self.data();on=p.endswith('/enable')

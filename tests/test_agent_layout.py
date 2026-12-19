@@ -1,6 +1,6 @@
 """HX RMM 2.0 agent layout: a HyperX RMM 1.x agent moves from /opt/hyperx-agent to /opt/hxagent on its first heartbeat
 of the new version, leaves links at the old paths, and points its units, helpers and LaunchDaemons at the new names."""
-import os, pathlib, plistlib, tempfile, unittest
+import os, pathlib, plistlib, shutil, subprocess, tempfile, unittest
 from helpers import ROOT
 
 
@@ -104,6 +104,53 @@ class MacLayout(unittest.TestCase):
     def test_heartbeat_job_moves_last(self):
         src = (ROOT / 'src/agent-release/macos-agent.py').read_text()
         self.assertIn("for job in ('patch','update','heartbeat'):", src)
+
+
+
+def ps_function(src, name):
+    """One function's source from a PowerShell file (top-level, closed by a line that is just '}')."""
+    start = src.index('function %s(' % name) if 'function %s(' % name in src else src.index('function %s{' % name)
+    return src[start:src.index('\n}\n', start) + 3]
+
+
+class WindowsLayout(unittest.TestCase):
+    src = (ROOT / 'src/agent-release/windows-agent.ps1').read_text()
+
+    def test_runs_from_its_own_folder(self):
+        head = self.src[:self.src.index('$hxTaskMoves')]
+        self.assertIn("$hxOldBase=Join-Path $env:ProgramData 'HyperXAgent';$hxNewBase=Join-Path $env:ProgramData 'HXAgent'", head)
+        self.assertIn("if($PSCommandPath -and (Split-Path -Parent $PSCommandPath) -ieq $hxOldBase){$base=$hxOldBase}", head)
+
+    def test_move_only_from_the_installed_old_agent_and_heartbeat_last(self):
+        self.assertIn("if($Mode -eq 'heartbeat' -and $base -eq $hxOldBase -and $PSCommandPath -eq (Join-Path $hxOldBase 'agent.ps1')){", self.src)
+        move = ps_function(self.src, 'Move-HxLegacyAgent')
+        self.assertLess(move.index("Start-ScheduledTask -TaskName 'HX Agent Heartbeat'"), move.index("Stop-HxOldTask 'HyperX Agent Heartbeat' $true"))
+        self.assertIn("if($x -and $x.State -eq 'Running'){return $false}", move)   # never during a scan or an update
+
+    def test_old_folder_removed_only_after_every_old_task_is_gone(self):
+        rm = ps_function(self.src, 'Remove-HxLegacyAgent')
+        self.assertLess(rm.index("'HyperX Anti-Virus')){if(Get-ScheduledTask"), rm.index('Remove-HxTree $hxOldBase'))
+
+    def test_uninstaller_knows_both_names(self):
+        u = (ROOT / 'src/agent-release/windows-msi-uninstall.ps1').read_text()
+        for name in ("'HX Agent Heartbeat'", "-like 'HyperX *'", "'HX Isolation','HyperX Isolation'", "'HXAgent','HXHelp','HyperXAgent','HyperXHelp'"):
+            self.assertIn(name, u)
+        self.assertIn("('__HX_MSI_UNINSTALL_B64__', 'windows-msi-uninstall.ps1')", (ROOT / 'src/agent-release/prepare_payload.py').read_text())
+
+    @unittest.skipUnless(shutil.which('pwsh'), 'PowerShell 7 not installed')
+    def test_copy_and_remove_never_follow_links(self):
+        root = pathlib.Path(tempfile.mkdtemp()); old = root / 'old'; outside = root / 'outside'
+        (old / 'sub').mkdir(parents=True); outside.mkdir()
+        (old / 'id_ed25519').write_text('key'); (old / 'sub' / 'a.json').write_text('{}'); (outside / 'keep').write_text('x')
+        (old / 'hxfb-link').symlink_to(outside, target_is_directory=True)
+        script = ps_function(self.src, 'Copy-HxAgentFolder') + ps_function(self.src, 'Remove-HxTree') + (
+            "$ErrorActionPreference='Stop';[void][IO.Directory]::CreateDirectory('%s');Copy-HxAgentFolder '%s' '%s';Remove-HxTree '%s'\n"
+            % (root / 'new', old, root / 'new', old))
+        r = subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-Command', script], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((root / 'new/id_ed25519').read_text(), 'key'); self.assertTrue((root / 'new/sub/a.json').exists())
+        self.assertFalse((root / 'new/hxfb-link').exists())
+        self.assertFalse(old.exists()); self.assertEqual((outside / 'keep').read_text(), 'x')
 
 
 if __name__ == '__main__':

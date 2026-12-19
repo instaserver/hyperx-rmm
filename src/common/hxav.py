@@ -389,7 +389,7 @@ BENIGN = {
               'apt-get update', 'dpkg --configure -a', '/usr/sbin/cron -f', 'sudo -i', 'vim /etc/hosts', 'ps aux', 'top', 'ssh admin@fs01.example.com',
               'nginx: worker process', 'python3 manage.py runserver', 'node server.js', 'git pull'),
     'windows': ('c:\\windows\\system32\\svchost.exe -k netsvcs -p -s schedule', 'c:\\windows\\explorer.exe', '"c:\\windows\\system32\\cmd.exe"',
-                'powershell.exe -noprofile -noninteractive -executionpolicy remotesigned -file "c:\\programdata\\hyperxagent\\agent.ps1" -mode heartbeat',
+                'powershell.exe -noprofile -noninteractive -executionpolicy remotesigned -file "c:\\programdata\\hxagent\\agent.ps1" -mode heartbeat',
                 'c:\\windows\\system32\\conhost.exe 0xffffffff -forcev1', 'c:\\windows\\system32\\taskhostw.exe', 'notepad.exe c:\\users\\alice\\notes.txt',
                 '"c:\\program files\\google\\chrome\\application\\chrome.exe" --type=renderer', 'c:\\windows\\system32\\wbem\\wmiprvse.exe -embedding',
                 'msiexec.exe /i c:\\temp\\setup.msi /qn', 'c:\\windows\\system32\\sc.exe query', 'ipconfig /all', 'whoami', 'tasklist',

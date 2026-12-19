@@ -5,7 +5,7 @@ import hxsettings as HXS
 from prepare_payload import render_text
 import windows_msi
 BASE=pathlib.Path('/opt/hxrmm/agent-release'); ROOT=pathlib.Path('/var/lib/hxrmm/agent-release'); SECRET=pathlib.Path('/etc/hxrmm/agent-release'); BOOT=pathlib.Path('/etc/hxrmm/ops/sentinel-enrollment/bootstrap'); AUTH=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); GROUP='hxagent-release'
-PLATFORMS={'linux':('linux-agent.py','Install-HyperXAgent.sh','linux-install.template','linux-run.py','linux-update.py'), 'windows':('windows-agent.ps1','Install-HyperXAgent.ps1','windows-install.template','windows-run.ps1','windows-update.ps1'), 'macos':('macos-agent.py','Install-HyperXAgent-macOS.sh','macos-install.template','linux-run.py','macos-update.py')}
+PLATFORMS={'linux':('linux-agent.py','Install-HXAgent.sh','linux-install.template','linux-run.py','linux-update.py'), 'windows':('windows-agent.ps1','Install-HXAgent.ps1','windows-install.template','windows-run.ps1','windows-update.ps1'), 'macos':('macos-agent.py','Install-HXAgent-macOS.sh','macos-install.template','linux-run.py','macos-update.py')}
 def b(x):return base64.b64encode(x).decode('ascii')
 def run(*args):return subprocess.check_output(args,timeout=30)
 def version(s):
@@ -88,7 +88,7 @@ def proxy_probe(path,edge=False,head=False):
     import hxtls
     tls=hxtls.load()
     if tls:args+=['-k','--pinnedpubkey','sha256//'+tls['spki_sha256']]  # the self-signed certificate, pinned
-    if edge:args+=['-H','CF-Ray: hyperx-probe']
+    if edge:args+=['-H','CF-Ray: hx-probe']
     if head:args+=['-I','-o','/dev/null','-w','%{http_code}']
     else:args+=['-f']
     return run(*args,HXS.OPS_URL+path)

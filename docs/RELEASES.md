@@ -118,7 +118,7 @@ after this version's checks and backup. The installed upgrade tool runs
 `python3 -I <release>/installer/upgrade.py handoff <job dir> <release dir> <archive> <backup name>` while it holds the
 upgrade lock, and the new tool installs, checks services, publishes agents, rolls back on failure and finishes the
 job's `state.json`. HX RMM 2.0 uses this to move the install to its new paths. Archives named `hxrmm-<VERSION>` are
-accepted as well as `hxrmm-<VERSION>`.
+accepted as well as `hyperx-rmm-<VERSION>`.
 
 ## From HyperX RMM 1.x to HX RMM 2.0
 
@@ -140,3 +140,24 @@ layout and the backup are put back automatically, and **Roll back** in Update Ce
 
 Self-backups made by 1.x (`hyperx-rmm-*.hxbak`) restore into the new folders, and backup copies keep their
 retention across both names.
+
+### Agents
+
+Agents move themselves when they take the 2.0 agent update; nothing needs doing on the devices.
+
+| | HyperX RMM 1.x | HX RMM 2.0 |
+| --- | --- | --- |
+| Linux and macOS | `/opt/hyperx-agent`, `/var/log/hyperx-agent.log` | `/opt/hxagent`, `/var/log/hxagent.log` |
+| Linux Help app | `/opt/hyperx-help`, `/var/lib/hyperx-help` | `/opt/hxhelp`, `/var/lib/hxhelp` |
+| macOS LaunchDaemons | `com.hyperx.agent.*` | `app.hxrmm.agent.*` |
+| Windows | `C:\ProgramData\HyperXAgent`, `HyperXHelp` | `C:\ProgramData\HXAgent`, `HXHelp` |
+| Windows tasks | `HyperX Agent Heartbeat`, `Patch`, `Update`, `Command`, `HyperX Anti-Virus`, `HyperX Help` | `HX Agent …`, `HX Anti-Virus`, `HX Help` |
+| Windows MSI | `HyperX-Agent.msi` | `HX-Agent.msi` (same upgrade code: it replaces the 1.x MSI) |
+
+On Linux and macOS the first heartbeat of the new agent renames its folders and leaves a link at each old path, then
+points its units or LaunchDaemons at the new ones. On Windows it copies its folder (links such as file backup's
+shadow-copy links are skipped), registers its tasks under the new names and removes the old ones; a later heartbeat
+removes the old folder and Help app, after moving any help request not sent yet. If a step fails, the agent keeps
+running from its old folder and tries again on the next heartbeat. An agent installed from the 1.x MSI gets the new
+uninstaller in that MSI's folder, so removing the MSI still removes the agent. New certificates installed by SSL
+automation go to `/etc/ssl/hxrmm` on Linux; existing targets keep their paths.

@@ -259,7 +259,7 @@ class Routes(unittest.TestCase):
         """The real Linux program with its PATH and log moved into the test folder."""
         p = self.program(kind, args)
         p = p.replace("'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'", "'PATH': %r" % (str(self.bin) + ':/usr/bin:/bin'))
-        return p.replace("LOG = '/var/log/hyperx-av-scan.log'", 'LOG = %r' % str(self.dir / 'scan.log'))
+        return p.replace("LOG = '/var/log/hxav-scan.log'", 'LOG = %r' % str(self.dir / 'scan.log'))
 
     def call(self, steps, lib=None, session=None, sec_hook=None):
         async def go():

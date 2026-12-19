@@ -1,6 +1,6 @@
 param([ValidateSet('heartbeat','patch')][string]$Mode='heartbeat')
 $ErrorActionPreference='Stop'
-$base=Join-Path $env:ProgramData 'HyperXAgent'
+$base=Join-Path $env:ProgramData 'HXAgent'
 $lock=$null
 try {
     # Shared reader lock: heartbeat and patch scan remain independent.

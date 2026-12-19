@@ -1,20 +1,20 @@
-# HyperX Help for Windows: the notification-area app where people ask IT for help and read the answers. HX HELP 1.0.0
+# HX Help for Windows: the notification-area app where people ask IT for help and read the answers. HX HELP 1.0.0
 #
-# Installed by the HyperX RMM agent as "C:\Program Files\HyperX RMM\Help\HyperXHelp.ps1" and started at every sign-in
-# (scheduled task "HyperX Help", group Users, no elevation), only while an administrator has turned the app on. It runs
-# as the signed-in person and needs no rights: a request is written to C:\ProgramData\HyperXHelp\outbox, where people
-# may add files but cannot list or read anyone else's. The agent (SYSTEM) sends it to HyperX RMM within a minute and
+# Installed by the HX RMM agent as "C:\Program Files\HX RMM\Help\HXHelp.ps1" and started at every sign-in
+# (scheduled task "HX Help", group Users, no elevation), only while an administrator has turned the app on. It runs
+# as the signed-in person and needs no rights: a request is written to C:\ProgramData\HXHelp\outbox, where people
+# may add files but cannot list or read anyone else's. The agent (SYSTEM) sends it to HX RMM within a minute and
 # names the account from the file's owner. Answers come back to status\<SID>.json, readable by that account alone.
 # Nothing here changes the computer.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
-$script:root=Join-Path $env:ProgramData 'HyperXHelp'
+$script:root=Join-Path $env:ProgramData 'HXHelp'
 $script:sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $script:self=$PSCommandPath
 $script:selfStamp=(Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc
-$mutex=New-Object Threading.Mutex($false,'Local\HyperXHelpTray')
+$mutex=New-Object Threading.Mutex($false,'Local\HXHelpTray')
 if(-not $mutex.WaitOne(0)){exit 0}
 
 function Read-HxJson([string]$path){try{return ([IO.File]::ReadAllText($path,[Text.Encoding]::UTF8)|ConvertFrom-Json)}catch{return $null}}
@@ -153,9 +153,9 @@ function Update-HxPortal{
 $script:consentPath=Join-Path $script:root ('status\consent-'+$script:sid+'.json');$script:consentSeen=''
 function Show-HxConsent($q){
     $left=[int]([long]$q.expires-[DateTimeOffset]::UtcNow.ToUnixTimeSeconds());if($left -le 1){return}
-    $f=New-Object Windows.Forms.Form;$f.Text='HyperX remote session request';$f.Width=520;$f.Height=250;$f.StartPosition='CenterScreen';$f.FormBorderStyle='FixedDialog';$f.MaximizeBox=$false;$f.MinimizeBox=$false;$f.TopMost=$true;$f.Font=New-Object Drawing.Font('Segoe UI',10);$f.Icon=$script:icon
+    $f=New-Object Windows.Forms.Form;$f.Text='HX remote session request';$f.Width=520;$f.Height=250;$f.StartPosition='CenterScreen';$f.FormBorderStyle='FixedDialog';$f.MaximizeBox=$false;$f.MinimizeBox=$false;$f.TopMost=$true;$f.Font=New-Object Drawing.Font('Segoe UI',10);$f.Icon=$script:icon
     $text=New-Object Windows.Forms.Label;$text.Left=16;$text.Top=14;$text.Width=480;$text.Height=110
-    $text.Text=[string]$q.who+' from IT support (HyperX RMM) wants to open a PowerShell window on this computer, with administrator rights.'+$(if($q.recorded -eq $true){' The session will be recorded.'})+"`r`n`r`nAllow the remote session?"
+    $text.Text=[string]$q.who+' from IT support (HX RMM) wants to open a PowerShell window on this computer, with administrator rights.'+$(if($q.recorded -eq $true){' The session will be recorded.'})+"`r`n`r`nAllow the remote session?"
     $f.Controls.Add($text)
     $script:consentLeft=$left;$count=New-HxLabel '' 16 132 300;$f.Controls.Add($count)
     $allow=New-Object Windows.Forms.Button;$allow.Text='Allow';$allow.Left=300;$allow.Top=166;$allow.Width=90;$allow.DialogResult='Yes';$f.Controls.Add($allow)
@@ -193,7 +193,7 @@ $script:tray.Add_MouseClick({param($s,$e)if($e.Button -eq 'Left'){Show-HxPortal}
 $script:tray.Add_BalloonTipClicked({Show-HxPortal})
 function Get-HxSeen{$h=@{};foreach($q in Get-HxMine){$h[[string]$q.id]=@($q.replies).Count};return $h}
 $script:seen=Get-HxSeen
-$c0=Get-HxCfg;$script:tray.Text=if($c0){(Get-HxTitle $c0)+': HyperX Help'}else{'HyperX Help'}
+$c0=Get-HxCfg;$script:tray.Text=if($c0){(Get-HxTitle $c0)+': HX Help'}else{'HX Help'}
 $timer=New-Object Windows.Forms.Timer;$timer.Interval=30000
 $timer.Add_Tick({
     try{

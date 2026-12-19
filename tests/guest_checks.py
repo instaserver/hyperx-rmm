@@ -191,11 +191,11 @@ def map_guest(text):
 
 def run_linux(script):
     s = map_guest(script).replace('export PATH=', 'export PATH=%s:' % STUB, 1)
-    if 'bash Install-HyperXAgent.sh' in s:
+    if 'bash Install-HXAgent.sh' in s:
         fake = ("echo 'Installer stopped for this test'; false" if GUEST['install_fail'] else
-                "bash -n Install-HyperXAgent.sh && grep -q 'HX RMM Install Agent: the prepared agent identity' Install-HyperXAgent.sh "
+                "bash -n Install-HXAgent.sh && grep -q 'HX RMM Install Agent: the prepared agent identity' Install-HXAgent.sh "
                 "&& echo 'HyperX Operations Agent enrolled. Heartbeat accepted. Patch scan scheduled.'")
-        s = s.replace('bash Install-HyperXAgent.sh 2>&1', fake)
+        s = s.replace('bash Install-HXAgent.sh 2>&1', fake)
     p = subprocess.run(['bash', '-s'], input=s.encode(), capture_output=True, timeout=60)
     return p.returncode, p.stdout.decode(), p.stderr.decode()
 
@@ -206,9 +206,9 @@ def run_windows(args):
     GUEST['execs'].append(script)
     if 'HXPREP' in script:
         mode = re.search(r"\$mode='([a-z]+)'", script)[1]
-        rand = re.search(r"HyperXRMMInstall-([0-9a-f]{16})", script)[1]
+        rand = re.search(r"HXRMMInstall-([0-9a-f]{16})", script)[1]
         if mode == 'prepare':
-            GUEST['win_dir'] = 'C:\\ProgramData\\HyperXRMMInstall-' + rand
+            GUEST['win_dir'] = 'C:\\ProgramData\\HXRMMInstall-' + rand
             GUEST.setdefault('win_pub', pubkey())
         d = {'host': 'APP02', 'os': 'windows', 'missing': '', 'state': 'identity' if GUEST.get('win_pub') else 'none', 'timer': 0, 'sentinel': 0, 'apt': 0,
              'pub': GUEST.get('win_pub', '')}
@@ -438,7 +438,7 @@ for _ in range(200):
     time.sleep(0.2)
 check('Windows install finished', jj['state'] == 'done', jj)
 check('Windows: installer pieces joined and checksum verified before running', GUEST['win_runs'] and all(a == b for a, b in GUEST['win_runs']), GUEST['win_runs'])
-check('Windows: pieces written into the private staging folder', all(f.startswith(GUEST['win_dir'] + '\\part-') for f, _ in GUEST['writes'] if 'HyperXRMMInstall' in f))
+check('Windows: pieces written into the private staging folder', all(f.startswith(GUEST['win_dir'] + '\\part-') for f, _ in GUEST['writes'] if 'HXRMMInstall' in f))
 check('Windows: identity registered', proto.registry()[1].get('APP02') == {'kind': 'windows', 'key': GUEST['win_pub'].split()[1]})
 check('Windows: VM APP-SERVER linked to APP02', json.loads((TMP / 'state/config.json').read_text())['overrides'].get('APP02') == 140)
 wprep = next(s for s in GUEST['execs'] if "$mode='prepare'" in s)

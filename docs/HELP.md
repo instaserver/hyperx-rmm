@@ -11,7 +11,7 @@ device with an agent**; devices pick it up within about five minutes and remove 
 
 | | Windows | Linux desktops |
 | --- | --- | --- |
-| Where | A **?** icon in the notification area, started at every sign-in (scheduled task *HX Help*, group Users, no elevation) | **Request IT help** in the application menu (`/opt/hyperx-help/hyperx-help`, `hyperx-help --text` in a terminal) |
+| Where | A **?** icon in the notification area, started at every sign-in (scheduled task *HX Help*, group Users, no elevation) | **Request IT help** in the application menu (`/opt/hxhelp/hxhelp`, `hxhelp --text` in a terminal) |
 | Request help | Subject, description, urgency (Low, Normal, High: I cannot work), optional phone and e-mail, and **Include this picture of my screen** with a preview (all monitors, JPEG, at most 1600 pixels wide) | The same questions through `zenity`, and a screenshot from `grim`, `gnome-screenshot`, `spectacle`, `scrot` or `import` when one is installed |
 | Self-service portal | **My requests and answers**: each request with its state and your replies, your company's support phone, e-mail, hours and web page, this computer's name, user, Windows version and addresses with a **Copy** button | **My requests and answers** and **Contact IT support** |
 | Notices | A balloon when a new answer arrives | Open the window again to see new answers |
@@ -22,7 +22,7 @@ answers**). Internal notes never leave the server.
 ## How it stays safe
 
 - The app runs as the person, with no rights. It writes the request into a drop folder
-  (`C:\ProgramData\HyperXHelp\outbox`, `/var/lib/hxhelp/outbox`) where everyone may add a file but nobody can
+  (`C:\ProgramData\HXHelp\outbox`, `/var/lib/hxhelp/outbox`) where everyone may add a file but nobody can
   list or read anyone else's.
 - The agent (SYSTEM / root) names the account from **the file's owner**, never from what the file says. Windows
   accepts only user accounts (`S-1-5-21-…`, Entra ID `S-1-12-1-…`); Linux refuses files with more than one name

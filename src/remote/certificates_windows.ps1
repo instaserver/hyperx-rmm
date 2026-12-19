@@ -36,7 +36,7 @@ function CheckPath([string]$p, [string]$what) {
     $win = [Environment]::GetFolderPath('Windows')
     Need (-not $p.StartsWith($win + '\', [StringComparison]::OrdinalIgnoreCase)) "$what is in the Windows folder"
     # HX SECURITY REVIEW 1.7.0: never the agent's own folder, programs or anyone's start-up folder
-    foreach ($no in @((Join-Path $env:ProgramData 'HyperXAgent'), $env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu'))) {
+    foreach ($no in @((Join-Path $env:ProgramData 'HXAgent'), (Join-Path $env:ProgramData 'HyperXAgent'), $env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu'))) {
         if ($no) { Need (-not $p.StartsWith($no.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) "$what is in a program or start-up folder" }
     }
     Need ($p -notmatch '\\Start Menu\\') "$what is in a start-up folder"
@@ -131,7 +131,7 @@ function Import-Pfx {
     $leaf = $null
     foreach ($c in $all) { if ($c.HasPrivateKey) { $leaf = $c } }
     Need $leaf 'The PFX holds no certificate with a private key'
-    $leaf.FriendlyName = 'HyperX ' + (Str (Arg 'name') 60) + ' ' + $leaf.NotAfter.ToString('yyyy-MM-dd')
+    $leaf.FriendlyName = 'HX ' + (Str (Arg 'name') 60) + ' ' + $leaf.NotAfter.ToString('yyyy-MM-dd')
     $storeName = $(if ((Opt 'store') -eq 'WebHosting') { 'WebHosting' } else { 'My' })
     $st = New-Object Security.Cryptography.X509Certificates.X509Store($storeName, 'LocalMachine')
     $st.Open('ReadWrite'); try { $st.Add($leaf) } finally { $st.Close() }
@@ -193,7 +193,7 @@ function Bind-Iis($cert, [string]$store, $steps) {
 }
 
 function Remove-Old($keep, [string]$store, $steps) {
-    $prefix = 'HyperX ' + (Str (Arg 'name') 60) + ' '
+    $prefixes = @('HX ', 'HyperX ') | ForEach-Object { $_ + (Str (Arg 'name') 60) + ' ' }   # HyperX: copies installed by HyperX RMM 1.x
     $inUse = @{}
     foreach ($b in SslBindings) { if ($b.hash) { $inUse[$b.hash.ToUpper()] = $true } }
     $r = RdpHash; if ($r) { $inUse[$r.ToUpper()] = $true }
@@ -201,7 +201,7 @@ function Remove-Old($keep, [string]$store, $steps) {
     $st.Open('ReadWrite')
     try {
         foreach ($c in @($st.Certificates)) {
-            if ($c.Thumbprint -ne $keep.Thumbprint -and $c.FriendlyName.StartsWith($prefix) -and -not $inUse[$c.Thumbprint.ToUpper()]) {
+            if ($c.Thumbprint -ne $keep.Thumbprint -and @($prefixes | Where-Object { $c.FriendlyName.StartsWith($_) }).Count -and -not $inUse[$c.Thumbprint.ToUpper()]) {
                 $st.Remove($c); [void]$steps.Add('Removed the earlier copy ' + $c.Thumbprint.Substring(0, 8))
             }
         }

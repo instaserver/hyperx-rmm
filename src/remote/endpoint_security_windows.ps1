@@ -9,7 +9,7 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
-$TaskPath = '\HyperX\'
+$TaskPath = '\HX\'
 
 class Refused : Exception { Refused([string]$m) : base($m) {} }
 function Need($ok, [string]$message) { if (-not $ok) { throw [Refused]::new($message) } }
@@ -62,7 +62,7 @@ function DefenderActive {
     Need ($d.mode -notmatch 'Passive|EDR Block|SxS') ('Microsoft Defender runs in ' + $d.mode + ' mode here: another antivirus is in charge. Use its own console for scans and updates.')
     $d
 }
-# A scan runs as its own scheduled task (\HyperX\Defender scan), so it keeps running after this session ends and
+# A scan runs as its own scheduled task (\HX\Defender scan), so it keeps running after this session ends and
 # shows in Task Scheduler. The task is replaced on every scan.
 function Scan([int]$type) {
     $d = DefenderActive
@@ -75,7 +75,7 @@ function Scan([int]$type) {
     $action = New-ScheduledTaskAction -Execute $exe -Argument ('-Scan -ScanType ' + $type)
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 12) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-    $null = Register-ScheduledTask -TaskPath $TaskPath -TaskName 'Defender scan' -Action $action -Principal $principal -Settings $settings -Description 'Started from HyperX RMM' -Force
+    $null = Register-ScheduledTask -TaskPath $TaskPath -TaskName 'Defender scan' -Action $action -Principal $principal -Settings $settings -Description 'Started from HX RMM' -Force
     Start-ScheduledTask -TaskPath $TaskPath -TaskName 'Defender scan'
     @{ ok = $true; started = $(if ($type -eq 2) { 'full' } else { 'quick' }); message = $(if ($type -eq 2) { 'Full scan started. It can take an hour or more; the last scan time updates when it ends.' } else { 'Quick scan started. It usually takes a few minutes.' }) }
 }

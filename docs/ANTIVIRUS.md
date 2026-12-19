@@ -133,7 +133,7 @@ sudo python3 /opt/hxagent/agent.py avrelease
 ```
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "C:\ProgramData\HyperXAgent\agent.ps1" -Mode avrelease
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\ProgramData\HXAgent\agent.ps1" -Mode avrelease
 ```
 
 ## Permissions

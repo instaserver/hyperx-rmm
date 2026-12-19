@@ -33,7 +33,7 @@ The browser never sends code. It names a tool, an action and its arguments; the 
 fixed list and hands them to a fixed program as data, which uses them only as literal paths, names and values.
 
 The agent's own folders (`/opt/hxagent`, `/etc/hxsentinel-agent` and `/var/lib/hxhelp` on Linux,
-`%ProgramData%\HyperXAgent`, `HyperXSentinel` and `HyperXHelp` on Windows) hold its SSH key, its signed code and help
+`%ProgramData%\HXAgent`, `HyperXSentinel` and `HXHelp` on Windows) hold its SSH key, its signed code and help
 requests, so the Files tool never lists, downloads or changes anything in them,
 following links too. Other things are refused on purpose as well: deleting system folders (`/`, `/etc`, `/usr`, `C:\Windows`, `C:\Program Files`
 and the like), ending Windows processes the system cannot live without (`lsass`, `csrss`, `wininit`, ...), deleting

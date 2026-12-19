@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$base=Join-Path $env:ProgramData 'HyperXAgent'
+$base=Join-Path $env:ProgramData 'HXAgent'
 if(Test-Path "$base\updates.disabled"){return}
 if((-not(Test-Path "$base\id_ed25519")) -or (Test-Path "$base\bootstrap") -or (Test-Path "$base\bootstrap.next")){return}
 $lock=$null;$candidate=$null;$backup=$null

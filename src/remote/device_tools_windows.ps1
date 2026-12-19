@@ -21,7 +21,7 @@ function FullPath([string]$p) {
     [IO.Path]::GetFullPath($p)
 }
 # The agent's own folders hold its SSH key and its signed code: never read, listed or changed from here.
-$Fenced = @('HyperXAgent', 'HyperXSentinel', 'HyperXHelp') | ForEach-Object { if ($env:ProgramData) { (Join-Path $env:ProgramData $_).TrimEnd('\').ToLowerInvariant() } }
+$Fenced = @('HXAgent', 'HXHelp', 'HyperXAgent', 'HyperXSentinel', 'HyperXHelp') | ForEach-Object { if ($env:ProgramData) { (Join-Path $env:ProgramData $_).TrimEnd('\').ToLowerInvariant() } }
 function Unfenced([string]$p, [bool]$whole = $false) {
     $full = [IO.Path]::GetFullPath($p).TrimEnd('\').ToLowerInvariant()
     try { $i = Get-Item -LiteralPath $p -Force -ErrorAction Stop; if ($i.Target) { $t = @($i.Target)[0]; if ($t) { $full = [IO.Path]::GetFullPath([string]$t).TrimEnd('\').ToLowerInvariant() } } } catch { }
@@ -335,8 +335,8 @@ function Tasks-Create {
     Need ($name -and $name.Length -le 200 -and $name -notmatch '[\\/:*?"<>|]') 'Give the task a name without \ / : * ? " < > |'
     $exe = [string](Arg 'command'); Need ($exe -and $exe.Length -le 1024) 'Give the program to run'
     $argText = [string](Arg 'arguments'); Need ($argText.Length -le 4096) 'The arguments are too long'
-    $folder = '\HyperX\'
-    Need (-not (Get-ScheduledTask -TaskPath $folder -TaskName $name -ErrorAction SilentlyContinue)) 'A HyperX task with that name exists'
+    $folder = '\HX\'
+    Need (-not (Get-ScheduledTask -TaskPath $folder -TaskName $name -ErrorAction SilentlyContinue)) 'An HX task with that name exists'
     $action = if ($argText) { New-ScheduledTaskAction -Execute $exe -Argument $argText } else { New-ScheduledTaskAction -Execute $exe }
     $when = [string](Arg 'trigger'); $at = $null
     if ($when -ne 'startup' -and $when -ne 'logon') { $at = [DateTime]::MinValue; Need ([DateTime]::TryParse([string](Arg 'at'), [ref]$at)) 'Give a start date and time' }
