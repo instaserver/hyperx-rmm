@@ -51,7 +51,7 @@
       "paths": [
         "src/command"
       ],
-      "fingerprint": "7d5f3eefb6c0c2f755df2f4a6503efb131be162b328abb46b2cf2f7c008b8dd1"
+      "fingerprint": "2db90ef97729b8c381733f875bea96bca651e5f35226521fcde901062af1108f"
     },
     "remote": {
       "title": "Remote access and Script Library",
@@ -59,7 +59,7 @@
       "paths": [
         "src/remote"
       ],
-      "fingerprint": "bbdf58bf9113459019767d2e242e9dd73f99299b9708b57c78268df0288f25db"
+      "fingerprint": "c7539d0f550e812e528b5529e8f1c1fe130ded9d5417c9f7b604a9d0ae81b3cd"
     },
     "update-center": {
       "title": "Update Center",
@@ -75,7 +75,7 @@
       "paths": [
         "src/agent-release"
       ],
-      "fingerprint": "75ba3870b197645dff16d304ffc4425681a1e9860f86242f2879e41d4edb4ed9",
+      "fingerprint": "de09318360b05a5ef8407fd75958699d44883669adec4e4a9dc919681a9a40ea",
       "update_number": "1.9.0"
     },
     "proxmox": {
