@@ -1,7 +1,8 @@
 [Unit]
 Description=HX RMM Ops collection cadence
 [Timer]
-OnBootSec=45s
+# The dashboard shows nothing until the first collection after a boot, so it runs as soon as the services are up.
+OnBootSec=15s
 OnUnitInactiveSec=15s
 AccuracySec=1s
 Unit=hxrmm-collect.service

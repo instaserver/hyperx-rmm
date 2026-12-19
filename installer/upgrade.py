@@ -299,6 +299,13 @@ def restore(job, name):
         t.extractall('/', filter='tar')
     if aside is not None:
         shutil.rmtree(aside, ignore_errors=True)
+    # Backups leave out compiled Python; compile the restored program again, as provision.py does on an install.
+    import compileall
+    mask = os.umask(0o022)
+    try:
+        compileall.compile_dir(str(opt), quiet=2, force=True)
+    finally:
+        os.umask(mask)
     subprocess.run(['systemctl', 'daemon-reload'], capture_output=True, timeout=60)
     return meta
 

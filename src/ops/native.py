@@ -1,5 +1,5 @@
 """Independent Ops sources; no legacy collector, Homepage, or Glances runtime reads."""
-import json, pathlib, time, re, urllib.parse, urllib.request, concurrent.futures, math
+import json, os, pathlib, time, re, urllib.error, urllib.parse, urllib.request, concurrent.futures, math, datetime
 CONFIG=pathlib.Path('/etc/hxrmm/ops/native-integrations.json')
 # HX RMM: the cluster's node names are read from the cluster itself on every collection (HyperX Ops listed its two
 # lab nodes here). Empty until a Proxmox VE endpoint is configured.
@@ -139,12 +139,49 @@ def npm_hosts(o):
     if c.get('allow_private_http') is True and u.scheme=='http' and u.hostname in ('127.0.0.1','localhost') and not any((u.username,u.password,u.query,u.fragment)):
         base=c['url'].rstrip('/')+'/api'
     else:base=o.httpsbase(c['url']).rstrip('/')+'/api'
-    # Reuse existing account; no privilege changes. Require trusted TLS, never follow redirects.
-    req=urllib.request.Request(base+'/tokens',data=json.dumps(dict(identity=c['identity'],secret=c['secret'])).encode(),headers={'Content-Type':'application/json'},method='POST')
-    with o.OPENER.open(req,timeout=8) as r:token=json.loads(r.read(65536))['token']
-    h={'Authorization':'Bearer '+token}; hosts=o.get(base+'/nginx/proxy-hosts',h); certs=o.get(base+'/nginx/certificates',h)
+    for attempt in (0,1):
+        h={'Authorization':'Bearer '+npm_token(o,base,c,renew=attempt==1)}
+        try:hosts=o.get(base+'/nginx/proxy-hosts',h); certs=o.get(base+'/nginx/certificates',h); break
+        except urllib.error.HTTPError as x:
+            if attempt or x.code not in (401,403):raise
     if not isinstance(hosts,list) or not isinstance(certs,list):raise ValueError('Unexpected NPM response')
     return hosts,certs
+
+# HX RMM PERFORMANCE: an NPM sign-in checks the password with bcrypt (cost 13, about half a second of CPU), and the
+# collector read NPM twice a run, every 15 seconds. The token NPM hands out lasts a day, so it is kept and reused: in
+# memory for the run, and in /run/hxrmm-collect (tmpfs, root only, gone at reboot, never in a backup) between runs.
+NPM_TOKEN=pathlib.Path('/run/hxrmm-collect/npm-token.json')
+NPM_TOKEN_REUSE=6*3600  # at most this long, and never closer than an hour to NPM's own expiry
+_NPM_TOKEN={}
+def _token_until(expires,now):
+    try:end=datetime.datetime.fromisoformat(str(expires).replace('Z','+00:00')).timestamp()
+    except ValueError:end=now+NPM_TOKEN_REUSE
+    return min(now+NPM_TOKEN_REUSE,end-3600)
+def npm_token(o,base,c,renew=False):
+    key=base+'\n'+c['identity']; now=time.time()
+    if not renew:
+        t=_NPM_TOKEN.get(key)
+        if not t:
+            try:
+                t=json.loads(NPM_TOKEN.read_text())
+                if not isinstance(t,dict) or t.get('key')!=key or not isinstance(t.get('token'),str):t=None
+            except (OSError,ValueError):t=None
+        if t and now<t.get('until',0) and t.get('at',now+1)<=now:
+            _NPM_TOKEN[key]=t; return t['token']
+    # Reuse existing account; no privilege changes. Require trusted TLS, never follow redirects.
+    req=urllib.request.Request(base+'/tokens',data=json.dumps(dict(identity=c['identity'],secret=c['secret'])).encode(),headers={'Content-Type':'application/json'},method='POST')
+    with o.OPENER.open(req,timeout=8) as r:d=json.loads(r.read(65536))
+    t=dict(key=key,token=d['token'],at=now,until=_token_until(d.get('expires'),now)); _NPM_TOKEN[key]=t
+    if NPM_TOKEN.parent.is_dir():
+        tmp=NPM_TOKEN.with_name('.%s.%d'%(NPM_TOKEN.name,os.getpid()))
+        try:
+            fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
+            with os.fdopen(fd,'w') as f:json.dump(t,f)
+            os.replace(tmp,NPM_TOKEN)
+        except OSError:
+            try:tmp.unlink()
+            except OSError:pass
+    return t['token']
 
 def npm(o):
     hosts,certs=npm_hosts(o); enabled=sum(str(x.get('enabled')).lower() in ('1','true') for x in hosts)
