@@ -39,7 +39,17 @@ three files: the archive `hxrmm-<VERSION>.tar.gz`, its manifest `hxrmm-<VERSION>
    apt-get update && apt-get install -y curl ca-certificates
    ```
 
-2. Download the current release and run its installer:
+2. Install the newest release with the one-line installer:
+
+   ```
+   curl -fsSL https://releases.hxrmm.app/install.sh | sh
+   ```
+
+   It reads the signed release feed, checks the Ed25519 signature of the newest general release, downloads it,
+   checks its size and SHA-256 against the signed manifest, and runs its installer. Add `-s -- <version>` after
+   `sh` for a given release, or `-s -- --prerelease` to include pre-releases.
+
+   To download the current release by hand instead:
 
    <!-- install-command -->
    ```

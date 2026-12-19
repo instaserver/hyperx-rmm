@@ -128,6 +128,11 @@ Update Center's **GitHub access** section still accepts a read-only token, for a
 
 ## HX RMM release feed
 
+The one-line installer, `https://releases.hxrmm.app/install.sh` (`installer/bootstrap.sh`, uploaded by the
+Install script workflow whenever it changes on main), reads the same feed: it installs the newest general release whose
+signature checks out against the key in the script, so publishing to the feed is what changes what new installs get.
+Keep its `KEYS` equal to `FEED_KEYS` (the tests check it).
+
 From HX RMM 2.0 on, releases are published at `releases.hxrmm.app` instead of GitHub. Update Center checks both:
 GitHub for the releases already there, and the feed at `https://releases.hxrmm.app/v1/releases.json`. A server can
 point at another feed, or turn it off, in `/etc/hxrmm/update-center/release-feed.json`:
