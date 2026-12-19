@@ -250,7 +250,7 @@ class Store:
             keys=row.get('passkeys') or []
             if any(c['id']==cred['id'] for c in keys):raise web.HTTPBadRequest(text='This passkey is already registered')
             if len(keys)>=MAX_PASSKEYS:raise web.HTTPBadRequest(text=f'Up to {MAX_PASSKEYS} passkeys per account')
-            cred.update(name=label,kind=kind,created=int(time.time()),last_used=None);row['passkeys']=keys+[cred];atomic(P/'users.json',u,0o600)
+            cred.update(name=label,kind=kind,discoverable=d.get('discoverable') if isinstance(d.get('discoverable'),bool) else None,created=int(time.time()),last_used=None);row['passkeys']=keys+[cred];atomic(P/'users.json',u,0o600)
         LOG.info('Passkey added user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'passkey.add',name,name,passkey=label)
         return web.json_response({'ok':True,'id':cred['id']})
     async def passkey_remove(self,r):
@@ -265,6 +265,42 @@ class Store:
             if not row['passkeys']:row.pop('passkeys')
             atomic(P/'users.json',u,0o600)
         audit(r,'passkey.remove',name,name,passkey=gone[0].get('name',''));return web.json_response({'ok':True})
+    # ---- HX ACCOUNT SECURITY 1.0: sign in with a passkey alone, without the password ------------------------------------
+    # The passkey must check the person itself (fingerprint, face or PIN: WebAuthn user verification), so it is still two
+    # factors: something you have and something you are or know. Local accounts only: an Active Directory account signs in
+    # with its password so the directory can still refuse someone it disabled.
+    async def passkey_signin_begin(self,r):
+        async with self.lock:
+            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+            mine=sorted((v[1],k) for k,v in self.pk.items() if k.startswith('signin:')) # anyone may ask: keep the 64 newest, never crowd out the rest
+            for _,k in mine[:max(0,len(mine)-63)]:self.pk.pop(k,None)
+            chal=WA.challenge();self.pk_put('signin:'+chal,chal)
+        return web.json_response(WA.passwordless_options(chal,HOST))
+    async def passkey_signin_finish(self,r):
+        d=await self.data(r);resp=d.get('credential')
+        if not isinstance(resp,dict) or not isinstance(resp.get('id'),str):raise web.HTTPBadRequest(text='Invalid request')
+        async with self.lock:
+            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+            c=WA.challenge_of(resp);chal=self.pk_take('signin:'+c) if c else None
+            u=self.users();found=next(((n,v,k) for n,v in u.items() for k in v.get('passkeys') or [] if k.get('id')==resp['id']),None)
+            who=found[0] if found else '(unknown passkey)'
+            def refuse(reason,text,status=web.HTTPUnauthorized):
+                self.fail_until=time.monotonic()+3;LOG.warning('Failed passkey sign-in user=%s client=%s reason=%s',who,r.headers.get('X-HX-Client'),reason)
+                audit(r,'sign-in',who,result='failed',reason='passkey without password: '+reason);raise status(text=text)
+            if not chal:refuse('request expired','The request expired. Try again.')
+            if not found:refuse('unknown passkey','This passkey is not registered in HX RMM. Sign in with your password, then add it under your name › Security.')
+            name,row,cred=found
+            if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many failed attempts. Wait 15 minutes, then try again.')
+            try:count=await asyncio.to_thread(WA.authenticate,resp,chal,HOST,ORIGIN,cred,True)
+            except ImportError:raise web.HTTPServiceUnavailable(text='Passkeys need python3-cryptography on the server')
+            except WA.Invalid as e:self.code_failed(name);refuse(str(e)[:120],str(e))
+            if row.get('enabled') is not True:refuse('account disabled','This HX RMM account is disabled. Ask an administrator.',web.HTTPForbidden)
+            if source(row)!='local':refuse('directory account','Active Directory accounts sign in with their password first, so the directory can check the account. Then use the passkey instead of the code.',web.HTTPForbidden)
+            if not isinstance(row.get('totp'),dict):refuse('two-factor not set up','Sign in with your password to set up two-factor sign-in first.',web.HTTPForbidden)
+            cred['sign_count']=count;cred['last_used']=int(time.time());atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None);t=self.issue(r,name,row)
+        LOG.info('Login user=%s source=local role=%s client=%s second_factor=passkey-only',name,role(row),r.headers.get('X-HX-Client'))
+        audit(r,'sign-in',name,source='local',role=role(row),second_factor='passkey without password',passkey=cred.get('name',''))
+        return self.cookie(web.json_response({'user':name}),t)
     # ---- HX ACCOUNT SECURITY 1.0: your own account (the menu under your name): authenticator apps, recovery codes, passkeys,
     # password and sessions. Every account reaches it, also Read-only and custom roles; it only ever changes the caller.
     def confirm(self,r,name,row,code,action,target=None):
@@ -294,7 +330,7 @@ class Store:
             'own_factors':src in ('local','ad'),'password':src=='local','two_factor':bool(mfa),
             'apps':[{'id':app_id(a),'name':a.get('name') or 'Authenticator app','created':a.get('created'),'last_used':a.get('last_used')} for a in authenticators(row)],
             'max_apps':MAX_APPS,'recovery_left':len(mfa.get('recovery') or []) if mfa else None,
-            'passkeys':[{k:c.get(k) for k in ('id','name','kind','created','last_used')} for c in row.get('passkeys') or []],'max_passkeys':MAX_PASSKEYS,
+            'passkeys':[{k:c.get(k) for k in ('id','name','kind','discoverable','created','last_used')} for c in row.get('passkeys') or []],'passwordless':src=='local','max_passkeys':MAX_PASSKEYS,
             'sessions':len(mine),'signed_in':s.get('issued'),'last_login':row.get('last_login')})
     async def app_begin(self,r):
         """Add another authenticator app: a current code from an app you already have, then scan the new QR code."""
@@ -664,7 +700,7 @@ class Store:
     def app(self):
         a=web.Application(middlewares=[self.guard],client_max_size=65536);a.router.add_get(PREFIX,self.asset)
         for n,f in [('me',self.me),('account',self.account),('users',self.list_users),('directory',self.directory),('options',self.options),('roles',self.roles),('approvals',self.approvals)]:a.router.add_get(PREFIX+'api/'+n,f)
-        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('stepup',self.stepup),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide),('passkey/begin',self.passkey_begin),('passkey/finish',self.passkey_finish),('passkey/remove',self.passkey_remove),
+        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('stepup',self.stepup),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide),('passkey/begin',self.passkey_begin),('passkey/finish',self.passkey_finish),('passkey/remove',self.passkey_remove),('passkey/signin/begin',self.passkey_signin_begin),('passkey/signin/finish',self.passkey_signin_finish),
                       ('account/app/begin',self.app_begin),('account/app/finish',self.app_finish),('account/app/remove',self.app_remove),('account/recovery',self.recovery_new),('account/password',self.password_own),('account/sessions/end',self.sessions_end)]:a.router.add_post(PREFIX+'api/'+n,f)
         a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/start',self.sso_start);a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/callback',self.sso_callback)
         a.router.add_get(PREFIX+'theme/{name}',self.theme);a.router.add_get(PREFIX+'{name}',self.asset);return a

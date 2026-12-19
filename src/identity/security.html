@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>HX RMM · Account security</title><link rel="stylesheet" href="identity.css?v=3.4.0"><script defer src="qrcode.js"></script><script defer src="security.js?v=1.0.0"></script><link rel="stylesheet" href="/auth/theme/identity-security.css?v=c8a193346d"><script src="/auth/readonly.js?v=1.0.0" data-app="security"></script></head><body class="users security"><main>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>HX RMM · Account security</title><link rel="stylesheet" href="identity.css?v=3.4.0"><script defer src="qrcode.js"></script><script defer src="security.js?v=1.1.0"></script><link rel="stylesheet" href="/auth/theme/identity-security.css?v=c8a193346d"><script src="/auth/readonly.js?v=1.0.0" data-app="security"></script></head><body class="users security"><main>
 <!-- HX ACCOUNT SECURITY 1.0: your own account, from the menu under your name. Inside the dashboard, its page heading names the page and this header is hidden. -->
 <header><div><small>YOUR ACCOUNT</small><h1>Account security</h1><p>Authenticator apps, passkeys and security keys, recovery codes, your password and where you are signed in.</p></div></header>
 
@@ -20,9 +20,9 @@
 </section>
 
 <section class="panel" id="pk-panel"><h2>Passkeys and security keys</h2>
-<p class="muted">A passkey on this computer or your phone (Windows Hello, Touch ID, Face ID, Android) or a hardware security key such as a YubiKey can replace the 6-digit code after your password. Up to <span id="pk-max">10</span> per account.</p>
+<p class="muted">A passkey on this computer or your phone (Windows Hello, Touch ID, Face ID, Android) or a hardware security key such as a YubiKey can replace the 6-digit code after your password<span id="pk-pwless">, or sign you in on its own with <b>Sign in with a passkey</b> on the sign-in page: the passkey then checks your fingerprint, face or PIN instead of the password</span>. Up to <span id="pk-max">10</span> per account.</p>
 <p class="note warn" id="pk-unsupported" hidden>This browser does not support passkeys. Use a current version of Edge, Chrome, Firefox or Safari.</p>
-<div class="tablewrap"><table><thead><tr><th>Name</th><th>Type</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody id="pk-rows"></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Name</th><th>Type</th><th>Without password</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody id="pk-rows"></tbody></table></div>
 <form id="pk-add" class="sec-add" autocomplete="off">
 <fieldset class="providers sec-kind"><legend>What do you want to add?</legend><label><input type="radio" name="pk-kind" value="device" checked>This computer or a phone</label><label><input type="radio" name="pk-kind" value="key">A security key (USB, NFC or Bluetooth)</label></fieldset>
 <div class="row"><label>Name<input id="pk-name" maxlength="40" placeholder="Work laptop" required></label><label>Current authenticator code<input id="pk-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="6-digit code"></label><button type="submit" id="pk-go">Add a passkey</button></div>

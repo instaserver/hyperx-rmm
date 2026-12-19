@@ -173,13 +173,26 @@ def register(resp, chal, rp_id, origin):
     return {'id': b64u(cred_id), 'key': base64.b64encode(spki).decode(), 'alg': alg, 'sign_count': count}
 
 
-def authenticate(resp, chal, rp_id, origin, cred):
-    """Check a navigator.credentials.get() answer for the stored credential cred. Returns the new sign count."""
+def challenge_of(resp):
+    """The challenge a navigator.credentials.get() answer claims to answer, to find the request it belongs to (HX
+    ACCOUNT SECURITY 1.0: sign-in without a password has no user name to look it up by). authenticate() checks it."""
+    try:
+        c = json.loads(unb64u(resp.get('clientDataJSON')))
+    except (AttributeError, ValueError, UnicodeDecodeError, Invalid):
+        return None
+    v = c.get('challenge') if isinstance(c, dict) else None
+    return v if isinstance(v, str) and len(v) <= 128 else None
+
+
+def authenticate(resp, chal, rp_id, origin, cred, require_uv=False):
+    """Check a navigator.credentials.get() answer for the stored credential cred. Returns the new sign count.
+    require_uv: the passkey itself must have checked the person (fingerprint, face or PIN), because no password is asked."""
     need(isinstance(resp, dict) and resp.get('id') == cred['id'], 'Invalid passkey answer')
     raw = unb64u(resp.get('clientDataJSON'))
     _client_data(raw, 'webauthn.get', chal, origin)
     a = unb64u(resp.get('authenticatorData'))
-    _, count = _auth_data(a, rp_id)
+    flags, count = _auth_data(a, rp_id)
+    need(not require_uv or flags & UV, 'This passkey did not ask for your fingerprint, face or PIN. Set a PIN on the security key, or sign in with your password.')
     check_signature(cred['alg'], base64.b64decode(cred['key']), unb64u(resp.get('signature')), a + hashlib.sha256(raw).digest())
     old = int(cred.get('sign_count') or 0)
     need(not (count or old) or count > old, 'This passkey may have been copied (its counter went back); remove it and add it again')
@@ -190,7 +203,8 @@ def creation_options(chal, rp_id, user, existing, kind='any'):
     """What the browser's navigator.credentials.create() needs (binary values as base64url; the page decodes them).
     kind (HX ACCOUNT SECURITY 1.0): 'device' offers this computer or a phone first (Windows Hello, Touch ID, Face ID,
     Android), 'key' a hardware security key such as a YubiKey (USB, NFC or Bluetooth), 'any' lets the browser ask."""
-    sel = {'residentKey': 'discouraged', 'userVerification': 'preferred'}
+    # Discoverable when the authenticator can: such a passkey also signs in without the password (HX ACCOUNT SECURITY 1.0).
+    sel = {'residentKey': 'preferred', 'requireResidentKey': False, 'userVerification': 'preferred'}
     if kind == 'key':
         sel['authenticatorAttachment'] = 'cross-platform'
     hints = {'device': ['client-device', 'hybrid'], 'key': ['security-key']}.get(kind)
@@ -199,9 +213,15 @@ def creation_options(chal, rp_id, user, existing, kind='any'):
             'pubKeyCredParams': [{'type': 'public-key', 'alg': a} for a in ALGORITHMS],
             'excludeCredentials': [{'type': 'public-key', 'id': c['id']} for c in existing],
             'authenticatorSelection': sel,
-            'attestation': 'none', 'timeout': 120000}
+            'attestation': 'none', 'extensions': {'credProps': True}, 'timeout': 120000}
 
 
 def request_options(chal, rp_id, existing):
     return {'challenge': chal, 'rpId': rp_id, 'allowCredentials': [{'type': 'public-key', 'id': c['id']} for c in existing],
             'userVerification': 'preferred', 'timeout': 120000}
+
+
+def passwordless_options(chal, rp_id):
+    """Sign-in with a passkey alone: no user name, so the browser offers the passkeys it holds for this site, and the
+    passkey must check the person itself."""
+    return {'challenge': chal, 'rpId': rp_id, 'allowCredentials': [], 'userVerification': 'required', 'timeout': 120000}

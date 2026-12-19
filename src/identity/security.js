@@ -42,7 +42,9 @@
  async function create(o) {
   const c = await navigator.credentials.create({publicKey: {...o, challenge: unb64(o.challenge), user: {...o.user, id: unb64(o.user.id)},
    excludeCredentials: o.excludeCredentials.map(x => ({...x, id: unb64(x.id)}))}});
-  return {id: b64(c.rawId), clientDataJSON: b64(c.response.clientDataJSON), attestationObject: b64(c.response.attestationObject)};
+  // credProps says whether the passkey is discoverable, which signing in without the password needs (null: the browser does not say).
+  const rk = (c.getClientExtensionResults && c.getClientExtensionResults().credProps || {}).rk;
+  return {credential: {id: b64(c.rawId), clientDataJSON: b64(c.response.clientDataJSON), attestationObject: b64(c.response.attestationObject)}, discoverable: typeof rk === 'boolean' ? rk : null};
  }
 
  let me = null;
@@ -73,17 +75,20 @@
   }));
   $('app-add').hidden = me.apps.length >= me.max_apps || !$('app-setup').hidden;
   // Passkeys
-  $('pk-max').textContent = me.max_passkeys;
+  $('pk-max').textContent = me.max_passkeys; $('pk-pwless').hidden = !me.passwordless;
   $('pk-unsupported').hidden = !!window.PublicKeyCredential;
   const pkr = me.passkeys.map(k => {
-   const tr = document.createElement('tr'); cell(tr, k.name); cell(tr, KINDS[k.kind] || KINDS.any); cell(tr, when(k.created)); cell(tr, when(k.last_used));
+   const tr = document.createElement('tr'); cell(tr, k.name); cell(tr, KINDS[k.kind] || KINDS.any);
+   const np = cell(tr, !me.passwordless ? 'No: password first (directory account)' : k.discoverable === false ? 'No: add it again to sign in without the password' : k.discoverable ? 'Yes' : 'Usually: try it on the sign-in page');
+   np.className = me.passwordless && k.discoverable ? 'ok' : me.passwordless && k.discoverable == null ? '' : 'off';
+   cell(tr, when(k.created)); cell(tr, when(k.last_used));
    button(cell(tr, ''), 'Remove', async () => {
     if (!confirm('Remove "' + k.name + '"? You can still sign in with your authenticator app.')) return;
     try { await api('passkey/remove', {id: k.id}); msg('Passkey removed.'); await refresh(); } catch (e) { msg(e.message); }
    }, 'secondary danger');
    return tr;
   });
-  if (!pkr.length) { const tr = document.createElement('tr'); const c = cell(tr, 'No passkeys or security keys yet.'); c.colSpan = 5; c.className = 'muted'; pkr.push(tr); }
+  if (!pkr.length) { const tr = document.createElement('tr'); const c = cell(tr, 'No passkeys or security keys yet.'); c.colSpan = 6; c.className = 'muted'; pkr.push(tr); }
   $('pk-rows').replaceChildren(...pkr);
   $('pk-add').hidden = me.passkeys.length >= me.max_passkeys || !window.PublicKeyCredential;
   // Recovery codes and sessions
@@ -110,7 +115,7 @@
  for (const r of document.querySelectorAll('input[name=pk-kind]')) r.onchange = () => {
   const key = r.value === 'key' && r.checked;
   $('pk-name').placeholder = key ? 'YubiKey 5 NFC' : 'Work laptop';
-  $('pk-hint').textContent = key ? 'Insert or tap your security key when the browser asks, then touch it or enter its PIN.' : 'Your browser asks you to confirm with your fingerprint, face, PIN or phone.';
+  $('pk-hint').textContent = key ? 'Insert or tap your security key when the browser asks, then touch it or enter its PIN. To sign in without the password, the key needs a PIN.' : 'Your browser asks you to confirm with your fingerprint, face, PIN or phone.';
  };
  $('pk-add').onsubmit = hold($('pk-add'), async () => {
   const kind = document.querySelector('input[name=pk-kind]:checked').value;
@@ -119,8 +124,8 @@
   let cr;
   try { cr = await create(o.options); }
   catch (err) { throw Error(err.name === 'NotAllowedError' ? 'The passkey was cancelled or timed out.' : err.name === 'InvalidStateError' ? 'This passkey or security key is already registered for your account.' : err.message); }
-  await api('passkey/finish', {name: $('pk-name').value.trim(), credential: cr}); $('pk-name').value = '';
-  msg('Added. Next time, choose "Use a passkey" after your password.'); await refresh();
+  await api('passkey/finish', {name: $('pk-name').value.trim(), credential: cr.credential, discoverable: cr.discoverable}); $('pk-name').value = '';
+  msg(me.passwordless && cr.discoverable !== false ? 'Added. Next time, press "Sign in with a passkey" on the sign-in page; no password needed.' : 'Added. Next time, choose "Use a passkey or security key" after your password.'); await refresh();
  });
 
  $('rec-new').onsubmit = hold($('rec-new'), async () => {

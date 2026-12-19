@@ -67,4 +67,4 @@ td .chip.warn{background:#3a2c14;color:#f2d29a}
 .security #app-secret{display:block;margin:8px 0;padding:8px;font-size:14px;letter-spacing:.06em;user-select:all}
 .security .codes{max-width:420px;margin:10px 0}
 .security td button.small{width:auto}
-@media(max-width:720px){#apps-panel :is(th,td):nth-child(2),#pk-panel :is(th,td):nth-child(3){display:none}.security form.row label,.security .sec-add .row label{min-width:100%}.security form.row button,.security .sec-add .row button{width:100%}}
+@media(max-width:720px){#apps-panel :is(th,td):nth-child(2),#pk-panel :is(th,td):is(:nth-child(2),:nth-child(4)){display:none}.security form.row label,.security .sec-add .row label{min-width:100%}.security form.row button,.security .sec-add .row button{width:100%}}

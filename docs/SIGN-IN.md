@@ -40,6 +40,20 @@ it, then touch it or enter its PIN. Up to ten passkeys per account.
 
 To use one, sign in with your password as usual, then press **Use a passkey or security key** instead of typing the code.
 
+### Signing in with a passkey alone
+
+Local accounts can skip the password: on the sign-in page, press **Sign in with a passkey** (or pick the passkey that
+the browser offers in the Username box) and confirm with your fingerprint, face or PIN. The passkey has to check you
+itself, so it still counts as two factors; a passkey or security key that does not (a security key without a PIN) is
+refused and works only after the password.
+
+- The **Without password** column under **Security** says which of your passkeys can do this. A passkey added before
+  this feature, or one the browser saved as not discoverable, may need to be removed and added again.
+- Active Directory accounts always enter their password first, so the directory can still refuse a disabled account;
+  then the passkey replaces the code. Entra ID and OpenID Connect accounts use their provider's passkeys.
+- A disabled HX RMM account is refused. Failed attempts are recorded in the audit log and lock the account's passkey and
+  code sign-in for 15 minutes after five failures, as wrong codes do.
+
 - The passkey belongs to the dashboard's address (its host name). Moving HX RMM to another host name means adding
   passkeys again; the authenticator code still works in the meantime.
 - **Remove** next to a passkey deletes it. **Reset 2FA** (by an Administrator) or **Lost every authenticator app?**

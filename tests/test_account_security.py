@@ -213,6 +213,65 @@ class OwnAccount(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('key', [k for p in d['passkeys'] for k in p if k != 'kind'])
 
 
+    async def add_key(self, user='vic', cookie=None, discoverable=True):
+        st, d, _ = await self.post('passkey/begin', {'code': self.fresh(user), 'kind': 'device'}, cookie or self.cookie)
+        self.assertEqual(st, 200, d)
+        self.assertEqual(d['options']['authenticatorSelection']['residentKey'], 'preferred')
+        self.assertTrue(d['options']['extensions']['credProps'])
+        a = Authenticator()
+        st, d, _ = await self.post('passkey/finish', {'name': 'Laptop', 'credential': a.create(d['options']), 'discoverable': discoverable}, cookie or self.cookie)
+        self.assertEqual(st, 200, d)
+        return a
+
+    async def passwordless(self, a, flags=None):
+        st, o, _ = await self.post('passkey/signin/begin', {})
+        self.assertEqual(st, 200, o)
+        self.assertEqual((o['allowCredentials'], o['userVerification']), ([], 'required'))
+        answer = a.get(o) if flags is None else a.get(o, flags=flags)
+        st, d, r = await self.post('passkey/signin/finish', {'credential': answer})
+        return st, d, r, answer
+
+    @unittest.skipUnless(ec, 'python3-cryptography not installed')
+    async def test_sign_in_with_a_passkey_alone(self):
+        a = await self.add_key()
+        st, d = await self.get('account', self.cookie)
+        self.assertEqual((d['passwordless'], d['passkeys'][0]['discoverable']), (True, True))
+        st, d, r, answer = await self.passwordless(a)
+        self.assertEqual(st, 200, d); self.assertEqual(d['user'], 'vic')
+        tok = r.cookies[identity_session.COOKIE].value
+        st, me = await self.get('me', tok)
+        self.assertEqual((st, me['user'], me['read_only']), (200, 'vic', True))
+        # the same answer again: its request is used up
+        st, d, _ = await self.post('passkey/signin/finish', {'credential': answer})
+        self.assertEqual(st, 401); self.assertIn('expired', d)
+        # a passkey that did not check the person (no fingerprint, face or PIN) is refused
+        st, d, _, _ = await self.passwordless(a, flags=WA.UP)
+        self.assertEqual(st, 401); self.assertIn('PIN', d)
+        self.store.code_fail.clear()
+        # an unknown passkey, and a disabled account
+        st, d, _, _ = await self.passwordless(self.other_key())
+        self.assertEqual(st, 401); self.assertIn('not registered', d)
+        u = self.users(); u['vic']['enabled'] = False; self.put_users(u)
+        st, d, _, _ = await self.passwordless(a)
+        self.assertEqual(st, 403); self.assertIn('disabled', d)
+
+    def other_key(self):
+        k = Authenticator(); k.cred = bytes(range(100, 133)); return k
+
+    @unittest.skipUnless(ec, 'python3-cryptography not installed')
+    async def test_directory_accounts_still_need_their_password(self):
+        a = await self.add_key()
+        u = self.users(); u['vic'].update(source='ad', external='S-1-5-21-0-0-0-1001'); self.put_users(u)
+        st, d, _, _ = await self.passwordless(a)
+        self.assertEqual(st, 403); self.assertIn('password first', d)
+
+    async def test_requests_cannot_crowd_out_others(self):
+        for _ in range(100):
+            st, _, _ = await self.post('passkey/signin/begin', {})
+            self.assertEqual(st, 200)
+        self.assertLessEqual(sum(k.startswith('signin:') for k in self.store.pk), 64)
+
+
 class Pages(unittest.TestCase):
     def test_ids_exist(self):
         page = (ROOT / 'src/identity/security.html').read_text()
