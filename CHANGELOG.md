@@ -3,6 +3,21 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 2.1.0-Build020 — 2026-12-19
+
+- **Sign in with a passkey alone.** The sign-in page has a Sign in with a passkey button, and the Username box offers
+  saved passkeys where the browser supports it. The passkey must verify you (fingerprint, face or PIN), so it is still
+  two factors. Local accounts only; Active Directory accounts enter their password first. Passkeys added before this
+  release may need to be added again to sign in without the password (see the Without password column).
+- **Account security page.** Your name at the top right › Security: up to five authenticator apps, passkeys and
+  security keys (YubiKey and similar), recovery codes, your password, and sign out everywhere else. Sign out moved into
+  the same menu.
+- **Faster starts.** The collector reuses its Nginx Proxy Manager sign-in instead of signing in twice every 15 seconds,
+  Python is precompiled at install, and the dashboard fills in sooner after a reboot.
+- Certificate Management: with no DNS provider set up, the New certificate form now shows that DNS-01 validation is
+  available once you add one on the Setup page. The roadmap has an After 2.0 section.
+- New one-line installer: `curl -fsSL https://releases.hxrmm.app/install.sh | sh` installs the newest signed release.
+
 ## 2.0.3-Build019 — 2026-12-19
 
 - The console header says HX RMM; it still read "HYPERX RMM". The Windows deployment wizard's example share and

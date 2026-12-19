@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "product": "HX RMM",
-  "version": "2.0.3-Build019",
+  "version": "2.1.0-Build020",
   "upgrade": {
     "handoff": 1
   },
   "previous": {
-    "version": "2.0.2-Build018",
+    "version": "2.0.3-Build019",
     "components": {
-      "platform": "2.0.1-Build017",
-      "ops": "1.11.1-Build016",
+      "platform": "2.0.3-Build019",
+      "ops": "1.11.2-Build019",
       "identity": "1.7.1-Build016",
       "command": "1.9.3-Build018",
       "remote": "1.5.9-Build018",
@@ -24,30 +24,30 @@
   "components": {
     "platform": {
       "title": "Installer and platform",
-      "version": "2.0.3-Build019",
+      "version": "2.1.0-Build020",
       "paths": [
         "installer",
         "packaging",
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "101b63a6a70e6abf79a5254af962ae208a32be04de9674ac96f488a1d9621d68"
+      "fingerprint": "33da6047d04222cce47982d54a315586e0ba663897da6e3cfe6d5bb4854ab048"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
-      "version": "1.11.2-Build019",
+      "version": "1.12.0-Build020",
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "aaadf8cccb17f17182882d6c7df3eef90e34f3cee085f36400ed0c24414d149f"
+      "fingerprint": "414ab65cd2e086370854907dfcc4fe29027f2022588be35f4a306f660e3b9cbf"
     },
     "identity": {
       "title": "Sign-in and users",
-      "version": "1.7.1-Build016",
+      "version": "1.8.0-Build020",
       "paths": [
         "src/identity"
       ],
-      "fingerprint": "d5918bef7029f50a799ee8df448d8bb6a4a644904040df19cb7e0e8d81e71f23"
+      "fingerprint": "a8d8ab1db78e19a186e21df015172b1bc0d0573a722d166c6b6cedf4b93fc62e"
     },
     "command": {
       "title": "Command, Patch Center and patching actions",

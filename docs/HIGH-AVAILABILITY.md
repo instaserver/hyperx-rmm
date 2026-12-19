@@ -43,7 +43,7 @@ standby that can reach the primary on port 22.
    shows it; put it in the first line). Do not open its setup wizard.
 
    ```
-   V=2.0.3-Build019
+   V=2.1.0-Build020
    sudo apt-get update && sudo apt-get install -y curl ca-certificates
    curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V.tar.gz
    curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V-SHA256SUMS
