@@ -36,7 +36,11 @@ jobs:
           mkdir -p up && cp installer/bootstrap.sh up/install.sh
           # Into the directory: rsync 3.5's rrsync cannot replace a file named as the destination.
           rsync -e "$ssh" --chmod=F644 up/install.sh "$TARGET:releases/"
+          # Read back over HTTPS. The release server may refuse GitHub's runners (HTTP 403), so that is a warning only.
           sleep 2
-          curl -fsSL -H 'Cache-Control: no-cache' https://releases.hxrmm.app/install.sh -o served.sh
-          cmp served.sh installer/bootstrap.sh
+          if curl -fsSL -H 'Cache-Control: no-cache' https://releases.hxrmm.app/install.sh -o served.sh; then
+            cmp served.sh installer/bootstrap.sh
+          else
+            echo "::warning::Uploaded, but could not read install.sh back from this runner; check it from another machine"
+          fi
           echo "install.sh is live: curl -fsSL https://releases.hxrmm.app/install.sh | sh" >> "$GITHUB_STEP_SUMMARY"
