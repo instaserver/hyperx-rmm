@@ -2,13 +2,15 @@
 """HX SSL AUTOMATION 1.0.0: the certificate store behind Security > Certificates & SSL.
 
 What it keeps (one SQLite file, /var/lib/hyperx-rmm/remote/vault/certs.sqlite3, written by the Remote broker)
-  certs       managed certificates: their names, how they are issued (ACME, the internal CA, a CSR for a commercial CA,
-              or imported), the current certificate and chain, renewal settings and state. The private key is sealed.
+  certs       managed certificates: their names, how they are issued (ACME, the internal CA, a Windows Server CA, a CSR
+              for a commercial CA, or imported), the current certificate and chain, renewal settings and state. The private key is sealed.
   versions    every certificate issued for a managed certificate (public data only), for the history and the CRL.
   targets     where a managed certificate is installed: a device and a kind (nginx, Apache, IIS, RDP, ...) with paths
               or bindings, and what was last installed there.
-  accounts    ACME accounts (Let's Encrypt, ZeroSSL, Google Trust Services, any RFC 8555 CA); the account key and the
-              External Account Binding key are sealed.
+  accounts    ACME accounts (Let's Encrypt, Google Trust Services, ZeroSSL, DigiCert, Sectigo, GlobalSign and the other
+              CAs in DIRECTORIES, or any RFC 8555 CA); the account key and the External Account Binding key are sealed.
+  adcs        Windows Server CAs (Active Directory Certificate Services): the CA's config string, the default template
+              and the domain-joined Windows device that submits requests to it.
   dns         DNS providers for DNS-01 validation (Cloudflare, Amazon Route 53, DigitalOcean, acme-dns, manual); their
               tokens are sealed.
   ca          the internal certificate authority (one), its key sealed.
@@ -45,17 +47,77 @@ OPENSSL = os.environ.get('HX_OPENSSL', '/usr/bin/openssl')
 Error = hxvault.Error
 need = hxvault.need
 
-SOURCES = {'acme': 'ACME (Let\'s Encrypt and others)', 'ca': 'Internal CA', 'csr': 'Commercial CA (CSR)', 'import': 'Imported'}
+SOURCES = {'acme': 'ACME (Let\'s Encrypt and others)', 'ca': 'Internal CA', 'adcs': 'Windows Server CA (AD CS)', 'csr': 'Commercial CA (CSR)',
+           'import': 'Imported'}
+RENEWING = ('acme', 'ca', 'adcs')   # sources that renew by themselves
 KEY_TYPES = {'ec256': 'ECDSA P-256', 'ec384': 'ECDSA P-384', 'rsa2048': 'RSA 2048', 'rsa3072': 'RSA 3072', 'rsa4096': 'RSA 4096'}
-# ACME directories offered on the Setup tab. 'eab': the CA needs External Account Binding (a key id and an HMAC key
-# from the CA's own dashboard).
+# ACME certificate authorities offered on the Setup tab. Each one has either a fixed directory 'url' or a 'pattern' the
+# directory URL must match (CAs that give every customer an own URL, and ACME servers of your own; 'example' is shown
+# in the field). 'eab': 'required' (the CA needs External Account Binding: a key ID and an HMAC key from its
+# dashboard), 'optional' (some accounts need it) or 'none'. Whatever 'eab' says, a CA whose directory reports
+# externalAccountRequired is asked for it by hxacme. The keys of existing accounts must never change.
+_ANY = r'https://[A-Za-z0-9.-]+(:\d+)?(/[^\s]*)?'
+_ACME_GROUPS = (('free', 'Free, publicly trusted'), ('commercial', 'Commercial, with an account at the CA'),
+                ('private', 'Your own ACME server (private CA)'), ('test', 'Testing (not trusted)'))
 DIRECTORIES = {
-    'letsencrypt': ('Let\'s Encrypt', 'https://acme-v02.api.letsencrypt.org/directory', False),
-    'letsencrypt-staging': ('Let\'s Encrypt (staging, for tests)', 'https://acme-staging-v02.api.letsencrypt.org/directory', False),
-    'zerossl': ('ZeroSSL', 'https://acme.zerossl.com/v2/DV90', True),
-    'google': ('Google Trust Services', 'https://dv.acme-v02.api.pki.goog/directory', True),
-    'sslcom': ('SSL.com', 'https://acme.ssl.com/sslcom-dv-rsa', True),
-    'custom': ('Other ACME server (step-ca, Smallstep, an internal ACME CA)', '', False),
+    # free, publicly trusted
+    'letsencrypt': {'label': 'Let\'s Encrypt', 'url': 'https://acme-v02.api.letsencrypt.org/directory', 'eab': 'none', 'group': 'free'},
+    'google': {'label': 'Google Trust Services', 'url': 'https://dv.acme-v02.api.pki.goog/directory', 'eab': 'required', 'group': 'free',
+               'note': 'Create the EAB key with gcloud publicca external-account-keys create. Each key registers one account and expires after 7 days'},
+    'zerossl': {'label': 'ZeroSSL', 'url': 'https://acme.zerossl.com/v2/DV90', 'eab': 'required', 'group': 'free',
+                'note': 'EAB credentials are under Developer in the ZeroSSL dashboard'},
+    'sslcom': {'label': 'SSL.com (RSA)', 'url': 'https://acme.ssl.com/sslcom-dv-rsa', 'eab': 'required', 'group': 'free',
+               'note': 'Needs an e-mail address. With funds in the SSL.com account it issues paid one-year certificates'},
+    'sslcom-ecc': {'label': 'SSL.com (ECDSA)', 'url': 'https://acme.ssl.com/sslcom-dv-ecc', 'eab': 'required', 'group': 'free',
+                   'note': 'Needs an e-mail address. With funds in the SSL.com account it issues paid one-year certificates'},
+    'actalis': {'label': 'Actalis', 'url': 'https://acme-api.actalis.com/acme/directory', 'eab': 'required', 'group': 'free',
+                'note': 'EAB credentials are in the Actalis customer area. The free plan covers one name plus its www name'},
+    'litessl': {'label': 'LiteSSL', 'url': 'https://acme.litessl.com/acme/v2/directory', 'eab': 'optional', 'group': 'free'},
+    'freessl': {'label': 'FreeSSL.cn (TrustAsia)', 'url': 'https://acmepro.freessl.cn/v2/DV', 'eab': 'optional', 'group': 'free'},
+    # commercial: the customer's own account
+    'digicert': {'label': 'DigiCert (United States)', 'url': 'https://one.us.digicert.com/mpki/api/v1/acme/v2/directory', 'eab': 'required',
+                 'group': 'commercial', 'note': 'Use the region your DigiCert account is in. EAB credentials come from DigiCert ONE or CertCentral'},
+    'digicert-eu': {'label': 'DigiCert (Europe)', 'url': 'https://one.nl.digicert.com/mpki/api/v1/acme/v2/directory', 'eab': 'required',
+                    'group': 'commercial', 'note': 'Use the region your DigiCert account is in. EAB credentials come from DigiCert ONE or CertCentral'},
+    'digicert-jp': {'label': 'DigiCert (Japan)', 'url': 'https://one.digicert.co.jp/mpki/api/v1/acme/v2/directory', 'eab': 'required',
+                    'group': 'commercial', 'note': 'Use the region your DigiCert account is in. EAB credentials come from DigiCert ONE or CertCentral'},
+    'digicert-custom': {'label': 'DigiCert (URL from your account)', 'pattern': r'https://([A-Za-z0-9-]+\.)*digicert\.(com|eu|co\.jp)/[^\s]*',
+                        'example': 'https://acme.digicert.com/v2/acme/directory/', 'eab': 'required', 'group': 'commercial',
+                        'note': 'For CertCentral ACME URLs that are tied to one certificate profile'},
+    'sectigo': {'label': 'Sectigo (DV)', 'url': 'https://acme.sectigo.com/v2/DV', 'eab': 'required', 'group': 'commercial',
+                'note': 'EAB credentials come from Sectigo Certificate Manager or your reseller'},
+    'sectigo-ov': {'label': 'Sectigo (OV)', 'url': 'https://acme.sectigo.com/v2/OV', 'eab': 'required', 'group': 'commercial',
+                   'note': 'EAB credentials come from Sectigo Certificate Manager or your reseller'},
+    'sectigo-ev': {'label': 'Sectigo (EV)', 'url': 'https://acme.sectigo.com/v2/EV', 'eab': 'required', 'group': 'commercial',
+                   'note': 'EAB credentials come from Sectigo Certificate Manager or your reseller'},
+    'sectigo-custom': {'label': 'Sectigo (URL from your account)', 'pattern': r'https://acme\.(enterprise\.)?sectigo\.com/[^\s]*',
+                       'example': 'https://acme.sectigo.com/v2/<your profile>', 'eab': 'required', 'group': 'commercial',
+                       'note': 'For Sectigo Certificate Manager ACME URLs and resellers that sell Sectigo'},
+    'incommon': {'label': 'InCommon (Sectigo, OV RSA)', 'url': 'https://acme.sectigo.com/v2/InCommonRSAOV', 'eab': 'required', 'group': 'commercial'},
+    'incommon-ecc': {'label': 'InCommon (Sectigo, OV ECDSA)', 'url': 'https://acme.sectigo.com/v2/InCommonECCOV', 'eab': 'required', 'group': 'commercial'},
+    'globalsign': {'label': 'GlobalSign Atlas', 'url': 'https://emea.acme.atlas.globalsign.com/directory', 'eab': 'required', 'group': 'commercial',
+                   'note': 'The EAB key ID is the Atlas API key; the HMAC key is the ACME MAC key'},
+    'telia': {'label': 'Telia', 'url': 'https://acme.trust.telia.com/directory', 'eab': 'required', 'group': 'commercial',
+              'note': 'The EAB key ID and HMAC key are made in Telia Secure Manager'},
+    'harica': {'label': 'HARICA', 'pattern': r'https://acme(-v02)?\.harica\.gr/[^\s]+', 'example': 'https://acme.harica.gr/<your alias>/directory',
+               'eab': 'optional', 'group': 'commercial', 'note': 'Copy the directory URL (and EAB credentials, when shown) from the HARICA portal'},
+    'swisssign': {'label': 'SwissSign', 'pattern': r'https://acme\.swisssign\.(ch|com)/[^\s]+', 'example': 'https://acme.swisssign.ch/v1/<your ACME URL>/directory',
+                  'eab': 'optional', 'group': 'commercial', 'note': 'The URL is under ACME, ACME Client URLs on ra.swisssign.ch'},
+    'amazon': {'label': 'Amazon Trust Services (AWS Certificate Manager)', 'pattern': r'https://acm-acme-enroll\.[a-z0-9-]+\.api\.aws/[^\s]+',
+               'example': 'https://acm-acme-enroll.<region>.api.aws/<endpoint ID>/directory', 'eab': 'optional', 'group': 'commercial',
+               'note': 'Make an ACME endpoint in AWS Certificate Manager and copy its directory URL and EAB credentials'},
+    # private: an ACME server of your own
+    'stepca': {'label': 'Smallstep step-ca', 'pattern': _ANY, 'example': 'https://ca.example.com/acme/acme/directory', 'eab': 'optional', 'group': 'private'},
+    'vault': {'label': 'HashiCorp Vault or OpenBao PKI', 'pattern': _ANY, 'example': 'https://vault.example.com/v1/pki/acme/directory', 'eab': 'optional',
+              'group': 'private', 'note': 'Turn on ACME on the PKI mount (vault write pki/config/acme enabled=true)'},
+    'ejbca': {'label': 'Keyfactor EJBCA', 'pattern': _ANY, 'example': 'https://ejbca.example.com/ejbca/acme/directory', 'eab': 'optional', 'group': 'private'},
+    'caddy': {'label': 'Caddy ACME server', 'pattern': _ANY, 'example': 'https://caddy.example.com/acme/local/directory', 'eab': 'optional', 'group': 'private'},
+    'custom': {'label': 'Other ACME server', 'pattern': _ANY, 'example': 'https://ca.example.com/acme/directory', 'eab': 'optional', 'group': 'private'},
+    # testing
+    'letsencrypt-staging': {'label': 'Let\'s Encrypt (staging, for tests)', 'url': 'https://acme-staging-v02.api.letsencrypt.org/directory',
+                            'eab': 'none', 'group': 'test'},
+    'google-staging': {'label': 'Google Trust Services (staging, for tests)', 'url': 'https://dv.acme-v02.test-api.pki.goog/directory',
+                       'eab': 'required', 'group': 'test', 'note': 'Needs EAB credentials made for the staging environment'},
 }
 DNS_KINDS = {'cloudflare': 'Cloudflare', 'route53': 'Amazon Route 53', 'digitalocean': 'DigitalOcean', 'hetzner': 'Hetzner (Console DNS)',
              'desec': 'deSEC', 'azure': 'Azure DNS', 'rfc2136': 'RFC 2136 (BIND, Knot, PowerDNS and others, with a TSIG key)', 'acmedns': 'acme-dns (any DNS host, by CNAME)',
@@ -415,6 +477,9 @@ CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, name T
 CREATE TABLE IF NOT EXISTS dns(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, kind TEXT NOT NULL,
   config TEXT NOT NULL DEFAULT '{}', salt BLOB, ct BLOB, mac BLOB, created REAL NOT NULL, created_by TEXT NOT NULL,
   tested REAL, test_result TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS adcs(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, host TEXT NOT NULL,
+  config TEXT NOT NULL, template TEXT NOT NULL, created REAL NOT NULL, created_by TEXT NOT NULL, tested REAL,
+  test_result TEXT NOT NULL DEFAULT '', templates TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS ca(id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL, pem TEXT NOT NULL, sha256 TEXT NOT NULL,
   not_after REAL, key_desc TEXT NOT NULL, salt BLOB NOT NULL, ct BLOB NOT NULL, mac BLOB NOT NULL, created REAL NOT NULL,
   created_by TEXT NOT NULL, crl_number INTEGER NOT NULL DEFAULT 1);
@@ -554,6 +619,7 @@ def _public(r, targets=None):
     d['csr'] = r['csr']
     p = json.loads(r['pending'] or '{}') if r['pending'] else {}
     d['waiting'] = p.get('records') if r['state'] in ('waiting_dns',) else None
+    d['request_id'] = p.get('request_id') if r['state'] == 'waiting_approval' else None
     if targets is not None:
         d['targets'] = targets
     return d
@@ -597,8 +663,15 @@ def detail(cid):
     return d
 
 
-def challenge_of(d, source):
-    """{'type': 'dns-01', 'dns': id} or {'type': 'http-01', 'host': H, 'webroot': path}; for ACME only."""
+def challenge_of(d, source, c=None):
+    """ACME: {'type': 'dns-01', 'dns': id} or {'type': 'http-01', 'host': H, 'webroot': path}. Windows Server CA:
+    {'adcs': connection id, 'template': template name} (the template of the connection when none is given)."""
+    if source == 'adcs':
+        need(isinstance(d, dict) and type(d.get('adcs')) is int, 'Choose a Windows Server CA')
+        row = c.execute('SELECT template FROM adcs WHERE id=?', (d['adcs'],)).fetchone() if c is not None else None
+        need(c is None or row, 'Windows Server CA not found')
+        t = d.get('template') or (row['template'] if row else '')
+        return {'adcs': d['adcs'], 'template': template_of(t)}
     if source != 'acme':
         return {}
     need(isinstance(d, dict), 'Choose how the CA checks the names')
@@ -617,13 +690,13 @@ def create(d, actor):
     """A new managed certificate (nothing is issued yet; the caller starts issuing)."""
     need(isinstance(d, dict), 'Invalid request')
     source = d.get('source')
-    need(source in ('acme', 'ca', 'csr'), 'Choose how the certificate is issued')
+    need(source in ('acme', 'ca', 'adcs', 'csr'), 'Choose how the certificate is issued')
     name = name_of(d.get('name'))
-    domains = domains_of(d.get('domains'), public=source != 'ca')
+    domains = domains_of(d.get('domains'), public=source not in ('ca', 'adcs'))
     if source == 'acme':
         need(not any(_is_ip(x) for x in domains), 'Public CAs issue certificates for DNS names')
     kt = key_type_of(d.get('key_type', 'ec256'))
-    chal = challenge_of(d.get('challenge'), source)
+    chal = challenge_of(d.get('challenge'), source) if source != 'adcs' else {}
     if chal.get('type') == 'http-01':
         need(not any(x.startswith('*.') for x in domains), 'Wildcard names need DNS validation')
     now = time.time()
@@ -637,10 +710,13 @@ def create(d, actor):
                 need(c.execute('SELECT id FROM dns WHERE id=?', (chal['dns'],)).fetchone(), 'DNS provider not found')
         if source == 'ca':
             need(c.execute('SELECT id FROM ca').fetchone(), 'Create the internal CA first (Setup tab)')
+        if source == 'adcs':
+            need(c.execute('SELECT id FROM adcs').fetchone(), 'Add a Windows Server CA first (Setup tab)')
+            chal = challenge_of(d.get('challenge'), 'adcs', c)
         renew = int_of(d.get('renew_days', s['renew_days']), 1, 120, 'Renew days')
         validity = int_of(d.get('validity_days', 397), 1, 825, 'Validity (days)') if source == 'ca' else 397
         need(source != 'ca' or renew < validity, 'Renew days must be fewer than the validity days')
-        auto = d.get('auto_renew', source in ('acme', 'ca'))
+        auto = d.get('auto_renew', source in RENEWING)
         need(type(auto) is bool, 'Invalid on/off value')
         deploy = d.get('auto_deploy', True)
         need(type(deploy) is bool, 'Invalid on/off value')
@@ -649,7 +725,7 @@ def create(d, actor):
         need(c.execute('SELECT count(*) FROM certs').fetchone()[0] < 2000, 'Too many certificates')
         cur = c.execute('INSERT INTO certs(name, domains, source, account, challenge, key_type, auto_renew, renew_days, validity_days, auto_deploy, '
                         'notes, created, created_by, updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                        (name, json.dumps(domains), source, account, json.dumps(chal), kt, int(auto and source in ('acme', 'ca')), renew, validity,
+                        (name, json.dumps(domains), source, account, json.dumps(chal), kt, int(auto and source in RENEWING), renew, validity,
                          int(deploy), notes, now, actor, now))
         cid = cur.lastrowid
         history(c, cid, 'created', '%s for %s' % (SOURCES[source], ', '.join(domains[:5])), actor)
@@ -664,7 +740,7 @@ def update(cid, d, actor):
         sets = {}
         if 'auto_renew' in d:
             need(type(d['auto_renew']) is bool, 'Invalid on/off value')
-            need(not d['auto_renew'] or r['source'] in ('acme', 'ca'), 'Only ACME and internal CA certificates renew by themselves')
+            need(not d['auto_renew'] or r['source'] in RENEWING, 'Only ACME, internal CA and Windows Server CA certificates renew by themselves')
             sets['auto_renew'] = int(d['auto_renew'])
         if 'auto_deploy' in d:
             need(type(d['auto_deploy']) is bool, 'Invalid on/off value')
@@ -675,10 +751,12 @@ def update(cid, d, actor):
             sets['validity_days'] = int_of(d['validity_days'], 1, 825, 'Validity (days)')
         if 'notes' in d:
             sets['notes'] = text_of(d['notes'], 500, 'Notes')
-        if 'key_type' in d and r['source'] in ('acme', 'ca', 'csr'):
+        if 'key_type' in d and r['source'] in ('acme', 'ca', 'adcs', 'csr'):
             sets['key_type'] = key_type_of(d['key_type'])
-        if 'domains' in d and r['source'] in ('acme', 'ca', 'csr'):
-            sets['domains'] = json.dumps(domains_of(d['domains'], public=r['source'] != 'ca'))
+        if 'domains' in d and r['source'] in ('acme', 'ca', 'adcs', 'csr'):
+            sets['domains'] = json.dumps(domains_of(d['domains'], public=r['source'] not in ('ca', 'adcs')))
+        if 'challenge' in d and r['source'] == 'adcs':
+            sets['challenge'] = json.dumps(challenge_of(d['challenge'], 'adcs', c))
         if 'challenge' in d and r['source'] == 'acme':
             ch = challenge_of(d['challenge'], 'acme')
             if ch['type'] == 'dns-01':
@@ -1016,13 +1094,17 @@ def due_targets(now=None):
 def due_renewals(now=None):
     now = now or time.time()
     with db() as c:
-        rows = c.execute("SELECT * FROM certs WHERE auto_renew=1 AND source IN ('acme','ca') AND revoked IS NULL "
-                         "AND state NOT IN ('issuing','waiting_dns','deploying')").fetchall()
+        rows = c.execute("SELECT * FROM certs WHERE auto_renew=1 AND source IN ('acme','ca','adcs') AND revoked IS NULL "
+                         "AND state NOT IN ('issuing','waiting_dns','waiting_approval','deploying')").fetchall()
     out = []
     for r in rows:
         if r['next_try'] and r['next_try'] > now:
             continue
-        if not r['pem'] or (r['not_after'] or 0) - now <= r['renew_days'] * 86400:
+        # A certificate valid for less than its renew days (a short Windows CA template, a short-lived ACME profile)
+        # renews when a third of its life is left, not right after it was issued.
+        life = (r['not_after'] or 0) - (r['not_before'] or 0)
+        window = min(r['renew_days'] * 86400, life / 3) if life > 0 else r['renew_days'] * 86400
+        if not r['pem'] or (r['not_after'] or 0) - now <= window:
             out.append(r['id'])
     return out
 
@@ -1043,24 +1125,37 @@ def email_of(v):
     return v
 
 
+def directory_url(preset, url=''):
+    """The ACME directory URL of an account: the CA's own, or the one entered, checked against what the CA uses."""
+    need(preset in DIRECTORIES, 'Choose a certificate authority')
+    p = DIRECTORIES[preset]
+    if p.get('url'):
+        return p['url']
+    url = (url or '').strip()
+    need(re.fullmatch(_ANY, url) and len(url) <= 300, 'Enter the ACME directory URL (https://...)')
+    need(re.fullmatch(p['pattern'], url), 'This is not a %s directory URL (for example %s)' % (p['label'], p['example']))
+    return url
+
+
 def account_add(d, actor):
     need(isinstance(d, dict) and set(d) <= {'name', 'preset', 'directory', 'email', 'eab_kid', 'eab_hmac', 'trust_pem', 'agree'}, 'Unknown field')
     preset = d.get('preset')
-    need(preset in DIRECTORIES, 'Choose a certificate authority')
-    url = DIRECTORIES[preset][1] or (d.get('directory') or '').strip()
-    need(re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?(/[^\s]*)?', url) and len(url) <= 300, 'Enter the ACME directory URL (https://...)')
+    url = directory_url(preset, d.get('directory'))
+    p = DIRECTORIES[preset]
     need(d.get('agree') is True, 'Agree to the certificate authority\'s terms of service')
     eab_kid = text_of(d.get('eab_kid') or '', 200, 'EAB key ID')
     eab = (d.get('eab_hmac') or '').strip()
-    need(not DIRECTORIES[preset][2] or (eab_kid and eab), '%s needs External Account Binding: the key ID and HMAC key from its dashboard' % DIRECTORIES[preset][0])
+    need(p['eab'] != 'required' or (eab_kid and eab), '%s needs External Account Binding: the key ID and HMAC key from its dashboard' % p['label'])
     need(bool(eab_kid) == bool(eab), 'Enter both the EAB key ID and the HMAC key')
     if eab:
         need(re.fullmatch(r'[A-Za-z0-9_-]{16,200}=*', eab), 'The EAB HMAC key is Base64url text')
+    need(not (preset in ('sslcom', 'sslcom-ecc') and not (d.get('email') or '').strip()), 'SSL.com needs an e-mail address on the account')
     trust = d.get('trust_pem') or ''
     if trust:
+        need(not p.get('url'), 'A trusted root is only for an ACME server of your own')
         need(split_pem(trust), 'The trusted CA must be a PEM certificate')
     with db(write=True) as c:
-        name = name_of(d.get('name') or DIRECTORIES[preset][0].split(' (')[0])
+        name = name_of(d.get('name') or p['label'].split(' (')[0])
         need(not c.execute('SELECT id FROM accounts WHERE name=?', (name,)).fetchone(), 'An account with that name exists')
         cur = c.execute('INSERT INTO accounts(name, preset, directory, email, eab_kid, trust_pem, created, created_by) VALUES(?,?,?,?,?,?,?,?)',
                         (name, preset, url, email_of(d.get('email')), eab_kid, ''.join(split_pem(trust)) if trust else '', time.time(), actor))
@@ -1075,6 +1170,13 @@ def account_add(d, actor):
         c.execute('UPDATE accounts SET salt=?, ct=?, mac=?, esalt=?, ect=?, emac=? WHERE id=?', (*sets, aid))
         history(c, None, 'account', 'ACME account %s added (%s)' % (name, url), actor)
     return aid
+
+
+def directories():
+    """The ACME CAs for the Setup page, in their groups."""
+    return {'groups': [{'key': k, 'label': v} for k, v in _ACME_GROUPS],
+            'cas': {k: {'label': v['label'], 'url': v.get('url', ''), 'example': v.get('example', ''), 'eab': v['eab'], 'group': v['group'],
+                        'note': v.get('note', ''), 'own_url': not v.get('url')} for k, v in DIRECTORIES.items()}}
 
 
 def accounts():
@@ -1157,6 +1259,91 @@ def dns_delete(did, actor):
 
 
 # ---------------------------------------------------------------- internal CA
+
+# ---------------------------------------------------------------- Windows Server CA (Active Directory Certificate Services)
+# HyperX RMM sends the CSR to the CA from a domain-joined Windows device with the HyperX agent (the CA itself or any
+# member server): certificates_windows.ps1 submits it there as SYSTEM, so the CA sees the device's computer account,
+# which needs Enroll on the template. The private key never leaves this server.
+ADCS_CONFIG = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}\\[^\\"\x00-\x1f]{1,64}\Z')
+ADCS_TEMPLATE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}\Z')
+
+
+def template_of(v):
+    need(isinstance(v, str) and ADCS_TEMPLATE.fullmatch(v.strip()), 'Enter the certificate template name (its short name, for example WebServer)')
+    return v.strip()
+
+
+def adcs_config_of(v):
+    need(isinstance(v, str) and ADCS_CONFIG.fullmatch(v.strip()), 'Enter the CA as host name\\CA name, for example ca01.corp.example.com\\Example Issuing CA')
+    return v.strip()
+
+
+def adcs_add(d, actor):
+    need(isinstance(d, dict) and set(d) <= {'name', 'host', 'config', 'template'}, 'Unknown field')
+    host = host_of(d.get('host'))
+    config = adcs_config_of(d.get('config'))
+    template = template_of(d.get('template') or 'WebServer')
+    with db(write=True) as c:
+        name = name_of(d.get('name') or config.split('\\', 1)[1][:64])
+        need(not c.execute('SELECT id FROM adcs WHERE name=?', (name,)).fetchone(), 'A Windows Server CA with that name exists')
+        need(c.execute('SELECT count(*) FROM adcs').fetchone()[0] < 50, 'Too many Windows Server CAs')
+        cur = c.execute('INSERT INTO adcs(name, host, config, template, created, created_by) VALUES(?,?,?,?,?,?)', (name, host, config, template, time.time(), actor))
+        history(c, None, 'adcs', 'Windows Server CA %s added (%s, through %s)' % (name, config, host), actor)
+        return cur.lastrowid
+
+
+def adcs_list():
+    with db() as c:
+        used = {}
+        for r in c.execute("SELECT challenge FROM certs WHERE source='adcs'"):
+            k = json.loads(r['challenge'] or '{}').get('adcs')
+            used[k] = used.get(k, 0) + 1
+        return [{k: r[k] for k in ('id', 'name', 'host', 'config', 'template', 'created', 'created_by', 'tested', 'test_result')} |
+                {'templates': json.loads(r['templates'] or '[]'), 'used': used.get(r['id'], 0)} for r in c.execute('SELECT * FROM adcs ORDER BY name')]
+
+
+def adcs_get(aid):
+    with db() as c:
+        r = c.execute('SELECT * FROM adcs WHERE id=?', (aid,)).fetchone()
+        need(r, 'Windows Server CA not found')
+        return dict(r)
+
+
+def adcs_tested(aid, result, templates=None):
+    with db(write=True) as c:
+        if templates is None:
+            c.execute('UPDATE adcs SET tested=?, test_result=? WHERE id=?', (time.time(), result[:400], aid))
+        else:
+            c.execute('UPDATE adcs SET tested=?, test_result=?, templates=? WHERE id=?', (time.time(), result[:400], json.dumps(templates[:200]), aid))
+
+
+def adcs_delete(aid, actor):
+    with db(write=True) as c:
+        r = c.execute('SELECT name FROM adcs WHERE id=?', (aid,)).fetchone()
+        need(r, 'Windows Server CA not found')
+        for x in c.execute("SELECT challenge FROM certs WHERE source='adcs'"):
+            need(json.loads(x['challenge'] or '{}').get('adcs') != aid, 'Certificates still use this Windows Server CA')
+        c.execute('DELETE FROM adcs WHERE id=?', (aid,))
+        history(c, None, 'adcs', 'Windows Server CA %s deleted' % r['name'], actor)
+
+
+def adcs_waiting():
+    """Certificates whose request waits for a CA manager's approval."""
+    with db() as c:
+        return [r['id'] for r in c.execute("SELECT id FROM certs WHERE source='adcs' AND state='waiting_approval' AND revoked IS NULL")]
+
+
+def adcs_issued(cid, certs_pem, actor):
+    """The CA's answer (the certificate, and its chain when the CA sent one) for the pending key."""
+    certs = []
+    for t in certs_pem:
+        certs += split_pem(t or '')
+    need(certs, 'The CA sent no certificate')
+    leaf, chain = order_chain(certs)
+    key = private_key(cid, pending=True)
+    need(key_matches(leaf, key), 'The CA sent a certificate for another key')
+    install(cid, leaf, chain, key, actor)
+
 
 def ca_info():
     with db() as c:
@@ -1409,7 +1596,7 @@ def summary(now=None):
         'managed': len(certs),
         'expiring': sum(1 for r in certs if r['pem'] and not r['revoked'] and days(r['not_after']) is not None and 0 <= days(r['not_after']) <= warn),
         'failed': sum(1 for r in certs if r['state'] == 'failed'),
-        'waiting': sum(1 for r in certs if r['state'] in ('waiting_dns', 'waiting_csr')),
+        'waiting': sum(1 for r in certs if r['state'] in ('waiting_dns', 'waiting_csr', 'waiting_approval')),
         'targets': len(tg), 'targets_ok': sum(1 for r in tg if r['result'] == 'ok' and r['deployed_sha256'] == r['sha256']),
         'targets_failed': sum(1 for r in tg if r['result'] == 'failed'),
         'discovered': len({r['sha256'] for r in inv}),

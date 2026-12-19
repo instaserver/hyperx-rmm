@@ -152,12 +152,14 @@ encrypted. See [ENDPOINT-SECURITY.md](ENDPOINT-SECURITY.md).
 ## Certificate Management
 
 The Remote broker serves `/updates/remote/certs/api/` (`remote/certificates.py`) and keeps certificates, versions,
-install targets, ACME accounts, DNS providers, the internal CA, the inventory and SSL scan targets in
+install targets, ACME accounts, Windows Server CAs, DNS providers, the internal CA, the inventory and SSL scan targets in
 `vault/certs.sqlite3` (`hxcerts`), private keys and credentials sealed with the secrets vault's key. `hxacme` is
 an RFC 8555 ACME client (ES256 account keys, External Account Binding), `hxdns` sets DNS-01 records at Cloudflare,
 Route 53, DigitalOcean or acme-dns, and `hxsslscan` scans TLS endpoints from the server. A loop in the broker renews,
 installs, discovers and scans every five minutes; installs and discovery run fixed programs on devices over the
-Remote tools paths (`certificates_linux.py`, `certificates_windows.ps1`). Expiry alerts are sent by the root
+Remote tools paths (`certificates_linux.py`, `certificates_windows.ps1`). A Windows Server CA is reached the same way:
+a domain-joined Windows device submits the server's CSR with `CertificateAuthority.Request` as its computer account,
+and asks again each round for a request a CA manager has to approve. Expiry alerts are sent by the root
 `hyperx-rmm-certs.timer` (`hxcerts alerts`) through notifications and webhooks. See
 [SSL-AUTOMATION.md](SSL-AUTOMATION.md).
 

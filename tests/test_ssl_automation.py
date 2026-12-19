@@ -672,6 +672,8 @@ class Permissions(unittest.TestCase):
         self.assertEqual(c('targets/add', {'id': 1, 'host': 'FS01'}), ('certs.deploy', ['FS01']))
         self.assertEqual(c('certs/deploy', {'id': 1, 'hosts': ['FS01', 'WS-101']}), ('certs.deploy', ['FS01', 'WS-101']))
         self.assertEqual(c('discover', {'host': 'FS01'}), ('certs.deploy', ['FS01']))
+        for path in ('adcs/find', 'adcs/add', 'adcs/test', 'adcs/delete'):
+            self.assertEqual(c(path, {'host': 'DC01'}), ('certs.manage', []))
         for admin in ('certs/delete', 'ca/delete', 'whatever'):
             self.assertEqual(c(admin), ('admin', []))
         self.assertEqual(hxrbac.PERMISSIONS['certs.deploy'][1], 'device')
@@ -717,8 +719,8 @@ class FakeBroker:
         return ('t', (0, 'ann'))
 
 
-@unittest.skipIf(aiohttp is None or ec is None, 'aiohttp or cryptography not installed')
-class Routes(Base):
+class RouteHarness(Base):
+    """The broker routes in a test server, with the Linux device program run locally."""
     def setUp(self):
         super().setUp()
         self.bin = self.dir / 'bin'
@@ -771,6 +773,9 @@ class Routes(Base):
                     return out
         return asyncio.run(go())
 
+
+@unittest.skipIf(aiohttp is None or ec is None, 'aiohttp or cryptography not installed')
+class Routes(RouteHarness):
     def test_acme_dns01_issue_and_install(self):
         dest = self.dir / 'srv'
         res = self.call([
@@ -896,6 +901,197 @@ class Routes(Base):
         self.assertEqual(res[2][1]['targets'][0]['result'], 'failed')
 
 
+class FakeWindowsLib(FakeLib):
+    """FS01 (Linux) and DC01, a domain-joined Windows device that is online."""
+    def fleet(self, now):
+        return {'agents': []}, [{'name': 'FS01', 'kind': 'linux'}, {'name': 'DC01', 'kind': 'windows'}, {'name': 'WS-101', 'kind': 'windows'}]
+
+    def status(self, host, kind, data, now):
+        return ('bash', None) if host == 'FS01' else ('powershell', None) if host == 'DC01' else (None, 'Offline or not reporting')
+
+
+class FakeAdcs:
+    """A Windows Server CA behind certificates_windows.ps1: answers adcs_* like the device program, signing CSRs with
+    its own CA. hold=True keeps requests pending until approve()."""
+    CONFIG = 'ca01.corp.example.com\\Example Issuing CA'
+
+    def __init__(self, workdir, hold=False):
+        self.w = pathlib.Path(workdir)
+        self.hold, self.pending, self.calls, self.revoked = hold, {}, [], []
+        subprocess.run([OPENSSL, 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', str(self.w / 'adcs.key'),
+                        '-out', str(self.w / 'adcs.pem'), '-subj', '/CN=Example Issuing CA', '-days', '30'], check=True, capture_output=True)
+        self.n = 6
+
+    def sign(self, csr):
+        (self.w / 'req.csr').write_text(csr)
+        subprocess.run([OPENSSL, 'x509', '-req', '-in', str(self.w / 'req.csr'), '-CA', str(self.w / 'adcs.pem'), '-CAkey', str(self.w / 'adcs.key'),
+                        '-copy_extensions', 'copy', '-days', '20', '-out', str(self.w / 'leaf.pem')], check=True, capture_output=True)
+        return (self.w / 'leaf.pem').read_text()
+
+    def issued(self, rid, csr):
+        return {'ok': True, 'disposition': 'issued', 'request_id': rid, 'cert': self.sign(csr), 'chain': [(self.w / 'adcs.pem').read_text()], 'message': 'Issued'}
+
+    def approve(self):
+        self.hold = False
+
+    async def __call__(self, certs, host, action, operator, **a):
+        self.calls.append((host, action, a))
+        if host != 'DC01':
+            raise device_tools_refused('Device not available')
+        if action == 'adcs_find':
+            return {'ok': True, 'cas': [{'config': self.CONFIG, 'name': 'Example Issuing CA', 'host': 'ca01.corp.example.com', 'templates': ['WebServer', 'Machine']}]}
+        if action == 'adcs_test':
+            return {'ok': True, 'name': 'Example Issuing CA', 'templates': ['WebServer', 'Machine'], 'message': 'Connected to Example Issuing CA'}
+        assert a['config'] == self.CONFIG
+        if action == 'adcs_submit':
+            if a['template'] != 'WebServer' and a['template'] != 'Machine':
+                return {'ok': True, 'disposition': 'denied', 'request_id': 5, 'status': '0x80094800', 'message': 'The requested certificate template is not supported by this CA.'}
+            self.n += 1
+            if self.hold:
+                self.pending[self.n] = a['csr']
+                return {'ok': True, 'disposition': 'pending', 'request_id': self.n, 'message': 'Taken Under Submission'}
+            return self.issued(self.n, a['csr'])
+        if action == 'adcs_retrieve':
+            rid = a['request_id']
+            if self.hold:
+                return {'ok': True, 'disposition': 'pending', 'request_id': rid, 'message': 'Taken Under Submission'}
+            return self.issued(rid, self.pending.pop(rid))
+        if action == 'adcs_revoke':
+            raise device_tools_refused('Access denied: CertificateAuthority.Admin.RevokeCertificate')
+        raise AssertionError(action)
+
+
+def device_tools_refused(msg):
+    return CM.Refused(msg)
+
+
+class Directories(Base):
+    def test_every_ca_is_complete(self):
+        cas = hxcerts.directories()
+        groups = {g['key'] for g in cas['groups']}
+        self.assertGreaterEqual(len(cas['cas']), 25)
+        for k in ('letsencrypt', 'letsencrypt-staging', 'zerossl', 'google', 'sslcom', 'custom'):   # keys of existing accounts
+            self.assertIn(k, cas['cas'])
+        for k, v in hxcerts.DIRECTORIES.items():
+            self.assertIn(v['group'], groups, k)
+            self.assertIn(v['eab'], ('required', 'optional', 'none'), k)
+            self.assertTrue(v['label'] and len(v['label'].split(' (')[0]) <= 64, k)
+            if v.get('url'):
+                self.assertRegex(v['url'], r'\Ahttps://[a-z0-9.-]+/', k)
+                self.assertNotIn('pattern', v, k)
+            else:
+                example = re.sub(r'<[^>]+>', 'x', v['example'])
+                self.assertEqual(hxcerts.directory_url(k, example), example, k)
+        for k in ('digicert', 'sectigo', 'globalsign', 'actalis', 'telia', 'google-staging', 'sslcom-ecc'):
+            self.assertEqual(cas['cas'][k]['eab'], 'required', k)
+
+    def test_accounts_are_checked_per_ca(self):
+        with self.assertRaisesRegex(hxcerts.Error, 'not a HARICA directory URL'):
+            hxcerts.directory_url('harica', 'https://acme.example.com/directory')
+        with self.assertRaisesRegex(hxcerts.Error, 'not a Amazon Trust Services'):
+            hxcerts.directory_url('amazon', 'https://acm-acme-enroll.example.com/x/directory')
+        self.assertEqual(hxcerts.directory_url('sectigo-ov', 'https://ignored.example.com'), 'https://acme.sectigo.com/v2/OV')
+        with self.assertRaisesRegex(hxcerts.Error, 'Sectigo \(DV\) needs External Account Binding'):
+            hxcerts.account_add({'preset': 'sectigo', 'agree': True}, 'ann')
+        with self.assertRaisesRegex(hxcerts.Error, 'SSL.com needs an e-mail'):
+            hxcerts.account_add({'preset': 'sslcom-ecc', 'agree': True, 'eab_kid': 'kid', 'eab_hmac': 'a' * 32}, 'ann')
+        with self.assertRaisesRegex(hxcerts.Error, 'only for an ACME server of your own'):
+            hxcerts.account_add({'preset': 'letsencrypt', 'agree': True, 'trust_pem': self.selfsigned()[0]}, 'ann')
+        aid = hxcerts.account_add({'preset': 'digicert-eu', 'agree': True, 'eab_kid': 'kid-1', 'eab_hmac': 'a' * 32}, 'ann')
+        acct = hxcerts.account(aid)
+        self.assertEqual((acct['name'], acct['directory']), ('DigiCert', 'https://one.nl.digicert.com/mpki/api/v1/acme/v2/directory'))
+        aid = hxcerts.account_add({'preset': 'vault', 'agree': True, 'directory': 'https://vault.example.com/v1/pki/acme/directory',
+                                   'trust_pem': self.selfsigned()[0]}, 'ann')
+        self.assertTrue(hxcerts.accounts()[-1]['custom_trust'])
+
+
+class AdcsStore(Base):
+    def test_connections_and_certificates(self):
+        for bad in ({'host': 'DC01', 'config': 'no-backslash'}, {'host': 'DC01', 'config': 'ca01\\x', 'template': 'Web"Server'}, {'host': '../x', 'config': 'a\\b'}):
+            with self.assertRaises(hxcerts.Error):
+                hxcerts.adcs_add(bad, 'ann')
+        with self.assertRaisesRegex(hxcerts.Error, 'Add a Windows Server CA first'):
+            hxcerts.create({'source': 'adcs', 'name': 'Fs01', 'domains': 'fs01', 'challenge': {'adcs': 1}}, 'ann')
+        aid = hxcerts.adcs_add({'host': 'dc01', 'config': FakeAdcs.CONFIG}, 'ann')
+        conn, = hxcerts.adcs_list()
+        self.assertEqual((conn['name'], conn['host'], conn['template'], conn['used']), ('Example Issuing CA', 'DC01', 'WebServer', 0))
+        cid = hxcerts.create({'source': 'adcs', 'name': 'Fs01', 'domains': 'fs01 fs01.corp.example.com 192.0.2.7', 'challenge': {'adcs': aid}}, 'ann')
+        r = hxcerts.detail(cid)
+        self.assertEqual(r['challenge'], {'adcs': aid, 'template': 'WebServer'})
+        self.assertTrue(r['auto_renew'])
+        self.assertIn(cid, hxcerts.due_renewals())
+        hxcerts.update(cid, {'challenge': {'adcs': aid, 'template': 'Machine'}}, 'ann')
+        self.assertEqual(hxcerts.detail(cid)['challenge']['template'], 'Machine')
+        with self.assertRaisesRegex(hxcerts.Error, 'not found'):
+            hxcerts.create({'source': 'adcs', 'name': 'Two', 'domains': 'two', 'challenge': {'adcs': 99}}, 'ann')
+        with self.assertRaisesRegex(hxcerts.Error, 'still use'):
+            hxcerts.adcs_delete(aid, 'ann')
+        self.assertEqual(hxcerts.adcs_list()[0]['used'], 1)
+
+
+@unittest.skipIf(aiohttp is None or ec is None, 'aiohttp or cryptography not installed')
+class AdcsRoutes(RouteHarness):
+    def call(self, steps, session=None, after=None, adcs=None):
+        with mock.patch.object(CM.Certs, 'device', lambda certs, host, action, operator, **a: adcs(certs, host, action, operator, **a)), \
+                mock.patch.object(sys.modules[__name__], 'FakeLib', FakeWindowsLib):
+            return super().call(steps, session, after)
+
+    def test_issue_through_a_domain_joined_device(self):
+        adcs = FakeAdcs(self.dir)
+        res = self.call([
+            ('POST', 'adcs/find', {'host': 'FS01'}),
+            ('POST', 'adcs/find', {'host': 'DC01'}),
+            ('POST', 'adcs/add', {'host': 'DC01', 'config': FakeAdcs.CONFIG, 'template': 'WebServer'}),
+            ('POST', 'certs/create', {'source': 'adcs', 'name': 'Intranet', 'domains': 'intranet.corp.example.com intranet', 'challenge': {'adcs': 1}}),
+            ('WAIT', '', None), ('GET', 'cert?id=1', None),
+            ('POST', 'certs/create', {'source': 'adcs', 'name': 'Bad', 'domains': 'bad.corp.example.com', 'challenge': {'adcs': 1, 'template': 'User'}}),
+            ('WAIT', '', None), ('GET', 'cert?id=2', None),
+            ('POST', 'certs/revoke', {'id': 1, 'reason': 'superseded'}),
+            ('GET', 'overview', None),
+        ], adcs=adcs)
+        (s1, linux), (s2, found), (s3, added), (s4, made), (s5, cert), (s6, _), (s7, bad), (s8, rev), (s9, ov) = res
+        self.assertIn('Windows device', linux['error'])
+        self.assertEqual(found['cas'][0]['config'], FakeAdcs.CONFIG)
+        self.assertEqual(s3, 200, added)
+        self.assertIn('template WebServer is published', added['message'])
+        self.assertEqual(cert['state'], 'issued', cert)
+        self.assertIn('CN=Example Issuing CA', cert['issuer'])
+        self.assertEqual(cert['domains'], ['intranet.corp.example.com', 'intranet'])
+        submit = next(c for c in adcs.calls if c[1] == 'adcs_submit')
+        self.assertNotIn('PRIVATE KEY', json.dumps(submit))   # only the CSR goes to the device
+        self.assertEqual(bad['state'], 'failed')
+        self.assertIn('template is not supported', bad['message'])
+        self.assertEqual(s8, 200, rev)
+        self.assertTrue(rev['warning'])
+        self.assertIn('Revoke serial number', rev['message'])
+        self.assertEqual(ov['adcs'][0]['used'], 2)
+        self.assertIn('digicert', ov['directories']['cas'])
+        self.assertIn('Windows Server CA', ov['sources']['adcs'])
+
+    def test_a_request_that_waits_for_approval(self):
+        adcs = FakeAdcs(self.dir, hold=True)
+
+        async def rounds(certs):
+            self.first = await certs.round()
+            self.mid = hxcerts.detail(1)
+            adcs.approve()
+            self.second = await certs.round()
+        res = self.call([
+            ('POST', 'adcs/add', {'host': 'DC01', 'config': FakeAdcs.CONFIG}),
+            ('POST', 'certs/create', {'source': 'adcs', 'name': 'Approved', 'domains': 'app.corp.example.com', 'challenge': {'adcs': 1}}),
+            ('WAIT', '', None), ('GET', 'cert?id=1', None),
+        ], after=rounds, adcs=adcs)
+        waiting = res[2][1]
+        self.assertEqual(waiting['state'], 'waiting_approval', waiting)
+        self.assertEqual(waiting['request_id'], 7)
+        self.assertEqual(self.first['approved'], 0)
+        self.assertEqual(self.mid['state'], 'waiting_approval')
+        self.assertEqual(self.second['approved'], 1)
+        self.assertEqual(hxcerts.detail(1)['state'], 'issued')
+        self.assertEqual(hxcerts.due_renewals(), [])   # valid 20 days, renew days 30: not renewed again at once
+        self.assertEqual([c[1] for c in adcs.calls].count('adcs_submit'), 1)   # one request, asked for again
+
+
 # ---------------------------------------------------------------------------------------------- programs and UI
 class Wiring(unittest.TestCase):
     def test_programs_take_data_only(self):
@@ -941,6 +1137,21 @@ class Wiring(unittest.TestCase):
         self.assertTrue(os.access(ROOT / 'packaging/bin/hxcerts', os.X_OK))
         self.assertIn('hxcerts.pair_problem', (ROOT / 'src/common/hxbackup.py').read_text())
         self.assertIn("'hyperx-rmm-certs.timer'", (ROOT / 'installer/provision.py').read_text())
+
+    def test_every_action_has_a_device_program(self):
+        if aiohttp is None:
+            self.skipTest('aiohttp not installed')
+        ps = (ROOT / 'src/remote/certificates_windows.ps1').read_text()
+        lx = (ROOT / 'src/remote/certificates_linux.py').read_text()
+        for action, (perm, platforms, secs) in CM.ACTIONS.items():
+            if 'windows' in platforms:
+                self.assertRegex(ps, r"\n    '%s'\s+= \{" % action)
+            if 'linux' in platforms:
+                self.assertIn("'%s'" % action, lx)
+        html = (ROOT / 'src/ops/web/index.html').read_text()
+        setup = html[html.index('<section id="cert-setup"'):]
+        self.assertIn('id="cx-adcs"', setup[:setup.index('</section>')])
+        self.assertIn("call('adcs/add'", (ROOT / 'src/ops/web/certs.js').read_text())
 
     def test_frontend_shows_text_as_text(self):
         js = (ROOT / 'src/ops/web/certs.js').read_text()

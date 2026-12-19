@@ -4,7 +4,7 @@
  *                   scan) and every certificate Certificate Management knows, soonest first
  *  #cert-inventory  certificates discovered on devices (web servers, IIS, Remote Desktop, certificate stores)
  *  #cert-scans      SSL/TLS scans of host names, addresses and ranges
- *  #cert-setup      ACME accounts, DNS providers, the internal CA and settings
+ *  #cert-setup      ACME accounts, Windows Server CAs, DNS providers, the internal CA and settings
  * Data and changes go through the Remote broker (/updates/remote/certs/api/), which checks the role and writes every
  * request to the audit log. Everything from devices and CAs is shown as text (textContent), never as HTML. */
 (() => {
@@ -87,7 +87,18 @@ const DNS_FIELDS = {
  manual: []
 };
 const STATE = {new: ['muted', 'Not issued'], issuing: ['info', 'Issuing…'], deploying: ['info', 'Installing…'], issued: ['ok', 'Issued'], failed: ['bad', 'Failed'],
- waiting_dns: ['warn', 'Waiting for DNS'], waiting_csr: ['warn', 'Waiting for the CA'], revoked: ['bad', 'Revoked']};
+ waiting_dns: ['warn', 'Waiting for DNS'], waiting_csr: ['warn', 'Waiting for the CA'], waiting_approval: ['warn', 'Waiting for approval'], revoked: ['bad', 'Revoked']};
+const CAS = () => O.directories.cas;
+// the ACME CAs as one <select> with a group per kind (free, commercial, your own, testing)
+function caSelect(value) {
+ const e = h('select', {});
+ for (const g of O.directories.groups) {
+  const og = h('optgroup', {label: g.label});
+  for (const [k, v] of Object.entries(CAS())) if (v.group === g.key) { const o = h('option', {value: k, text: v.label}); if (k === value) o.selected = true; og.append(o); }
+  if (og.children.length) e.append(og);
+ }
+ return e;
+}
 
 // ----------------------------------------------------------------------------------------------------------- state
 let O = null, INV = null, sel = null, D = null, form = null, prefill = null, msg = {}, busy = false, loading = false;
@@ -163,11 +174,16 @@ function drawForm() {
  box.hidden = false;
  if (form === 'import') return drawImport(box);
  const pre = prefill || {};
- const src = select([['acme', 'Public certificate (ACME: Let\'s Encrypt and others)'], ['ca', 'Internal CA (private names and addresses)'], ['csr', 'Commercial CA (make a CSR)']], pre.source || (O.accounts.length ? 'acme' : O.ca ? 'ca' : 'acme'));
+ const src = select([['acme', 'Public certificate (ACME: Let\'s Encrypt and others)'], ['ca', 'Internal CA (private names and addresses)'],
+  ['adcs', 'Windows Server CA (Active Directory Certificate Services)'], ['csr', 'Commercial CA (make a CSR)']], pre.source || (O.accounts.length ? 'acme' : O.ca ? 'ca' : O.adcs.length ? 'adcs' : 'acme'));
  const name = input({value: pre.name || '', placeholder: 'www.example.com', maxlength: 64});
  const names = h('textarea', {rows: 3, spellcheck: 'false', placeholder: 'www.example.com\nexample.com', text: (pre.domains || []).join('\n')});
  const kt = select(Object.entries(O.key_types), 'ec256');
- const acct = select(O.accounts.map(a => [a.id, a.name + ' (' + (O.directories[a.preset]?.label || a.preset) + ')']), O.accounts[0]?.id);
+ const acct = select(O.accounts.map(a => [a.id, a.name + ' (' + (CAS()[a.preset]?.label || a.preset) + ')']), O.accounts[0]?.id);
+ const wca = select(O.adcs.map(a => [a.id, a.name + ' (' + a.config + ')']), O.adcs[0]?.id);
+ const tpl = input({maxlength: 64, placeholder: 'The CA\'s default', list: 'cm-tpl-list'}), tplList = h('datalist', {id: 'cm-tpl-list'});
+ const tsync = () => { const a = O.adcs.find(x => String(x.id) === wca.value); tpl.placeholder = a ? a.template + ' (the default of this CA)' : ''; tplList.replaceChildren(...(a?.templates || []).map(t => h('option', {value: t}))); };
+ wca.addEventListener('change', tsync); tsync();
  const how = select([...O.dns.map(d => ['dns:' + d.id, 'DNS: ' + d.name + ' (' + (O.dns_kinds[d.kind] || d.kind) + ')']), ['http', 'HTTP: a file on a device\'s web server']], O.dns[0] ? 'dns:' + O.dns[0].id : 'http');
  const host = select(devOpts()), root = input({placeholder: '/var/www/html or C:\\inetpub\\wwwroot'});
  const validity = h('input', {type: 'number', min: 1, max: 825, value: 397});
@@ -177,7 +193,9 @@ function drawForm() {
  const http = h('div', {class: 'cm-grid'}, field('Device with the web server', host), field('Its web root', root, 'The CA fetches http://<name>/.well-known/acme-challenge/… from it'));
  const acme = h('div', {class: 'cm-grid'}, field('ACME account', acct, O.accounts.length ? '' : 'Add one on the Setup page first'), field('How the CA checks the names', how, 'DNS works for wildcards and for servers not reachable from the internet'));
  const ca = h('div', {class: 'cm-grid'}, field('Valid for (days)', validity, 'Up to 825; browsers accept private CAs for longer than 398'));
- const sync = () => { const v = src.value; acme.hidden = v !== 'acme'; http.hidden = v !== 'acme' || how.value !== 'http'; ca.hidden = v !== 'ca'; renew.closest('label').hidden = v === 'csr'; };
+ const adcs = h('div', {class: 'cm-grid'}, field('Windows Server CA', wca, O.adcs.length ? 'The device next to it sends the request; the key stays on this server' : 'Add one on the Setup page first'),
+  field('Certificate template', tpl, 'Its short name, such as WebServer. The template sets how long the certificate is valid'), tplList);
+ const sync = () => { const v = src.value; acme.hidden = v !== 'acme'; http.hidden = v !== 'acme' || how.value !== 'http'; ca.hidden = v !== 'ca'; adcs.hidden = v !== 'adcs'; renew.closest('label').hidden = v === 'csr'; };
  src.addEventListener('change', sync); how.addEventListener('change', sync);
  const target = pre.target ? h('p', {class: 'cm-note', text: 'After it is issued, it will be installed on ' + pre.target.host + ' (' + (O.targets[pre.target.kind]?.label || pre.target.kind) + ') in place of the certificate found there.'}) : null;
  const submit = async () => {
@@ -188,6 +206,7 @@ function drawForm() {
    body.challenge = how.value === 'http' ? {type: 'http-01', host: host.value, webroot: root.value.trim()} : {type: 'dns-01', dns: +how.value.slice(4)};
   }
   if (src.value === 'ca') body.validity_days = +validity.value;
+  if (src.value === 'adcs') body.challenge = {adcs: +wca.value, template: tpl.value.trim() || undefined};
   if (pre.target) body.issue_now = false;
   const j = await act('form', () => call('certs/create', body));
   if (j && j.id) {
@@ -201,8 +220,8 @@ function drawForm() {
  box.replaceChildren(h('div', {class: 'cm-formhead'}, h('h2', {text: 'New certificate'}), btn('Close', () => { form = null; prefill = null; drawForm(); }, {change: false})),
   h('div', {class: 'cm-grid'}, field('Issued by', src), field('Name (shown here)', name), field('Names on the certificate', names, 'One per line. The first is the common name. *.example.com for a wildcard'),
    field('Key', kt, 'ECDSA P-256 suits most servers; RSA 2048 for old clients and some appliances')),
-  acme, http, ca, h('div', {class: 'cm-grid'}, field('Renew when this many days are left', renew), field('Notes', notes)),
-  h('label', {class: 'cm-check'}, auto, ' Install on its devices after every renewal'), target,
+  acme, http, ca, adcs, h('div', {class: 'cm-grid'}, field('Renew when this many days are left', renew), field('Notes', notes)),
+  h('label', {class: 'cm-check'}, auto, ' Install on its devices after every renewal'), target || '',
   h('div', {class: 'cm-actions'}, btn(src.value === 'csr' ? 'Create the CSR' : 'Create and issue', submit, {primary: true}), msgBox('form')));
  sync();
 }
@@ -243,7 +262,8 @@ function drawDetail() {
  const facts = h('div', {class: 'cm-facts'}, ...[['State', pill(st[0], st[1])], ['Expires', c.has_cert ? expiry(c.not_after, s.warn_days, s.crit_days) : '—'],
   ['Issued by', c.issuer || '—'], ['Key', c.key_desc || O.key_types[c.key_type]], ['Serial', c.serial || '—'], ['SHA-256', c.sha256 ? c.sha256.match(/.{1,16}/g).join(' ') : '—'],
   ['Valid from', day(c.not_before)], ['Renews', c.auto_renew ? c.renew_days + ' days before it expires' : 'By hand'], ['Last issued', when(c.issued)],
-  ['Validation', c.source === 'acme' ? (c.challenge.type === 'dns-01' ? 'DNS: ' + (O.dns.find(d => d.id === c.challenge.dns)?.name || '?') : 'HTTP: ' + c.challenge.host + ' ' + c.challenge.webroot) : O.sources[c.source]],
+  ['Validation', c.source === 'acme' ? (c.challenge.type === 'dns-01' ? 'DNS: ' + (O.dns.find(d => d.id === c.challenge.dns)?.name || '?') : 'HTTP: ' + c.challenge.host + ' ' + c.challenge.webroot) :
+   c.source === 'adcs' ? (O.adcs.find(a => a.id === c.challenge.adcs)?.name || '?') + ', template ' + c.challenge.template : O.sources[c.source]],
   ['Names', c.domains.join(', ')], ['Notes', c.notes || '—']].map(([k, v]) => h('div', {}, h('span', {text: k}), v instanceof Node ? v : h('b', {text: v}))));
  const parts = [h('div', {class: 'cm-formhead'}, h('h2', {text: c.name}), btn('Close', () => open(c.id), {change: false})), facts];
  if (c.message) parts.push(h('p', {class: 'cm-note' + (c.state === 'failed' ? ' cm-bad' : ''), text: c.message}));
@@ -423,29 +443,36 @@ function drawScans() {
 function drawSetup() {
  // ACME accounts
  const acc = $('cx-accounts');
- const ca = select(Object.entries(O.directories).map(([k, v]) => [k, v.label]), 'letsencrypt');
+ const ca = caSelect('letsencrypt');
  const name = input({maxlength: 64, placeholder: 'Shown in lists'}), email = input({type: 'email', placeholder: 'admin@example.com (expiry notices from the CA)'});
  const kid = input({placeholder: 'From the CA\'s dashboard'}), hmac = h('input', {type: 'password', autocomplete: 'off', placeholder: 'Base64url'});
  const url = input({placeholder: 'https://ca.example.com/acme/acme/directory'}), trust = h('textarea', {rows: 3, spellcheck: 'false', placeholder: 'Only for a private ACME CA: its root certificate (PEM)'});
- const agree = h('input', {type: 'checkbox'});
- const eab = h('div', {class: 'cm-grid'}, field('EAB key ID', kid), field('EAB HMAC key', hmac));
- const custom = h('div', {class: 'cm-grid'}, field('Directory URL', url), field('Trusted root (optional)', trust));
- const sync = () => { const d = O.directories[ca.value]; eab.hidden = !d.eab && ca.value !== 'custom'; custom.hidden = ca.value !== 'custom'; };
+ const agree = h('input', {type: 'checkbox'}), note = h('p', {class: 'muted cm-note'}), fixed = h('code', {class: 'cm-code'});
+ const kidF = field('EAB key ID', kid), eab = h('div', {class: 'cm-grid'}, kidF, field('EAB HMAC key', hmac));
+ const urlF = field('Directory URL', url), trustF = field('Trusted root (optional)', trust), custom = h('div', {class: 'cm-grid'}, urlF, trustF);
+ const sync = () => {
+  const d = CAS()[ca.value];
+  eab.hidden = d.eab === 'none'; kidF.querySelector('span').textContent = d.eab === 'required' ? 'EAB key ID' : 'EAB key ID (if the CA gave you one)';
+  custom.hidden = !d.own_url; trustF.hidden = d.group !== 'private'; url.placeholder = d.example || '';
+  fixed.textContent = d.url; fixed.hidden = !d.url; note.textContent = d.note || ''; note.hidden = !d.note;
+ };
  ca.addEventListener('change', sync);
- acc.replaceChildren(table(['Name', 'Certificate authority', 'E-mail', 'Status', 'Used by', ''], O.accounts.map(a => [h('b', {text: a.name}), O.directories[a.preset]?.label || a.directory, a.email, a.kid ? pill('ok', 'Registered') : pill('warn', a.status || 'Not registered'), a.used + ' certificate' + (a.used === 1 ? '' : 's'),
+ acc.replaceChildren(table(['Name', 'Certificate authority', 'E-mail', 'Status', 'Used by', ''], O.accounts.map(a => [h('b', {text: a.name}), CAS()[a.preset]?.label || a.directory, a.email, a.kid ? pill('ok', 'Registered') : pill('warn', a.status || 'Not registered'), a.used + ' certificate' + (a.used === 1 ? '' : 's'),
   O.can_manage ? btn('Delete', () => { if (confirm('Delete the account ' + a.name + '? (Its key is deleted here; the account stays at the CA.)')) act('setup', () => call('accounts/delete', {id: a.id})); }, {disabled: a.used > 0, title: a.used ? 'Certificates use it' : ''}) : '']),
   'No ACME account yet. Add Let\'s Encrypt below to issue free, publicly trusted certificates.'),
   O.can_manage ? h('details', {class: 'cm-more', open: !O.accounts.length}, h('summary', {text: 'Add an ACME account'}),
-   h('div', {class: 'cm-grid'}, field('Certificate authority', ca), field('Name', name), field('E-mail', email)), eab, custom,
+   h('div', {class: 'cm-grid'}, field('Certificate authority', ca, 'Grouped by kind; Other ACME server takes any RFC 8555 directory'), field('Name', name), field('E-mail', email)),
+   fixed, note, eab, custom,
    h('label', {class: 'cm-check'}, agree, ' I agree to the certificate authority\'s terms of service (subscriber agreement)'),
    h('div', {class: 'cm-actions'}, btn('Register the account', () => act('setup', () => call('accounts/add', {preset: ca.value, name: name.value.trim() || undefined, email: email.value.trim(), eab_kid: kid.value.trim(),
     eab_hmac: hmac.value.trim(), directory: url.value.trim(), trust_pem: trust.value, agree: agree.checked}, {raw: true})), {primary: true}))) : null);
  sync();
+ drawAdcs();
  // DNS providers
  const kind = select(Object.entries(O.dns_kinds), 'cloudflare'), dname = input({maxlength: 64});
  const fbox = h('div', {class: 'cm-grid'}), F = {};
  const fsync = () => { for (const k in F) delete F[k]; fbox.replaceChildren(...(DNS_FIELDS[kind.value] || []).map(([k, label, hint, secret]) => { F[k] = secret ? h('input', {type: 'password', autocomplete: 'off'}) : input(); return field(label, F[k], hint); }),
-  kind.value === 'manual' ? h('p', {class: 'muted', text: 'Issuing waits and shows the TXT records to add. Certificates using it cannot renew by themselves.'}) : null); };
+  kind.value === 'manual' ? h('p', {class: 'muted', text: 'Issuing waits and shows the TXT records to add. Certificates using it cannot renew by themselves.'}) : ''); };
  kind.addEventListener('change', fsync); fsync();
  $('cx-dns').replaceChildren(table(['Name', 'Provider', 'Last test', 'Used by', ''], O.dns.map(d => [h('b', {text: d.name}), O.dns_kinds[d.kind] || d.kind,
   d.tested ? h('span', {class: /^Failed/.test(d.test_result) ? 'cm-bad' : '', text: ago(d.tested) + ' · ' + d.test_result}) : '—', d.used + ' certificate' + (d.used === 1 ? '' : 's'),
@@ -479,6 +506,33 @@ function drawSetup() {
  $('cx-settings').replaceChildren(h('div', {class: 'cm-grid'}, ...nums.map(x => x[1]), field('DNS resolvers to check TXT records', res, 'IP addresses; leave empty when this server cannot reach public DNS')),
   h('label', {class: 'cm-check'}, ad, ' Discover certificates on online devices by themselves'),
   O.can_manage ? h('div', {class: 'cm-actions'}, btn('Save settings', () => { const body = {auto_discover: ad.checked, resolvers: res.value}; for (const [k, f] of nums) body[k] = +f.querySelector('input').value; return act('setup', () => call('settings', body), 'Saved'); }, {primary: true})) : null);
+}
+
+// Windows Server CAs (Active Directory Certificate Services), reached through a domain-joined Windows device
+function drawAdcs() {
+ const box = $('cx-adcs');
+ if (!box) return;
+ const dev = select(devOpts('windows')), found = select([['', 'Select Find to list the CAs of the domain']]), config = input({placeholder: 'ca01.corp.example.com\\Example Issuing CA'});
+ const tpl = input({value: 'WebServer', maxlength: 64, list: 'cx-tpl-list'}), tplList = h('datalist', {id: 'cx-tpl-list'}), name = input({maxlength: 64, placeholder: 'Taken from the CA when empty'});
+ let cas = [];
+ found.addEventListener('change', () => { const c = cas.find(x => x.config === found.value); if (!c) return; config.value = c.config; tplList.replaceChildren(...c.templates.map(t => h('option', {value: t}))); if (c.templates.length && !c.templates.includes(tpl.value)) tpl.value = c.templates.includes('WebServer') ? 'WebServer' : c.templates[0]; });
+ const find = async () => {
+  if (!dev.value) { say('setup', 'Choose a Windows device first', true); return; }
+  const j = await act('setup', () => call('adcs/find', {host: dev.value}));
+  if (!j) return;
+  cas = j.cas || [];
+  found.replaceChildren(...(cas.length ? cas.map(c => h('option', {value: c.config, text: c.config})) : [h('option', {value: '', text: 'No enterprise CA found; type it below'})]));
+  found.dispatchEvent(new Event('change'));
+ };
+ box.replaceChildren(table(['Name', 'CA', 'Requests from', 'Default template', 'Last test', 'Used by', ''], O.adcs.map(a => [h('b', {text: a.name}), h('code', {text: a.config}), a.host, a.template,
+  a.tested ? h('span', {class: /^Failed|NOT published/.test(a.test_result) ? 'cm-bad' : '', text: ago(a.tested) + ' · ' + a.test_result}) : '—', a.used + ' certificate' + (a.used === 1 ? '' : 's'),
+  O.can_manage ? h('div', {class: 'cm-inline'}, btn('Test', () => act('setup', () => call('adcs/test', {id: a.id}))), btn('Delete', () => { if (confirm('Delete ' + a.name + '? Certificates it issued stay valid.')) act('setup', () => call('adcs/delete', {id: a.id})); }, {disabled: a.used > 0})) : '']),
+  'No Windows Server CA yet. Add your Active Directory Certificate Services CA to issue certificates your domain already trusts.'),
+  O.can_manage ? h('details', {class: 'cm-more', open: !O.adcs.length && !O.accounts.length}, h('summary', {text: 'Add a Windows Server CA'}),
+   h('p', {class: 'muted', text: 'Requests are sent from a domain-joined Windows device with the HyperX agent (the CA server itself or any member server), as that device\'s computer account. Give the computer account (or Domain Computers) Enroll on the template, and set the template\'s subject name to Supply in the request. The private key never leaves this server.'}),
+   h('div', {class: 'cm-grid'}, field('Send requests from', dev, 'A domain-joined Windows device that is online'), h('div', {class: 'cm-field'}, h('span', {text: 'Find the CAs of its domain'}), h('div', {class: 'cm-inline'}, found, btn('Find', find, {change: false})))),
+   h('div', {class: 'cm-grid'}, field('CA', config, 'Host name\\CA name, as certutil shows it under Config'), field('Default template', tpl, 'The template\'s short name (not its display name)'), field('Name', name)), tplList,
+   h('div', {class: 'cm-actions'}, btn('Add and test', () => act('setup', () => call('adcs/add', {host: dev.value, config: config.value.trim(), template: tpl.value.trim(), name: name.value.trim() || undefined})), {primary: true}))) : null);
 }
 
 // ------------------------------------------------------------------------------------------------------ wiring
