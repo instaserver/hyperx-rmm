@@ -27,7 +27,7 @@ PROCESS_NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\Z")
 PROCESS_WIRE=re.compile(r"process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})\Z")
 SERVICE_ACTIONS={"service_start","service_stop","service_restart"}
 BULK_ACTIONS={"diagnostics","services","service_inventory","process_inventory","time_health","agent_status","agent_logs","patch_scan","heartbeat_now","force_update"}
-WAIT_SECONDS=40; READY_VERSION="1.9.0"; READY_VERSIONS=("1.0.0","1.1.0","1.2.0","1.3.0","1.4.0","1.5.0","1.6.0","1.7.0","1.8.0",READY_VERSION) # agents stay usable in the minutes before they update
+WAIT_SECONDS=40; READY_VERSION="1.9.1"; READY_VERSIONS=("1.0.0","1.1.0","1.2.0","1.3.0","1.4.0","1.5.0","1.6.0","1.7.0","1.8.0","1.9.0",READY_VERSION) # agents stay usable in the minutes before they update
 class Error(Exception):pass
 def need(x,m):
     if not x:raise Error(m)
@@ -66,6 +66,13 @@ def setup():
 def clean(c,now):
     c.execute("UPDATE jobs SET state='expired',finished=? WHERE state='queued' AND expires<=?",(now,now))
     c.execute("UPDATE jobs SET state='unknown',finished=? WHERE state IN ('dispatched','running') AND issued<?",(now,now-120))
+def windows_msi(cur=None):
+    """HX MASS DEPLOYMENT 1.0: the Windows agent MSI that the current agent release carries (release.py builds it), or None."""
+    try:
+        d=json.loads(((cur or RELEASE.parent)/'release.json').read_text()).get('windows_msi')
+        if not isinstance(d,dict) or not re.fullmatch(r'[0-9a-f]{64}',str(d.get('sha256'))) or not isinstance(d.get('size'),int):return None
+        return {k:d.get(k) for k in ('file','version','product_code','upgrade_code','size','sha256')}
+    except (OSError,ValueError,AttributeError):return None
 def available():
     return ENABLED.is_file() and not MARK.exists()
 def fleet():
@@ -562,7 +569,14 @@ class Web(http.server.BaseHTTPRequestHandler):
                     ENABLED.unlink(missing_ok=True);c.execute("UPDATE jobs SET state='canceled',finished=? WHERE state='queued'",(time.time(),));WAKE.notify_all()
                 self.reply(200,{'ok':True});return
             if not post and p==PREFIX+'api/enrollment':
-                self.reply(200,{'enabled':(RELEASE_SECRET/'deployment.enabled').is_file()});return
+                self.reply(200,{'enabled':(RELEASE_SECRET/'deployment.enabled').is_file(),'windows_msi':windows_msi()});return
+            if post and p==PREFIX+'api/enrollment/msi':
+                # HX MASS DEPLOYMENT 1.0: the Windows agent MSI. It carries the enrollment key, so it is a signed-in,
+                # audited POST that needs the Settings permission, and only while enrollment is on.
+                self.data();need((RELEASE_SECRET/'deployment.enabled').is_file(),'Turn on agent enrollment first');cur=RELEASE.parent.resolve();info=windows_msi(cur)
+                need(info,'No Windows MSI in the current agent release. Install the wixl package, then run: sudo hxagent-release refresh-installers')
+                raw=(cur/'HyperX-Agent.msi').read_bytes();need(len(raw)==info['size'] and hashlib.sha256(raw).hexdigest()==info['sha256'],'The MSI does not match the release; publish agents again')
+                self.send_response(200);self.send_header('Content-Type','application/x-msi');self.send_header('Content-Disposition','attachment; filename="HyperX-Agent.msi"');self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(raw);return
             if post and p in (PREFIX+'api/enrollment/enable',PREFIX+'api/enrollment/disable'):
                 # Agent enrollment downloads (/deploy/...). Enabling first checks the proxy route like the CLI does.
                 self.data();on=p.endswith('/enable')

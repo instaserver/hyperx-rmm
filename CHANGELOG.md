@@ -5,12 +5,16 @@ entry lists what changed since the release before it. Component versions are in 
 
 ## 1.11.0-Build014 — 2026-12-19
 
-- Cloudflare Tunnel (Integrations › Cloudflare Tunnel): open the dashboard and the client portal to the internet
-  without opening a port, for everyone or only for people Cloudflare Access lets in. A wizard installs cloudflared,
-  keeps the tunnel token on the server (root only) and updates Nginx Proxy Manager. Cloudflare requests are accepted
-  only from cloudflared on the server; behind Cloudflare Access every service checks the Access token on every
-  request. Agent downloads, updates and relays never use the tunnel. Off until turned on; `hyperx-rmm-tunnel` on the
-  server does the same (docs/CLOUDFLARE-TUNNEL.md).
+- Agents: a Windows MSI for mass deployment. The server builds `HyperX-Agent.msi` (with `wixl`) every time it
+  publishes agents. It installs silently as SYSTEM, leaves computers that already run the agent as they are, logs to
+  `C:\Windows\Temp\HyperX-Agent-Setup.log`, and removes the agent when it is uninstalled (never when a newer MSI
+  replaces it). Details: docs/MASS-DEPLOYMENT.md.
+- Add a device: a second mode, Many Windows computers, with a four-step wizard for Microsoft Intune (line-of-business
+  or Win32 app), Group Policy (share, GPO and package, with your names filled in) or any msiexec tool, and a live view
+  of the computers as they enroll. The MSI downloads through sign-in (Settings permission, audited) and its SHA-256 is
+  checked in the browser.
+- Server: installs the `wixl` package; Update Center adds it on upgrade.
+- Agent update 1.9.1 (no behavior change; the release carries the MSI).
 
 ## 1.10.0-Build013 — 2026-12-19
 

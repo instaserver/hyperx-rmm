@@ -31,7 +31,7 @@ jobs:
           python-version: '3.13'
       - name: Checks
         run: |
-          pip install aiohttp
+          pip install aiohttp cryptography
           python3 tools/check_lab_data.py
           python3 tools/release.py check --strict
           python3 -m unittest discover -s tests

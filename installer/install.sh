@@ -25,7 +25,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
   python3 python3-aiohttp python3-cryptography openssl openssh-server openssh-client sqlite3 curl ca-certificates iproute2 \
-  docker.io docker-cli docker-compose
+  docker.io docker-cli docker-compose wixl
 systemctl enable --now docker.service ssh.service
 
 echo "Setting up HyperX RMM..."

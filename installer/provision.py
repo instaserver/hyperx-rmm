@@ -390,6 +390,8 @@ def ensure_packages():
     added here. Never fatal: what needs a missing package says so on its own page."""
     missing = [pkg for pkg, module in (('python3-cryptography', 'cryptography'),)
                if subprocess.run(['/usr/bin/python3', '-I', '-c', 'import ' + module], capture_output=True).returncode]
+    # wixl builds the Windows agent MSI (mass deployment through Intune and Group Policy).
+    missing += [pkg for pkg, program in (('wixl', '/usr/bin/wixl'),) if not os.access(program, os.X_OK)]
     if not missing:
         return
     env = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
@@ -405,7 +407,7 @@ def ensure_packages():
         if ok:
             break
     if not ok:
-        print('Could not install ' + ', '.join(missing) + ' (browser push needs it). Install it later with: '
+        print('Could not install ' + ', '.join(missing) + ' (browser push and the Windows agent MSI need them). Install it later with: '
               'sudo apt install ' + ' '.join(missing), flush=True)
 
 

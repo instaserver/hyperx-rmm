@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Private HTTP origin for the existing Ops TLS proxy. Never publish directly."""
 import http.server, ipaddress, json, pathlib, threading
-ROOT=pathlib.Path('/var/lib/hyperx-rmm/agent-release'); SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); LIMIT=2*1024*1024
-ROUTES={'/deploy/linux':('Install-HyperXAgent.sh',True),'/deploy/debian':('Install-HyperXAgent.sh',True),'/deploy/debain':('Install-HyperXAgent.sh',True),'/deploy/ubuntu':('Install-HyperXAgent.sh',True),'/deploy/windows':('Install-HyperXAgent.ps1',True),'/deploy/macos':('Install-HyperXAgent-macOS.sh',True),'/agents/stable/macos.json':('macos.json',False),'/agents/stable/linux.json':('linux.json',False),'/agents/stable/windows.json':('windows.json',False),'/agents/stable/release.json':('release.json',False)}
+ROOT=pathlib.Path('/var/lib/hyperx-rmm/agent-release'); SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); LIMIT=8*1024*1024
+ROUTES={'/deploy/linux':('Install-HyperXAgent.sh',True),'/deploy/debian':('Install-HyperXAgent.sh',True),'/deploy/debain':('Install-HyperXAgent.sh',True),'/deploy/ubuntu':('Install-HyperXAgent.sh',True),'/deploy/windows':('Install-HyperXAgent.ps1',True),'/deploy/macos':('Install-HyperXAgent-macOS.sh',True),'/deploy/windows.msi':('HyperX-Agent.msi',True),'/agents/stable/macos.json':('macos.json',False),'/agents/stable/linux.json':('linux.json',False),'/agents/stable/windows.json':('windows.json',False),'/agents/stable/release.json':('release.json',False)}
 EDGE_HEADERS=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-IPCountry','CF-Access-Jwt-Assertion')
 def permitted(peer,headers,proxy,networks,excluded):
     # Only the actual proxy TCP peer may attest client addresses. NPM must overwrite both headers.
@@ -36,7 +36,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with (ROOT/'current'/filename).open('rb') as f:data=f.read(LIMIT+1)
             if len(data)>LIMIT:raise ValueError('too large')
         except (OSError,ValueError):self.send_error(503);return
-        self.send_response(200);self.send_header('Content-Type','text/plain; charset=utf-8' if private else 'application/json');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store, private, max-age=0');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
+        msi=filename.endswith('.msi')
+        self.send_response(200);self.send_header('Content-Type','application/x-msi' if msi else 'text/plain; charset=utf-8' if private else 'application/json')
+        if msi:self.send_header('Content-Disposition','attachment; filename="HyperX-Agent.msi"');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store, private, max-age=0');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
         if not head:self.wfile.write(data)
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads=True;allow_reuse_address=True;request_queue_size=32

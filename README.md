@@ -102,6 +102,10 @@ sent to each client's own contacts on a schedule.
 A first-run checklist (clients, agents, alerts and backups) that ticks itself off as HyperX RMM sees each step
 done, with a reminder on the dashboard until you finish or hide it.
 
+**📦 [Windows MSI, Intune and Group Policy](docs/MASS-DEPLOYMENT.md)** · *Add agent › Many Windows computers*<br>
+Your server builds a Windows Installer package of the agent. A wizard walks you through Microsoft Intune, Group
+Policy or any msiexec tool, with every value ready to copy, and shows the computers as they arrive.
+
 **🐧 [Linux agents for every distribution](docs/LINUX-AGENTS.md)** · *Add agent*<br>
 Add agent has a distribution picker with logos: Debian, Ubuntu, RHEL, AlmaLinux, Rocky, Fedora, SUSE, Arch, Gentoo
 and more, each with the right install command.
@@ -376,7 +380,7 @@ for web remote desktop with an RDP session open.
 | --- | --- |
 | 🖥️ **Dashboard** | Every enrolled device at a glance: online state, operating system, health, Sentinel alerts and notifications |
 | 📊 **Performance** | CPU and memory history and per-disk throughput, IOPS and latency charts on every device page, from 24 hours to five years |
-| 🧩 **Agents** | Signed Windows, Linux and macOS agents, one-line enrollment with a Linux distribution picker (Debian, Ubuntu, RHEL, Alma, Rocky, Fedora, SUSE, Arch, Gentoo and more, [details](docs/LINUX-AGENTS.md)), automatic signed updates; Macs get the same Patch Center, Script Library and Command Center actions ([details](docs/MACOS.md)) |
+| 🧩 **Agents** | Signed Windows, Linux and macOS agents, a Windows MSI for Intune and Group Policy ([details](docs/MASS-DEPLOYMENT.md)), one-line enrollment with a Linux distribution picker (Debian, Ubuntu, RHEL, Alma, Rocky, Fedora, SUSE, Arch, Gentoo and more, [details](docs/LINUX-AGENTS.md)), automatic signed updates; Macs get the same Patch Center, Script Library and Command Center actions ([details](docs/MACOS.md)) |
 | 🏷️ **Groups & tags** | Tags, static and rule-based device groups (platform, operating system, name pattern, tag, custom field), custom fields per device |
 | ⚙️ **Automation** | Workflows on incidents, metric thresholds, new group members, schedules and new vulnerability findings: notify, open incidents, tag, read-only checks, approval requests and auto-fix playbooks. Nothing changes a device until an administrator approves it, or turned on auto-fix for an automatic playbook ([details](docs/AUTOMATION.md)) |
 | 🛠️ **Patch Center** | Windows Update and Linux patching (APT, DNF, Zypper and pacman, [details](docs/LINUX-AGENTS.md#operating-system-updates)), plus winget, Flatpak and Snap applications (an app catalog updates common apps automatically), with rings, approvals and restarts; Custom Patching Actions around each restart (services, Portainer stacks, Docker containers, port and share checks, scripts) |
@@ -784,6 +788,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Install](docs/INSTALL.md)
 - [Getting started: the first-run checklist](docs/ONBOARDING.md)
 - [Linux agents: supported distributions](docs/LINUX-AGENTS.md)
+- [Mass deployment of the Windows agent: MSI, Intune and Group Policy](docs/MASS-DEPLOYMENT.md)
 - [Testing on a throwaway VM](docs/TESTING-VM.md)
 - [Device groups, tags and custom fields](docs/GROUPS.md)
 - [REST API and webhooks](docs/API.md)
