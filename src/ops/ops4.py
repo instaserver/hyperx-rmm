@@ -652,6 +652,7 @@ def psa_billing_allowed(session):
     import hxrbac
     r=hxrbac.role_of(session); return r.get('clients') is None and r.get('groups') is None
 FILES['/reports.css']=('reports.css','text/css; charset=utf-8')
+FILES['/theme.css']=('theme.css','text/css; charset=utf-8'); FILES['/look.js']=('look.js','application/javascript; charset=utf-8')  # HX RMM LOOK 4.0
 def report_download(q):
     """(file name, MIME type, bytes) for Reports > Download: one PDF, or CSV (a ZIP when more than one report)."""
     import hxreports

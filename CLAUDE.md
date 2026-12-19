@@ -23,6 +23,9 @@ Noncommercial 1.0.0).
 
 - Python 3 standard library where possible (aiohttp for Identity and the Remote broker). SQLite for state.
 - Services listen on 127.0.0.1 and are published only through Nginx Proxy Manager.
+- The console has a dark and a light theme. The light one is generated: after changing any console stylesheet (or the
+  stylesheets a page links), run `python3 tools/build_theme.py`; the tests fail while it is out of date. Hand-made
+  light-theme exceptions go in `src/ops/web/theme.css` under `:root[data-theme=light]`.
 - Agent sources keep `__HX_*__` placeholders; `src/agent-release/prepare_payload.py` fills them before signing.
 - Run `python3 -m unittest discover -s tests`, `python3 tools/release.py check` and the lab-data check before opening
   a pull request.
