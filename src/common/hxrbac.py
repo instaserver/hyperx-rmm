@@ -449,7 +449,9 @@ def classify(service, path, body=None, query=None):
             op = sub[len('file-backup/api/'):]
             if op == 'cancel':
                 return 'backup', STOP
-            if op in ('run', 'restore', 'test', 'image_run', 'image_test', 'image_kit'):   # HX IMAGE BACKUP 1.0
+            if op == 'restore':   # "to": restore onto another device; needs the permission on both
+                return 'backup', _hosts(body, 'host', 'to')
+            if op in ('run', 'test', 'image_run', 'image_test', 'image_kit'):   # HX IMAGE BACKUP 1.0
                 return 'backup', _hosts(body, 'host')
             return 'settings', []
         if sub.startswith('av/'):   # HX ANTIVIRUS 1.0: one route; the action decides (src/command/antivirus.py)

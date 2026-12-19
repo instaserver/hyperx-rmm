@@ -1,5 +1,6 @@
 /* HX FILE BACKUP 1.0: the device page's Backup tab. Files and folders of this device, encrypted on the device and kept
- * in S3-compatible storage or on a Proxmox Backup Server, on a schedule; Back up now, Restore and the run history.
+ * in S3-compatible storage or on a Proxmox Backup Server, on a schedule; Back up now, Restore (onto this device or another
+ * agent with the same operating system) and the run history.
  * HX IMAGE BACKUP 1.0: full-machine images of the same device in S3 storage, and the recovery kit for bare-metal restore.
  * Data: GET /updates/command/file-backup/api/state?host=NAME, changes: POST /updates/command/file-backup/api/<action>.
  * The tab adds itself next to Documentation, so the device page markup stays as it is. Everything is shown as text.
@@ -244,7 +245,8 @@ function pointsView() {
  const rows = D.points.map(pt => h('tr', {},
   h('td', {text: when(pt.created)}), h('td', {text: targetName(pt.target)}),
   h('td', {text: pt.kind === 'pbs' ? (pt.archives || []).join(', ') : `${pt.files ?? '—'} files`}), h('td', {text: size(pt.size)}),
-  h('td', {}, canRun() ? h('button', {type: 'button', class: 'button secondary', 'data-hx-change': '', disabled: busy || running() || !D.online, text: 'Restore…',
+  h('td', {}, canRun() ? h('button', {type: 'button', class: 'button secondary', 'data-hx-change': '', disabled: busy || !restorable(pt), text: 'Restore…',
+   title: restorable(pt) ? null : `${host} is ${D.online ? 'busy' : 'offline'} and no other ${OS[pt.platform] || pt.platform} device is online to restore onto`,
    onclick: () => { restoring = pt.id; render(); }}) : null)));
  box.append(h('div', {class: 'hd-table-wrap'}, h('table', {class: 'hd-table'}, h('thead', {}, h('tr', {}, ['Made', 'Storage', 'Contents', 'Stored', ''].map(x => h('th', {scope: 'col', text: x})))), h('tbody', {}, rows))));
  const pt = D.points.find(x => x.id === restoring);
@@ -252,17 +254,33 @@ function pointsView() {
  return box;
 }
 
+// Restore onto this device or onto another enrolled agent with the same operating system (the source may be offline).
+const OS = {linux: 'Linux', windows: 'Windows'};
+const selfReady = () => D.online && !running();
+const others = pt => (D.restore_to || []).filter(a => a.platform === pt.platform);
+const restorable = pt => selfReady() || others(pt).some(a => a.online);
+
 function restoreForm(pt) {
  const pbs = pt.kind === 'pbs', win = D.platform === 'windows';
  const f = h('form', {class: 'dx-form'});
  const folder = h('input', {name: 'folder', value: D.default_folder || '', spellcheck: 'false'});
+ const alt = others(pt);
+ const to = h('select', {name: 'to'},
+  h('option', {value: host, disabled: !selfReady(), selected: selfReady(), text: `${host} (this device${D.online ? (running() ? ', busy' : '') : ', offline'})`}),
+  alt.map(a => h('option', {value: a.name, disabled: !a.online, text: a.name + (a.online ? '' : ' (offline)')})));
+ if (!selfReady()) { const first = alt.find(a => a.online); if (first) to.value = first.name; }
+ const where = h('span', {}), elsewhere = h('p', {class: 'fb-note', hidden: true});
+ const sync = () => { where.textContent = 'Folder on ' + to.value; elsewhere.hidden = to.value === host;
+  elsewhere.textContent = `The files from ${host}'s backup are written on ${to.value}. ${host} does not need to be online.`; };
+ to.addEventListener('change', sync); sync();
  const confirmBox = h('input', {name: 'confirm', placeholder: 'OVERWRITE', autocomplete: 'off'});
  const orig = h('div', {class: 'fb-note fb-warn', hidden: true}, 'Files at their original location are replaced by the backed-up copies. Type OVERWRITE to confirm: ', confirmBox);
  const mode = h('div', {class: 'fb-row'},
   h('label', {class: 'dx-check'}, h('input', {type: 'radio', name: 'mode', value: 'folder', checked: true}), 'Into a new folder'),
   pbs ? null : h('label', {class: 'dx-check'}, h('input', {type: 'radio', name: 'mode', value: 'original'}), 'Over the original location'));
  mode.addEventListener('change', () => { const o = f.elements.mode.value === 'original'; orig.hidden = !o; folder.closest('label').hidden = o; });
- add(f, h('h3', {text: `Restore the backup of ${when(pt.created)}`}), mode, h('label', {}, 'Folder on ' + host, folder), orig,
+ add(f, h('h3', {text: `Restore the backup of ${when(pt.created)}`}),
+  alt.length ? h('label', {}, 'Restore onto', to) : null, elsewhere, mode, h('label', {}, where, folder), orig,
   pbs ? h('div', {}, h('p', {class: 'fb-note', text: 'Each folder is restored into its own subfolder.'}),
    ...(pt.archives || []).map(a => h('label', {class: 'dx-check'}, h('input', {type: 'checkbox', name: 'archive', value: a, checked: true}), a)))
    : h('label', {}, 'Only these folders or files (optional, one per line, as backed up)', h('textarea', {name: 'only', rows: 2, spellcheck: 'false',
@@ -272,11 +290,13 @@ function restoreForm(pt) {
  f.addEventListener('submit', ev => {
   ev.preventDefault(); const e = f.elements, m = e.mode.value || 'folder';
   const body = {host, point: pt.id, mode: m};
+  if (to.value !== host) body.to = to.value;
   if (m === 'folder') body.folder = folder.value.trim();
   else body.confirm = confirmBox.value.trim();
   if (pbs) body.archives = [...f.querySelectorAll('input[name="archive"]:checked')].map(x => x.value);
   else body.only = lines(e.only.value);
-  act('restore', body, j => `Restore started into ${j.dest}`, () => { restoring = null; });
+  act('restore', body, j => j.to && j.to !== host ? `Restore started on ${j.to} into ${j.dest}. Follow it on ${j.to}'s Backup tab.` : `Restore started into ${j.dest}`,
+   () => { restoring = null; });
  });
  return f;
 }
