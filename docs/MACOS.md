@@ -27,11 +27,11 @@ like this (your server's name and, if you use a self-signed certificate, its pin
 
 The installer:
 
-- puts the agent in `/opt/hyperx-agent` (root only), with the same pinned SSH identity as the Linux agent;
+- puts the agent in `/opt/hxagent` (root only), with the same pinned SSH identity as the Linux agent;
 - enrolls the Mac under its **LocalHostName** (System Settings → General → Sharing → Local hostname), in capitals;
-- adds three LaunchDaemons: `com.hyperx.agent.heartbeat` (every minute), `com.hyperx.agent.patch` (every 6 hours)
-  and `com.hyperx.agent.update` (checks for a signed agent update every minute);
-- the first heartbeat adds a fourth, `com.hyperx.agent.command`, the command channel (always running). A Mac whose
+- adds three LaunchDaemons: `app.hxrmm.agent.heartbeat` (every minute), `app.hxrmm.agent.patch` (every 6 hours)
+  and `app.hxrmm.agent.update` (checks for a signed agent update every minute);
+- the first heartbeat adds a fourth, `app.hxrmm.agent.command`, the command channel (always running). A Mac whose
   agent updates from an older release gets it the same way, within a minute of the update.
 
 Agent updates are signed and verified exactly like the Windows and Linux agents (see [Releases](RELEASES.md)).
@@ -104,16 +104,16 @@ sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hxrmm/remote/macos-script
 On one Mac, in Terminal:
 
 ```bash
-sudo touch /opt/hyperx-agent/scripts.disabled    # no Script Library runs
-sudo touch /opt/hyperx-agent/patches.disabled    # no installs or restarts from Patch Center
-sudo touch /opt/hyperx-agent/commands.disabled   # no commands at all (reports continue)
+sudo touch /opt/hxagent/scripts.disabled    # no Script Library runs
+sudo touch /opt/hxagent/patches.disabled    # no installs or restarts from Patch Center
+sudo touch /opt/hxagent/commands.disabled   # no commands at all (reports continue)
 ```
 
 ## Remove
 
 ```bash
-for d in heartbeat patch update command; do sudo launchctl bootout system/com.hyperx.agent.$d; sudo rm -f /Library/LaunchDaemons/com.hyperx.agent.$d.plist; done
-sudo rm -rf /opt/hyperx-agent
+for d in heartbeat patch update command; do sudo launchctl bootout system/app.hxrmm.agent.$d; sudo rm -f /Library/LaunchDaemons/app.hxrmm.agent.$d.plist; done
+sudo rm -rf /opt/hxagent /opt/hyperx-agent   # the second: a link left when a 1.x agent moved
 ```
 
 This removes the agent from the Mac. The device's enrollment and history stay on the server.

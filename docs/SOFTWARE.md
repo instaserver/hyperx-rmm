@@ -79,7 +79,7 @@ same list before it sends a ticket. Devices marked as infrastructure under Setti
 tickets at all.
 
 To turn software deployment off on one device, create `software.disabled` in the agent folder
-(`/opt/hyperx-agent` or `C:\ProgramData\HX Agent`). The device then refuses every ticket and says why.
+(`/opt/hxagent` or `C:\ProgramData\HXAgent`). The device then refuses every ticket and says why.
 
 ## App policies
 

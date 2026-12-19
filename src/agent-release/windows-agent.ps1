@@ -1,6 +1,78 @@
 param([ValidateSet('heartbeat','patch','command','shell','desktop','desktopcapture','patchinstall','software','av','avscan','avrelease')][string]$Mode='heartbeat',[string]$ShellToken='',[string]$Pipe='',[string]$Run='')
 $ErrorActionPreference='Stop'
-$base=Join-Path $env:ProgramData 'HyperXAgent'
+# HX RMM 2.0 moved the agent from C:\ProgramData\HyperXAgent to C:\ProgramData\HXAgent, its scheduled tasks from
+# "HyperX Agent ..." to "HX Agent ..." and its Help app to HXHelp. The agent works from the folder it runs in. The first
+# heartbeat of this version that runs from the old folder copies it to the new one and moves the tasks over
+# (Move-HxLegacyAgent); a heartbeat from the new folder then removes what is left (Remove-HxLegacyAgent).
+$hxOldBase=Join-Path $env:ProgramData 'HyperXAgent';$hxNewBase=Join-Path $env:ProgramData 'HXAgent'
+$base=$hxNewBase
+if($PSCommandPath -and (Split-Path -Parent $PSCommandPath) -ieq $hxOldBase){$base=$hxOldBase}
+elseif(-not(Test-Path -LiteralPath $hxNewBase) -and (Test-Path -LiteralPath $hxOldBase)){$base=$hxOldBase}
+$hxTaskMoves=[ordered]@{'HyperX Agent Patch'='HX Agent Patch';'HyperX Agent Update'='HX Agent Update';'HyperX Agent Heartbeat'='HX Agent Heartbeat'}
+$hxMsiUninstall='__HX_MSI_UNINSTALL_B64__'
+function Copy-HxAgentFolder([string]$from,[string]$to){
+    # Files and folders only, never a link (a file backup's shadow-copy link, for one).
+    foreach($i in @(Get-ChildItem -LiteralPath $from -Force)){
+        if($i.Attributes -band [IO.FileAttributes]::ReparsePoint){continue}
+        $dest=Join-Path $to $i.Name
+        if($i.PSIsContainer){[void][IO.Directory]::CreateDirectory($dest);Copy-HxAgentFolder $i.FullName $dest}else{[IO.File]::Copy($i.FullName,$dest,$true)}
+    }
+}
+function Remove-HxTree([string]$path){
+    # Deletes a link itself, never what it points to (Remove-Item -Recurse in Windows PowerShell can follow one).
+    if(-not(Test-Path -LiteralPath $path)){return}
+    $item=Get-Item -LiteralPath $path -Force
+    if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){if($item.PSIsContainer){[IO.Directory]::Delete($path)}else{[IO.File]::Delete($path)};return}
+    if($item.PSIsContainer){
+        foreach($c in @(Get-ChildItem -LiteralPath $path -Force)){try{Remove-HxTree $c.FullName}catch{}}
+        [IO.Directory]::Delete($path)
+    }else{$item.Attributes='Normal';[IO.File]::Delete($path)}
+}
+function Stop-HxOldTask([string]$name,[bool]$remove){
+    if(-not(Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue)){return}
+    try{Stop-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop}catch{}
+    if($remove){Unregister-ScheduledTask -TaskName $name -TaskPath '\' -Confirm:$false -ErrorAction Stop}
+}
+function Move-HxLegacyAgent{
+    if(-not(Get-ScheduledTask -TaskName 'HX Agent Heartbeat' -TaskPath '\' -ErrorAction SilentlyContinue)){
+        foreach($t in 'HyperX Agent Patch','HyperX Agent Update'){$x=Get-ScheduledTask -TaskName $t -TaskPath '\' -ErrorAction SilentlyContinue;if($x -and $x.State -eq 'Running'){return $false}}   # never during a scan or an update
+        # The command channel and the Anti-Virus engine write in the folder: stop them for the copy. If the move fails,
+        # this agent starts them again on its next heartbeat.
+        Stop-HxOldTask 'HyperX Agent Command' $false;Stop-HxOldTask 'HyperX Anti-Virus' $false
+        $stage=$hxNewBase+'.moving'
+        Remove-HxTree $stage;Remove-HxTree $hxNewBase   # an earlier attempt that never got its tasks
+        [void][IO.Directory]::CreateDirectory($stage)
+        try{
+            Set-Acl -LiteralPath $stage -AclObject (Get-Acl -LiteralPath $hxOldBase)
+            Copy-HxAgentFolder $hxOldBase $stage
+            foreach($f in 'run.ps1','update.ps1'){$p=Join-Path $stage $f;if(Test-Path -LiteralPath $p){[IO.File]::WriteAllText($p,[IO.File]::ReadAllText($p).Replace("'HyperXAgent'","'HXAgent'"),(New-Object Text.UTF8Encoding($false)))}}
+            [IO.Directory]::Move($stage,$hxNewBase)
+        }catch{try{Remove-HxTree $stage}catch{};throw}
+        try{
+            foreach($old in $hxTaskMoves.Keys){
+                $t=Get-ScheduledTask -TaskName $old -TaskPath '\' -ErrorAction SilentlyContinue;if(-not $t){continue}
+                $actions=@(foreach($a in $t.Actions){New-ScheduledTaskAction -Execute $a.Execute -Argument ([string]$a.Arguments).Replace('\HyperXAgent\','\HXAgent\')})
+                Register-ScheduledTask -TaskName $hxTaskMoves[$old] -TaskPath '\' -Action $actions -Trigger $t.Triggers -Settings $t.Settings -Principal $t.Principal -Force -ErrorAction Stop|Out-Null
+            }
+        }catch{
+            foreach($n in $hxTaskMoves.Values){Unregister-ScheduledTask -TaskName $n -TaskPath '\' -Confirm:$false -ErrorAction SilentlyContinue}
+            try{Remove-HxTree $hxNewBase}catch{};throw
+        }
+    }
+    # The new folder and tasks are in place: the old ones go. The agent sets up its command channel, Anti-Virus and Help
+    # tasks again under their new names.
+    foreach($old in 'HyperX Agent Command','HyperX Anti-Virus','HyperX Agent Patch','HyperX Agent Update'){Stop-HxOldTask $old $true}
+    # An agent installed from the HyperX RMM 1.x MSI: give that MSI the uninstaller that knows the new names.
+    $remover=Join-Path $env:ProgramFiles 'HyperX RMM\Agent Setup\Uninstall-HyperXAgent.ps1'
+    if(-not $hxMsiUninstall.StartsWith('__') -and (Test-Path -LiteralPath $remover)){try{[IO.File]::WriteAllBytes($remover,[Convert]::FromBase64String($hxMsiUninstall))}catch{}}
+    try{Start-ScheduledTask -TaskName 'HX Agent Heartbeat' -TaskPath '\'}catch{}
+    Stop-HxOldTask 'HyperX Agent Heartbeat' $true   # this run's own task, last
+    return $true
+}
+if($Mode -eq 'heartbeat' -and $base -eq $hxOldBase -and $PSCommandPath -eq (Join-Path $hxOldBase 'agent.ps1')){
+    # Ends this run when the move worked: the new heartbeat task takes over from the new folder.
+    try{if(Move-HxLegacyAgent){Write-Output 'Agent moved to C:\ProgramData\HXAgent';exit 0}}catch{Write-Warning ('Agent folder not moved: '+$_.Exception.GetType().Name+': '+$_.Exception.Message)}
+}
 $hostName=$env:COMPUTERNAME.ToUpperInvariant()
 $ssh=Join-Path $env:WINDIR 'System32\OpenSSH\ssh.exe'
 $keygen=Join-Path $env:WINDIR 'System32\OpenSSH\ssh-keygen.exe'
@@ -37,10 +109,10 @@ function Invoke-HxSsh([string]$json,$identity,[int]$connect,[int]$alive){
         $code=$LASTEXITCODE
         if($code -eq 255){continue}
         Set-HxEndpointUsed $e $ep.preferred
-        if($code -ne 0){throw 'HyperX Agent SSH request failed'}
+        if($code -ne 0){throw 'HX Agent SSH request failed'}
         return $out
     }
-    throw 'HyperX Agent could not reach any server address'
+    throw 'HX Agent could not reach any server address'
 }
 function Send-Report($identity,$data) {
     [void](Invoke-HxSsh ($data | ConvertTo-Json -Depth 8 -Compress) $identity 10 10)
@@ -362,15 +434,15 @@ function Test-HxAction($action){
     if($action -cmatch '^sw_status:[0-9a-f]{32}$'){return $true}  # HX SOFTWARE 1.0
     if($action -cin @('av_status','av_update')){return $true}  # HX ANTIVIRUS 1.0
     if($action -cmatch '^av_scan:[0-9a-f]{32}:(quick|full)$' -or $action -cmatch '^av_file:[0-9a-f]{32}:(quarantine|restore|delete|kill):[0-9a-f]{32}$'){return $true}
-    # Hosts marked as infrastructure in HyperX RMM Settings (protected_hosts), rendered into the payload when published.
+    # Hosts marked as infrastructure in HX RMM Settings (protected_hosts), rendered into the payload when published.
     if($hostName -match '__HX_PROTECTED_RE__'){return $false}
     if($action -cmatch '^av_isolate:[0-9a-f]{32}:(on|off)$'){return $true}  # HX ANTIVIRUS 1.0: never on protected hosts
     if($action -cmatch '^sw_(install|remove):'){return ($null -ne (Get-HxSoftwareWire $action))}  # HX SOFTWARE 1.0
     if($action -cnotmatch '^service_(start|stop|restart):([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})$'){return $false}
-    return ($Matches[2] -notmatch '(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)')
+    return ($Matches[2] -notmatch '(?:ssh|hyperx|hxrmm|hxagent|hxhelp|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)')
 }
 function Get-HxComponentStatus {
-    $rows=@(foreach($name in @('HyperX Agent Heartbeat','HyperX Agent Patch','HyperX Agent Update','HyperX Agent Command')){
+    $rows=@(foreach($name in @('HX Agent Heartbeat','HX Agent Patch','HX Agent Update','HX Agent Command')){
         try {$task=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop;$info=Get-ScheduledTaskInfo -TaskName $name -TaskPath '\' -ErrorAction Stop
             @{task=$name;state=[string]$task.State;last_result=[long]$info.LastTaskResult;last_run=[string]$info.LastRunTime;next_run=[string]$info.NextRunTime;observed=$true}
         }catch{@{task=$name;observed=$false;error=$_.Exception.GetType().Name}}
@@ -379,7 +451,7 @@ function Get-HxComponentStatus {
     return @{agent_version="1.9.1";remote_shell=(Get-HxShellCapability);remote_desktop=(Get-HxDesktopCapability);updates_disabled=(Test-Path (Join-Path $base 'updates.disabled'));components=$rows;retry=$retry}
 }
 function Request-HxComponent([string]$name){
-    if($name -eq 'HyperX Agent Update' -and (Test-Path (Join-Path $base 'updates.disabled'))){throw 'Updates disabled'}
+    if($name -eq 'HX Agent Update' -and (Test-Path (Join-Path $base 'updates.disabled'))){throw 'Updates disabled'}
     $task=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop
     if($task.State -eq 'Running'){return @{request='already active';component=$name}}
     Start-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop
@@ -387,7 +459,7 @@ function Request-HxComponent([string]$name){
 }
 # HX PATCH CENTER 1.8.0
 # Windows patch management through the native Windows Update Agent (WUA) COM API. The existing
-# 'HyperX Agent Patch' task caches a detailed scan; an install runs in a separate SYSTEM process that is
+# 'HX Agent Patch' task caches a detailed scan; an install runs in a separate SYSTEM process that is
 # started only by a signed patch_install ticket naming the exact update IDs and the restart policy.
 # Local kill switch: patches.disabled in the agent base (scans keep working; installs and restarts refuse).
 $script:HxPatchMaxRows=60
@@ -521,7 +593,7 @@ function Request-HxPatchReboot([string]$dep){
     if(Test-Path (Join-Path $base 'patches.disabled')){throw 'Patching disabled on this endpoint'}
     if(Test-HxPatchRunning){throw 'A patch installation is still running'}
     Start-Process -FilePath "$env:WINDIR\System32\shutdown.exe" -ArgumentList '/a' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue  # no stderr in this process; 1116 (nothing to abort) is fine
-    & "$env:WINDIR\System32\shutdown.exe" /r /t 10 /d p:2:17 /c ('HyperX Patch Center: restart requested by an administrator ('+$dep.Substring(0,8)+')')|Out-Null
+    & "$env:WINDIR\System32\shutdown.exe" /r /t 10 /d p:2:17 /c ('HX Patch Center: restart requested by an administrator ('+$dep.Substring(0,8)+')')|Out-Null
     $code=$LASTEXITCODE
     if($code -ne 0 -and $code -ne 1190){throw 'Restart could not be scheduled'}
     Write-HxPatchLog ('restart requested deployment='+$dep+' code='+$code)
@@ -552,7 +624,7 @@ function Invoke-HxPatchInstall {
                 Write-HxPatchLog ('winget '+[string]$x.pkg+' '+[string]$x.version+' '+$o.result+' '+$o.message)
             }
             if($want.Count -gt 0){
-            $session=New-Object -ComObject Microsoft.Update.Session;$session.ClientApplicationID='HyperX Agent Patch Center'
+            $session=New-Object -ComObject Microsoft.Update.Session;$session.ClientApplicationID='HX Agent Patch Center'
             $searcher=$session.CreateUpdateSearcher();$searcher.Online=$true
             $found=$searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
             if([int]$found.ResultCode -notin @(2,3)){throw 'Windows Update search did not complete'}
@@ -595,13 +667,13 @@ function Invoke-HxPatchInstall {
         $st.phase='done';$st.ended=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
         if($st.reboot_required){
             if($st.reboot_policy -ceq 'if_required' -and -not(Test-Path (Join-Path $base 'patches.disabled'))){
-                & "$env:WINDIR\System32\shutdown.exe" /r /t 10 /d p:2:17 /c ('HyperX Patch Center: restarting to finish Windows updates ('+$dep.Substring(0,8)+')')|Out-Null
+                & "$env:WINDIR\System32\shutdown.exe" /r /t 10 /d p:2:17 /c ('HX Patch Center: restarting to finish Windows updates ('+$dep.Substring(0,8)+')')|Out-Null
                 $st.reboot=if($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1190){'scheduled'}else{'failed'};$st.reboot_at=$st.ended+10
             }else{$st.reboot='required'}
         }
         Write-HxCommandJson $path $st
         Write-HxPatchLog ('done deployment='+$dep+' state='+$st.state+' reboot='+$st.reboot+' results='+(@($rows.Values|ForEach-Object{$_.kb+'='+$_.result}) -join ','))
-        try{Start-ScheduledTask -TaskName 'HyperX Agent Patch' -TaskPath '\' -ErrorAction Stop}catch{}
+        try{Start-ScheduledTask -TaskName 'HX Agent Patch' -TaskPath '\' -ErrorAction Stop}catch{}
     }finally{$lock.Dispose()}
 }
 # HX SOFTWARE 1.0: install or remove one package from a signed sw_install / sw_remove ticket (Software page): winget
@@ -611,7 +683,7 @@ function Invoke-HxPatchInstall {
 # software-<deployment>.json; the server reads it with sw_status tickets. Protected packages are never removed.
 $script:HxSwWire='^sw_(install|remove):([0-9a-f]{32}):(winget|choco):([A-Za-z0-9][A-Za-z0-9._+-]{0,127})(?:=([A-Za-z0-9][A-Za-z0-9._+~:-]{0,63}))?$'
 $script:HxSwChoco='^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
-$script:HxSwProtected='(?i)(?:hyperx|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|^linux-(?:image|headers|modules|base)|^grub|^shim|^init|^bash$|coreutils|util-linux|proxmox|^pve|ceph|corosync|zfs|^docker|containerd|netplan|ifupdown|network-manager|^openssl$|ca-certificates|^chocolatey$|^Microsoft\.(?:Windows|VCLibs|UI\.Xaml|DesktopAppInstaller|WinGet|PowerShell|DotNet|AppInstaller)|defender)'
+$script:HxSwProtected='(?i)(?:hyperx|hxrmm|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|^linux-(?:image|headers|modules|base)|^grub|^shim|^init|^bash$|coreutils|util-linux|proxmox|^pve|ceph|corosync|zfs|^docker|containerd|netplan|ifupdown|network-manager|^openssl$|ca-certificates|^chocolatey$|^Microsoft\.(?:Windows|VCLibs|UI\.Xaml|DesktopAppInstaller|WinGet|PowerShell|DotNet|AppInstaller)|defender)'
 function Get-HxSoftwareWire([string]$action){
     if($action -cnotmatch $script:HxSwWire){return $null}
     $w=@{op=$Matches[1];dep=$Matches[2];src=$Matches[3];pkg=$Matches[4];ver=[string]$Matches[5]}
@@ -823,7 +895,7 @@ $script:HxUpdateAfter=0
 $script:HxFallbackConfigured=$false
 function Set-HxUpdateFallback {
     if($script:HxFallbackConfigured){return}
-    $name='HyperX Agent Update'
+    $name='HX Agent Update'
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $argsText="-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$base\update.ps1`""
     $task=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop
@@ -841,7 +913,7 @@ function Invoke-HxReleaseHint($response,[string]$expected){
     $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();$tick=[Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency
     if($target -is [string] -and $target -cmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -and [version]$target -gt [version]'1.9.1' -and $tick -ge $script:HxUpdateAfter){
         $script:HxUpdateAfter=$tick+20
-        try{$result=Request-HxComponent 'HyperX Agent Update';$result.target=$target;$result.attempt_epoch=$now;Write-HxCommandJson (Join-Path $base 'update-retry.json') $result}catch{Write-HxCommandJson (Join-Path $base 'update-retry.json') @{target=$target;attempt_epoch=$now;request='failed';error=$_.Exception.GetType().Name};throw}
+        try{$result=Request-HxComponent 'HX Agent Update';$result.target=$target;$result.attempt_epoch=$now;Write-HxCommandJson (Join-Path $base 'update-retry.json') $result}catch{Write-HxCommandJson (Join-Path $base 'update-retry.json') @{target=$target;attempt_epoch=$now;request='failed';error=$_.Exception.GetType().Name};throw}
         Write-Host ('Stable release notification: '+$target)
     }
     try{Set-HxUpdateFallback}catch{Write-Warning ('Retaining existing update schedule: '+$_.Exception.GetType().Name)}
@@ -880,8 +952,8 @@ function Invoke-HxCommandCycle([string]$expected) {
                     foreach($name in $names){try{$status=(Get-Service -Name $name -ErrorAction Stop).Status.ToString().ToLowerInvariant();$out.data.services[$name]=$status}catch{$out.data.services[$name]='unknown'}}
                 }
                 'patch_scan' {
-                    $task=Get-ScheduledTask -TaskName 'HyperX Agent Patch' -TaskPath '\' -ErrorAction Stop
-                    if($task.State -eq 'Running'){$out.data.scan='already running'}else{Start-ScheduledTask -TaskName 'HyperX Agent Patch' -TaskPath '\' -ErrorAction Stop;$out.data.scan='requested'}
+                    $task=Get-ScheduledTask -TaskName 'HX Agent Patch' -TaskPath '\' -ErrorAction Stop
+                    if($task.State -eq 'Running'){$out.data.scan='already running'}else{Start-ScheduledTask -TaskName 'HX Agent Patch' -TaskPath '\' -ErrorAction Stop;$out.data.scan='requested'}
                     $out.data.completion='Request accepted, not a completed scan'
                 }
                 'patch_inventory' {$out.data=Get-HxPatchInventory}
@@ -901,10 +973,10 @@ function Invoke-HxCommandCycle([string]$expected) {
                 'agent_logs' {
                     $out.data=Get-HxComponentStatus;$out.data.scope='Scheduled task history metadata only; message text omitted';$out.data.events=@();$out.data.event_log_available=$false
                     try{$log=Get-WinEvent -ListLog 'Microsoft-Windows-TaskScheduler/Operational' -ErrorAction Stop;$out.data.event_log_available=[bool]$log.IsEnabled
-                        if($log.IsEnabled){$out.data.events=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational';StartTime=(Get-Date).AddHours(-24)} -MaxEvents 300 -ErrorAction Stop|Where-Object{$_.Properties.Value -contains '\HyperX Agent Update' -or $_.Properties.Value -contains '\HyperX Agent Command' -or $_.Properties.Value -contains '\HyperX Agent Heartbeat' -or $_.Properties.Value -contains '\HyperX Agent Patch'}|Select-Object -First 40|ForEach-Object{@{id=$_.Id;level=$_.LevelDisplayName;time=[string]$_.TimeCreated;task=@($_.Properties.Value|Where-Object{$_ -is [string] -and $_ -match '^\\HyperX Agent (Update|Command|Heartbeat|Patch)$'})}})}
+                        if($log.IsEnabled){$out.data.events=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational';StartTime=(Get-Date).AddHours(-24)} -MaxEvents 300 -ErrorAction Stop|Where-Object{$_.Properties.Value -contains '\HX Agent Update' -or $_.Properties.Value -contains '\HX Agent Command' -or $_.Properties.Value -contains '\HX Agent Heartbeat' -or $_.Properties.Value -contains '\HX Agent Patch'}|Select-Object -First 40|ForEach-Object{@{id=$_.Id;level=$_.LevelDisplayName;time=[string]$_.TimeCreated;task=@($_.Properties.Value|Where-Object{$_ -is [string] -and $_ -match '^\\HX Agent (Update|Command|Heartbeat|Patch)$'})}})}
                     }catch{$out.data.event_error=$_.Exception.GetType().Name}
                 }
-                'heartbeat_now' {$out.data=Request-HxComponent 'HyperX Agent Heartbeat'}
+                'heartbeat_now' {$out.data=Request-HxComponent 'HX Agent Heartbeat'}
                 'force_update' {$out.data=@{request='deferred until command lock released'}}
                 default {
                     if(-not(Test-HxAction $j.action)){throw 'Unsupported action'}
@@ -931,7 +1003,7 @@ function Invoke-HxCommandCycle([string]$expected) {
             }
             Write-Warning ('Command failed at '+$stage+': '+$_.Exception.GetType().Name)
         }finally{if($updateLock){$updateLock.Dispose()}}
-        if($out.state -eq 'completed' -and $j.action -eq 'force_update'){try{$out.data=Request-HxComponent 'HyperX Agent Update'}catch{$out.state='failed';$out.data=@{stage='trigger_update';error=$_.Exception.GetType().Name;execution_started=$true}}}
+        if($out.state -eq 'completed' -and $j.action -eq 'force_update'){try{$out.data=Request-HxComponent 'HX Agent Update'}catch{$out.state='failed';$out.data=@{stage='trigger_update';error=$_.Exception.GetType().Name;execution_started=$true}}}
         if(($out.data|ConvertTo-Json -Depth 8 -Compress).Length -gt 5000){if(($out.data|ConvertTo-Json -Depth 8 -Compress) -match '[^\x00-\x7f]' -or ($out.data|ConvertTo-Json -Depth 8 -Compress).Length -gt 25000){$out.state='failed';$out.data=@{stage='result_size';error='Result too large';execution_started=$accepted}}}
         Write-HxCommandJson $pending $out
         if((Invoke-HxCommandTransport $out).ok -eq $true){Remove-Item -LiteralPath $pending -Force}else{throw 'Result not acknowledged'}
@@ -983,7 +1055,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
-namespace HyperX {
+namespace HxRmm {
 public static class AgentShell {
     [StructLayout(LayoutKind.Sequential)] struct COORD { public short X; public short Y; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFO {
@@ -1155,12 +1227,12 @@ function Invoke-HxAgentShell([string]$token){
     if($token -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid shell token'}
     if(Test-Path (Join-Path $base 'remote-shell.disabled')){throw 'Remote shell disabled on this endpoint'}
     if((Get-HxShellCapability) -cne 'conpty'){throw 'ConPTY unavailable'}
-    if(-not ('HyperX.AgentShell' -as [type])){Add-Type -TypeDefinition $script:HxShellSource -Language CSharp -ErrorAction Stop}
+    if(-not ('HxRmm.AgentShell' -as [type])){Add-Type -TypeDefinition $script:HxShellSource -Language CSharp -ErrorAction Stop}
     $sshArgs=[string[]]@('-F',"$base\ssh_config",'-T','-e','none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$base\known_hosts",'-o',"GlobalKnownHostsFile=$base\empty_hosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','ClearAllForwardings=yes','-i',$key)+(Get-HxSshTarget (Get-HxEndpoints).list[0])
     $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.9.1'}|ConvertTo-Json -Compress
     $shell="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxShellLog ('attach token='+$token.Substring(0,8))
-    $summary=[HyperX.AgentShell]::Run($ssh,$sshArgs,$header,$shell,'-NoLogo',"$env:SystemDrive\",7500)
+    $summary=[HxRmm.AgentShell]::Run($ssh,$sshArgs,$header,$shell,'-NoLogo',"$env:SystemDrive\",7500)
     Write-HxShellLog ('end token='+$token.Substring(0,8)+' '+$summary)
 }
 # HX WINDOWS AGENT DESKTOP 2.5.0 (2.6.0: "Automatic" follows a signed-in Remote Desktop session while the console
@@ -1219,7 +1291,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
-namespace HyperX {
+namespace HxRmm {
 // Wire format agent -> broker: [type u8][length u32 big-endian][payload].
 // Wire format broker -> agent: [kind u8][length u16 big-endian][payload] (same framing as the agent shell).
 public static class DeskWire {
@@ -2478,11 +2550,11 @@ public static class DesktopCapture {
         int left;
         public ConsentForm(string who, int seconds, bool rec) {
             left = seconds;
-            Text = "HyperX remote session request"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
+            Text = "HX remote session request"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
             TopMost = true; StartPosition = FormStartPosition.CenterScreen; ShowInTaskbar = true; ControlBox = false;
             Font = new Font("Segoe UI", 10f); ClientSize = new Size(460, 190); BackColor = Color.White;
             Label msg = new Label(); msg.Location = new Point(18, 16); msg.Size = new Size(424, 92);
-            msg.Text = (who.Length > 0 ? who : "An administrator") + " (HyperX RMM) wants to see and control this screen." + (rec ? "\n\nThis session will be recorded." : "") + "\n\nAllow the remote session?";
+            msg.Text = (who.Length > 0 ? who : "An administrator") + " (HX RMM) wants to see and control this screen." + (rec ? "\n\nThis session will be recorded." : "") + "\n\nAllow the remote session?";
             Label count = new Label(); count.Location = new Point(18, 112); count.Size = new Size(424, 22); count.ForeColor = Color.DimGray;
             Button allow = new Button(); allow.Text = "Allow"; allow.Location = new Point(244, 142); allow.Size = new Size(96, 32);
             Button deny = new Button(); deny.Text = "Deny"; deny.Location = new Point(346, 142); deny.Size = new Size(96, 32);
@@ -2503,7 +2575,7 @@ public static class DesktopCapture {
         protected override void OnShown(EventArgs e) { base.OnShown(e); Activate(); }
     }
     static void ShowBanner(string who) {
-        bannerText = "HyperX remote session" + (who.Length > 0 ? " · " + who : "") + " can see and control this screen" + (recorded ? " · recorded" : "");
+        bannerText = "HX remote session" + (who.Length > 0 ? " · " + who : "") + " can see and control this screen" + (recorded ? " · recorded" : "");
         bannerThread = new Thread(delegate () { try { Application.Run(new Banner(bannerText)); } catch { } });
         bannerThread.IsBackground = true; bannerThread.SetApartmentState(ApartmentState.STA); bannerThread.Start();
     }
@@ -2534,7 +2606,7 @@ public static class DesktopCapture {
 }
 '@
 function Import-HxDesktop {
-    if(-not ('HyperX.AgentDesktop' -as [type])){Add-Type -TypeDefinition $script:HxDesktopSource -Language CSharp -ReferencedAssemblies System.Drawing,System.Windows.Forms -ErrorAction Stop}
+    if(-not ('HxRmm.AgentDesktop' -as [type])){Add-Type -TypeDefinition $script:HxDesktopSource -Language CSharp -ReferencedAssemblies System.Drawing,System.Windows.Forms -ErrorAction Stop}
 }
 function Invoke-HxAgentDesktop([string]$token){
     if($token -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid desktop token'}
@@ -2545,14 +2617,14 @@ function Invoke-HxAgentDesktop([string]$token){
     $header=@{mode='shell_attach';host=$hostName;kind='windows';token=$token;agent_version='1.9.1'}|ConvertTo-Json -Compress
     $exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     Write-HxDesktopLog ('attach token='+$token.Substring(0,8))
-    $summary=[HyperX.AgentDesktop]::Run($ssh,$sshArgs,$header,$exe,(Join-Path $base 'agent.ps1'),7500,(Get-HxDesktopLog))
+    $summary=[HxRmm.AgentDesktop]::Run($ssh,$sshArgs,$header,$exe,(Join-Path $base 'agent.ps1'),7500,(Get-HxDesktopLog))
     Write-HxDesktopLog ('end token='+$token.Substring(0,8)+' '+$summary)
 }
 function Invoke-HxDesktopCapture([string]$pipe){
     if($pipe -cnotmatch '^([1-9][0-9]{0,9}),([1-9][0-9]{0,9})$'){throw 'Invalid capture pipe'}
     $read=[long]$Matches[1];$write=[long]$Matches[2]
     Import-HxDesktop
-    return [HyperX.DesktopCapture]::Run($read,$write)
+    return [HxRmm.DesktopCapture]::Run($read,$write)
 }
 function Start-HxCommandWorker {
     $expected=(Get-FileHash -LiteralPath (Join-Path $base 'agent.ps1')).Hash
@@ -2567,7 +2639,7 @@ function Initialize-HxCommandWorker($report) {
     if(-not(Test-Path (Join-Path $base 'updates.disabled'))){try{Set-HxUpdateFallback}catch{Write-Warning ('Recovery schedule unchanged: '+$_.Exception.GetType().Name)}}
     $cache=@{};foreach($k in @('sampled','cpu','memory','uptime','disks','network','checks','services')){$cache[$k]=$report[$k]}
     Write-HxCommandJson (Join-Path $base 'command-heartbeat.json') $cache
-    $name='HyperX Agent Command';$exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe";$argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode command'
+    $name='HX Agent Command';$exe="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe";$argsText='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+(Join-Path $base 'agent.ps1')+'" -Mode command'
     $task=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue
     if(!$task){
         $action=New-ScheduledTaskAction -Execute $exe -Argument $argsText
@@ -2579,15 +2651,15 @@ function Initialize-HxCommandWorker($report) {
     if(@($task.Actions).Count -ne 1 -or $task.Actions[0].Execute -ine $exe -or $task.Actions[0].Arguments -cne $argsText -or $task.Principal.UserId -notin @('SYSTEM','NT AUTHORITY\SYSTEM','S-1-5-18')){throw 'Existing command task differs; not overwritten'}
     if($task.State -ne 'Running'){Start-ScheduledTask -TaskName $name -TaskPath '\'}
 }
-# HX ANTIVIRUS 1.0: HyperX Anti-Virus, the protection engine built into this agent. It runs only while the server turns
-# it on for this computer (mode av_status), as the SYSTEM scheduled task "HyperX Anti-Virus" (agent.ps1 -Mode av):
+# HX ANTIVIRUS 1.0: HX Anti-Virus, the protection engine built into this agent. It runs only while the server turns
+# it on for this computer (mode av_status), as the SYSTEM scheduled task "HX Anti-Virus" (agent.ps1 -Mode av):
 # real-time file scanning (FileSystemWatcher), known-bad programs ended as they start and behaviour rules on new
 # processes (WMI process creation events), ransomware canaries, quick and full scans (-Mode avscan, below normal
-# priority), an encrypted quarantine and network isolation (Windows Firewall block rules that leave only the HyperX RMM
+# priority), an encrypted quarantine and network isolation (Windows Firewall block rules that leave only the HX RMM
 # servers, DNS and DHCP). Detections go to the server as mode "av" reports. Signatures and rules come from the server.
-# Local release of an isolation (console access): powershell -File "C:\ProgramData\HyperXAgent\agent.ps1" -Mode avrelease
+# Local release of an isolation (console access): powershell -File "C:\ProgramData\HXAgent\agent.ps1" -Mode avrelease
 $avRoot=Join-Path $base 'av'
-$avTask='HyperX Anti-Virus'
+$avTask='HX Anti-Virus'
 $avAgentVersion="1.9.1"   # the same as this agent's version (kept out of the payload version marker)
 $avExt=@('.exe','.dll','.scr','.com','.pif','.cpl','.sys','.msi','.msp','.bat','.cmd','.ps1','.psm1','.vbs','.vbe','.js','.jse','.wsf','.wsh','.hta','.lnk','.jar','.iso','.img','.vhd','.vhdx','.docm','.xlsm','.pptm','.dotm','.xlam','.one','.php','.aspx','.ashx','.asmx','.asp','.jsp','.txt','.html','.htm','.rtf','.url','.zip','.7z','.rar')
 $avSystem=@("$env:WINDIR\".ToLowerInvariant(),"$env:ProgramFiles\".ToLowerInvariant(),"${env:ProgramFiles(x86)}\".ToLowerInvariant())
@@ -2596,7 +2668,7 @@ $avNoKill=@('system','idle','csrss','smss','wininit','winlogon','services','lsas
 $avChecks=@{'temp-exec'=@('Program started from a temporary folder','medium','T1204.002');'known-bad'=@('Known malware running','critical','T1204');'canary'=@('Ransomware canary changed','high','T1486');'canary-burst'=@('Several ransomware canaries changed (ransomware likely)','critical','T1486')}
 $script:HxAvNativeSource=@'
 using System; using System.IO; using System.Collections.Generic; using System.Net; using System.Numerics; using System.Runtime.InteropServices; using System.Security.Cryptography; using System.Text;
-namespace HyperX {
+namespace HxRmm {
 public static class AvNative {
     static readonly byte[] Key = SHA256.Create().ComputeHash(Encoding.ASCII.GetBytes("HyperX Anti-Virus quarantine 1"));
     public static string Hash(string path, long limit, int keep, out byte[] head, out long size) {
@@ -2771,7 +2843,7 @@ public static class AvNative {
     }
 }}
 '@
-function Initialize-HxAvNative{if(-not('HyperX.AvNative' -as [type])){Add-Type -TypeDefinition $script:HxAvNativeSource -Language CSharp -ReferencedAssemblies System.Numerics -ErrorAction Stop}}
+function Initialize-HxAvNative{if(-not('HxRmm.AvNative' -as [type])){Add-Type -TypeDefinition $script:HxAvNativeSource -Language CSharp -ReferencedAssemblies System.Numerics -ErrorAction Stop}}
 function Get-HxAvNow{return [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()}
 function Initialize-HxAvDirs{foreach($d in @($avRoot,"$avRoot\events","$avRoot\spool","$avRoot\quarantine","$avRoot\requests","$avRoot\scans")){if(-not(Test-Path -LiteralPath $d)){[void][IO.Directory]::CreateDirectory($d)}}}
 function ConvertFrom-HxAvJson([string]$text){
@@ -2849,7 +2921,7 @@ function Test-HxAvContent($sigs,[byte[]]$data,[string]$path,[long]$size){
     foreach($r in $sigs.rules){
         if($r.ext.Count -gt 0){$ok=$false;foreach($e in $r.ext){if($p.EndsWith([string]$e)){$ok=$true;break}};if(-not $ok){continue}}
         if($null -ne $r.max -and $size -gt $r.max){continue}
-        if([HyperX.AvNative]::Match($data,$r.groups,$r.nocase,$r.min)){return @{rule=$r.id;name=$r.name;severity=$r.severity}}
+        if([HxRmm.AvNative]::Match($data,$r.groups,$r.nocase,$r.min)){return @{rule=$r.id;name=$r.name;severity=$r.severity}}
     }
     return $null
 }
@@ -2867,7 +2939,7 @@ function Test-HxAvFile([string]$path,$sigs,$pol,[bool]$content){
     if($script:HxAvCache.ContainsKey($ck)){return $script:HxAvCache[$ck]}
     $head=$null;$size=0L;$keep=0
     if($content -and $sigs.rules.Count -gt 0){$keep=16MB}
-    try{$sha=[HyperX.AvNative]::Hash($path,$limit,$keep,[ref]$head,[ref]$size)}catch{return $null}
+    try{$sha=[HxRmm.AvNative]::Hash($path,$limit,$keep,[ref]$head,[ref]$size)}catch{return $null}
     if(-not $sha){return $null}
     $v=Test-HxAvBad $sigs $sha
     if($null -eq $v -and $keep -gt 0 -and $head.Length -gt 0 -and -not $sigs.allow.Contains($sha)){$v=Test-HxAvContent $sigs $head $path $size}
@@ -2902,14 +2974,14 @@ function Test-HxAvCritical([string]$path,[bool]$process=$false){
 function Get-HxAvOwner([string]$path){try{return [string](Get-Acl -LiteralPath $path -ErrorAction Stop).Owner}catch{return ''}}
 function Invoke-HxAvQuarantine([string]$path,[string]$det,[string]$name,[string]$sha){
     Initialize-HxAvDirs;Initialize-HxAvNative
-    $full=[HyperX.AvNative]::Plain($path)
+    $full=[HxRmm.AvNative]::Plain($path)
     if(Test-HxAvCritical $full){throw 'This file cannot be quarantined'}
     $q=Join-Path $avRoot ("quarantine\$det.bin")
     if(Test-Path -LiteralPath $q){Remove-Item -LiteralPath $q -Force}
     $fi=Get-Item -LiteralPath $full -Force
     $meta=@{id=$det;path=$full;sha256=$sha;size=[long]$fi.Length;mtime=$fi.LastWriteTimeUtc.Ticks;at=(Get-HxAvNow);name=(Get-HxAvText $name 160)}
     # Read, checked against the detection's SHA-256 and deleted through one handle (see AvNative.OpenChecked).
-    try{$meta.sha256=[HyperX.AvNative]::Quarantine($full,$q,1GB,$sha)}catch{$x=$_.Exception;if($x.InnerException){$x=$x.InnerException};throw ('The file stays where it is: '+$x.Message)}
+    try{$meta.sha256=[HxRmm.AvNative]::Quarantine($full,$q,1GB,$sha)}catch{$x=$_.Exception;if($x.InnerException){$x=$x.InnerException};throw ('The file stays where it is: '+$x.Message)}
     Write-HxCommandJson (Join-Path $avRoot ("quarantine\$det.json")) $meta
     $script:HxAvCache.Clear();return $meta
 }
@@ -2927,7 +2999,7 @@ function Invoke-HxAvRestore([string]$det){
     $m=ConvertFrom-HxAvJson ([IO.File]::ReadAllText($mp));$path=[string]$m['path']
     if(-not(Test-Path -LiteralPath ([IO.Path]::GetDirectoryName($path)))){throw 'The original folder no longer exists'}
     # Written as a new file through a handle, only where no folder of the path is a junction or link (AvNative.Restore).
-    $got=[HyperX.AvNative]::Restore($q,$path)
+    $got=[HxRmm.AvNative]::Restore($q,$path)
     if($got -ne $m['sha256']){throw 'Quarantined copy damaged'}
     $local=Get-HxAvJson 'allow-local.json';$lst=@();if($local){$lst=@($local['sha256'])};if($lst -notcontains $got){$lst+=$got}
     Save-HxAvJson 'allow-local.json' @{sha256=@($lst|Select-Object -Last 2000)}
@@ -2939,7 +3011,7 @@ function Stop-HxAvProcess($procId,$pstart){
     $p=Get-Process -Id ([int]$procId) -ErrorAction Stop
     if($avNoKill -contains $p.ProcessName.ToLowerInvariant()){throw 'Windows system processes are never ended'}
     $cl='';try{$cl=[string](Get-CimInstance Win32_Process -Filter ("ProcessId="+[int]$procId) -OperationTimeoutSec 5 -ErrorAction Stop).CommandLine}catch{}
-    if($cl.ToLowerInvariant().Contains($base.ToLowerInvariant())){throw 'HyperX Agent processes are never ended'}
+    if($cl.ToLowerInvariant().Contains($hxNewBase.ToLowerInvariant()) -or $cl.ToLowerInvariant().Contains($hxOldBase.ToLowerInvariant())){throw 'HX Agent processes are never ended'}
     if(Test-HxAvCritical ([string]$p.Path) $true){throw 'This Windows program is never ended'}
     if($null -ne $pstart -and [Math]::Abs($p.StartTime.ToUniversalTime().Ticks-[long]$pstart) -gt 20000000){throw 'The process is no longer running'}
     Stop-Process -Id ([int]$procId) -Force -ErrorAction Stop;return $true
@@ -2953,7 +3025,7 @@ function Invoke-HxAvFileAction([string]$det,[string]$op){
         if($null -eq $e -or -not $e['path'] -or -not $e['sha256']){throw 'No file for this detection'}
         Initialize-HxAvNative
         if(Test-HxAvCritical ([string]$e['path'])){throw 'This file cannot be deleted'}
-        [void][HyperX.AvNative]::DeleteChecked([string]$e['path'],[string]$e['sha256']);$script:HxAvCache.Clear();return @{deleted=$e['path']}
+        [void][HxRmm.AvNative]::DeleteChecked([string]$e['path'],[string]$e['sha256']);$script:HxAvCache.Clear();return @{deleted=$e['path']}
     }
     if($null -eq $e){throw 'Unknown detection on this computer'}
     $ev=@{};foreach($k in $e.Keys){$ev[$k]=$e[$k]}
@@ -2972,7 +3044,7 @@ function Invoke-HxAvAuto($e,$pol,[string]$path,[bool]$kill){
     if($kill -and $e.pid){try{[void](Stop-HxAvProcess $e.pid $e.pstart);$acts+='killed';Start-Sleep -Milliseconds 300}catch{}}
     if($path -and (Get-HxAvSetting $pol 'auto_quarantine' $true) -eq $true){
         $lp=$path.ToLowerInvariant();$sys=(Test-HxAvCritical $path);foreach($s in $avSystem){if($s.Length -gt 3 -and $lp.StartsWith($s)){$sys=$true}}
-        if($sys){$e.detail=((''+$e.detail)+' System file: not moved automatically; quarantine it from HyperX RMM if you are sure.').Trim()}
+        if($sys){$e.detail=((''+$e.detail)+' System file: not moved automatically; quarantine it from HX RMM if you are sure.').Trim()}
         else{try{[void](Invoke-HxAvQuarantine $path $e.id $e.name ([string]$e.sha256));$acts+='quarantined'}catch{$e.detail=((''+$e.detail)+' Quarantine failed: '+$_.Exception.Message).Trim();if($acts.Count -eq 0){$acts+='failed'}}}
     }
     if($acts.Count){if($acts -contains 'quarantined'){$e.action='quarantined'}else{$e.action=$acts[0]};Save-HxAvEvent $e}
@@ -2984,7 +3056,7 @@ function Get-HxAvAllowed($pol){
     $v4=New-Object 'System.Collections.Generic.List[string]';$v6=New-Object 'System.Collections.Generic.List[string]';$servers=@()
     $names=@((Get-HxEndpoints).list|ForEach-Object{$_.h})+@('__HX_SERVER__')
     foreach($n in ($names|Select-Object -Unique)){try{foreach($a in [Net.Dns]::GetHostAddresses($n)){$s=$a.ToString().Split('%')[0];$servers+=$s;if($a.AddressFamily -eq 'InterNetworkV6'){$v6.Add($s)}else{$v4.Add($s)}}}catch{}}
-    if($servers.Count -eq 0){throw 'The HyperX RMM server address does not resolve; not isolating (it could not be released)'}
+    if($servers.Count -eq 0){throw 'The HX RMM server address does not resolve; not isolating (it could not be released)'}
     foreach($x in (Get-HxAvList $pol 'isolation_allow')){if(([string]$x).Contains(':')){$v6.Add([string]$x)}else{$v4.Add([string]$x)}}
     try{foreach($d in @(Get-DnsClientServerAddress -ErrorAction Stop|ForEach-Object{$_.ServerAddresses})){if($d){if($d.Contains(':')){$v6.Add($d.Split('%')[0])}else{$v4.Add($d)}}}}catch{}
     try{foreach($c in @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=true' -ErrorAction Stop)){if($c.DHCPServer){$v4.Add([string]$c.DHCPServer)}}}catch{}
@@ -2996,21 +3068,21 @@ function Set-HxAvIsolationOn([string]$by,[string]$reason){
     if($hostName -match '__HX_PROTECTED_RE__'){throw 'Protected infrastructure hosts are never isolated'}
     Initialize-HxAvNative
     $pol=Get-HxAvPolicy;$a=Get-HxAvAllowed $pol
-    $ranges=@([HyperX.AvNative]::Complement([string[]]$a.v4,$false))+@([HyperX.AvNative]::Complement([string[]]$a.v6,$true))
+    $ranges=@([HxRmm.AvNative]::Complement([string[]]$a.v4,$false))+@([HxRmm.AvNative]::Complement([string[]]$a.v6,$true))
     $old=Get-HxAvJson 'isolation.json'
     $profiles=@{};if($old -and $old['on'] -eq $true -and $old['profiles'] -is [Collections.IDictionary]){$profiles=$old['profiles']}else{foreach($p in @(Get-NetFirewallProfile -PolicyStore PersistentStore)){$profiles[[string]$p.Name]=[string]$p.Enabled}}
-    Get-NetFirewallRule -Group 'HyperX Isolation' -ErrorAction SilentlyContinue|Remove-NetFirewallRule -ErrorAction SilentlyContinue
-    foreach($dir in @('Outbound','Inbound')){[void](New-NetFirewallRule -DisplayName ("HyperX Isolation ($dir)") -Group 'HyperX Isolation' -Direction $dir -Action Block -RemoteAddress $ranges -Profile Any -Enabled True -Description 'HyperX Anti-Virus network isolation: everything but the HyperX RMM servers, DNS and DHCP is blocked' -ErrorAction Stop)}
+    foreach($g in 'HX Isolation','HyperX Isolation'){Get-NetFirewallRule -Group $g -ErrorAction SilentlyContinue|Remove-NetFirewallRule -ErrorAction SilentlyContinue}   # HyperX Isolation: HyperX RMM 1.x
+    foreach($dir in @('Outbound','Inbound')){[void](New-NetFirewallRule -DisplayName ("HX Isolation ($dir)") -Group 'HX Isolation' -Direction $dir -Action Block -RemoteAddress $ranges -Profile Any -Enabled True -Description 'HX Anti-Virus network isolation: everything but the HX RMM servers, DNS and DHCP is blocked' -ErrorAction Stop)}
     Set-NetFirewallProfile -All -Enabled True -ErrorAction Stop
-    $active=@(Get-NetFirewallRule -PolicyStore ActiveStore -Group 'HyperX Isolation' -ErrorAction SilentlyContinue)
-    if($active.Count -lt 2){Get-NetFirewallRule -Group 'HyperX Isolation' -ErrorAction SilentlyContinue|Remove-NetFirewallRule;throw 'Group Policy does not let local firewall rules apply on this computer; it cannot be isolated'}
+    $active=@(Get-NetFirewallRule -PolicyStore ActiveStore -Group 'HX Isolation' -ErrorAction SilentlyContinue)
+    if($active.Count -lt 2){Get-NetFirewallRule -Group 'HX Isolation' -ErrorAction SilentlyContinue|Remove-NetFirewallRule;throw 'Group Policy does not let local firewall rules apply on this computer; it cannot be isolated'}
     $at=Get-HxAvNow;if($old -and $old['on'] -eq $true -and $old['at']){$at=$old['at']}
     Save-HxAvJson 'isolation.json' @{on=$true;at=$at;by=(Get-HxAvText $by 80);reason=(Get-HxAvText $reason 200);servers=$a.servers;profiles=$profiles;refreshed=(Get-HxAvNow)}
     Set-HxAvContact
     return @{isolated=$true;allowed=$a.servers}
 }
 function Set-HxAvIsolationOff([string]$why){
-    Get-NetFirewallRule -Group 'HyperX Isolation' -ErrorAction SilentlyContinue|Remove-NetFirewallRule -ErrorAction SilentlyContinue
+    foreach($g in 'HX Isolation','HyperX Isolation'){Get-NetFirewallRule -Group $g -ErrorAction SilentlyContinue|Remove-NetFirewallRule -ErrorAction SilentlyContinue}
     $old=Get-HxAvJson 'isolation.json'
     if($old -and $old['profiles'] -is [Collections.IDictionary]){foreach($k in @($old['profiles'].Keys)){if([string]$old['profiles'][$k] -eq 'False'){try{Set-NetFirewallProfile -Name $k -Enabled False}catch{}}}}
     $at=$null;if($old){$at=$old['at']}
@@ -3023,8 +3095,8 @@ function Test-HxAvIsolation{
     $pol=Get-HxAvPolicy;$fs=60;if($pol -and $null -ne $pol['isolation_failsafe_minutes']){$fs=[int]$pol['isolation_failsafe_minutes']}
     $contact=0;try{$contact=[long][IO.File]::ReadAllText((Join-Path $avRoot 'contact'))}catch{}
     $last=[Math]::Max($contact,[long]$st['at'])
-    if($fs -gt 0 -and (Get-HxAvNow)-$last -gt $fs*60){[void](Set-HxAvIsolationOff ("Released by the fail-safe: no contact with HyperX RMM for $fs minutes"));return}
-    $present=@(Get-NetFirewallRule -Group 'HyperX Isolation' -ErrorAction SilentlyContinue).Count -ge 2
+    if($fs -gt 0 -and (Get-HxAvNow)-$last -gt $fs*60){[void](Set-HxAvIsolationOff ("Released by the fail-safe: no contact with HX RMM for $fs minutes"));return}
+    $present=@(Get-NetFirewallRule -Group 'HX Isolation' -ErrorAction SilentlyContinue).Count -ge 2
     if(-not $present -or (Get-HxAvNow)-[long]$st['refreshed'] -gt 600){try{[void](Set-HxAvIsolationOn ([string]$st['by']) ([string]$st['reason']))}catch{$c=@{};foreach($k in $st.Keys){$c[$k]=$st[$k]};$c['error']=Get-HxAvText $_.Exception.Message 200;Save-HxAvJson 'isolation.json' $c}}
 }
 
@@ -3073,7 +3145,7 @@ function Test-HxAvProcess($E,$ti){
             $e=New-HxAvEvent 'process' $v.severity $v.rule $v.name @{path=$exe;sha256=$r.sha256;size=$r.size;pid=$procId;pstart=$pstart;process=$exe;cmdline=$cmd;user=(Get-HxAvProcUser $procId);technique=$c[2]}
             # A Windows program or a critical one is only reported: a bad hash must never end or move it on every computer.
             $le=$exe.ToLowerInvariant();$sys=(Test-HxAvCritical $exe);foreach($s0 in $avSystem){if($s0.Length -gt 3 -and $le.StartsWith($s0)){$sys=$true}}
-            if($sys){$e.detail='Windows or critical program: not ended or moved automatically; check the signature and act from HyperX RMM';Save-HxAvEvent $e}
+            if($sys){$e.detail='Windows or critical program: not ended or moved automatically; check the signature and act from HX RMM';Save-HxAvEvent $e}
             else{[void](Invoke-HxAvAuto $e $E.pol $exe ((Get-HxAvSetting $E.pol 'auto_quarantine' $true) -eq $true))}
         }
     }
@@ -3113,8 +3185,12 @@ function Update-HxAvCanaries($E){
     $known=@{};$k=Get-HxAvJson 'canaries.json';if($k -is [Collections.IDictionary]){foreach($x in $k.Keys){$known[$x]=$k[$x]}}
     if((Get-HxAvSetting $E.pol 'canaries' $true) -ne $true){foreach($p in @($known.Keys)){Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue};Save-HxAvJson 'canaries.json' @{};$E.state.canaries=0;$E.state.canaries_on=$false;return}
     $now=Get-HxAvNow;$changed=$false
+    foreach($p in @($known.Keys|Where-Object{(Split-Path -Leaf $_) -eq '.hyperx-canary.docx'})){   # HyperX RMM 1.x name: replaced by .hx-canary.docx
+        try{if((Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant() -eq $known[$p]){Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue}}catch{}
+        $known.Remove($p);$changed=$true
+    }
     foreach($d in (Get-HxAvCanaryPlaces)){
-        $p=Join-Path $d '.hyperx-canary.docx';$sha=$known[$p]
+        $p=Join-Path $d '.hx-canary.docx';$sha=$known[$p]
         if($sha){
             $got=$sha
             if(-not(Test-Path -LiteralPath $p)){$got='deleted'}else{try{$got=(Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()}catch{}}
@@ -3124,7 +3200,7 @@ function Update-HxAvCanaries($E){
                 [void](New-HxAvEvent 'canary' $c[1] 'hx-canary' $c[0] @{path=$p;detail=('The decoy file was '+$how);technique=$c[2]})
                 if($E.trips.Count -ge 2 -and (Test-HxAvRemember $E ('burst|'+[math]::Floor($now/120)))){
                     $c=$avChecks['canary-burst'];$e=New-HxAvEvent 'canary' $c[1] 'hx-canary-burst' $c[0] @{path=$p;detail=([string]$E.trips.Count+' decoy files changed within two minutes');technique=$c[2]}
-                    if((Get-HxAvSetting $E.pol 'ransomware_isolate' $false) -eq $true){try{[void](Set-HxAvIsolationOn 'HyperX Anti-Virus' 'Ransomware canaries');$e.action='isolated';Save-HxAvEvent $e}catch{$e.detail+='; isolation failed: '+$_.Exception.Message;Save-HxAvEvent $e}}
+                    if((Get-HxAvSetting $E.pol 'ransomware_isolate' $false) -eq $true){try{[void](Set-HxAvIsolationOn 'HX Anti-Virus' 'Ransomware canaries');$e.action='isolated';Save-HxAvEvent $e}catch{$e.detail+='; isolation failed: '+$_.Exception.Message;Save-HxAvEvent $e}}
                 }
                 $sha=$null
             }
@@ -3132,7 +3208,7 @@ function Update-HxAvCanaries($E){
         if(-not $sha){
             try{
                 if(Test-Path -LiteralPath $p){[IO.File]::SetAttributes($p,'Normal');Remove-Item -LiteralPath $p -Force}
-                $bytes=[Text.Encoding]::ASCII.GetBytes("HyperX Anti-Virus decoy file. Changing or deleting it raises a ransomware alert.`r`n"+[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N'))
+                $bytes=[Text.Encoding]::ASCII.GetBytes("HX Anti-Virus decoy file. Changing or deleting it raises a ransomware alert.`r`n"+[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N'))
                 [IO.File]::WriteAllBytes($p,$bytes);[IO.File]::SetAttributes($p,'Hidden')
                 $known[$p]=(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant();$changed=$true
             }catch{}
@@ -3208,7 +3284,7 @@ function Invoke-HxAvEngine{
     Initialize-HxAvDirs;Initialize-HxAvNative
     try{[Diagnostics.Process]::GetCurrentProcess().PriorityClass='BelowNormal'}catch{}
     $E=@{state=@{engine='starting';started=(Get-HxAvNow)};pol=$null;sigs=$null;alerted=@{};queue=@{};scan=$null;trips=@();nextFetch=0;nextReport=0;nextCanary=0;nextIso=0;watchers=@()}
-    if(-not(Update-HxAvEngine $E)){Write-Output 'HyperX Anti-Virus is off for this computer';return}
+    if(-not(Update-HxAvEngine $E)){Write-Output 'HX Anti-Virus is off for this computer';return}
     $E.nextFetch=(Get-HxAvNow)+120
     try{[void](Register-CimIndicationEvent -Query "SELECT * FROM __InstanceCreationEvent WITHIN 1 WHERE TargetInstance ISA 'Win32_Process'" -SourceIdentifier 'HxAvProc' -ErrorAction Stop);$E.state.process_events='wmi'}catch{$E.state.engine_error='Process events unavailable: '+$_.Exception.Message}
     $E.state.engine='running'
@@ -3216,7 +3292,7 @@ function Invoke-HxAvEngine{
         while((Get-FileHash -LiteralPath $self).Hash -ceq $expected){
             try{
                 $now=Get-HxAvNow
-                if($now -ge $E.nextFetch){$E.nextFetch=$now+120;if(-not(Update-HxAvEngine $E)){Write-Output 'HyperX Anti-Virus turned off for this computer';break}}
+                if($now -ge $E.nextFetch){$E.nextFetch=$now+120;if(-not(Update-HxAvEngine $E)){Write-Output 'HX Anti-Virus turned off for this computer';break}}
                 foreach($ev in @(Get-Event -ErrorAction SilentlyContinue)){
                     $sid=[string]$ev.SourceIdentifier;Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue
                     if($sid -eq 'HxAvProc'){try{Test-HxAvProcess $E $ev.SourceEventArgs.NewEvent.TargetInstance}catch{}}
@@ -3230,7 +3306,7 @@ function Invoke-HxAvEngine{
                 if($now -ge $E.nextIso){$E.nextIso=$now+60;Test-HxAvIsolation}
                 Send-HxAvReport $E $false
                 $s=@{};foreach($k in $E.state.Keys){$s[$k]=$E.state[$k]};$s.at=$now;Save-HxAvJson 'state.json' $s
-            }catch{$E.state.engine_error=Get-HxAvText ($_.Exception.GetType().Name+': '+$_.Exception.Message) 200;Write-Warning ('HyperX Anti-Virus: '+$E.state.engine_error)}
+            }catch{$E.state.engine_error=Get-HxAvText ($_.Exception.GetType().Name+': '+$_.Exception.Message) 200;Write-Warning ('HX Anti-Virus: '+$E.state.engine_error)}
             [void](Wait-Event -Timeout 1)
         }
     }finally{
@@ -3307,7 +3383,7 @@ function Invoke-HxAvCycle{
     Set-HxAvContact
     $p=Get-HxAvJson 'policy.json';$due=$true
     if($p -and $p['fetched']){$age=(Get-HxAvNow)-[long]$p['fetched'];$due=($age -lt 0 -or $age -ge 300 -or ($p['enabled'] -eq $true -and -not(Test-HxAvRunning)))}
-    if($due){try{[void](Update-HxAvServer)}catch{Write-Warning ('HyperX Anti-Virus policy not fetched: '+$_.Exception.GetType().Name)}}
+    if($due){try{[void](Update-HxAvServer)}catch{Write-Warning ('HX Anti-Virus policy not fetched: '+$_.Exception.GetType().Name)}}
     $p=Get-HxAvJson 'policy.json'
     Set-HxAvTask ($null -ne $p -and $p['enabled'] -eq $true)
     Test-HxAvIsolation
@@ -3320,22 +3396,22 @@ function Invoke-HxAvCommand([string]$action){
     }
     if($action -ceq 'av_update'){$d=Update-HxAvServer;return @{enabled=($d['enabled'] -eq $true);signatures=[string]$d['signatures']}}
     if($action -cmatch '^av_scan:([0-9a-f]{32}):(quick|full)$'){
-        if(-not(Test-HxAvRunning)){throw 'HyperX Anti-Virus is not running on this computer'}
-        Save-HxAvJson ("requests\"+$Matches[1]+'.json') @{id=$Matches[1];type=$Matches[2];by='HyperX RMM'}
+        if(-not(Test-HxAvRunning)){throw 'HX Anti-Virus is not running on this computer'}
+        Save-HxAvJson ("requests\"+$Matches[1]+'.json') @{id=$Matches[1];type=$Matches[2];by='HX RMM'}
         return @{scan=$Matches[1];type=$Matches[2];request='accepted';completion='The scan starts within seconds; its result shows on the device card'}
     }
     if($action -cmatch '^av_file:([0-9a-f]{32}):(quarantine|restore|delete|kill):([0-9a-f]{32})$'){$r=Invoke-HxAvFileAction $Matches[3] $Matches[2];$r.detection=$Matches[3];return $r}
-    if($action -cmatch '^av_isolate:([0-9a-f]{32}):(on|off)$'){if($Matches[2] -eq 'on'){return Set-HxAvIsolationOn 'HyperX RMM' 'Isolated from HyperX RMM'};return Set-HxAvIsolationOff 'Released from HyperX RMM'}
+    if($action -cmatch '^av_isolate:([0-9a-f]{32}):(on|off)$'){if($Matches[2] -eq 'on'){return Set-HxAvIsolationOn 'HX RMM' 'Isolated from HX RMM'};return Set-HxAvIsolationOff 'Released from HX RMM'}
     throw 'Unsupported action'
 }
 
-# HX HELP 1.0.0: the HyperX Help tray app for the people who sign in to this computer. Installed only while the
+# HX HELP 1.0.0: the HX Help tray app for the people who sign in to this computer. Installed only while the
 # server says an administrator turned it on (mode help_status, at most every 5 minutes or when the app asks). The app
-# runs as the signed-in person and only drops files in HyperXHelp\outbox, where Users may create files but not list
+# runs as the signed-in person and only drops files in HXHelp\outbox, where Users may create files but not list
 # or read them (CREATOR OWNER gets the file). This agent names the account from each file's owner, never from its
 # contents, sends the request and gives each account only its own requests (status\<SID>.json, that account alone).
-$helpRoot=Join-Path $env:ProgramData 'HyperXHelp'
-$helpApp=Join-Path $env:ProgramFiles 'HyperX RMM\Help'
+$helpRoot=Join-Path $env:ProgramData 'HXHelp'
+$helpApp=Join-Path $env:ProgramFiles 'HX RMM\Help'
 $helpSource='__HX_HELP_WINDOWS_B64__'
 function New-HxHelpRule([string]$sid,$rights,$inherit,$prop){return New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($sid)),[Security.AccessControl.FileSystemRights]$rights,[Security.AccessControl.InheritanceFlags]$inherit,[Security.AccessControl.PropagationFlags]$prop,'Allow')}
 function Set-HxHelpFolder([string]$path,$rules){
@@ -3368,22 +3444,35 @@ function Install-HxHelp($cfg){
     if($helpSource.StartsWith('__')){return}
     if(-not(Test-Path -LiteralPath $helpApp)){[void][IO.Directory]::CreateDirectory($helpApp)}
     if((Get-Item -LiteralPath $helpApp -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Help app folder must not be a reparse point'}
-    $app=Join-Path $helpApp 'HyperXHelp.ps1';[byte[]]$bytes=[Convert]::FromBase64String($helpSource)
+    $app=Join-Path $helpApp 'HXHelp.ps1';[byte[]]$bytes=[Convert]::FromBase64String($helpSource)
     $sha=[Security.Cryptography.SHA256]::Create();$want=[BitConverter]::ToString($sha.ComputeHash($bytes))
     if(-not(Test-Path -LiteralPath $app) -or [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($app))) -cne $want){[IO.File]::WriteAllBytes($app,$bytes)}
     $sha.Dispose()
-    if(-not(Get-ScheduledTask -TaskName 'HyperX Help' -ErrorAction SilentlyContinue)){
+    if(-not(Get-ScheduledTask -TaskName 'HX Help' -ErrorAction SilentlyContinue)){
         $group=(New-Object Security.Principal.SecurityIdentifier($users)).Translate([Security.Principal.NTAccount]).Value
         $action=New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -STA -File "'+$app+'"')
         $principal=New-ScheduledTaskPrincipal -GroupId $group -RunLevel Limited
         $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel
-        Register-ScheduledTask -TaskName 'HyperX Help' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $principal -Settings $settings -Force | Out-Null
-        try{Start-ScheduledTask -TaskName 'HyperX Help'}catch{}   # people already signed in get it now, everyone else at sign-in
+        Register-ScheduledTask -TaskName 'HX Help' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $principal -Settings $settings -Force | Out-Null
+        try{Start-ScheduledTask -TaskName 'HX Help'}catch{}   # people already signed in get it now, everyone else at sign-in
     }
 }
 function Remove-HxHelp{
-    if(Get-ScheduledTask -TaskName 'HyperX Help' -ErrorAction SilentlyContinue){Unregister-ScheduledTask -TaskName 'HyperX Help' -Confirm:$false}
+    if(Get-ScheduledTask -TaskName 'HX Help' -ErrorAction SilentlyContinue){Unregister-ScheduledTask -TaskName 'HX Help' -Confirm:$false}
     foreach($p in @($helpApp,$helpRoot)){if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue}}   # a running app sees settings.json go and closes
+}
+function Remove-HxLegacyAgent{
+    # After Move-HxLegacyAgent, from the new folder: the 1.x folder, Help app and Help task. Nothing while a 1.x task is
+    # still there (the move did not finish).
+    if($base -ne $hxNewBase -or $PSCommandPath -ne (Join-Path $hxNewBase 'agent.ps1')){return}
+    foreach($old in @($hxTaskMoves.Keys)+@('HyperX Agent Command','HyperX Anti-Virus')){if(Get-ScheduledTask -TaskName $old -TaskPath '\' -ErrorAction SilentlyContinue){return}}
+    if(Test-Path -LiteralPath $hxOldBase){Remove-HxTree $hxOldBase}
+    $oldHelp=Join-Path $env:ProgramData 'HyperXHelp';$oldApp=Join-Path $env:ProgramFiles 'HyperX RMM\Help'
+    if(Get-ScheduledTask -TaskName 'HyperX Help' -TaskPath '\' -ErrorAction SilentlyContinue){Unregister-ScheduledTask -TaskName 'HyperX Help' -TaskPath '\' -Confirm:$false}
+    $from=Join-Path $oldHelp 'outbox';$to=Join-Path $helpRoot 'outbox'
+    if((Test-Path -LiteralPath $from) -and (Test-Path -LiteralPath $to)){foreach($f in @(Get-ChildItem -LiteralPath $from -File -Force)){try{Move-Item -LiteralPath $f.FullName -Destination $to -Force}catch{}}}   # requests not sent yet
+    if(Test-Path -LiteralPath $oldHelp){Remove-HxTree $oldHelp}   # a running 1.x app sees its settings go and closes
+    if(Test-Path -LiteralPath $oldApp){Remove-HxTree $oldApp}
 }
 function Get-HxHelpDevice{
     $d=@{}
@@ -3420,7 +3509,7 @@ function Send-HxHelpDrops($cfg,[string]$version){
     }
     return $asked
 }
-# A file in HyperXHelp\status that only SYSTEM, Administrators and one account (SID) can read.
+# A file in HXHelp\status that only SYSTEM, Administrators and one account (SID) can read.
 function Write-HxHelpPrivate([string]$path,[string]$json,[string]$sid){
     $folder=Split-Path -Parent $path;$tmp=Join-Path $folder ('.'+[guid]::NewGuid().ToString('N'))
     [IO.File]::WriteAllText($tmp,$json,(New-Object Text.UTF8Encoding($false)))
@@ -3431,7 +3520,7 @@ function Write-HxHelpPrivate([string]$path,[string]$json,[string]$sid){
     if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path -Force}
     [IO.File]::Move($tmp,$path)
 }
-# HX HELP 1.0.0: Allow / Deny for a remote PowerShell session, shown by the HyperX Help app of the person signed in
+# HX HELP 1.0.0: Allow / Deny for a remote PowerShell session, shown by the HX Help app of the person signed in
 # at the console. The answer is a file in the outbox owned by that person's account; nothing else counts.
 function Invoke-HxConsentAsk([string]$action){
     if($action -cnotmatch '^consent_ask:([1-9][0-9]):([01]):([a-z][a-z0-9_.-]{1,31})$'){throw 'Invalid consent request'}
@@ -3445,7 +3534,7 @@ function Invoke-HxConsentAsk([string]$action){
     if($sid -cnotmatch '^S-1-(5-21|12-1)(-[0-9]{1,10}){2,14}$'){return @{answer='nobody'}}
     $user=$sid;try{$user=(New-Object Security.Principal.SecurityIdentifier($sid)).Translate([Security.Principal.NTAccount]).Value}catch{}
     if(@(Get-CimInstance Win32_Process -Filter "Name='LogonUI.exe' AND SessionId=$session").Count){return @{answer='nobody';user=$user}}   # locked
-    $app=@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' AND SessionId=$session"|Where-Object{[string]$_.CommandLine -like '*\HyperX RMM\Help\HyperXHelp.ps1*'})
+    $app=@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' AND SessionId=$session"|Where-Object{[string]$_.CommandLine -like '*\HX RMM\Help\HXHelp.ps1*'})
     $outbox=Join-Path $helpRoot 'outbox';$status=Join-Path $helpRoot 'status'
     if(-not $app.Count -or -not(Test-Path -LiteralPath $status) -or -not(Test-Path -LiteralPath $outbox)){return @{answer='unavailable';user=$user}}
     $id=[guid]::NewGuid().ToString('N');$ask=Join-Path $status ('consent-'+$sid+'.json')
@@ -3484,7 +3573,7 @@ function Publish-HxHelp($st){
 }
 function Invoke-HxHelpCycle([string]$version){
     $st=Get-HxHelpServer $false
-    if($st.enabled -ne $true){if((Test-Path -LiteralPath $helpRoot) -or (Get-ScheduledTask -TaskName 'HyperX Help' -ErrorAction SilentlyContinue)){Remove-HxHelp};return}
+    if($st.enabled -ne $true){if((Test-Path -LiteralPath $helpRoot) -or (Get-ScheduledTask -TaskName 'HX Help' -ErrorAction SilentlyContinue)){Remove-HxHelp};return}
     Install-HxHelp $st.settings
     if(Send-HxHelpDrops $st.settings $version){$st=Get-HxHelpServer $true}
     Publish-HxHelp $st
@@ -3492,7 +3581,7 @@ function Invoke-HxHelpCycle([string]$version){
 
 if($Mode -eq 'av'){
     if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
-    try{Invoke-HxAvEngine;exit 0}catch{Write-Warning ('HyperX Anti-Virus stopped: '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
+    try{Invoke-HxAvEngine;exit 0}catch{Write-Warning ('HX Anti-Virus stopped: '+$_.Exception.GetType().Name+': '+$_.Exception.Message);exit 1}
 }
 if($Mode -eq 'avscan'){
     if($PSCommandPath -ne (Join-Path $base 'agent.ps1')){exit 2}
@@ -3549,7 +3638,7 @@ if ($Mode -eq 'heartbeat') {
     try { Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { if($_.Size -gt 0){$r.disks[[string]$_.DeviceID]=100*(1-$_.FreeSpace/$_.Size)} } } catch {}
     try { $n=Get-NetAdapterStatistics | Where-Object {$_.Name -notlike '*Loopback*'}; $r.network.rx=[double](($n | Measure-Object ReceivedBytes -Sum).Sum);$r.network.tx=[double](($n | Measure-Object SentBytes -Sum).Sum) } catch {}
     $names=@('EventLog','Schedule','LanmanServer')
-    # HyperX RMM: roles are detected on the host (HyperX Ops chose them by lab host name).
+    # HX RMM: roles are detected on the host (HyperX Ops chose them by lab host name).
     $isDomainController=$false; try { $isDomainController=[int](Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4 } catch {}
     if($isDomainController) { $names+=@('NTDS','DNS','Netlogon','DFSR','KDC') }
     if(Get-Service -Name CertSvc -ErrorAction SilentlyContinue) { $names+=@('CertSvc') }
@@ -3582,7 +3671,7 @@ if($Mode -eq 'heartbeat'){
 }
 if($Mode -eq 'heartbeat'){try{$r.advanced=Get-HxAdvanced}catch{}}
 if($Mode -eq 'heartbeat'){try{$r.nics=@(Get-HxNics)}catch{}}  # HX REMOTE EXTRAS 1.0.0: Wake-on-LAN
-if($Mode -eq 'heartbeat'){try{Test-HxAvIsolation}catch{Write-Warning ('HyperX Anti-Virus isolation: '+$_.Exception.GetType().Name)}}  # HX ANTIVIRUS 1.0: also when the server cannot be reached (the fail-safe)
+if($Mode -eq 'heartbeat'){try{Test-HxAvIsolation}catch{Write-Warning ('HX Anti-Virus isolation: '+$_.Exception.GetType().Name)}}  # HX ANTIVIRUS 1.0: also when the server cannot be reached (the fail-safe)
 $r.host=$hostName;$r.kind='windows';$r.sampled=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 Send-Report $key $r
 if($Mode -eq 'patch'){
@@ -3596,12 +3685,13 @@ if($Mode -eq 'heartbeat' -and $PSCommandPath -eq (Join-Path $base 'agent.ps1')){
 if($Mode -eq 'heartbeat'){
     try{Send-HxPosture ([string]$r.version)}catch{Write-Warning ('Posture not sent: '+$_.Exception.GetType().Name)}
     try{Send-HxFacts ([string]$r.version)}catch{Write-Warning ('Configuration facts not sent: '+$_.Exception.GetType().Name)}
-    try{Invoke-HxHelpCycle ([string]$r.version)}catch{Write-Warning ('HyperX Help: '+$_.Exception.GetType().Name+': '+$_.Exception.Message)}   # HX HELP 1.0.0
-    try{Invoke-HxAvCycle}catch{Write-Warning ('HyperX Anti-Virus: '+$_.Exception.GetType().Name+': '+$_.Exception.Message)}   # HX ANTIVIRUS 1.0
+    try{Invoke-HxHelpCycle ([string]$r.version)}catch{Write-Warning ('HX Help: '+$_.Exception.GetType().Name+': '+$_.Exception.Message)}   # HX HELP 1.0.0
+    try{Invoke-HxAvCycle}catch{Write-Warning ('HX Anti-Virus: '+$_.Exception.GetType().Name+': '+$_.Exception.Message)}   # HX ANTIVIRUS 1.0
+    try{Remove-HxLegacyAgent}catch{Write-Warning ('Old agent folder: '+$_.Exception.GetType().Name)}   # HX RMM 2.0
     try{Send-HxHyperV ([string]$r.version)}catch{Write-Warning ('Hyper-V inventory not sent: '+$_.Exception.GetType().Name)}
 }
 
-# HyperX Ops ran a native-OpenSSH password pilot on one named Windows Server host. HyperX RMM uses the agent shell on
+# HyperX Ops ran a native-OpenSSH password pilot on one named Windows Server host. HX RMM uses the agent shell on
 # every Windows host, so the pilot is off; the function stays so callers keep working.
 function Invoke-HxWindowsSshPilot {
     return

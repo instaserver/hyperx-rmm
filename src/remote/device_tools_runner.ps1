@@ -6,7 +6,7 @@
 $n = '__NONCE__'; $limit = [int]'__TIMEOUT__'; $max = 8MB
 $state = 'done'; $code = -1; $payload = [byte[]]@(); $total = 0
 $utf8 = New-Object Text.UTF8Encoding $false
-$base = if ($env:ProgramData -and (Test-Path -LiteralPath (Join-Path $env:ProgramData 'HyperXAgent'))) { Join-Path $env:ProgramData 'HyperXAgent' } elseif ($env:windir) { Join-Path $env:windir 'Temp' } else { [IO.Path]::GetTempPath() }
+$base = if ($env:ProgramData -and (Test-Path -LiteralPath (Join-Path $env:ProgramData 'HXAgent'))) { Join-Path $env:ProgramData 'HXAgent' } elseif ($env:ProgramData -and (Test-Path -LiteralPath (Join-Path $env:ProgramData 'HyperXAgent'))) { Join-Path $env:ProgramData 'HyperXAgent' } elseif ($env:windir) { Join-Path $env:windir 'Temp' } else { [IO.Path]::GetTempPath() }
 $stem = Join-Path $base ('hx-tool-' + $n)
 $files = @{ script = $stem + '.ps1'; wrap = $stem + '-run.ps1'; out = $stem + '.out'; err = $stem + '.err'; in = $stem + '.in' }
 try {

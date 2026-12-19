@@ -36,7 +36,7 @@ class AddAgentWizard(unittest.TestCase):
     def test_every_route_is_served_and_probed(self):
         server = (REL / 'server.py').read_text(); release = (REL / 'release.py').read_text()
         for route in ('linux', 'debian', 'ubuntu'):
-            self.assertIn(f"'/deploy/{route}':('Install-HyperXAgent.sh',True)", server)
+            self.assertIn(f"'/deploy/{route}':('Install-HXAgent.sh',True)", server)
             self.assertIn(f"'/deploy/{route}'", release)
 
 

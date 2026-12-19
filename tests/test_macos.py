@@ -194,7 +194,7 @@ class Release(unittest.TestCase):
         self.assertIn(base64.b64encode(b'agent').decode(), out)
         self.assertNotIn('__HX_', out)
         for d in ('heartbeat', 'patch', 'update'):
-            self.assertIn('com.hyperx.agent.' + d, out)
+            self.assertIn('app.hxrmm.agent.' + d, out)
         if shutil.which('bash'):
             with tempfile.NamedTemporaryFile('w', suffix='.sh') as f:
                 f.write(out); f.flush()

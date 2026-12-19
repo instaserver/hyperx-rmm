@@ -2,7 +2,7 @@
 """Private HTTP origin for the existing Ops TLS proxy. Never publish directly."""
 import http.server, ipaddress, json, pathlib, threading
 ROOT=pathlib.Path('/var/lib/hxrmm/agent-release'); SECRET=pathlib.Path('/etc/hxrmm/agent-release'); LIMIT=8*1024*1024
-ROUTES={'/deploy/linux':('Install-HyperXAgent.sh',True),'/deploy/debian':('Install-HyperXAgent.sh',True),'/deploy/debain':('Install-HyperXAgent.sh',True),'/deploy/ubuntu':('Install-HyperXAgent.sh',True),'/deploy/windows':('Install-HyperXAgent.ps1',True),'/deploy/macos':('Install-HyperXAgent-macOS.sh',True),'/deploy/windows.msi':('HyperX-Agent.msi',True),'/agents/stable/macos.json':('macos.json',False),'/agents/stable/linux.json':('linux.json',False),'/agents/stable/windows.json':('windows.json',False),'/agents/stable/release.json':('release.json',False)}
+ROUTES={'/deploy/linux':('Install-HXAgent.sh',True),'/deploy/debian':('Install-HXAgent.sh',True),'/deploy/debain':('Install-HXAgent.sh',True),'/deploy/ubuntu':('Install-HXAgent.sh',True),'/deploy/windows':('Install-HXAgent.ps1',True),'/deploy/macos':('Install-HXAgent-macOS.sh',True),'/deploy/windows.msi':('HX-Agent.msi',True),'/agents/stable/macos.json':('macos.json',False),'/agents/stable/linux.json':('linux.json',False),'/agents/stable/windows.json':('windows.json',False),'/agents/stable/release.json':('release.json',False)}
 EDGE_HEADERS=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-IPCountry','CF-Access-Jwt-Assertion')
 def permitted(peer,headers,proxy,networks,excluded):
     # Only the actual proxy TCP peer may attest client addresses. NPM must overwrite both headers.
@@ -18,7 +18,7 @@ def permitted(peer,headers,proxy,networks,excluded):
         return values[0]==values[1] and all(v not in excluded and any(v in n for n in networks) for v in values)
     except (ValueError,TypeError):return False
 class Handler(http.server.BaseHTTPRequestHandler):
-    server_version='HyperX-Agent-Release/1.1';sys_version=''
+    server_version='HX-Agent-Release/1.1';sys_version=''
     def setup(self):self.request.settimeout(8);super().setup()
     def log_message(self,fmt,*args):pass
     def do_GET(self):self.serve(False)
@@ -38,7 +38,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (OSError,ValueError):self.send_error(503);return
         msi=filename.endswith('.msi')
         self.send_response(200);self.send_header('Content-Type','application/x-msi' if msi else 'text/plain; charset=utf-8' if private else 'application/json')
-        if msi:self.send_header('Content-Disposition','attachment; filename="HyperX-Agent.msi"');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store, private, max-age=0');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
+        if msi:self.send_header('Content-Disposition','attachment; filename="HX-Agent.msi"');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store, private, max-age=0');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
         if not head:self.wfile.write(data)
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads=True;allow_reuse_address=True;request_queue_size=32

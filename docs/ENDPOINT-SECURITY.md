@@ -18,7 +18,7 @@ engine, built into the agent, is [HX Anti-Virus](ANTIVIRUS.md).
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
 | Antivirus state | Microsoft Defender: mode, real-time, tamper and behavior protection, signatures, last scans, detections. Other products registered with Windows Security | ClamAV (version, signatures, daemon and updater) and Microsoft Defender for Endpoint (`mdatp health`) | From Security posture (Gatekeeper) |
-| Scans | Quick and full scan (`MpCmdRun`, as the scheduled task `\HyperX\Defender scan`, so it keeps running) | Quick scan (`/home`, `/root`, `/tmp`, `/var/tmp`, `/srv`, `/opt`) and full scan, as the transient unit `hyperx-av-scan` at low priority; the result shows on the card | Not yet |
+| Scans | Quick and full scan (`MpCmdRun`, as the scheduled task `\HX\Defender scan`, so it keeps running) | Quick scan (`/home`, `/root`, `/tmp`, `/var/tmp`, `/srv`, `/opt`) and full scan, as the transient unit `hyperx-av-scan` at low priority; the result shows on the card | Not yet |
 | Signature update | `Update-MpSignature` | `freshclam` (or a restart of `clamav-freshclam`) and `mdatp definitions update` | Not yet |
 | Real-time protection | Turn Defender's back on (a group policy or Intune setting that turns it off wins) | Defender for Endpoint's; for ClamAV, start `clamav-daemon` and `clamav-freshclam` | Not yet |
 | Threats | Remove active threats (`Remove-MpThreat`) | Infected files listed from the last scan | Not yet |

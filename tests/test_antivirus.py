@@ -381,7 +381,7 @@ class LinuxEngine(unittest.TestCase):
         self.assertTrue(agent.av_protected(agent.sys.executable))
         self.assertTrue(agent.av_protected('/usr/bin/python3'))
         self.assertTrue(agent.av_protected('/etc/passwd'))
-        self.assertTrue(agent.av_protected('/opt/hyperx-agent/agent.py'))
+        self.assertTrue(agent.av_protected('/opt/hxagent/agent.py'))
         self.assertFalse(agent.av_protected(str(self.d / 'x.sh')))
         with self.assertRaises(ValueError):
             agent.av_quarantine(os.path.realpath(agent.sys.executable), 'c' * 32, 'x')
@@ -389,7 +389,7 @@ class LinuxEngine(unittest.TestCase):
             agent.av_kill(os.getpid(), agent.av_pstart(os.getpid()))
         with mock.patch.object(agent, 'av_proc_info', return_value={'exe': '/usr/sbin/sshd', 'args': ['/usr/sbin/sshd', '-D']}):
             self.assertFalse(agent.av_killable(12345))
-        with mock.patch.object(agent, 'av_proc_info', return_value={'exe': '/usr/bin/python3', 'args': ['/usr/bin/python3', '/opt/hyperx-agent/agent.py', 'heartbeat']}):
+        with mock.patch.object(agent, 'av_proc_info', return_value={'exe': '/usr/bin/python3', 'args': ['/usr/bin/python3', '/opt/hxagent/agent.py', 'heartbeat']}):
             self.assertFalse(agent.av_killable(12345))
         with mock.patch.object(agent, 'av_proc_info', return_value={'exe': '/usr/bin/bash', 'args': ['bash', '-i']}):
             self.assertTrue(agent.av_killable(12345))   # a reverse shell in bash can still be ended

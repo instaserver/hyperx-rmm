@@ -36,18 +36,20 @@ def need(ok, msg):
 
 # ---------------------------------------------------------------------------------------------- guest scripts
 LINUX_PREP = r'''export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
-MODE=__MODE__; S=/root/.hx-rmm-install-__RAND__; B=/opt/hyperx-agent
+MODE=__MODE__; S=/root/.hx-rmm-install-__RAND__; B=/opt/hxagent
+# An agent from HyperX RMM 1.x not moved yet: its installer moves the folder.
+[ ! -e "$B" ] && [ ! -L "$B" ] && [ -d /opt/hyperx-agent ] && [ ! -L /opt/hyperx-agent ] && B=/opt/hyperx-agent
 say(){ printf 'HXPREP %s\n' "$1"; }
 missing=; for c in __TOOLS__; do command -v "$c" >/dev/null 2>&1 || missing="$missing $c"; done
 host=$(hostname -s 2>/dev/null | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z0-9-' | cut -c1-64)
 os=$( (. /etc/os-release 2>/dev/null; printf '%s' "$ID") | tr -cd 'a-z0-9._-' | cut -c1-32)
-[ -L "$B" ] && { say '{"error":"/opt/hyperx-agent is a symbolic link"}'; exit 0; }
+[ -L "$B" ] && { say '{"error":"/opt/hxagent is a symbolic link"}'; exit 0; }
 sentinel=0; [ -e /etc/hxsentinel-agent ] && sentinel=1
 state=none; [ -f "$B/id_ed25519" ] && state=identity
 timer=0; systemctl is-enabled --quiet hxagent-heartbeat.timer 2>/dev/null && timer=1
 if [ "$MODE" = prepare ] && [ -z "$missing" ] && [ $sentinel = 0 ]; then
   umask 077
-  install -d -m 0700 "$B" || { say '{"error":"cannot create /opt/hyperx-agent"}'; exit 0; }
+  install -d -m 0700 "$B" || { say '{"error":"cannot create /opt/hxagent"}'; exit 0; }
   rm -f "$B/bootstrap"
   [ -f "$B/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -f "$B/id_ed25519" </dev/null >/dev/null || { say '{"error":"ssh-keygen failed"}'; exit 0; }
   chmod 600 "$B/id_ed25519"
@@ -61,21 +63,21 @@ say "{\"host\":\"$host\",\"os\":\"$os\",\"missing\":\"${missing# }\",\"state\":\
 LINUX_RUN = r'''export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 S=/root/.hx-rmm-install-__RAND__
 cd "$S" || { echo 'Staging folder missing'; exit 90; }
-cat part-* > Install-HyperXAgent.sh
-echo '__SHA__  Install-HyperXAgent.sh' | sha256sum -c --quiet - || { echo 'Installer checksum mismatch; not run'; cd /; rm -rf "$S"; exit 91; }
-bash Install-HyperXAgent.sh 2>&1; rc=$?
+cat part-* > Install-HXAgent.sh
+echo '__SHA__  Install-HXAgent.sh' | sha256sum -c --quiet - || { echo 'Installer checksum mismatch; not run'; cd /; rm -rf "$S"; exit 91; }
+bash Install-HXAgent.sh 2>&1; rc=$?
 cd /; rm -rf "$S"; exit $rc
 '''
 
 LINUX_CLEAN = 'rm -rf /root/.hx-rmm-install-__RAND__\n'
 
 WINDOWS_PREP = r'''$ErrorActionPreference='Stop'
-$mode='__MODE__';$stage=Join-Path $env:ProgramData 'HyperXRMMInstall-__RAND__';$base=Join-Path $env:ProgramData 'HyperXAgent'
+$mode='__MODE__';$stage=Join-Path $env:ProgramData 'HXRMMInstall-__RAND__';$base=Join-Path $env:ProgramData 'HXAgent';$legacy=Join-Path $env:ProgramData 'HyperXAgent'
 $keygen="$env:WINDIR\System32\OpenSSH\ssh-keygen.exe";$missing=@()
 foreach($f in @('ssh.exe','ssh-keygen.exe')){if(-not(Test-Path "$env:WINDIR\System32\OpenSSH\$f")){$missing+=$f}}
 $sentinel=[int]((Test-Path (Join-Path $env:ProgramData 'HyperXSentinel')) -or [bool](Get-ScheduledTask -TaskName 'HyperX Sentinel Heartbeat' -ErrorAction SilentlyContinue))
-$timer=[int][bool](Get-ScheduledTask -TaskName 'HyperX Agent Heartbeat' -ErrorAction SilentlyContinue)
-$state=if(Test-Path "$base\id_ed25519"){'identity'}else{'none'}
+$timer=[int]([bool](Get-ScheduledTask -TaskName 'HX Agent Heartbeat' -ErrorAction SilentlyContinue) -or [bool](Get-ScheduledTask -TaskName 'HyperX Agent Heartbeat' -ErrorAction SilentlyContinue))
+$state=if((Test-Path "$base\id_ed25519") -or (Test-Path "$legacy\id_ed25519")){'identity'}else{'none'}   # HyperXAgent: an agent from HyperX RMM 1.x
 function Lock($p){$acl=Get-Acl -LiteralPath $p;$acl.SetAccessRuleProtection($true,$false);foreach($r in @($acl.Access)){[void]$acl.RemoveAccessRuleSpecific($r)}
  foreach($sid in @('S-1-5-18','S-1-5-32-544')){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid),'FullControl','ContainerInherit,ObjectInherit','None','Allow'))};Set-Acl -LiteralPath $p -AclObject $acl}
 try{
@@ -96,9 +98,9 @@ try{
 }catch{'HXPREP '+(@{error=[string]$_.Exception.Message}|ConvertTo-Json -Compress)}
 '''
 
-WINDOWS_RUN = r'''$ErrorActionPreference='Stop';$stage=Join-Path $env:ProgramData 'HyperXRMMInstall-__RAND__';$rc=1
+WINDOWS_RUN = r'''$ErrorActionPreference='Stop';$stage=Join-Path $env:ProgramData 'HXRMMInstall-__RAND__';$rc=1
 try{
- $out=Join-Path $stage 'Install-HyperXAgent.ps1'
+ $out=Join-Path $stage 'Install-HXAgent.ps1'
  $fs=[IO.File]::Create($out);try{foreach($p in (Get-ChildItem -LiteralPath $stage -Filter 'part-*' | Sort-Object Name)){$b=[IO.File]::ReadAllBytes($p.FullName);$fs.Write($b,0,$b.Length)}}finally{$fs.Close()}
  if((Get-FileHash -Algorithm SHA256 -LiteralPath $out).Hash.ToLowerInvariant() -ne '__SHA__'){'Installer checksum mismatch; not run';$rc=91}
  else{& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $out 2>&1 | ForEach-Object {"$_"};$rc=$LASTEXITCODE}
@@ -106,7 +108,7 @@ try{
 exit $rc
 '''
 
-WINDOWS_CLEAN = "Remove-Item -LiteralPath (Join-Path $env:ProgramData 'HyperXRMMInstall-__RAND__') -Recurse -Force -ErrorAction SilentlyContinue\n"
+WINDOWS_CLEAN = "Remove-Item -LiteralPath (Join-Path $env:ProgramData 'HXRMMInstall-__RAND__') -Recurse -Force -ErrorAction SilentlyContinue\n"
 
 
 def fill(script, **kw):
@@ -371,7 +373,7 @@ def install(vmid, actor, job=None):
         raw = inst['text'].encode()
         pve = px.PVE(c, timeout=30)
         sep = '/' if kind == 'linux' else '\\'
-        folder = '/root/.hx-rmm-install-%s' % rand if kind == 'linux' else 'C:\\ProgramData\\HyperXRMMInstall-%s' % rand
+        folder = '/root/.hx-rmm-install-%s' % rand if kind == 'linux' else 'C:\\ProgramData\\HXRMMInstall-%s' % rand
         parts = [raw[i:i + CHUNK] for i in range(0, len(raw), CHUNK)]
         need(len(parts) <= 99, 'Installer too large')
         for i, part in enumerate(parts):

@@ -39,7 +39,7 @@ POLICY_ID = re.compile(r'y[0-9a-f]{8}\Z')
 RUN = re.compile(r'[0-9a-f]{32}\Z')
 # Never removed by a deployment or a policy, on either platform: the agent, remote access, the package managers and the
 # operating system's own parts. Both agents refuse the same names.
-PROTECTED = re.compile(r'(?i)(?:hyperx|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|'
+PROTECTED = re.compile(r'(?i)(?:hyperx|hxrmm|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|'
                        r'^linux-(?:image|headers|modules|base)|^grub|^shim|^init|^bash$|coreutils|util-linux|proxmox|^pve|ceph|'
                        r'corosync|zfs|^docker|containerd|netplan|ifupdown|network-manager|^openssl$|ca-certificates|^chocolatey$|'
                        r'^Microsoft\.(?:Windows|VCLibs|UI\.Xaml|DesktopAppInstaller|WinGet|PowerShell|DotNet|AppInstaller)|defender)')

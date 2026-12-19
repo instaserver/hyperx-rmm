@@ -186,16 +186,16 @@ EXECS = {}
 
 
 def map_guest(text):
-    return text.replace('/opt/hyperx-agent', str(GROOT / 'opt/hyperx-agent')).replace('/root/', str(GROOT / 'root') + '/')
+    return text.replace('/opt/hxagent', str(GROOT / 'opt/hxagent')).replace('/opt/hyperx-agent', str(GROOT / 'opt/hyperx-agent')).replace('/root/', str(GROOT / 'root') + '/')
 
 
 def run_linux(script):
     s = map_guest(script).replace('export PATH=', 'export PATH=%s:' % STUB, 1)
-    if 'bash Install-HyperXAgent.sh' in s:
+    if 'bash Install-HXAgent.sh' in s:
         fake = ("echo 'Installer stopped for this test'; false" if GUEST['install_fail'] else
-                "bash -n Install-HyperXAgent.sh && grep -q 'HX RMM Install Agent: the prepared agent identity' Install-HyperXAgent.sh "
+                "bash -n Install-HXAgent.sh && grep -q 'HX RMM Install Agent: the prepared agent identity' Install-HXAgent.sh "
                 "&& echo 'HyperX Operations Agent enrolled. Heartbeat accepted. Patch scan scheduled.'")
-        s = s.replace('bash Install-HyperXAgent.sh 2>&1', fake)
+        s = s.replace('bash Install-HXAgent.sh 2>&1', fake)
     p = subprocess.run(['bash', '-s'], input=s.encode(), capture_output=True, timeout=60)
     return p.returncode, p.stdout.decode(), p.stderr.decode()
 
@@ -206,9 +206,9 @@ def run_windows(args):
     GUEST['execs'].append(script)
     if 'HXPREP' in script:
         mode = re.search(r"\$mode='([a-z]+)'", script)[1]
-        rand = re.search(r"HyperXRMMInstall-([0-9a-f]{16})", script)[1]
+        rand = re.search(r"HXRMMInstall-([0-9a-f]{16})", script)[1]
         if mode == 'prepare':
-            GUEST['win_dir'] = 'C:\\ProgramData\\HyperXRMMInstall-' + rand
+            GUEST['win_dir'] = 'C:\\ProgramData\\HXRMMInstall-' + rand
             GUEST.setdefault('win_pub', pubkey())
         d = {'host': 'APP02', 'os': 'windows', 'missing': '', 'state': 'identity' if GUEST.get('win_pub') else 'none', 'timer': 0, 'sentinel': 0, 'apt': 0,
              'pub': GUEST.get('win_pub', '')}
@@ -381,7 +381,7 @@ check('Check: unknown VM refused', 'not found' in g(guest='check', vmid=4242).ge
 check('Check: invalid VM ID refused', 'Invalid VM ID' in g(guest='check', vmid='130; rm').get('error', ''))
 c = g(guest='check', vmid=130)
 check('Check: Linux guest ready (OS and host name from the guest agent)', c['ok'] and c['kind'] == 'linux' and c['host'] == 'WEB02' and 'Debian' in c['os'], c)
-check('Check is read only inside the guest', not (GROOT / 'opt/hyperx-agent').exists() and (not (GROOT / 'root').exists() or not any((GROOT / 'root').iterdir())))
+check('Check is read only inside the guest', not (GROOT / 'opt/hxagent').exists() and (not (GROOT / 'root').exists() or not any((GROOT / 'root').iterdir())))
 (STUB / 'openssl').write_text('#!/bin/sh\nexit 0\n'); (STUB / 'openssl').chmod(0o755)
 saved_tools = px.GUEST.LINUX_TOOLS; px.GUEST.LINUX_TOOLS = saved_tools + ' hx-missing-tool'
 c = g(guest='check', vmid=130)
@@ -390,7 +390,7 @@ px.GUEST.LINUX_TOOLS = saved_tools
 
 # Linux install
 (GROOT / 'root').mkdir(parents=True, exist_ok=True)
-(GROOT / 'opt/hyperx-agent').mkdir(parents=True); (GROOT / 'opt/hyperx-agent/bootstrap').write_text(BOOTKEY)  # left by an old interrupted installer
+(GROOT / 'opt/hxagent').mkdir(parents=True); (GROOT / 'opt/hxagent/bootstrap').write_text(BOOTKEY)  # left by an old interrupted installer
 GUEST['exec_seconds'] = 1.5
 j = g(guest='install', vmid=130)
 check('Install starts as a background job for the VM', j.get('state') == 'running' and j.get('vmid') == 130, j)
@@ -405,11 +405,11 @@ for _ in range(200):
 GUEST['exec_seconds'] = 0
 check('Linux install finished', jj['state'] == 'done' and 'Installed as WEB02' in jj['detail'], jj)
 check('Install job reports its steps', {1, 4}.issubset(seen) and jj['step'] == 5, seen)
-key = GROOT / 'opt/hyperx-agent/id_ed25519'
+key = GROOT / 'opt/hxagent/id_ed25519'
 check('The agent identity was created inside the guest, owner-only', key.is_file() and oct(key.stat().st_mode & 0o777) == '0o600')
-gpub = (GROOT / 'opt/hyperx-agent/id_ed25519.pub').read_text().split()[1]
+gpub = (GROOT / 'opt/hxagent/id_ed25519.pub').read_text().split()[1]
 check('DASH01 registered exactly the guest’s own public key', proto.registry()[1].get('WEB02') == {'kind': 'linux', 'key': gpub})
-check('A shared bootstrap key left in the guest was removed', not (GROOT / 'opt/hyperx-agent/bootstrap').exists())
+check('A shared bootstrap key left in the guest was removed', not (GROOT / 'opt/hxagent/bootstrap').exists())
 allw = b''.join(c for _, c in GUEST['writes'])
 check('Nothing secret was written into the guest', b'PRIVATE KEY' not in allw and b'SHARED-BOOTSTRAP' not in allw and BOOTKEY.encode() not in allw)
 check('Installer copied in pieces under the 64 KiB limit', len([w for w in GUEST['writes'] if '/part-' in w[0]]) >= 3)
@@ -438,7 +438,7 @@ for _ in range(200):
     time.sleep(0.2)
 check('Windows install finished', jj['state'] == 'done', jj)
 check('Windows: installer pieces joined and checksum verified before running', GUEST['win_runs'] and all(a == b for a, b in GUEST['win_runs']), GUEST['win_runs'])
-check('Windows: pieces written into the private staging folder', all(f.startswith(GUEST['win_dir'] + '\\part-') for f, _ in GUEST['writes'] if 'HyperXRMMInstall' in f))
+check('Windows: pieces written into the private staging folder', all(f.startswith(GUEST['win_dir'] + '\\part-') for f, _ in GUEST['writes'] if 'HXRMMInstall' in f))
 check('Windows: identity registered', proto.registry()[1].get('APP02') == {'kind': 'windows', 'key': GUEST['win_pub'].split()[1]})
 check('Windows: VM APP-SERVER linked to APP02', json.loads((TMP / 'state/config.json').read_text())['overrides'].get('APP02') == 140)
 wprep = next(s for s in GUEST['execs'] if "$mode='prepare'" in s)
@@ -455,7 +455,7 @@ check('Check: agent already installed and reporting is recognised', c['ok'] and 
 
 # Failure: installer stops, everything is reported and cleaned up
 VMS.append(dict(vmid=136, type='qemu', node='pve1', name='web03', status='running', template=0, agent='1', os='debian', ostype='linux'))
-(TMP / 'guest-hostname').write_text('web03\n'); shutil.rmtree(GROOT / 'opt/hyperx-agent')
+(TMP / 'guest-hostname').write_text('web03\n'); shutil.rmtree(GROOT / 'opt/hxagent')
 GUEST['install_fail'] = True; px.CACHE['at'] = 0
 j = g(guest='install', vmid=136)
 for _ in range(200):
@@ -485,7 +485,7 @@ check('Hide validated', 'error' in g(guest='hide', vmid=190, hidden='yes'))
 # Helper down
 os.environ['HXPX_PROVISION_SOCK'] = px.GUEST.PROVISION_SOCK = str(TMP / 'down.sock')
 VMS.append(dict(vmid=137, type='qemu', node='pve1', name='web04', status='running', template=0, agent='1', os='debian', ostype='linux'))
-(TMP / 'guest-hostname').write_text('web04\n'); shutil.rmtree(GROOT / 'opt/hyperx-agent'); px.CACHE['at'] = 0
+(TMP / 'guest-hostname').write_text('web04\n'); shutil.rmtree(GROOT / 'opt/hxagent'); px.CACHE['at'] = 0
 j = g(guest='install', vmid=137)
 for _ in range(200):
     jj = call({'action': 'job', 'id': j['id']})
@@ -528,7 +528,7 @@ if True:
     st, d = req('POST', '/api/proxmox', {'action': 'snapshot', 'guest': 'check', 'vmid': 190})
     check('Ops relays Install Agent requests unchanged (no Ops change or restart)', st == 200 and d['problems'][0]['code'] == 'hostname', (st, d))
     VMS.append(dict(vmid=138, type='qemu', node='pve1', name='web05', status='running', template=0, agent='1', os='debian', ostype='linux'))
-    (TMP / 'guest-hostname').write_text('web05\n'); shutil.rmtree(GROOT / 'opt/hyperx-agent'); px.CACHE['at'] = 0
+    (TMP / 'guest-hostname').write_text('web05\n'); shutil.rmtree(GROOT / 'opt/hxagent'); px.CACHE['at'] = 0
     st, d = req('POST', '/api/proxmox', {'action': 'snapshot', 'guest': 'install', 'vmid': 138})
     for _ in range(200):
         st2, jj = req('GET', '/api/proxmox/job?id=' + d['id'])

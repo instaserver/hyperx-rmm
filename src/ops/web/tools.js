@@ -257,10 +257,10 @@ function taskForm() {
   const body = {action: 'create', name: f.name.value.trim(), command: f.command.value.trim(), arguments: f.arguments.value, trigger: f.trigger.value, description: f.description.value};
   if (!['startup', 'logon'].includes(body.trigger)) body.at = f.at.value;
   if (body.trigger === 'weekly') body.days = days.map(l => l.firstChild).filter(x => x.checked).map(x => x.value);
-  if (!confirm(`Create the task \\HyperX\\${body.name} on ${host}? It runs ${body.command} as SYSTEM.`)) return;
+  if (!confirm(`Create the task \\HX\\${body.name} on ${host}? It runs ${body.command} as SYSTEM.`)) return;
   act('Creating task', 'tasks', body, () => { view.tasks.create = false; return load('tasks'); });
  };
- return h('div', {class: 'tl-form', 'data-hx-change': true}, h('h3', {class: 'tl-wide', text: 'New task (runs as SYSTEM, in the \\HyperX\\ folder)'}),
+ return h('div', {class: 'tl-form', 'data-hx-change': true}, h('h3', {class: 'tl-wide', text: 'New task (runs as SYSTEM, in the \\HX\\ folder)'}),
   h('label', {}, 'Name', f.name), h('label', {}, 'Program', f.command), h('label', {}, 'Arguments', f.arguments), h('label', {}, 'When', f.trigger), h('label', {}, 'Start (device time)', f.at),
   h('div', {class: 'tl-wide tl-days'}, 'Weekly on: ', days), h('label', {class: 'tl-wide'}, 'Description', f.description),
   h('div', {class: 'tl-actions'}, btn('Create', save), btn('Cancel', () => { view.tasks.create = false; drawBody(); })));

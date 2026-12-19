@@ -956,7 +956,7 @@ def _path(v, windows=False, what='Path'):
     if windows:
         need(re.match(r'[A-Za-z]:\\', v), what + ' must be a full path such as C:\\Certificates\\site.pfx')
     else:
-        need(v.startswith('/') and not v.startswith(('/proc/', '/sys/', '/dev/')), what + ' must be a full path such as /etc/ssl/hyperx/site/cert.pem')
+        need(v.startswith('/') and not v.startswith(('/proc/', '/sys/', '/dev/')), what + ' must be a full path such as /etc/ssl/hxrmm/site/cert.pem')
     return v
 
 
@@ -966,7 +966,7 @@ def target_options(kind, d, name='site'):
     need(kind in TARGETS, 'Choose where the certificate goes')
     d = d if isinstance(d, dict) else {}
     slug = re.sub(r'[^a-z0-9-]+', '-', name.lower()).strip('-')[:40] or 'site'
-    base = '/etc/ssl/hyperx/' + slug
+    base = '/etc/ssl/hxrmm/' + slug
     out = {}
     if TARGETS[kind][1] == 'linux':
         defaults = {'nginx': ('cert_path', 'key_path'), 'apache': ('cert_path', 'key_path'), 'lighttpd': ('cert_path', 'key_path'),

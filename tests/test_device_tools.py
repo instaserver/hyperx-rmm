@@ -286,8 +286,8 @@ class AgentFolderFence(unittest.TestCase):
     """The agent's own folders (its SSH key, its signed code) are never read, listed or changed through Remote tools."""
     def run_prog(self, fence, args):
         prog = DT.linux_program(args)
-        self.assertIn("FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent', '/var/lib/hyperx-help')", prog)
-        prog = prog.replace("FENCED = ('/opt/hyperx-agent', '/etc/hxsentinel-agent', '/var/lib/hyperx-help')", 'FENCED = (%r,)' % fence)
+        self.assertIn("FENCED = ('/opt/hxagent', '/opt/hyperx-agent', '/etc/hxsentinel-agent', '/var/lib/hxhelp', '/var/lib/hyperx-help')", prog)
+        prog = prog.replace("FENCED = ('/opt/hxagent', '/opt/hyperx-agent', '/etc/hxsentinel-agent', '/var/lib/hxhelp', '/var/lib/hyperx-help')", 'FENCED = (%r,)' % fence)
         return DT.parse(subprocess.run(['bash', '-c', prog], capture_output=True, timeout=60).stdout)
 
     def test_linux(self):

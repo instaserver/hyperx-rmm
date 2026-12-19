@@ -1,6 +1,40 @@
 #!/usr/bin/env python3
 import json, os, pathlib, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.9.1'
+BASE=pathlib.Path('/opt/hxagent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.9.1'
+# HX RMM 2.0 moved the agent from /opt/hyperx-agent to /opt/hxagent, and its Help app and log with it. The first
+# heartbeat of this version (as root) moves the folders and leaves a link at each old path, so a 1.x updater, unit or
+# script that still names an old path keeps working; then it points the agent's units and helpers at the new paths.
+LEGACY_DIRS=(('/opt/hyperx-agent','/opt/hxagent'),('/opt/hyperx-help','/opt/hxhelp'),('/var/lib/hyperx-help','/var/lib/hxhelp'))
+def legacy_text(t):return t.replace('/opt/hyperx-agent','/opt/hxagent').replace('HyperX','HX')
+def layout_migrate(root=''):
+    """root: '' on a device; a test folder in the tests."""
+    import glob
+    for old,new in LEGACY_DIRS:
+        old,new=root+old,root+new
+        if os.path.isdir(old) and not os.path.islink(old) and not os.path.lexists(new):
+            os.rename(old,new)
+            try:os.symlink(new,old)
+            except OSError:os.rename(new,old);raise
+    agent=root+'/opt/hxagent';units=root+'/etc/systemd/system'
+    if not os.path.isdir(agent) or os.path.islink(agent):return
+    reload=False
+    for f in sorted(glob.glob(units+'/hxagent-*.service')+glob.glob(units+'/hxagent-*.timer'))+[agent+'/run.py',agent+'/update.py']:
+        try:t=pathlib.Path(f).read_text()
+        except (OSError,UnicodeDecodeError):continue
+        n=legacy_text(t) if f.startswith(units) else t.replace("'/opt/hyperx-agent'","'/opt/hxagent'")
+        if n==t:continue
+        tmp=f+'.hx-new';pathlib.Path(tmp).write_text(n);os.chmod(tmp,os.stat(f).st_mode&0o7777);os.replace(tmp,f);reload=reload or f.startswith(units)
+    for old in ('/usr/share/applications/hyperx-help.desktop','/opt/hxhelp/hyperx-help'):
+        if os.path.isfile(root+old) and not os.path.islink(root+old):os.unlink(root+old)
+    log=root+'/var/log/hyperx-agent.log'
+    if os.path.isfile(log) and not os.path.lexists(root+'/var/log/hxagent.log'):os.rename(log,root+'/var/log/hxagent.log')
+    if reload and not root:subprocess.run(['/usr/bin/systemctl','daemon-reload'],timeout=30,capture_output=True)
+    return reload
+if __name__=='__main__' and sys.argv[1:2]==['heartbeat'] and os.geteuid()==0:
+    try:layout_migrate()
+    except Exception as e:print('Agent folders not moved:',type(e).__name__,str(e)[:160],file=sys.stderr)
+if not BASE.is_dir() and os.path.isdir('/opt/hyperx-agent'):BASE=pathlib.Path('/opt/hyperx-agent')   # not moved (yet)
+AGENT_DIRS=tuple(dict.fromkeys((str(BASE),'/opt/hxagent','/opt/hyperx-agent')))   # the agent's own files, by either name
 IS_PVE=pathlib.Path('/usr/bin/pveversion').is_file()
 ENV={**os.environ,'LC_ALL':'C','DEBIAN_FRONTEND':'noninteractive'}
 def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()
@@ -83,7 +117,7 @@ def network():
         if name.strip()!='lo': rx+=int(a[0]); tx+=int(a[8])
     return dict(rx=rx,tx=tx)
 
-# HX REMOTE EXTRAS 1.0.0: wired and wireless adapters with their MAC and IPv4 networks, so HyperX RMM can wake a
+# HX REMOTE EXTRAS 1.0.0: wired and wireless adapters with their MAC and IPv4 networks, so HX RMM can wake a
 # sleeping device through another agent on the same network. No other address or neighbour data is sent.
 def nics():
     out=[]
@@ -96,7 +130,7 @@ def nics():
         if len(out)>=8:break
     return out
 def services():
-    # HyperX RMM: report the well-known infrastructure services that are installed here (HyperX Ops listed them per
+    # HX RMM: report the well-known infrastructure services that are installed here (HX Ops listed them per
     # lab host name).
     names=['ssh.service']; known=['pveproxy','pvedaemon','pvestatd','pve-cluster','corosync','pve-ha-lrm','pve-ha-crm','watchdog-mux','proxmox-backup','proxmox-backup-proxy','proxmox-datacenter-api','docker','nginx']
     roles={HOST:[n for n in known if any(pathlib.Path(d,n+'.service').exists() for d in ('/lib/systemd/system','/usr/lib/systemd/system','/etc/systemd/system'))]}
@@ -571,9 +605,9 @@ def verify_command(env,now):
     if set(j)!={'schema','id','host','kind','action','issued','expires'} or j['schema']!='hx-command-v1' or j['host']!=HOST or j['kind']!='linux' or not isinstance(j['id'],str) or not re.fullmatch('[0-9a-f]{32}',j['id']) or not valid_action(j['action']) or type(j['issued']) is not int or type(j['expires']) is not int or not (j['issued']<=now+30 and now<j['expires']<=j['issued']+120):raise ValueError('Invalid command target, action or lifetime')
     return j
 FIXED_ACTIONS={'av_status','av_update','diagnostics','services','patch_scan','patch_inventory','patch_status','service_inventory','process_inventory','time_health','agent_status','agent_logs','force_update','heartbeat_now','pve_node_status'}
-# Hosts marked as infrastructure in HyperX RMM Settings (protected_hosts), rendered into the payload when published.
+# Hosts marked as infrastructure in HX RMM Settings (protected_hosts), rendered into the payload when published.
 PROTECTED_HOST=r'__HX_PROTECTED_RE__'
-PROTECTED_SERVICE=r'(?i)(?:ssh|hyperx|hxagent|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)'
+PROTECTED_SERVICE=r'(?i)(?:ssh|hyperx|hxrmm|hxagent|hxhelp|hxcommand|network|systemd|dbus|polkit|firewall|ufw|nft|corosync|pve|watchdog|docker|containerd|w32time|ntds|dns|netlogon|kdc|dfsr|lanman|eventlog|schedule|rpc|winrm|termservice|certsvc|defend|security|backup|crypt|lsass|samss|winlogon|mpssvc|bitlocker)'
 # HX REMOTE EXTRAS 1.0.0: ask the person at the graphical desktop to allow a remote terminal; wake a device on this
 # computer's own network. Both are fixed-format: no text from the server reaches a shell.
 CONSENT_RE=r'consent_ask:([1-9][0-9]):([01]):([a-z][a-z0-9_.-]{1,31})'
@@ -640,7 +674,7 @@ def stop_process(action):
         return {'pid':pid,'executable':name,'request':'SIGTERM sent','exited':exited,'completion':'Exited' if exited else 'Still running; no forced kill performed'}
     finally:os.close(fd)
 
-# HX NODE MAINTENANCE 1.10.0: Proxmox VE node actions for HyperX RMM rolling node maintenance. Proxmox VE hosts only.
+# HX NODE MAINTENANCE 1.10.0: Proxmox VE node actions for HX RMM rolling node maintenance. Proxmox VE hosts only.
 # Every change is a signed ticket that the server issues only while a maintenance run is waiting to send it.
 PVE_WIRES=(('plan',r'pve_plan:([0-9a-f]{32})'),('upgrade',r'pve_upgrade:([0-9a-f]{32})'),('reboot',r'pve_reboot:([0-9a-f]{32})'),
            ('maint',r'pve_maint:([0-9a-f]{32}):(on|off)'),('guest',r'pve_guest:([0-9a-f]{32}):([1-9][0-9]{2,8}):(shutdown|start)'))
@@ -692,7 +726,7 @@ def pve_action(action):
     if name in ('plan','upgrade'):
         if pve_op_locked():raise RuntimeError('A node maintenance step is still running')
         atomic_json(BASE/'pve-op.json',dict(run=run_id,op=name,state='running',started=int(time.time()),ended=None,error=None,agent_version=VERSION))
-        subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-pve-%s-%s'%(name,run_id[:12]),'--description=HyperX RMM node maintenance '+name,
+        subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-pve-%s-%s'%(name,run_id[:12]),'--description=HX RMM node maintenance '+name,
                         '/usr/bin/python3',str(BASE/'agent.py'),'pveop',name,run_id],check=True,timeout=20,capture_output=True)
         return dict(started=name,run=run_id)
     if name=='maint':
@@ -701,14 +735,14 @@ def pve_action(action):
         return dict(maintenance=g[1],node=pve_node())
     if name=='reboot':
         if pve_op_locked():raise RuntimeError('A node maintenance step is still running')
-        p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit=hx-pve-reboot-'+run_id[:12],'--description=HyperX RMM node maintenance restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True,text=True)
+        p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit=hx-pve-reboot-'+run_id[:12],'--description=HX RMM node maintenance restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True,text=True)
         if p.returncode!=0 and 'already' not in (p.stderr or '').lower():raise RuntimeError('Restart could not be scheduled')
         return dict(reboot='scheduled',delay_seconds=10,boot_epoch=patch_boot_epoch())
     vmid=g[1];tool='/usr/sbin/qm' if pathlib.Path('/etc/pve/qemu-server/%s.conf'%vmid).exists() else '/usr/sbin/pct' if pathlib.Path('/etc/pve/lxc/%s.conf'%vmid).exists() else None
     if not tool:raise RuntimeError('Guest %s is not on this node'%vmid)
     args=[tool,'shutdown',vmid,'--timeout','170'] if g[2]=='shutdown' else [tool,'start',vmid]
     if tool.endswith('/qm') and g[2]=='shutdown':args+=['--forceStop','0']
-    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-pve-guest-%s-%s'%(vmid,run_id[:8]),'--description=HyperX RMM node maintenance guest '+g[2]]+args,check=True,timeout=20,capture_output=True)
+    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-pve-guest-%s-%s'%(vmid,run_id[:8]),'--description=HX RMM node maintenance guest '+g[2]]+args,check=True,timeout=20,capture_output=True)
     return dict(guest=int(vmid),request=g[2])
 def pve_op_run(name,run_id):
     import fcntl
@@ -760,8 +794,8 @@ def consent_ask(action):
     if p['Type']=='wayland':
         sock=sorted(x.name for x in pathlib.Path(runtime).glob('wayland-*') if not x.name.endswith('.lock'))
         if sock:env['WAYLAND_DISPLAY']=sock[0]
-    text=who+' (HyperX RMM) wants to open a root terminal on this computer.'+(' The session will be recorded.' if recorded else '')+'\n\nAllow the remote session?'
-    title='HyperX remote session request'
+    text=who+' (HX RMM) wants to open a root terminal on this computer.'+(' The session will be recorded.' if recorded else '')+'\n\nAllow the remote session?'
+    title='HX remote session request'
     args=[tool,'--question','--title='+title,'--text='+text,'--ok-label=Allow','--cancel-label=Deny','--default-cancel','--timeout='+str(seconds)] if tool.endswith('zenity') else [tool,'--title',title,'--yes-label','Allow','--no-label','Deny','--yesno',text]
     proc=subprocess.Popen(['/usr/sbin/runuser','-u',p['Name'],'--','/usr/bin/env','-i',*[k+'='+v for k,v in env.items()],*args],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,start_new_session=True)
     try:_,err=proc.communicate(timeout=seconds+3)
@@ -786,7 +820,7 @@ def wake_on_lan(action):
         s.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1)
         for port in (9,7):s.sendto(packet,(str(target),port))
     return {'sent':True,'mac':':'.join(m[1][i:i+2] for i in range(0,12,2)),'broadcast':str(target),'packets':2}
-# HX NETWORK DISCOVERY 1.0: read-only scan of one private IPv4 network (at most 256 addresses) for HyperX RMM's
+# HX NETWORK DISCOVERY 1.0: read-only scan of one private IPv4 network (at most 256 addresses) for HX RMM's
 # Network devices page. One ICMP echo per address (two rounds), TCP connections to the listed ports (closed again at
 # once, nothing is sent), the kernel's ARP table for MAC addresses, and reverse DNS names. Nothing is changed and no
 # credentials are tried.
@@ -919,7 +953,7 @@ def net_scan(action):
 #           1 = size (cols, rows as two big-endian 16-bit numbers), 2 = close. Agent: the terminal's output, raw.
 #   script  as on a Mac: server 3 = {"size","timeout","sha256"}, 0 = script bytes, 2 = stop; agent 0 = output,
 #           4 = {"state","code","message"} once the script ended.
-# Turn them off on the device with: touch /opt/hyperx-agent/remote-shell.disabled (or scripts.disabled)
+# Turn them off on the device with: touch /opt/hxagent/remote-shell.disabled (or scripts.disabled)
 STREAM_OPEN_RE=r'(?:shell|script)_open:([0-9a-f]{32})'
 STREAM_SLOTS=4; SHELL_MAX_SECONDS=2*3600+300
 SCRIPT_MAX=12*1024*1024   # device tools upload files of up to 8 MB inside the program
@@ -1108,7 +1142,7 @@ def stream_open(action):
     if not m:raise ValueError('Invalid session ticket')
     if stream_disabled(kind):raise RuntimeError(('Remote shell' if kind=='shell' else 'Scripts')+' turned off on this device')
     # Detached from the command channel (its own session), so a restart of the channel never stops the session.
-    with open('/var/log/hyperx-agent.log','ab') as log:
+    with open('/var/log/hxagent.log','ab') as log:
         subprocess.Popen([sys.executable,'-E','-s',str(BASE/'agent.py'),'stream',kind,m[1]],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True,cwd=str(BASE),env=ENV)
     return {kind:'started','identity':'root'}
 
@@ -1264,7 +1298,7 @@ def patch_install(action):
     items=[dict(id=i,name=rows[i]['name'],version=rows[i]['version'],title=rows[i]['t'],pm=rows[i].get('pm') or 'apt',arch=rows[i].get('arch') or '',**({'pkgs':rows[i]['pkgs']} if rows[i].get('pkgs') else {})) if i in rows else dict(apps[i],id=i,title=apps[i]['t']) if i in apps else dict(id=i) for i in ids]
     atomic_json(BASE/'patch-plan.json',dict(deployment=dep,reboot='if_required' if reboot=='1' else 'never',items=items))
     atomic_json(BASE/'patch-install.json',dict(deployment=dep,state='starting',phase='starting',started=int(time.time()),reboot_policy='if_required' if reboot=='1' else 'never',requested=len(ids),results=[],agent_version=VERSION))
-    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-patch-install-'+dep[:12],'--description=HyperX Patch Center install '+dep[:8],
+    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-patch-install-'+dep[:12],'--description=HX Patch Center install '+dep[:8],
                     '/usr/bin/python3',str(BASE/'agent.py'),'patchinstall',dep],check=True,timeout=20,capture_output=True)
     return dict(install='started',deployment=dep,updates=len(ids),reboot_policy='if_required' if reboot=='1' else 'never')
 def patch_reboot(action):
@@ -1274,7 +1308,7 @@ def patch_reboot(action):
     if patch_disabled():raise RuntimeError('Patching disabled on this endpoint')
     if patch_locked():raise RuntimeError('A patch installation is still running')
     unit='hx-patch-reboot-'+m[1][:12]
-    p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit='+unit,'--description=HyperX Patch Center restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True,text=True)
+    p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit='+unit,'--description=HX Patch Center restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True,text=True)
     if p.returncode!=0 and 'already' not in (p.stderr or '').lower():raise RuntimeError('Restart could not be scheduled')
     return dict(reboot='scheduled' if p.returncode==0 else 'already_scheduled',delay_seconds=10,boot_epoch=patch_boot_epoch())
 def patch_installed(name):
@@ -1783,7 +1817,7 @@ def patch_install_run(dep):
         st['state']='failed' if bad and not good else 'partial' if bad else 'succeeded'
         st['reboot_required']=patch_reboot_pending();st['ended']=int(time.time());st['phase']='done'
         if st['reboot_required'] and plan['reboot']=='if_required':
-            p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit=hx-patch-reboot-'+dep[:12],'--description=HyperX Patch Center restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True)
+            p=subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--on-active=10','--unit=hx-patch-reboot-'+dep[:12],'--description=HX Patch Center restart','/usr/bin/systemctl','reboot'],timeout=20,capture_output=True)
             st['reboot']='scheduled' if p.returncode==0 else 'failed';st['reboot_at']=st['ended']+10
         elif st['reboot_required']:st['reboot']='required'
         atomic_json(BASE/'patch-install.json',st)
@@ -1802,8 +1836,8 @@ def configure_update_fallback():
     if FALLBACK_CONFIGURED:return
     timer=pathlib.Path('/etc/systemd/system/hxagent-update.timer')
     service=pathlib.Path('/etc/systemd/system/hxagent-update.service')
-    expected_timer="[Unit]\nDescription=HyperX RMM Agent update cadence\n[Timer]\nOnCalendar=*-*-* *:*:00\nAccuracySec=1s\nPersistent=false\n[Install]\nWantedBy=timers.target\n"
-    expected_service="[Unit]\nDescription=HyperX RMM Agent signed update check\nAfter=network-online.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/python3 /opt/hyperx-agent/update.py\nTimeoutStartSec=300\nUMask=0077\n"
+    expected_timer="[Unit]\nDescription=HX RMM Agent update cadence\n[Timer]\nOnCalendar=*-*-* *:*:00\nAccuracySec=1s\nPersistent=false\n[Install]\nWantedBy=timers.target\n"
+    expected_service="[Unit]\nDescription=HX RMM Agent signed update check\nAfter=network-online.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/python3 /opt/hxagent/update.py\nTimeoutStartSec=300\nUMask=0077\n"
     if timer.read_text()!=expected_timer or service.read_text()!=expected_service:raise RuntimeError('Existing updater unit differs; retaining schedule')
     d=timer.with_name(timer.name+'.d');d.mkdir(mode=0o755,exist_ok=True)
     drop=d/'90-hx-release-watch.conf';content="[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:00/2:00\n"
@@ -1870,7 +1904,7 @@ def handle_servers(response):
 SW_RE=r'sw_(install|remove):([0-9a-f]{32}):(winget|choco|apt):([A-Za-z0-9][A-Za-z0-9._+-]{0,127})(?:=([A-Za-z0-9][A-Za-z0-9._+~:-]{0,63}))?'
 SW_STATUS_RE=r'sw_status:([0-9a-f]{32})'
 SW_APT=r'[a-z0-9][a-z0-9+.-]{1,62}'
-SW_PROTECTED=(r'(?i)(?:hyperx|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|'
+SW_PROTECTED=(r'(?i)(?:hyperx|hxrmm|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|'
               r'^linux-(?:image|headers|modules|base)|^grub|^shim|^init|^bash$|coreutils|util-linux|proxmox|^pve|ceph|'
               r'corosync|zfs|^docker|containerd|netplan|ifupdown|network-manager|^openssl$|ca-certificates|^chocolatey$|'
               r'^Microsoft\.(?:Windows|VCLibs|UI\.Xaml|DesktopAppInstaller|WinGet|PowerShell|DotNet|AppInstaller)|defender)')
@@ -1898,7 +1932,7 @@ def sw_start(action):
     w=sw_wire(action)
     if not w or w[0]=='status':raise ValueError('Software action prohibited')
     op,dep,src,pkg,ver=w
-    if re.match(PROTECTED_HOST,HOST):return sw_refuse('This device is marked as infrastructure in HyperX RMM Settings')
+    if re.match(PROTECTED_HOST,HOST):return sw_refuse('This device is marked as infrastructure in HX RMM Settings')
     if IS_PVE:return sw_refuse('Proxmox VE node: change its packages on the node itself')
     if (BASE/'software.disabled').exists():return sw_refuse('Software deployment is turned off on this device (software.disabled in the agent folder)')
     if not pathlib.Path('/usr/bin/apt-get').is_file():return sw_refuse('APT is not available on this device')
@@ -1907,7 +1941,7 @@ def sw_start(action):
     for p in BASE.glob('software-*.json'):
         if p.is_file() and not p.is_symlink() and time.time()-p.stat().st_mtime>SW_KEEP:p.unlink()
     atomic_json(sw_path(dep),dict(deployment=dep,operation=op,source=src,package=pkg,version=ver,state='running',message='Starting',started=int(time.time()),agent_version=VERSION))
-    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-software-'+dep[:12],'--description=HyperX RMM software '+op+' '+dep[:8],
+    subprocess.run(['/usr/bin/systemd-run','--quiet','--collect','--unit=hx-software-'+dep[:12],'--description=HX RMM software '+op+' '+dep[:8],
                     '/usr/bin/python3',str(BASE/'agent.py'),'software',action],check=True,timeout=20,capture_output=True)
     return {'started':True,'deployment':dep,'operation':op,'package':pkg}
 def sw_status(action):
@@ -1969,11 +2003,11 @@ def sw_run(action):
 # is by signing the server's nonce with this agent's own key. relay_off stops and removes it.
 RELAY_RE=r'relay_on:([1-9][0-9]{0,4}):((?:[0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}(?:,(?:[0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}){0,7})'
 RELAY_UNIT="""[Unit]
-Description=HyperX RMM Agent site relay
+Description=HX RMM Agent site relay
 After=network-online.target
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /opt/hyperx-agent/agent.py relay
+ExecStart=/usr/bin/python3 /opt/hxagent/agent.py relay
 Restart=always
 RestartSec=5
 UMask=0077
@@ -2175,11 +2209,11 @@ def command_cycle(key,r=None,expected=None):
         else:raise RuntimeError('Result not acknowledged')
 
 COMMAND_UNIT="""[Unit]
-Description=HyperX RMM Agent command channel
+Description=HX RMM Agent command channel
 After=network-online.target
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /opt/hyperx-agent/agent.py command
+ExecStart=/usr/bin/python3 /opt/hxagent/agent.py command
 Restart=always
 RestartSec=2
 UMask=0077
@@ -2313,12 +2347,12 @@ def remote_provision(key):
         if command_transport(key,request).get('ok') is not True:raise ValueError('Remote lease not acknowledged')
         print('Native SSH managed lease renewed in '+filename,flush=True)
 
-# HX HELP 1.0.0: the HyperX Help app for the person signed in at the desktop. Installed only while the server says an
+# HX HELP 1.0.0: the HX Help app for the person signed in at the desktop. Installed only while the server says an
 # administrator turned it on (mode help_status, at most every 5 minutes or when the app asks). The app runs as that
 # person and only drops files in HELP_DIR/outbox (sticky, write-only: nobody can list or read other people's files);
 # this agent names the account from each file's owner, never from the file's contents, sends the request and gives
 # each account only its own requests and answers (HELP_DIR/status/<uid>.json, readable by that account alone).
-HELP_DIR=pathlib.Path('/var/lib/hyperx-help'); HELP_APP=pathlib.Path('/opt/hyperx-help'); HELP_DESKTOP=pathlib.Path('/usr/share/applications/hyperx-help.desktop')
+HELP_DIR=pathlib.Path('/var/lib/hxhelp'); HELP_APP=pathlib.Path('/opt/hxhelp'); HELP_DESKTOP=pathlib.Path('/usr/share/applications/hxhelp.desktop')
 HELP_SOURCE='__HX_HELP_LINUX_B64__'
 HELP_EVERY=300; HELP_FILE_MAX=1100000; HELP_PER_RUN=5
 def help_status_fetch(key,force=False):
@@ -2353,9 +2387,9 @@ def help_install(cfg):
     help_dir(HELP_DIR,0o755);help_dir(HELP_DIR/'outbox',0o1733);help_dir(HELP_DIR/'status',0o711);help_dir(HELP_APP,0o755)
     help_write(HELP_DIR/'settings.json',json.dumps(dict(cfg,enabled=True)).encode())
     if HELP_SOURCE.startswith('__'):return   # unrendered source (tests)
-    app=base64.b64decode(HELP_SOURCE);target=HELP_APP/'hyperx-help'
+    app=base64.b64decode(HELP_SOURCE);target=HELP_APP/'hxhelp'
     if not target.is_file() or hashlib.sha256(target.read_bytes()).digest()!=hashlib.sha256(app).digest():help_write(target,app,0o755)
-    desktop=b'[Desktop Entry]\nType=Application\nName=Request IT help\nComment=Send a help request to IT support and read the answers\nExec=/opt/hyperx-help/hyperx-help\nIcon=help-browser\nTerminal=false\nCategories=Utility;\n'
+    desktop=b'[Desktop Entry]\nType=Application\nName=Request IT help\nComment=Send a help request to IT support and read the answers\nExec=/opt/hxhelp/hxhelp\nIcon=help-browser\nTerminal=false\nCategories=Utility;\n'
     if HELP_DESKTOP.parent.is_dir() and (not HELP_DESKTOP.is_file() or HELP_DESKTOP.read_bytes()!=desktop):help_write(HELP_DESKTOP,desktop)
 def help_remove():
     import shutil
@@ -2458,13 +2492,13 @@ def help_cycle(key):
     if help_collect(key,cfg):st=help_status_fetch(key,True)
     help_publish(st)
 
-# HX ANTIVIRUS 1.0: HyperX Anti-Virus, the protection engine built into this agent. It runs only while the server turns
+# HX ANTIVIRUS 1.0: HX Anti-Virus, the protection engine built into this agent. It runs only while the server turns
 # it on for this device (mode av_status), as hxagent-av.service ("agent.py av"): real-time file scanning (inotify),
 # known-bad programs refused before they start (fanotify execution permission events), behaviour rules on new
 # processes (proc connector), ransomware canaries, quick and full scans ("agent.py avscan" at low priority), an
-# encrypted quarantine and network isolation (an nftables table that leaves only the HyperX RMM servers and DNS).
+# encrypted quarantine and network isolation (an nftables table that leaves only the HX RMM servers and DNS).
 # Detections go to the server as mode "av" reports. Signatures and rules come from the server; nothing is downloaded
-# from anywhere else. Local release of an isolation (console access): python3 /opt/hyperx-agent/agent.py avrelease
+# from anywhere else. Local release of an isolation (console access): python3 /opt/hxagent/agent.py avrelease
 AV=BASE/'av'; AV_UNIT='hxagent-av.service'
 AV_SCAN_RE=r'av_scan:([0-9a-f]{32}):(quick|full)'
 AV_FILE_RE=r'av_file:([0-9a-f]{32}):(quarantine|restore|delete|kill):([0-9a-f]{32})'
@@ -2472,7 +2506,7 @@ AV_ISOLATE_RE=r'av_isolate:([0-9a-f]{32}):(on|off)'
 AV_LOCAL_FS=('ext2','ext3','ext4','xfs','btrfs','zfs','f2fs','jfs','reiserfs','tmpfs','vfat','exfat','ntfs','ntfs3','bcachefs')
 AV_QUICK=('/tmp','/var/tmp','/dev/shm','/home','/root','/etc/cron.d','/etc/cron.daily','/etc/cron.hourly','/etc/cron.weekly','/var/spool/cron',
           '/etc/systemd/system','/etc/init.d','/etc/profile.d','/usr/local/bin','/usr/local/sbin','/var/www','/srv','/opt','/etc/ld.so.preload')
-AV_SKIP=('/proc','/sys','/dev','/run','/var/lib/docker/overlay2','/var/lib/containers/storage/overlay','/snap',str(BASE))
+AV_SKIP=('/proc','/sys','/dev','/run','/var/lib/docker/overlay2','/var/lib/containers/storage/overlay','/snap',*AGENT_DIRS)
 AV_SYSTEM=('/bin/','/sbin/','/usr/bin/','/usr/sbin/','/lib/','/lib64/','/lib32/','/usr/lib/','/usr/lib64/','/usr/lib32/','/usr/libexec/','/boot/','/etc/')
 AV_TEMP=('/tmp/','/var/tmp/','/dev/shm/')
 AV_EXT=('.sh','.py','.pl','.rb','.php','.phtml','.php5','.php7','.phar','.inc','.jsp','.jspx','.asp','.aspx','.ashx','.js','.jar','.war','.so','.elf',
@@ -2644,7 +2678,7 @@ def av_protected(path):
     """True for files the engine only reports: system folders, the agent's own files, and critical programs."""
     p=str(path or '').replace(' (deleted)','')
     if not p.startswith('/'):return True
-    if p.startswith(AV_SYSTEM) or p.startswith(str(BASE)+'/') or p in av_critical():return True
+    if p.startswith(AV_SYSTEM) or p.startswith(tuple(d+'/' for d in AGENT_DIRS)) or p in av_critical():return True
     try:return os.path.realpath(p) in av_critical()
     except (OSError,ValueError):return True
 def av_plain(path):
@@ -2693,7 +2727,7 @@ def av_quarantine(path,det,name,sha=None):
     """Move a file into the quarantine (encoded, so it can neither run nor be found by other scanners). Raises on failure."""
     import stat
     path=av_plain(path)
-    if path.startswith((str(BASE)+'/','/proc/','/sys/','/dev/')) or path in av_critical():raise ValueError('This file cannot be quarantined')
+    if path.startswith(tuple(d+'/' for d in AGENT_DIRS)+('/proc/','/sys/','/dev/')) or path in av_critical():raise ValueError('This file cannot be quarantined')
     av_dirs();dfd,base,st,data,got=av_take_file(path,sha)
     try:
         if os.path.realpath(path) in av_critical():raise ValueError('This file cannot be quarantined')
@@ -2748,7 +2782,7 @@ def av_kill(pid,pstart):
     import signal
     if type(pid) is not int or pid<=1 or pid==os.getpid() or pid==os.getppid():raise ValueError('This process cannot be ended')
     if pstart is None or av_pstart(pid)!=pstart:raise ProcessLookupError('The process is no longer running')
-    if not av_killable(pid):raise ValueError('This is a system or HyperX Agent process: it is never ended automatically or from HyperX RMM')
+    if not av_killable(pid):raise ValueError('This is a system or HX Agent process: it is never ended automatically or from HX RMM')
     os.kill(pid,signal.SIGKILL);return True
 def av_killable(pid):
     """False for processes the engine never ends: init and system services, the SSH server, and the agent itself."""
@@ -2756,7 +2790,7 @@ def av_killable(pid):
     if not info:return True
     exe=info['exe'].replace(' (deleted)','')
     if os.path.basename(exe) in AV_NOKILL or exe in av_critical() and os.path.basename(exe) not in ('bash','sh','dash','python3','env','nice','ionice'):return False
-    return not any(str(BASE) in a for a in info['args'][:3])
+    return not any(d in a for a in info['args'][:3] for d in AGENT_DIRS)
 def av_file_action(det,op):
     """Response actions from a signed av_file ticket, on one of this device's own detections."""
     q=AV/'quarantine'/(det+'.json')
@@ -2769,7 +2803,7 @@ def av_file_action(det,op):
         if q.exists():
             (AV/'quarantine'/(det+'.bin')).unlink(missing_ok=True);q.unlink();return {'deleted':'quarantined copy'}
         if not e or not e.get('path') or not e.get('sha256'):raise FileNotFoundError('No file for this detection')
-        if av_plain(e['path']) in av_critical() or e['path'].startswith((str(BASE)+'/','/proc/','/sys/','/dev/')):raise ValueError('This file cannot be deleted')
+        if av_plain(e['path']) in av_critical() or e['path'].startswith(tuple(d+'/' for d in AGENT_DIRS)+('/proc/','/sys/','/dev/')):raise ValueError('This file cannot be deleted')
         try:dfd,name,st,_,_=av_take_file(e['path'],e['sha256'])
         except FileNotFoundError:raise FileNotFoundError('The file is gone')
         try:av_unlink_same(dfd,name,st)
@@ -2794,7 +2828,7 @@ def av_auto(e,pol,path=None,kill=False):
         try:av_kill(e['pid'],e.get('pstart'));acts.append('killed')
         except (OSError,ValueError):pass
     if path and pol.get('auto_quarantine',True):
-        if av_protected(path):e['detail']=(e.get('detail','')+' System file: not moved automatically; quarantine it from HyperX RMM if you are sure.').strip()
+        if av_protected(path):e['detail']=(e.get('detail','')+' System file: not moved automatically; quarantine it from HX RMM if you are sure.').strip()
         else:
             try:av_quarantine(path,e['id'],e['name'],e.get('sha256'));acts.append('quarantined')
             except Exception as x:e['detail']=(e.get('detail','')+' Quarantine failed: '+type(x).__name__+' '+str(x)[:120]).strip();acts.append('failed') if not acts else None
@@ -2831,7 +2865,7 @@ def av_nft_script(v4,v6,dns):
     import ipaddress
     d4=[x for x in dns if ipaddress.ip_address(x).version==4];d6=[x for x in dns if ipaddress.ip_address(x).version==6]
     def st(name,typ,items):return '  set %s { type %s; flags interval; %s}\n'%(name,typ,('elements = { '+', '.join(items)+' } ') if items else '')
-    s='table inet hyperx_isolation\ndelete table inet hyperx_isolation\ntable inet hyperx_isolation {\n'
+    s='table inet hx_isolation\ndelete table inet hx_isolation\ntable inet hx_isolation {\n'
     s+=st('srv4','ipv4_addr',v4)+st('srv6','ipv6_addr',v6)+st('dns4','ipv4_addr',d4)+st('dns6','ipv6_addr',d6)
     nd='icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert }'
     s+='  chain input { type filter hook input priority -300; policy drop;\n    iif lo accept\n    ip saddr @srv4 accept\n    ip6 saddr @srv6 accept\n'
@@ -2855,14 +2889,16 @@ def av_isolate_on(by='',reason=''):
     if not nft:raise RuntimeError('Isolation needs nftables (install the nftables package)')
     pol=av_policy() or {}
     v4,v6=av_server_addresses(pol.get('isolation_allow',[]))
-    if not v4 and not v6:raise RuntimeError('The HyperX RMM server address does not resolve; not isolating (it could not be released)')
+    if not v4 and not v6:raise RuntimeError('The HX RMM server address does not resolve; not isolating (it could not be released)')
     subprocess.run([nft,'-f','-'],input=av_nft_script(v4,v6,av_resolvers()).encode(),check=True,capture_output=True,timeout=20)
+    subprocess.run([nft,'delete','table','inet','hyperx_isolation'],capture_output=True,timeout=20)   # left by a HyperX RMM 1.x agent
     old=av_load('isolation.json',{}) or {}
     st={'on':True,'at':old.get('at') if old.get('on') else int(time.time()),'by':av_text(by,80),'reason':av_text(reason,200),'v4':v4,'v6':v6,'refreshed':int(time.time())}
     av_save('isolation.json',st);av_contact();return {'isolated':True,'allowed':v4+v6}
 def av_isolate_off(why=''):
     nft=av_nft()
-    if nft:subprocess.run([nft,'delete','table','inet','hyperx_isolation'],capture_output=True,timeout=20)
+    if nft:
+        for t in ('hx_isolation','hyperx_isolation'):subprocess.run([nft,'delete','table','inet',t],capture_output=True,timeout=20)   # hyperx_isolation: HyperX RMM 1.x
     st=av_load('isolation.json',{}) or {}
     av_save('isolation.json',{'on':False,'released':int(time.time()),'why':av_text(why,200),'at':st.get('at')})
     return {'isolated':False}
@@ -2875,9 +2911,9 @@ def av_isolation_ensure():
     try:contact=int((AV/'contact').read_text())
     except (OSError,ValueError):contact=0
     if type(fs) is int and fs>0 and time.time()-max(contact,st.get('refreshed_contact',0),st.get('at') or 0)>fs*60:
-        av_isolate_off('Released by the fail-safe: no contact with HyperX RMM for %d minutes'%fs);return
+        av_isolate_off('Released by the fail-safe: no contact with HX RMM for %d minutes'%fs);return
     nft=av_nft()
-    present=nft and subprocess.run([nft,'list','table','inet','hyperx_isolation'],capture_output=True,timeout=10).returncode==0
+    present=nft and subprocess.run([nft,'list','table','inet','hx_isolation'],capture_output=True,timeout=10).returncode==0
     if not present or time.time()-st.get('refreshed',0)>600:
         try:av_isolate_on(st.get('by',''),st.get('reason',''))
         except Exception as e:st['error']=av_text(str(e),200);av_save('isolation.json',st)
@@ -2916,7 +2952,7 @@ class AvWatch:
         stack=[top]
         while stack and not self.full:
             d=stack.pop()
-            if av_excluded(d,self.pol) or d.startswith(('/proc','/sys',str(BASE))):continue
+            if av_excluded(d,self.pol) or d.startswith(('/proc','/sys')+AGENT_DIRS):continue
             if not self.add(d):continue
             try:
                 with os.scandir(d) as it:
@@ -3051,7 +3087,7 @@ class AvEngine:
         if not self.remember(('x',path,sha)):return
         info=av_proc_info(pid) or {}
         e=av_event('exec',v['severity'],v['rule'],v['name'],path=path,sha256=sha,size=size,pid=pid,process=info.get('exe') or '',cmdline=' '.join(info.get('args') or [])[:2000],
-                   user=av_user(info.get('uid')),detail='System or critical program: allowed to start; check the signature and act from HyperX RMM' if allowed else 'Refused to start')
+                   user=av_user(info.get('uid')),detail='System or critical program: allowed to start; check the signature and act from HX RMM' if allowed else 'Refused to start')
         if allowed:return
         e['action']='blocked';av_update_event(e)
         import threading
@@ -3089,7 +3125,7 @@ class AvEngine:
         if v and self.remember(('k',pid,info['pstart'])):
             e=av_event('process',v['severity'],v['rule'],v['name'],path=exe.replace(' (deleted)',''),sha256=sha,size=size,pid=pid,pstart=info['pstart'],process=exe,cmdline=cmd,user=user,technique=PROC_CHECKS['known-bad'][2])
             if av_protected(exe):
-                e['detail']='System or critical program: not ended or moved automatically; check the signature and act from HyperX RMM';av_update_event(e)
+                e['detail']='System or critical program: not ended or moved automatically; check the signature and act from HX RMM';av_update_event(e)
             else:av_auto(e,self.pol,None if exe.endswith(' (deleted)') else exe,self.pol.get('auto_quarantine',True))
     def proc_loop(self):
         import select
@@ -3175,8 +3211,14 @@ class AvEngine:
                 except OSError:pass
             av_save('canaries.json',{});self.state.update(canaries=0,canaries_on=False);return
         known=av_load('canaries.json',{}) or {};now=time.time();changed=False
+        for p in [p for p in known if os.path.basename(p)=='.hyperx-canary.docx']:   # HyperX RMM 1.x name: replaced by .hx-canary.docx
+            try:
+                with open(p,'rb') as f:same=hashlib.sha256(f.read(65536)).hexdigest()==known[p]
+                if same:os.unlink(p)
+            except OSError:pass
+            del known[p];changed=True
         for d in self.canary_places():
-            p=os.path.join(d,'.hyperx-canary.docx')
+            p=os.path.join(d,'.hx-canary.docx')
             sha=known.get(p)
             if sha:
                 try:
@@ -3189,12 +3231,12 @@ class AvEngine:
                     if len(self.canary_trips)>=2 and self.remember(('burst',int(now//120))):
                         n,s,t=PROC_CHECKS['canary-burst'];e=av_event('canary',s,'hx-canary-burst',n,path=p,detail='%d decoy files changed within two minutes'%len(self.canary_trips),technique=t)
                         if self.pol.get('ransomware_isolate'):
-                            try:av_isolate_on('HyperX Anti-Virus','Ransomware canaries');e['action']='isolated';av_update_event(e)
+                            try:av_isolate_on('HX Anti-Virus','Ransomware canaries');e['action']='isolated';av_update_event(e)
                             except Exception as x:e['detail']+='; isolation failed: '+str(x)[:120];av_update_event(e)
                     sha=None
             if not sha:
                 try:
-                    data=b'HyperX Anti-Virus decoy file. Changing or deleting it raises a ransomware alert.\n'+secrets.token_hex(256).encode()
+                    data=b'HX Anti-Virus decoy file. Changing or deleting it raises a ransomware alert.\n'+secrets.token_hex(256).encode()
                     if os.path.lexists(p):os.unlink(p)
                     fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o644)
                     with os.fdopen(fd,'wb') as f:f.write(data)
@@ -3274,7 +3316,7 @@ class AvEngine:
         import hashlib,threading
         expected=hashlib.sha256((BASE/'agent.py').read_bytes()).digest()
         av_dirs();os.umask(0o077)
-        if not self.refresh():print('HyperX Anti-Virus is off for this device',flush=True);return
+        if not self.refresh():print('HX Anti-Virus is off for this device',flush=True);return
         self.gen=0;self.state['watch_gen']=0
         for fn in (self.watch_loop,self.exec_loop,self.proc_loop):threading.Thread(target=fn,daemon=True).start()
         self.state['engine']='running';self.next_fetch=time.monotonic()+120
@@ -3282,12 +3324,12 @@ class AvEngine:
             try:
                 if time.monotonic()>=self.next_fetch:
                     self.next_fetch=time.monotonic()+120
-                    if not self.refresh():print('HyperX Anti-Virus turned off for this device',flush=True);return
+                    if not self.refresh():print('HX Anti-Virus turned off for this device',flush=True);return
                 if time.monotonic()>=self.next_canary:self.next_canary=time.monotonic()+5;self.canaries()
                 self.scans();av_isolation_ensure();self.report()
                 av_save('state.json',dict(self.state,at=int(time.time())))
             except Exception as e:
-                self.state['engine_error']=type(e).__name__+': '+str(e)[:120];print('HyperX Anti-Virus:',self.state['engine_error'],file=sys.stderr,flush=True)
+                self.state['engine_error']=type(e).__name__+': '+str(e)[:120];print('HX Anti-Virus:',self.state['engine_error'],file=sys.stderr,flush=True)
             time.sleep(2)
 
 def av_scan_roots(typ,pol):
@@ -3332,11 +3374,11 @@ def av_scan_run(sid,typ):
     st.update(state='completed',finished=int(time.time()));av_save('scans/%s.json'%sid,st)
 
 AV_UNIT_TEXT="""[Unit]
-Description=HyperX Anti-Virus (HyperX RMM agent protection engine)
+Description=HX Anti-Virus (HX RMM agent protection engine)
 After=network-online.target
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /opt/hyperx-agent/agent.py av
+ExecStart=/usr/bin/python3 /opt/hxagent/agent.py av
 Restart=always
 RestartSec=5
 UMask=0077
@@ -3371,7 +3413,7 @@ def av_cycle(key):
     due=p is None or not 0<=time.time()-p.get('fetched',0)<300 or (p.get('enabled') and not av_running())
     if due:
         try:av_fetch(key)
-        except Exception as e:print('HyperX Anti-Virus policy not fetched:',type(e).__name__,file=sys.stderr)
+        except Exception as e:print('HX Anti-Virus policy not fetched:',type(e).__name__,file=sys.stderr)
     av_service(bool((av_load('policy.json',{}) or {}).get('enabled')))
     av_isolation_ensure()
 def av_command(action):
@@ -3385,14 +3427,14 @@ def av_command(action):
         d=av_fetch(BASE/'id_ed25519');return {'enabled':d.get('enabled') is True,'signatures':d.get('signatures')}
     m=re.fullmatch(AV_SCAN_RE,action)
     if m:
-        if not av_running():raise RuntimeError('HyperX Anti-Virus is not running on this device')
-        av_dirs();av_save('requests/%s.json'%m[1],{'id':m[1],'type':m[2],'by':'HyperX RMM'})
+        if not av_running():raise RuntimeError('HX Anti-Virus is not running on this device')
+        av_dirs();av_save('requests/%s.json'%m[1],{'id':m[1],'type':m[2],'by':'HX RMM'})
         return {'scan':m[1],'type':m[2],'request':'accepted','completion':'The scan starts within seconds; its result shows on the device card'}
     m=re.fullmatch(AV_FILE_RE,action)
     if m:
         r=av_file_action(m[3],m[2]);r['detection']=m[3];return r
     m=re.fullmatch(AV_ISOLATE_RE,action)
-    if m:return av_isolate_on('HyperX RMM','Isolated from HyperX RMM') if m[2]=='on' else av_isolate_off('Released from HyperX RMM')
+    if m:return av_isolate_on('HX RMM','Isolated from HX RMM') if m[2]=='on' else av_isolate_off('Released from HX RMM')
     raise ValueError('Unsupported action')
 
 if __name__=='__main__':
@@ -3413,7 +3455,7 @@ if __name__=='__main__':
     key=ensure() if mode=='heartbeat' else BASE/'id_ed25519'
     if mode=='heartbeat':
         try:av_isolation_ensure()   # HX ANTIVIRUS 1.0: also when the server cannot be reached (the fail-safe)
-        except Exception as e:print('HyperX Anti-Virus isolation:',type(e).__name__,file=sys.stderr)
+        except Exception as e:print('HX Anti-Virus isolation:',type(e).__name__,file=sys.stderr)
     r=heartbeat() if mode=='heartbeat' else patch();r.update(host=HOST,kind='linux',sampled=time.time());send(key,r)
     if mode=='heartbeat':
         try:ensure_command_worker(r)
@@ -3425,9 +3467,9 @@ if __name__=='__main__':
         try:facts_send(key)
         except Exception as e:print('Configuration facts not sent:',type(e).__name__,file=sys.stderr)
         try:help_cycle(key)   # HX HELP 1.0.0
-        except Exception as e:print('HyperX Help:',type(e).__name__,str(e)[:120],file=sys.stderr)
+        except Exception as e:print('HX Help:',type(e).__name__,str(e)[:120],file=sys.stderr)
         try:av_cycle(key)   # HX ANTIVIRUS 1.0
-        except Exception as e:print('HyperX Anti-Virus:',type(e).__name__,str(e)[:120],file=sys.stderr)
+        except Exception as e:print('HX Anti-Virus:',type(e).__name__,str(e)[:120],file=sys.stderr)
     if mode=='patch':
         try:
             inv=inventory();inv.update(host=HOST,kind='linux',sampled=time.time());send(key,inv)

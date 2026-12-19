@@ -1,13 +1,13 @@
 # Mass deployment of the Windows agent (MSI, Intune, Group Policy)
 
 **Devices › Add a device › Many Windows computers** deploys the agent to many Windows computers at once. HX
-RMM builds a Windows Installer package, `HyperX-Agent.msi`, for your server, and a four-step wizard walks you
+RMM builds a Windows Installer package, `HX-Agent.msi`, for your server, and a four-step wizard walks you
 through Microsoft Intune, Group Policy, or any other tool that runs `msiexec`.
 
 | Step | What you do |
 | --- | --- |
 | 1 Method | Choose Microsoft Intune, Group Policy or Other tools |
-| 2 Package | Download `HyperX-Agent.msi`, see its version, size, SHA-256 and product code |
+| 2 Package | Download `HX-Agent.msi`, see its version, size, SHA-256 and product code |
 | 3 Deploy | Follow the recipe for your tool, with this release's values and your names filled in, every value with a Copy button |
 | 4 Track | Watch new Windows devices arrive, live, with what to check when one does not |
 
@@ -21,14 +21,14 @@ package `wixl`) every time the server publishes agents, so it always matches the
   up to two minutes for the first heartbeat, and exits 0. A computer that already runs the agent is left as it is,
   and still exits 0, so you can target a whole OU or device group. If the first heartbeat is late, the install still
   succeeds; the *HX Agent Heartbeat* task keeps trying every minute.
-- **Log.** Every run writes `C:\Windows\Temp\HyperX-Agent-Setup.log`. Exit code **1603** means the installer stopped:
+- **Log.** Every run writes `C:\Windows\Temp\HX-Agent-Setup.log`. Exit code **1603** means the installer stopped:
   the log names the reason (most often OpenSSH Client is missing, or the computer cannot reach the server).
 - **Secrets on disk.** The copy of the installer inside the MSI is deleted right after it runs. `C:\Program
   Files\HX RMM\Agent Setup` keeps only the small setup and removal scripts.
 - **Updates.** The agent updates itself through its signed release channel, never through the MSI. A newer MSI (same
   upgrade code) replaces an older one without touching the agent. In Intune, set *Ignore app version* to *Yes*.
 - **Uninstall** (`msiexec /x`, an Intune *Uninstall* assignment, Group Policy *Remove*). Removes the agent: its
-  scheduled tasks, `C:\ProgramData\HyperXAgent`, the HX Help app and any HX Anti-Virus network isolation.
+  scheduled tasks, `C:\ProgramData\HXAgent`, the HX Help app and any HX Anti-Virus network isolation.
   The device then shows as offline in HX RMM. Replacing the MSI with a newer one never does this.
 
 | Property | Value |
@@ -68,7 +68,7 @@ sudo hxagent-release refresh-installers
 ## Microsoft Intune
 
 **Line-of-business app** (the simplest): Apps › Windows › Create › *Line-of-business app*, upload
-`HyperX-Agent.msi`, then:
+`HX-Agent.msi`, then:
 
 | Field | Value |
 | --- | --- |
@@ -78,8 +78,8 @@ sudo hxagent-release refresh-installers
 | Assignments | Required, your device group (start with a pilot group) |
 
 **Win32 app** (detection rules, dependencies, retries): wrap the MSI with the Microsoft Win32 Content Prep Tool
-(`IntuneWinAppUtil.exe -c C:\HyperX -s HyperX-Agent.msi -o C:\HyperX\out -q`), add a *Windows app (Win32)*, upload the
-`.intunewin`, and use install command `msiexec /i "HyperX-Agent.msi" /qn /norestart`, uninstall command
+(`IntuneWinAppUtil.exe -c C:\HX -s HX-Agent.msi -o C:\HX\out -q`), add a *Windows app (Win32)*, upload the
+`.intunewin`, and use install command `msiexec /i "HX-Agent.msi" /qn /norestart`, uninstall command
 `msiexec /x {product code} /qn /norestart`, install behavior *System*, detection rule *MSI product code*.
 
 ## Group Policy
@@ -97,7 +97,7 @@ sudo hxagent-release refresh-installers
 Any tool that runs a command as an administrator or SYSTEM (ConfigMgr, PDQ Deploy, a startup script, another RMM):
 
 ```
-msiexec /i HyperX-Agent.msi /qn /norestart /l*v "%WINDIR%\Temp\HyperX-Agent-msi.log"
+msiexec /i HX-Agent.msi /qn /norestart /l*v "%WINDIR%\Temp\HX-Agent-msi.log"
 ```
 
 The wizard also gives a PowerShell remoting loop that copies the MSI to a list of computers and installs it.

@@ -61,7 +61,7 @@ class Package(unittest.TestCase):
     @unittest.skipUnless(shutil.which('wixl') and shutil.which('msiinfo'), 'wixl and msitools not installed')
     def test_wixl_builds_a_per_machine_x64_msi(self):
         with tempfile.TemporaryDirectory() as d:
-            out = pathlib.Path(d) / 'HyperX-Agent.msi'
+            out = pathlib.Path(d) / 'HX-Agent.msi'
             info = M.build(installer(), '1.9.0', out, wixl=shutil.which('wixl'))
             self.assertEqual(info['size'], out.stat().st_size)
             self.assertRegex(info['product_code'], r'^\{[0-9A-F-]{36}\}$')
@@ -74,14 +74,14 @@ class Package(unittest.TestCase):
             x = pathlib.Path(d) / 'x'; x.mkdir()
             subprocess.run(['msiextract', '-C', str(x), str(out)], check=True, capture_output=True)
             files = {p.name: p for p in x.rglob('*.ps1')}
-            self.assertEqual(set(files), {'Install-HyperXAgent.ps1', 'Deploy-HyperXAgent.ps1', 'Uninstall-HyperXAgent.ps1'})
-            self.assertIn('$hxUnattended=$true', files['Install-HyperXAgent.ps1'].read_text())
+            self.assertEqual(set(files), {'Install-HXAgent.ps1', 'Deploy-HXAgent.ps1', 'Uninstall-HXAgent.ps1'})
+            self.assertIn('$hxUnattended=$true', files['Install-HXAgent.ps1'].read_text())
 
     def test_setup_script_deletes_the_installer_and_reports_failure(self):
         deploy = (REL / 'windows-msi-deploy.ps1').read_text()
         self.assertIn("Remove-Item -LiteralPath $installer", deploy.split('finally{', 1)[1])
         self.assertIn('$code=1603', deploy); self.assertIn('exit $code', deploy)
-        self.assertIn("HyperX-Agent-Setup.log", deploy)
+        self.assertIn("HX-Agent-Setup.log", deploy)
         remove = (REL / 'windows-msi-uninstall.ps1').read_text()
         self.assertIn("$p.ProcessId -ne $PID", remove)
         self.assertIn("'HyperX Isolation'", remove)
@@ -98,7 +98,7 @@ class Release(unittest.TestCase):
 
     def test_served_on_the_agent_networks_like_the_other_installers(self):
         server = (REL / 'server.py').read_text()
-        self.assertIn("'/deploy/windows.msi':('HyperX-Agent.msi',True)", server)
+        self.assertIn("'/deploy/windows.msi':('HX-Agent.msi',True)", server)
         self.assertIn("application/x-msi", server)
 
     def test_signed_in_download_needs_settings_and_enrollment(self):
@@ -130,7 +130,7 @@ class Wizard(unittest.TestCase):
         js = (WEB / 'deploy.js').read_text()
         self.assertNotIn('innerHTML', js)
         for want in ("STEPS=['Method','Package','Deploy','Track']", 'intune:{', 'gpo:{', 'other:{', 'Line-of-business app',
-                     'Win32 app', 'IntuneWinAppUtil', 'New-SmbShare', 'New-GPLink', 'Assigned', 'msiexec /i HyperX-Agent.msi /qn',
+                     'Win32 app', 'IntuneWinAppUtil', 'New-SmbShare', 'New-GPLink', 'Assigned', 'msiexec /i HX-Agent.msi /qn',
                      '/updates/command/api/enrollment/msi', "crypto.subtle.digest('SHA-256'", 'hxsentinelctl rotate-enrollment'):
             self.assertIn(want, js)
 
@@ -141,7 +141,7 @@ class Wizard(unittest.TestCase):
 
     def test_docs(self):
         doc = (ROOT / 'docs/MASS-DEPLOYMENT.md').read_text()
-        for want in ('{' + M.UPGRADE_CODE + '}', 'C:\\Windows\\Temp\\HyperX-Agent-Setup.log', 'Ignore app version', 'Assigned'):
+        for want in ('{' + M.UPGRADE_CODE + '}', 'C:\\Windows\\Temp\\HX-Agent-Setup.log', 'Ignore app version', 'Assigned'):
             self.assertIn(want, doc)
         self.assertIn("'MASS-DEPLOYMENT'", (ROOT / 'tools/build_docs.py').read_text())
 
