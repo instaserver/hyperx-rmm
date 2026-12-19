@@ -483,6 +483,7 @@ class Roles(unittest.TestCase):
         P = '/updates/command/file-backup/api/'
         self.assertEqual(hxrbac.classify('command', P + 'run', {'host': 'WEB01'}), ('backup', ['WEB01']))
         self.assertEqual(hxrbac.classify('command', P + 'restore', {'host': 'WEB01'}), ('backup', ['WEB01']))
+        self.assertEqual(hxrbac.classify('command', P + 'restore', {'host': 'WEB01', 'to': 'WEB02'}), ('backup', ['WEB01', 'WEB02']))
         self.assertEqual(hxrbac.classify('command', P + 'cancel', {'run': 'x'}), ('backup', hxrbac.STOP))
         for op in ('target', 'target_delete', 'plan', 'plan_delete'):
             self.assertEqual(hxrbac.classify('command', P + op, {'host': 'WEB01'}), ('settings', []))
@@ -510,7 +511,7 @@ class Web(unittest.TestCase):
 
     def setUp(self):
         reset(); self.t = s3_target(None)
-        fleet = [{'name': 'WEB01', 'kind': 'linux', 'online': True}, {'name': 'PC01', 'kind': 'windows', 'online': False}]
+        self.fleet = fleet = [{'name': 'WEB01', 'kind': 'linux', 'online': True}, {'name': 'PC01', 'kind': 'windows', 'online': False}]
         self.cmd = mock.Mock(PREFIX='/updates/command/', HOST='ops.example.com', fleet=lambda: fleet, ops_read_only=lambda a: False)
         self.actor = {'user': 'admin'}
 
@@ -531,6 +532,44 @@ class Web(unittest.TestCase):
         self.assertEqual((st, out['platform'], out['plan']['paths'], out['runs'][0]['state']), (200, 'linux', ['/etc'], 'queued'))
         self.assertEqual(self.call('api/run', {'host': 'PC01'}), (400, {'error': 'PC01 is offline'}))
         self.assertEqual(self.call('api/state', post=False)[1]['plans'][0]['host'], 'WEB01')
+
+    def backed_up(self, host='WEB01', platform='linux'):
+        rid = HX.new_run(host, 'backup', 'manual', 'admin', self.t['id'], {'target': {'kind': 's3'}, 'platform': platform, 'paths': ['/etc'], 'time': 1})
+        HX.finish(rid, {'output': 'HXFB-RESULT {"ok":true,"location":"hx/%s/a.hxfb","size":10,"files":3,"bytes":5}' % host})
+        return HX.points(host)[0]['id']
+
+    def test_restore_onto_another_device(self):
+        self.fleet[:] = [{'name': 'WEB01', 'kind': 'linux', 'online': False}, {'name': 'WEB02', 'kind': 'linux', 'online': True},
+                         {'name': 'WEB03', 'kind': 'linux', 'online': False}, {'name': 'PC01', 'kind': 'windows', 'online': True}]
+        pid = self.backed_up()
+        st = self.call('api/state?host=WEB01', post=False)[1]
+        self.assertEqual([a['name'] for a in st['restore_to']], ['PC01', 'WEB02', 'WEB03'])
+        # The source is offline: restoring onto itself is refused, onto another Linux agent works.
+        self.assertEqual(self.call('api/restore', {'host': 'WEB01', 'point': pid})[1]['error'], 'WEB01 is offline')
+        started = []
+        with mock.patch.object(FB, 'launch', lambda *a, **k: started.append(a)), mock.patch.object(FB, 'audit') as au:
+            st, out = self.call('api/restore', {'host': 'WEB01', 'to': 'WEB02', 'point': pid, 'folder': '/srv/restore', 'only': ['/etc/hosts']})
+        self.assertEqual((st, out['to'], out['dest']), (200, 'WEB02', '/srv/restore'))
+        rid, to, platform, t, job = started[0][:5]
+        self.assertEqual((to, platform, job['host'], job['source'], job['location'], job['only']), ('WEB02', 'linux', 'WEB02', 'WEB01', 'hx/WEB01/a.hxfb', ['etc/hosts']))
+        self.assertEqual(au.call_args[0][:4], ('filebackup.restore_to', 'File backup · admin @ 192.0.2.10', 'WEB01', 'started'))
+        self.assertEqual([r['op'] for r in HX.runs('WEB02')], ['restore'])        # recorded on the device written to
+        HX.finish(rid, {'output': 'HXFB-RESULT {"ok":true,"files":1,"folders":0,"refused":0,"dest":"/srv/restore"}'})
+        self.assertEqual(HX.runs('WEB02')[0]['message'], 'Restored 1 files into /srv/restore (backup of WEB01)')
+        for to, err in (('WEB03', 'WEB03 is offline'), ('PC01', 'This backup was made on a Linux device; PC01 runs Windows'),
+                        ('NOPE01', 'NOPE01 is not an enrolled agent')):
+            self.assertEqual(self.call('api/restore', {'host': 'WEB01', 'to': to, 'point': pid})[1]['error'], err)
+
+    def test_restore_elsewhere_needs_the_role_on_both(self):
+        self.fleet.append({'name': 'WEB02', 'kind': 'linux', 'online': True})
+        pid = self.backed_up()
+        view = mock.Mock(); view.sees = lambda h: h == 'WEB01'
+        self.assertEqual(self.call('api/restore', {'host': 'WEB01', 'to': 'WEB02', 'point': pid}, view=view)[1]['error'], 'Not available to your role')
+        self.assertNotIn('WEB02', [a['name'] for a in self.call('api/state?host=WEB01', post=False, view=view)[1]['restore_to']])
+        h = self.Handler('/updates/command/file-backup/api/restore', {'host': 'WEB01', 'to': 'WEB02', 'point': pid})
+        with mock.patch.object(FB, 'can', lambda a, p, host=None: host != 'WEB02'):
+            FB.web(h, True, h.path, self.actor, self.cmd)
+        self.assertEqual(h.out[1]['error'], 'Your role may not restore files to WEB02')
 
     def test_guards(self):
         self.assertEqual(self.call('api/plan', {}, headers={'X-HX-FileBackup': ''})[1]['error'], 'Request guard missing')

@@ -510,6 +510,9 @@ def finish(rid, answer, now=None):
     else:
         state = 'warning' if res.get('skipped') or res.get('refused') or res.get('failed') or res.get('warnings') else 'success'
         msg = summary(run['op'], res)
+        src = json.loads(run['job'] or '{}').get('source') if run['op'] == 'restore' else None
+        if src and src != run['host']:
+            msg += ' (backup of %s)' % src
     point = None
     with db() as c:
         c.execute('BEGIN IMMEDIATE')

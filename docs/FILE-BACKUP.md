@@ -15,7 +15,7 @@ some clients sees only their devices.
 | Windows devices | Yes (open files through a shadow copy) | No: Proxmox has no Windows client |
 | What is stored | One encrypted `.hxfb` archive per run | One encrypted, deduplicated snapshot per run, one `.pxar` per folder |
 | Encryption key | A passphrase in the vault | A PBS key file in the vault |
-| Restore | Into a new folder or over the original location, all or some paths | Into a new folder, chosen folders |
+| Restore | Into a new folder or over the original location, all or some paths, on this or another agent | Into a new folder, chosen folders, on this or another Linux agent |
 
 ## How it works
 
@@ -75,8 +75,15 @@ Device page › **Backup** › **Backups you can restore** › **Restore…**:
   in use on Windows are listed as not written.
 - **Only these folders or files**: restore part of the archive, written as they were backed up.
 - PBS: choose the folders; each is restored into its own subfolder.
+- **Restore onto**: this device, or another enrolled agent with the same operating system (a Linux backup onto a
+  Linux agent, a Windows backup onto a Windows agent). Use it to hand one file to a colleague's computer, or to get
+  files back from a computer that is broken, offline or already replaced: the device the backup came from does not
+  have to be online, because the archive is read straight from the storage. The other device downloads it with the
+  storage target's own secrets, checks the seal and writes the files there. The run shows on the Backup tab of the
+  device the files were written to, with "(backup of NAME)" in its result.
 
-Restores need the **File backup** permission on that device and can need [four-eyes approval](ROLES.md).
+Restores need the **File backup** permission on that device and can need [four-eyes approval](ROLES.md). A restore
+onto another device needs the permission on both devices, and both must be devices your role sees.
 
 ### Without HyperX RMM
 
@@ -98,7 +105,8 @@ The first command removes the header and the 32-byte seal (this skips the seal c
 | Back up now, restore, test storage from a device, stop a run | File backup (per device, can need four-eyes approval) |
 
 Every change is in the [audit log](AUDIT.md) (`command` service), every scheduled run as `filebackup.backup`, and every
-secret read as `vault.read`.
+secret read as `vault.read`. A restore onto another device is also recorded as `filebackup.restore_to` on the
+device the backup came from.
 
 ## Files
 

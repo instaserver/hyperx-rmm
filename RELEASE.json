@@ -1,41 +1,41 @@
 {
   "schema": 1,
   "product": "HyperX RMM",
-  "version": "1.10.0-Build013",
+  "version": "1.11.0-Build014",
   "previous": {
-    "version": "1.9.1-Build012",
+    "version": "1.10.0-Build013",
     "components": {
-      "platform": "1.9.1-Build012",
-      "ops": "1.8.0-Build011",
-      "identity": "1.5.0-Build009",
-      "command": "1.6.0-Build011",
-      "remote": "1.5.3-Build012",
-      "update-center": "1.4.1-Build008",
-      "agent": "1.7.0-Build011",
+      "platform": "1.10.0-Build013",
+      "ops": "1.9.0-Build013",
+      "identity": "1.6.0-Build013",
+      "command": "1.7.0-Build013",
+      "remote": "1.5.4-Build013",
+      "update-center": "1.4.2-Build013",
+      "agent": "1.8.0-Build013",
       "proxmox": "1.2.0-Build006",
       "mirror-status": "1.0.0-Build001"
     },
-    "agent_update_number": "1.8.0"
+    "agent_update_number": "1.9.0"
   },
   "components": {
     "platform": {
       "title": "Installer and platform",
-      "version": "1.10.0-Build013",
+      "version": "1.11.0-Build014",
       "paths": [
         "installer",
         "packaging",
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "e505d04f840feb863e7de4e055203ed27c808564f1edc59b7e14143aacf26760"
+      "fingerprint": "24a94285380c86980c3da0f41acfda9cbdb55e44f9b823d0d673470dce61a11f"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
-      "version": "1.9.0-Build013",
+      "version": "1.10.0-Build014",
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "1ac393a63f96c6f1aad4fdf15cc7a203b96324a009101f95f165daabfbaa7fae"
+      "fingerprint": "d89856fbe131831377e57b17e4a39a6e2bdc38da1c44d5e3354095728c1070e1"
     },
     "identity": {
       "title": "Sign-in and users",
@@ -47,11 +47,11 @@
     },
     "command": {
       "title": "Command, Patch Center and patching actions",
-      "version": "1.7.0-Build013",
+      "version": "1.8.0-Build014",
       "paths": [
         "src/command"
       ],
-      "fingerprint": "2db90ef97729b8c381733f875bea96bca651e5f35226521fcde901062af1108f"
+      "fingerprint": "6a036a7fd93b029ca6277bf7919a91e4f14d7b540b502f7d13b90130079fd32c"
     },
     "remote": {
       "title": "Remote access and Script Library",

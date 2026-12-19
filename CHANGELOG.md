@@ -3,6 +3,14 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.11.0-Build014 — 2026-12-19
+
+- File backup: restore files or folders from one device's backup onto another enrolled agent with the same operating
+  system. On the device page › Backup › Restore…, pick the device under **Restore onto**. The device the backup came
+  from does not have to be online, so files can be recovered from a computer that is broken or already replaced. It
+  needs the File backup permission on both devices; the run shows on the receiving device as "(backup of NAME)" and
+  the audit log records `filebackup.restore_to` (docs/FILE-BACKUP.md).
+
 ## 1.10.0-Build013 — 2026-12-19
 
 - Sign-in: passkeys (WebAuthn) as the second factor, next to authenticator codes. Users add and remove their own
