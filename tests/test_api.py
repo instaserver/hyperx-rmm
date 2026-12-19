@@ -328,6 +328,19 @@ class Roles(Base):
 
 
 class Packaging(unittest.TestCase):
+    def test_dynamic_users_do_not_clash_with_groups(self):
+        # A unit with DynamicUser=yes and no User= runs as a user named after the unit. Debian 13's systemd refuses
+        # that name when only a group has it, so such a name needs a static user of its own (the API failed to start).
+        import provision
+        for unit in sorted((ROOT / 'packaging/systemd').glob('*.service')):
+            text = unit.read_text()
+            if 'DynamicUser=yes' not in text:
+                continue
+            users = [l.split('=', 1)[1].strip() for l in text.splitlines() if l.startswith('User=')]
+            name = users[0] if users else unit.stem
+            if name in provision.GROUPS:
+                self.assertIn(name, provision.USERS, unit.name)
+
     def test_wired(self):
         import provision, setup, npm_api
         self.assertIn('hxapi.service', provision.SERVICES)

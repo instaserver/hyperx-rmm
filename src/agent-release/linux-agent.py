@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, pathlib, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hxagent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='2.0.0'
+BASE=pathlib.Path('/opt/hxagent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='2.0.1'
 # HX RMM 2.0 moved the agent from /opt/hyperx-agent to /opt/hxagent, and its Help app and log with it. The first
 # heartbeat of this version (as root) moves the folders and leaves a link at each old path, so a 1.x updater, unit or
 # script that still names an old path keeps working; then it points the agent's units and helpers at the new paths.

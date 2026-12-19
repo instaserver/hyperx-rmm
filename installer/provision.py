@@ -41,6 +41,10 @@ USERS = {
     # A paired warm standby logs in as hxstandby over SSH to fetch the newest (encrypted) self-backup; its key carries a
     # forced command (hxstandby.py serve) and the account can read only the outbox. See docs/HIGH-AVAILABILITY.md.
     'hxstandby': ('hxstandby', '/var/lib/hxstandby', '/bin/sh', ()),
+    # hxapi.service has DynamicUser=yes, and its dynamic user takes the unit's name. The group hxapi exists for its data,
+    # and Debian 13's systemd refuses a dynamic user whose name only a group has. With a static user of that name,
+    # systemd uses it instead.
+    'hxapi': ('hxapi', '/nonexistent', '/usr/sbin/nologin', ()),
 }
 
 # Directories: path -> (owner, group, mode)

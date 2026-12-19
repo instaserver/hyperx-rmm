@@ -3,6 +3,17 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 2.0.1-Build017 — 2026-12-19
+
+- Fix: agent enrollment and agent updates through Nginx Proxy Manager failed ("Enrollment could not be turned on",
+  curl "Unsupported response code"). Since 1.11, the agent download service sent its HTTP headers only for the Windows
+  MSI, so release.json and the install scripts went out without any. Every file now has a complete response. Servers
+  on 1.11 or 1.12 get the fix when they upgrade, and their agents then update as usual.
+- Fix: on Debian 13 the REST API (hxapi) did not start, so a fresh install stopped at "Start the services" with "Not
+  running: API". Its service runs as a user named hxapi, and systemd refused that name because only a group had it.
+  The installer now creates the hxapi system user, so upgrading also fixes a server where the API was not running.
+- Agent update 2.0.1.
+
 ## 2.0.0-Build016 — 2026-12-19
 
 - HyperX RMM is now HX RMM. The console, documents, server and agents all use the new name. Upgrading from 1.12

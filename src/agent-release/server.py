@@ -38,7 +38,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (OSError,ValueError):self.send_error(503);return
         msi=filename.endswith('.msi')
         self.send_response(200);self.send_header('Content-Type','application/x-msi' if msi else 'text/plain; charset=utf-8' if private else 'application/json')
-        if msi:self.send_header('Content-Disposition','attachment; filename="HX-Agent.msi"');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store, private, max-age=0');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
+        if msi:self.send_header('Content-Disposition','attachment; filename="HX-Agent.msi"')
+        self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store, private, max-age=0');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
         if not head:self.wfile.write(data)
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads=True;allow_reuse_address=True;request_queue_size=32
