@@ -13,7 +13,7 @@ import collections, http.server, ipaddress, json, os, pathlib, re, sqlite3, sys,
 from contextlib import closing
 
 import hxsettings as HXS
-import hxapi, hxaudit
+import hxapi, hxaudit, hxtunnel
 
 VERSION = '1.2.0'
 PORT = 8450
@@ -271,6 +271,9 @@ LIMITS = Limits()
 
 def client_of(peer, headers):
     """The administrator workstation's address, as Nginx Proxy Manager set it, or None."""
+    edge = hxtunnel.edge_client(peer, headers, HXS.PROXY, HXS.OPS_HOST)   # HX CLOUDFLARE TUNNEL 1.0
+    if edge:
+        return edge
     try:
         if peer != HXS.PROXY or (headers.get('Host') or '').lower() != HXS.OPS_HOST.lower() or any(headers.get(k) for k in CF): return None
         a = headers.get_all('X-HX-Client') or []; b = headers.get_all('X-HX-Transport') or []

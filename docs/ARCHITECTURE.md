@@ -64,6 +64,15 @@ administrator networks unless changed with `hyperx-rmm-networks portal`). Its ac
 files the dashboard reads and writes tickets and replies through `hxpsa`. Its cookie is accepted nowhere else. The
 technicians' phone app (`/m/`) is a page of the dashboard over the existing routes. See [PORTAL.md](PORTAL.md).
 
+## Optional Cloudflare Tunnel
+
+`hyperx-rmm-tunnel.service` runs cloudflared with a token in `/etc/hyperx-rmm/tunnel/token.env` (root only), set up at
+Integrations › Cloudflare Tunnel through Update Center. Nginx Proxy Manager then accepts Cloudflare requests only from
+cloudflared on the server (127.0.0.1) and passes the visitor's address as `X-HX-Client`; every web service asks
+`hxtunnel.edge_client()` before its own network check, which (when chosen) also verifies the Cloudflare Access token.
+Agent downloads, updates and relays never accept Cloudflare requests. Off, nothing changes. See
+[CLOUDFLARE-TUNNEL.md](CLOUDFLARE-TUNNEL.md).
+
 ## Optional Proxmox
 
 Proxmox VE, HA and Proxmox Backup Server endpoints are stored by the Proxmox connector (`hxproxmox`), added through
@@ -143,12 +152,14 @@ encrypted. See [ENDPOINT-SECURITY.md](ENDPOINT-SECURITY.md).
 ## Certificate Management
 
 The Remote broker serves `/updates/remote/certs/api/` (`remote/certificates.py`) and keeps certificates, versions,
-install targets, ACME accounts, DNS providers, the internal CA, the inventory and SSL scan targets in
+install targets, ACME accounts, Windows Server CAs, DNS providers, the internal CA, the inventory and SSL scan targets in
 `vault/certs.sqlite3` (`hxcerts`), private keys and credentials sealed with the secrets vault's key. `hxacme` is
 an RFC 8555 ACME client (ES256 account keys, External Account Binding), `hxdns` sets DNS-01 records at Cloudflare,
 Route 53, DigitalOcean or acme-dns, and `hxsslscan` scans TLS endpoints from the server. A loop in the broker renews,
 installs, discovers and scans every five minutes; installs and discovery run fixed programs on devices over the
-Remote tools paths (`certificates_linux.py`, `certificates_windows.ps1`). Expiry alerts are sent by the root
+Remote tools paths (`certificates_linux.py`, `certificates_windows.ps1`). A Windows Server CA is reached the same way:
+a domain-joined Windows device submits the server's CSR with `CertificateAuthority.Request` as its computer account,
+and asks again each round for a request a CA manager has to approve. Expiry alerts are sent by the root
 `hyperx-rmm-certs.timer` (`hxcerts alerts`) through notifications and webhooks. See
 [SSL-AUTOMATION.md](SSL-AUTOMATION.md).
 

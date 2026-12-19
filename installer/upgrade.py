@@ -157,7 +157,7 @@ def read_release(archive):
         names = t.getnames()
         need(names, 'The archive is empty')
         top = names[0].split('/')[0]
-        need(re.fullmatch(r'hyperx-rmm-' + LABEL.pattern[:-2], top), 'This is not a HyperX RMM release archive')
+        need(re.fullmatch(r'(?:hyperx-rmm|hxrmm)-' + LABEL.pattern[:-2], top), 'This is not a HyperX RMM release archive')
         out = {}
         for n in ('VERSION', 'RELEASE.json', 'CHANGELOG.md'):
             try:
@@ -167,7 +167,7 @@ def read_release(archive):
             need(m.isfile() and m.size <= 2 * 1024 * 1024, f'{n} in the release is invalid')
             out[n] = t.extractfile(m).read().decode('utf-8')
     version = out['VERSION'].strip()
-    need(top == 'hyperx-rmm-' + version and key(version), 'The archive name and its VERSION differ')
+    need(top in ('hyperx-rmm-' + version, 'hxrmm-' + version) and key(version), 'The archive name and its VERSION differ')
     rel = json.loads(out['RELEASE.json'])
     need(rel.get('version') == version, 'RELEASE.json and VERSION differ')
     return {'version': version, 'top': top, 'release': rel, 'changelog': out['CHANGELOG.md']}
@@ -354,6 +354,9 @@ def run_install(job):
         job.state['backup'] = backup(job, src)
         job.step('backup', 'done')
 
+        if hands_over(info, src):
+            return hand_over(job, src, archive)
+
         job.step('install')
         changed = True
         job.run('/usr/bin/python3', src / 'installer' / 'provision.py', 'install', src, timeout=1800)
@@ -401,6 +404,41 @@ def run_install(job):
     job.step('done', 'done')
     job.finish('succeeded', f'HyperX RMM {installed()} is installed.')
     return True
+
+
+def hands_over(info, src):
+    """True when the new release installs itself: its RELEASE.json says "upgrade": {"handoff": 1} and it ships
+    installer/upgrade.py. HX RMM 2.0 uses this to move /opt, /etc and /var/lib to their new names, which this
+    version's install and restore steps know nothing about."""
+    up = info['release'].get('upgrade')
+    return isinstance(up, dict) and up.get('handoff') == 1 and (pathlib.Path(src) / 'installer' / 'upgrade.py').is_file()
+
+
+def hand_over(job, src, archive):
+    """Let the new release's own upgrade tool finish the job after checks and backup.
+
+    Contract: python3 -I <src>/installer/upgrade.py handoff <job dir> <src> <archive> <backup name>, run as root while
+    this process holds the upgrade lock and the update-inhibit marker. From then on the new tool owns state.json and
+    the log: it installs, checks the services, publishes the agents, rolls back on failure, and finishes the job.
+    """
+    job.step('install', 'active', 'The new release installs itself')
+    job.log('The new release moves this server to its own layout; its installer takes over from here.')
+    job.save()
+    try:
+        rc = job.run('/usr/bin/python3', '-I', pathlib.Path(src) / 'installer' / 'upgrade.py', 'handoff', job.dir, src, archive,
+                     job.state['backup'], timeout=3600, check=False)
+    except Exception as e:
+        rc = f'{type(e).__name__}: {e}'
+    try:
+        st = json.loads((job.dir / 'state.json').read_text())
+    except (OSError, ValueError):
+        st = job.state
+    if st.get('state') in ('succeeded', 'failed', 'rolled_back', 'agents_failed'):
+        return st['state'] == 'succeeded'
+    job.state = st
+    job.finish('failed', f'The new release\'s installer stopped without finishing ({rc}). Check the server and, if needed, '
+                         f'put the backup back with: hyperx-rmm-upgrade rollback {job.state.get("backup")}')
+    return False
 
 
 def run_rollback(job):

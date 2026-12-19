@@ -6,6 +6,7 @@ The device page's Backup tab (src/ops/web/filebackup.js) reads and changes every
   GET  api/state               storage targets and every plan the role may see, with its last run (Backups › Device backups)
   POST api/target, api/target_delete, api/plan, api/plan_delete       server-wide settings (permission Settings)
   POST api/run, api/test, api/restore                                 on one device (permission File backup)
+  POST api/restore with "to"                                          files of one device onto another (File backup on both)
   POST api/cancel                                                     stop a run (permission File backup)
   POST api/image_plan, api/image_plan_delete                          image plans (permission Settings)
   POST api/image_run, api/image_test, api/image_kit                   on one device (permission File backup)
@@ -230,7 +231,19 @@ def state(actor, host=None, view=None):
                image_plan=ip, image_points=IM.points(host),
                default_folder=HX.default_restore_folder(platform or 'linux', now) if (platform or p) else None,
                server_time=time.strftime('%H:%M %Z'))
+    if out['can_run'] and not out['read_only']:
+        out['restore_to'] = restore_targets(actor, host, view)
     return out
+
+
+def restore_targets(actor, host, view=None):
+    """Other enrolled agents this person may restore files onto (same permission, devices their role sees)."""
+    try:
+        fleet = C.fleet()
+    except Exception:
+        return []
+    return [{'name': a['name'], 'platform': a['kind'], 'online': bool(a['online'])} for a in sorted(fleet, key=lambda a: a['name'])
+            if a['name'] != host and a.get('kind') in ('linux', 'windows') and (view is None or view.sees(a['name'])) and can(actor, 'backup', a['name'])]
 
 
 def request(op, d, actor, who, h):
@@ -272,6 +285,8 @@ def request(op, d, actor, who, h):
         except OSError:
             pass
         return {'ok': True}
+    if op == 'restore':
+        return restore(d, actor, who, h, host, platform, online, now)
     HX.need(platform, host + ' is not an enrolled agent')
     HX.need(online, host + ' is offline')
     actor_label = '%s · %s' % (ACTOR, who)
@@ -306,17 +321,35 @@ def request(op, d, actor, who, h):
         rid = HX.new_run(host, 'image', 'manual', actor_label, t['id'], job, now=now)
         launch(rid, host, platform, t, job, p['hours'], actor_label)
         return {'run': rid}
-    if op == 'restore':
-        pt = HX.point(d.get('point'), host)
-        HX.need(pt['platform'] == platform, 'This backup was made on a %s device' % pt['platform'].capitalize())
-        t = HX.target(pt['target'])
-        r = HX.clean_restore(d, pt, platform, now)
-        job = HX.job_for('restore', host, None, t, now, point=pt, restore=r)
-        rid = HX.new_run(host, 'restore', 'manual', actor_label, t['id'], job, point=pt['id'], now=now)
-        p = HX.plan(host)
-        launch(rid, host, platform, t, job, max(4, p['hours'] if p else 4), actor_label)
-        return {'run': rid, 'dest': r['dest'] or 'original locations'}
     raise HX.Error('Unknown action')
+
+
+def restore(d, actor, who, h, host, platform, online, now):
+    """Files from a backup of host, restored onto host itself or onto another enrolled agent ("to") with the same
+    operating system. The source may be offline (or gone): the archive is read straight from the storage target. The
+    run is recorded on, and the one-run-at-a-time rule applies to, the device the files are written to."""
+    pt = HX.point(d.get('point'), host)
+    to = HX.host_of(d.get('to') or host)
+    if to != host:
+        HX.need(h.hx_view is None or h.hx_view.sees(to), 'Not available to your role')
+        HX.need(can(actor, 'backup', to), 'Your role may not restore files to ' + to)
+        platform, online = device_info(to)
+    HX.need(platform, to + ' is not an enrolled agent')
+    HX.need(online, to + ' is offline')
+    HX.need(pt['platform'] == platform, 'This backup was made on a %s device; %s runs %s' % (pt['platform'].capitalize(), to, platform.capitalize())
+            if to != host else 'This backup was made on a %s device' % pt['platform'].capitalize())
+    t = HX.target(pt['target'])
+    r = HX.clean_restore(d, pt, platform, now)
+    job = HX.job_for('restore', to, None, t, now, point=pt, restore=r)
+    if to != host:
+        job['source'] = host
+    actor_label = '%s · %s' % (ACTOR, who)
+    rid = HX.new_run(to, 'restore', 'manual', actor_label, t['id'], job, point=pt['id'], now=now)
+    if to != host:
+        audit('filebackup.restore_to', actor_label, host, 'started', {'run': rid, 'to': to, 'point': pt['id'], 'dest': r['dest'] or 'original locations'})
+    p = HX.plan(host)
+    launch(rid, to, platform, t, job, max(4, p['hours'] if p else 4), actor_label)
+    return {'run': rid, 'to': to, 'dest': r['dest'] or 'original locations'}
 
 
 def web(h, post, path, actor, command):

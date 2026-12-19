@@ -20,13 +20,17 @@ def allow_lines(networks):
     return '\n    '.join('allow ' + str(n) + ';' for n in networks)
 
 
-def render(template_dir, ops_host, bind, admin_networks, agent_networks, portal_networks=None):
+def render(template_dir, ops_host, bind, admin_networks, agent_networks, portal_networks=None, tunnel=None):
     """The proxy host's Advanced configuration: every template with its placeholders filled. portal_networks: who may
-    reach the client portal (/portal/); empty or None means the administrator networks (HX PORTAL 1.0)."""
+    reach the client portal (/portal/); empty or None means the administrator networks (HX PORTAL 1.0). tunnel: the
+    Cloudflare Tunnel placeholders (hxtunnel.nginx_values()); None reads the tunnel state of this server."""
+    if tunnel is None:
+        import hxtunnel
+        tunnel = hxtunnel.nginx_values()
     values = {'{{OPS_HOST}}': ops_host, '{{BIND}}': bind,
               '{{ALLOW_ADMIN_NETWORKS}}': allow_lines(admin_networks),
               '{{ALLOW_AGENT_NETWORKS}}': allow_lines(agent_networks),
-              '{{ALLOW_PORTAL_NETWORKS}}': allow_lines(portal_networks or admin_networks)}
+              '{{ALLOW_PORTAL_NETWORKS}}': allow_lines(portal_networks or admin_networks), **tunnel}
     parts = []
     for name in TEMPLATES:
         text = (pathlib.Path(template_dir) / (name + '.conf.tmpl')).read_text()

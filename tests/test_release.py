@@ -165,15 +165,16 @@ class Archive(unittest.TestCase):
                 UP.read_release(p)
 
 
-def tiny_release(d, version, extra=b'', opt=None):
+def tiny_release(d, version, extra=b'', opt=None, product='hyperx-rmm', release=None, more=None):
     """A minimal release archive whose provision.py records its run (or fails when extra says so)."""
-    top = f'hyperx-rmm-{version}'
+    top = f'{product}-{version}'
     files = {'VERSION': (version + '\n').encode(), 'CHANGELOG.md': f'## {version}\n\n- x\n'.encode(),
-             'RELEASE.json': json.dumps({'version': version, 'components': {'agent': {'title': 'Agent', 'version': version}}}).encode(),
+             'RELEASE.json': json.dumps(dict({'version': version, 'components': {'agent': {'title': 'Agent', 'version': version}}}, **(release or {}))).encode(),
              'src/common/hxsettings.py': b'X=1\n', 'packaging/systemd/hxx.service': b'[Unit]\n', 'packaging/bin/hxx': b'#!/bin/sh\n',
              'installer/provision.py': b'import sys,pathlib,os\nOPT=%r\n' % str(opt or pathlib.Path(d) / 'opt').encode() + extra +
              b'opt=pathlib.Path(OPT.decode());opt.mkdir(exist_ok=True)\n'
              b'src=pathlib.Path(sys.argv[2]);(opt/"VERSION").write_text((src/"VERSION").read_text());(opt/"RELEASE.json").write_text((src/"RELEASE.json").read_text())\n'}
+    files.update(more or {})
     p = pathlib.Path(d) / f'{top}.tar.gz'
     with tarfile.open(p, 'w:gz') as t:
         for rel, data in files.items():
@@ -263,6 +264,45 @@ class Upgrade(unittest.TestCase):
         self.assertEqual((self.opt / 'VERSION').read_text().strip(), '1.0.0-Build001')
 
 
+class Handoff(Upgrade):
+    """A release that installs itself (HX RMM 2.0 moving to new paths): the old tool checks, backs up, then hands over."""
+
+    HANDOFF = ('import json,pathlib,sys,time\n'
+               'job,src,archive,backup=map(pathlib.Path,sys.argv[2:6])\n'
+               'st=json.loads((job/"state.json").read_text())\n'
+               '(pathlib.Path(%r)/"VERSION").write_text("2.0.0-Build016\\n")\n'
+               'st.update(state=%r,detail="done by the new release",ended=time.time(),backup_seen=str(backup))\n'
+               '(job/"state.json").write_text(json.dumps(st))\n'
+               'sys.exit(%d)\n')
+
+    def archive(self, state='succeeded', rc=0):
+        code = (self.HANDOFF % (str(self.opt), state, rc)).encode()
+        return tiny_release(self.t, '2.0.0-Build016', product='hxrmm', release={'upgrade': {'handoff': 1}},
+                            more={'installer/upgrade.py': code})
+
+    def test_hxrmm_archive_is_read(self):
+        info = UP.read_release(self.archive())
+        self.assertEqual((info['version'], info['top']), ('2.0.0-Build016', 'hxrmm-2.0.0-Build016'))
+
+    def test_new_release_takes_over_after_backup(self):
+        ok, st = self.job(self.archive(), '2.0.0-Build016')
+        self.assertTrue(ok, st)
+        self.assertEqual((st['state'], st['detail']), ('succeeded', 'done by the new release'))
+        self.assertEqual(st['backup_seen'], st['backup'])
+        self.assertEqual([b['version'] for b in UP.backups()], ['1.0.0-Build001'])
+        self.assertEqual(self.published, [], 'the new release publishes its own agents')
+        self.assertFalse(UP.INHIBIT.exists())
+
+    def test_handoff_that_stops_early_is_reported(self):
+        ok, st = self.job(self.archive(state='running', rc=4), '2.0.0-Build016')
+        self.assertFalse(ok)
+        self.assertEqual(st['state'], 'failed')
+        self.assertIn('rollback', st['detail'])
+
+    def test_plain_release_does_not_hand_over(self):
+        self.assertFalse(UP.hands_over({'release': {}}, self.t))
+
+
 class FakeResp(io.BytesIO):
     def __init__(self, data, headers=None):
         super().__init__(data)
@@ -275,8 +315,8 @@ class FakeResp(io.BytesIO):
         return False
 
 
-class UpdateCenter(unittest.TestCase):
-    """releases.py: GitHub check without a token, cumulative changelog, pre-releases kept apart."""
+class UpdateCenterBase(unittest.TestCase):
+    """releases.py with GitHub faked and an empty HX RMM release feed."""
 
     def setUp(self):
         sys.path.insert(0, str(ROOT / 'src' / 'update-center'))
@@ -318,9 +358,14 @@ class UpdateCenter(unittest.TestCase):
                     return FakeResp(f'{"a" * 64}  hyperx-rmm-{v}.tar.gz\n'.encode())
             raise AssertionError(path)
         self.RL.open_api = open_api
+        self.RL.open_feed = lambda url, timeout=None: FakeResp(json.dumps({'schema': 1, 'releases': []}).encode())
 
     def tearDown(self):
         self.tmp.cleanup()
+
+
+class UpdateCenter(UpdateCenterBase):
+    """releases.py: GitHub check without a token, cumulative changelog, pre-releases kept apart."""
 
     def test_check_without_token_and_cumulative_view(self):
         self.RL.check(manual=True)
@@ -364,6 +409,132 @@ class UpdateCenter(unittest.TestCase):
         self.assertIn('run', args)
         j = json.loads(next((self.RL.jobs_dir()).iterdir()).joinpath('job.json').read_text())
         self.assertEqual((j['target'], j['kind'], j['from_version']), ('1.1.0-Build003', 'install', '1.0.0-Build001'))
+
+
+
+def ed25519():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    import base64
+    k = Ed25519PrivateKey.generate()
+    return k, base64.b64encode(k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
+
+
+class Feed(UpdateCenterBase):
+    """The HX RMM release feed: signed manifests from releases.hxrmm.app next to (and after) GitHub."""
+
+    def setUp(self):
+        super().setUp()
+        import base64
+        self.key, pub = ed25519()
+        self.RL.FEED_KEYS = {'test-1': pub}
+        self.b64 = base64
+        self.feed = [self.entry('2.0.0-Build016')]
+        self.downloads = []
+        gh = self.RL.open_api
+
+        def open_feed(url, timeout=None):
+            self.calls.append((url, None))
+            if url == self.RL.FEED_URL + 'releases.json':
+                return FakeResp(json.dumps({'schema': 1, 'releases': self.feed}).encode())
+            self.downloads.append(url)
+            return FakeResp(b'z' * 12)
+        self.RL.open_feed = open_feed
+        self.github_down = False
+
+        def open_api(path, token, accept=None, timeout=None):
+            if self.github_down:
+                import urllib.error
+                raise urllib.error.HTTPError('u', 404, 'x', {}, None)
+            return gh(path, token, accept, timeout)
+        self.RL.open_api = open_api
+
+    def entry(self, v, pre=False, key=None, host='releases.hxrmm.app'):
+        m = {'schema': 2, 'product': 'hxrmm', 'version': v, 'changelog': [{'version': v, 'date': '', 'notes': '- HX RMM'}],
+             'components': {'ops': {'title': 'Ops', 'version': v}},
+             'package': {'name': f'hxrmm-{v}.tar.gz', 'sha256': hashlib.sha256(b'z' * 12).hexdigest(), 'bytes': 12}}
+        text = json.dumps(m)
+        sig = (key or self.key).sign(self.RL.FEED_CONTEXT + text.encode())
+        return {'version': v, 'prerelease': pre, 'published': '2027-01-10T00:00:00Z', 'manifest': text, 'key': 'test-1',
+                'signature': self.b64.b64encode(sig).decode(), 'url': f'https://{host}/v1/files/hxrmm-{v}.tar.gz'}
+
+    def test_feed_release_is_offered(self):
+        self.RL.check(manual=True)
+        v = self.RL.view()
+        self.assertEqual((v['update']['version'], v['update']['source']), ('2.0.0-Build016', 'hxrmm'))
+        self.assertEqual(v['update']['changes'][0]['version'], '2.0.0-Build016')
+        self.assertIsNone(v['feed']['error'])
+
+    def test_unsigned_or_off_host_releases_are_skipped(self):
+        other, _ = ed25519()
+        self.feed = [self.entry('2.0.0-Build016', key=other), self.entry('2.0.1-Build017', host='example.com')]
+        self.RL.check(manual=True)
+        v = self.RL.view()
+        self.assertEqual(v['update']['version'], '1.1.0-Build003', 'only the GitHub release is left')
+        self.assertEqual({s['version'] for s in v['github']['skipped']}, {'2.0.0-Build016', '2.0.1-Build017'})
+
+    def test_tampered_manifest_is_skipped(self):
+        e = self.entry('2.0.0-Build016')
+        e['manifest'] = e['manifest'].replace('HX RMM', 'evil')
+        self.feed = [e]
+        self.RL.check(manual=True)
+        self.assertEqual(self.RL.view()['update']['version'], '1.1.0-Build003')
+
+    def test_github_gone_is_only_a_note_when_the_feed_answers(self):
+        self.github_down = True
+        self.RL.check(manual=True)
+        v = self.RL.view()
+        self.assertIsNone(v['github']['error'])
+        self.assertIn('private', v['github']['note'])
+        self.assertEqual(v['update']['version'], '2.0.0-Build016')
+
+    def test_install_from_feed(self):
+        self.RL.check(manual=True)
+        (self.RL.uc.CONF / 'enabled').write_text('')
+        self.RL.UPGRADE = ROOT / 'installer' / 'upgrade.py'
+        with mock.patch.object(self.RL.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')):
+            self.RL.install('hxrmm', '2.0.0-Build016', 'INSTALL 2.0.0-Build016', {'user': 'admin'}, None)
+        self.assertEqual(self.downloads, ['https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016.tar.gz'])
+        j = json.loads(next(self.RL.jobs_dir().iterdir()).joinpath('job.json').read_text())
+        self.assertEqual((j['target'], j['source']['type']), ('2.0.0-Build016', 'hxrmm'))
+        self.assertEqual(pathlib.Path(j['package']).read_bytes(), b'z' * 12)
+
+    def test_replaced_feed_release_is_not_installed(self):
+        self.RL.check(manual=True)
+        (self.RL.uc.CONF / 'enabled').write_text('')
+        self.feed = [self.entry('2.0.0-Build016')]
+        self.feed[0]['url'] = self.feed[0]['url'].replace('/v1/', '/v2/')
+        with self.assertRaises(self.RL.uc.Error):
+            self.RL.install('hxrmm', '2.0.0-Build016', 'INSTALL 2.0.0-Build016', {'user': 'admin'}, None)
+
+    def test_feed_can_be_turned_off(self):
+        (self.RL.uc.CONF / 'release-feed.json').write_text(json.dumps({'enabled': False}))
+        self.RL.check(manual=True)
+        self.assertEqual(self.RL.view()['update']['version'], '1.1.0-Build003')
+
+    def test_feed_tool_signs_what_update_center_accepts(self):
+        import release_feed as RF
+        from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            (d / 'k.pem').write_bytes(self.key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+            (d / 'm.json').write_text(json.loads(json.dumps(self.entry('2.0.0-Build016')))['manifest'])
+            with mock.patch.object(RF, 'releases_module', lambda: self.RL):
+                RF.main(['sign', '--key', str(d / 'k.pem'), '--manifest', str(d / 'm.json'), '--base-url', 'https://releases.hxrmm.app/v1/files/',
+                         '--feed', str(d / 'releases.json')])
+                self.feed = json.loads((d / 'releases.json').read_text())['releases']
+                self.assertEqual(RF.main(['verify', '--feed', str(d / 'releases.json')]), 0)
+        self.RL.check(manual=True)
+        self.assertEqual(self.RL.view()['update']['source'], 'hxrmm')
+
+
+class ReleaseKey(unittest.TestCase):
+    def test_release_signing_key_is_set(self):
+        import base64
+        RL = load('hx_releases_key', ROOT / 'src' / 'update-center' / 'releases.py')
+        self.assertTrue(RL.FEED_KEYS)
+        for kid, pub in RL.FEED_KEYS.items():
+            self.assertEqual(len(base64.b64decode(pub, validate=True)), 32, f'{kid} must be a real Ed25519 public key')
 
 
 if __name__ == '__main__':

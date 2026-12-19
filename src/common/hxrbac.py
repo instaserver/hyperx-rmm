@@ -370,13 +370,15 @@ SECURITY = {'status': 'security', 'action': 'security.manage', 'keys/list': 'sec
             'keys/reveal': 'security.keys'}
 # HX SSL AUTOMATION 1.0.0 (src/remote/certificates.py). Routes that name a device carry it as "host" (targets/add,
 # targets/deploy, discover, trust) or "hosts" (certs/deploy: every device in the certificate's list); the route checks
-# that the named device is the right one. Deleting a certificate or the internal CA is Administrator-only.
+# that the named device is the right one. Deleting a certificate or the internal CA is Administrator-only. A Windows
+# Server CA (adcs/*) is set up with Manage certificates, like ACME accounts: its device only submits requests to the CA.
 CERTS_DEVICE = ('targets/add', 'targets/deploy', 'discover', 'trust', 'certs/deploy')
 CERTS = {'certs/create': 'certs.manage', 'certs/update': 'certs.manage', 'certs/issue': 'certs.manage', 'certs/continue': 'certs.manage',
          'certs/import': 'certs.manage', 'certs/complete': 'certs.manage', 'certs/revoke': 'certs.manage', 'certs/export': 'certs.keys',
          'targets/delete': 'certs.manage', 'scan': 'certs.manage', 'endpoints/add': 'certs.manage', 'endpoints/delete': 'certs.manage',
          'inventory/delete': 'certs.manage', 'accounts/add': 'certs.manage', 'accounts/delete': 'certs.manage', 'dns/add': 'certs.manage',
          'dns/test': 'certs.manage', 'dns/delete': 'certs.manage', 'ca/create': 'certs.manage', 'settings': 'certs.manage',
+         'adcs/find': 'certs.manage', 'adcs/add': 'certs.manage', 'adcs/test': 'certs.manage', 'adcs/delete': 'certs.manage',
          **{k: 'certs.deploy' for k in CERTS_DEVICE}}
 # HX LOCAL ADMIN PASSWORDS 1.0.0 (src/remote/local_admin.py). list names no device: the route itself leaves out the
 # devices the role may not see. The policy and deleting an earlier password are Administrator-only.
@@ -449,7 +451,9 @@ def classify(service, path, body=None, query=None):
             op = sub[len('file-backup/api/'):]
             if op == 'cancel':
                 return 'backup', STOP
-            if op in ('run', 'restore', 'test', 'image_run', 'image_test', 'image_kit'):   # HX IMAGE BACKUP 1.0
+            if op == 'restore':   # "to": restore onto another device; needs the permission on both
+                return 'backup', _hosts(body, 'host', 'to')
+            if op in ('run', 'test', 'image_run', 'image_test', 'image_kit'):   # HX IMAGE BACKUP 1.0
                 return 'backup', _hosts(body, 'host')
             return 'settings', []
         if sub.startswith('av/'):   # HX ANTIVIRUS 1.0: one route; the action decides (src/command/antivirus.py)

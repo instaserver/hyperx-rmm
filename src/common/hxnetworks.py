@@ -220,11 +220,12 @@ def latest_job(var=VAR):
         return None
 
 
-def start_job(admin, agents, operator, client, var=VAR, launch=None):
-    """Called by Update Center: record the request and run it in its own systemd unit."""
+def start_job(admin, agents, operator, client, var=VAR, launch=None, check_client=True):
+    """Called by Update Center: record the request and run it in its own systemd unit. check_client is False for a
+    browser that came through the Cloudflare Tunnel, which these networks do not decide on."""
     admin = networks(admin, 'Administrator networks', ADMIN_LIMIT)
     agents = networks(agents, 'Agent networks', AGENT_LIMIT)
-    if not covers(admin, client):
+    if check_client and not covers(admin, client):
         raise Invalid(f'Your computer ({client}) is not in these administrator networks, so you would be locked out. '
                       f'Add its network, or make this change on the server with hyperx-rmm-networks.')
     running = latest_job(var)

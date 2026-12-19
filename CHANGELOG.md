@@ -3,6 +3,38 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.12.0-Build015 — 2026-12-19
+
+- File backup: restore files or folders from one device's backup onto another enrolled agent with the same operating
+  system. On the device page › Backup › Restore…, pick the device under **Restore onto**. The device the backup came
+  from does not have to be online, so files can be recovered from a computer that is broken or already replaced. It
+  needs the File backup permission on both devices; the run shows on the receiving device as "(backup of NAME)" and
+  the audit log records `filebackup.restore_to` (docs/FILE-BACKUP.md).
+- Console look 4.0: a light theme for every console page, next to the dark one (still the default). A sun/moon
+  button in the header and a Theme choice under Settings › Appearance pick Dark, Light or System; the choice is kept
+  in the browser. The light stylesheets are generated from the dark ones by tools/build_theme.py. Shared polish in
+  both themes: one header card per page, consistent buttons, fields, tables, empty states and wizard step bars.
+- Cloudflare Tunnel (Integrations › Cloudflare Tunnel): open the dashboard and the client portal to the internet
+  without opening a port, for everyone or only for people Cloudflare Access lets in. A wizard installs cloudflared,
+  keeps the tunnel token on the server (root only) and updates Nginx Proxy Manager. Cloudflare requests are accepted
+  only from cloudflared on the server; behind Cloudflare Access every service checks the Access token on every
+  request. Agent downloads, updates and relays never use the tunnel. Off until turned on; `hyperx-rmm-tunnel` on the
+  server does the same (docs/CLOUDFLARE-TUNNEL.md).
+- Certificates: about 20 ACME certificate authorities to choose from, grouped as free, commercial, your own server
+  and testing: Let's Encrypt, Google Trust Services (and its staging), ZeroSSL, SSL.com (RSA and ECDSA), Actalis,
+  LiteSSL, FreeSSL.cn, DigiCert (US, EU, Japan or your own URL), Sectigo DV, OV and EV, InCommon, GlobalSign Atlas,
+  Telia, HARICA, SwissSign, Amazon Trust Services (AWS Certificate Manager), step-ca, HashiCorp Vault or OpenBao,
+  EJBCA and Caddy, or any other ACME server. The form says which CAs need External Account Binding and where to find
+  it, and checks that a per-customer URL belongs to the CA chosen.
+- Certificates: Windows Server CA (Active Directory Certificate Services) as a certificate source. A domain-joined
+  Windows device with the HyperX agent sends the request with your template (the key stays on the server); requests
+  that need a CA manager's approval wait and are picked up when issued; Find lists the CAs of the domain. Details:
+  docs/SSL-AUTOMATION.md.
+- Certificates: a certificate valid for less time than its renew days renews when a third of its life is left
+  instead of right away.
+- Update Center also checks the signed HX RMM release feed at releases.hxrmm.app, so servers can update after GitHub
+  releases end. The upgrade accepts hxrmm-<version> archives as well.
+
 ## 1.11.0-Build014 — 2026-12-19
 
 - Agents: a Windows MSI for mass deployment. The server builds `HyperX-Agent.msi` (with `wixl`) every time it

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Cloudflare Tunnel for HyperX RMM: status, setup, disable. See: hyperx-rmm-tunnel --help
+exec /usr/bin/python3 -I /opt/hyperx-rmm/common/hxtunnel.py "$@"

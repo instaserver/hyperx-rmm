@@ -103,7 +103,7 @@ function render(){
   $('upload').disabled=busy||!s.enabled;
   // GitHub
   $('gh-summary').textContent=g.repo+(g.token?' · token '+g.token_hint:' · no token');
-  $('gh-info').textContent=(g.token?`A read-only token ending ${g.token_hint} is saved${g.token_expires?' (expires '+g.token_expires+')':''}.`:'No token saved: this works once the repository is public.')+(g.skipped.length?' Skipped releases: '+g.skipped.map(x=>x.version+' ('+x.why+')').join('; '):'');
+  $('gh-info').textContent=(g.token?`A read-only token ending ${g.token_hint} is saved${g.token_expires?' (expires '+g.token_expires+')':''}.`:'No token saved: this works once the repository is public.')+(s.feed&&s.feed.url?' HX RMM release feed: '+s.feed.url+(s.feed.error?' ('+s.feed.error+')':'')+'.':'')+(g.note?' GitHub: '+g.note:'')+(g.skipped.length?' Skipped releases: '+g.skipped.map(x=>x.version+' ('+x.why+')').join('; '):'');
   if(document.activeElement!==$('gh-repo'))$('gh-repo').value=g.repo;
   $('gh-forget').disabled=busy||!g.token;
   // History
