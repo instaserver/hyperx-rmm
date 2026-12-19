@@ -52,10 +52,10 @@ three files: the archive `hxrmm-<VERSION>.tar.gz`, its manifest `hxrmm-<VERSION>
 
    <!-- verify-command -->
    ```
-   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016.tar.gz
-   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016-SHA256SUMS
-   sha256sum -c --ignore-missing hxrmm-2.0.0-Build016-SHA256SUMS
-   tar xzf hxrmm-2.0.0-Build016.tar.gz && ./hxrmm-2.0.0-Build016/installer/install.sh
+   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.1-Build017.tar.gz
+   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.1-Build017-SHA256SUMS
+   sha256sum -c --ignore-missing hxrmm-2.0.1-Build017-SHA256SUMS
+   tar xzf hxrmm-2.0.1-Build017.tar.gz && ./hxrmm-2.0.1-Build017/installer/install.sh
    ```
    <!-- /verify-command -->
 
