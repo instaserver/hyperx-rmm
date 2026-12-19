@@ -124,7 +124,12 @@ class WindowsLayout(unittest.TestCase):
     def test_move_only_from_the_installed_old_agent_and_heartbeat_last(self):
         self.assertIn("if($Mode -eq 'heartbeat' -and $base -eq $hxOldBase -and $PSCommandPath -eq (Join-Path $hxOldBase 'agent.ps1')){", self.src)
         move = ps_function(self.src, 'Move-HxLegacyAgent')
-        self.assertLess(move.index("Start-ScheduledTask -TaskName 'HX Agent Heartbeat'"), move.index("Stop-HxOldTask 'HyperX Agent Heartbeat' $true"))
+        self.assertIn("Start-ScheduledTask -TaskName 'HX Agent Heartbeat'", move)
+        # Stopping its own task would end the move before it unregisters it (found on Windows): the new heartbeat
+        # removes the old heartbeat task, and only then the old folder.
+        self.assertNotIn("Stop-HxOldTask 'HyperX Agent Heartbeat'", move)
+        rm = ps_function(self.src, 'Remove-HxLegacyAgent')
+        self.assertLess(rm.index("Stop-HxOldTask 'HyperX Agent Heartbeat' $true"), rm.index('Remove-HxTree $hxOldBase'))
         self.assertIn("if($x -and $x.State -eq 'Running'){return $false}", move)   # never during a scan or an update
 
     def test_old_folder_removed_only_after_every_old_task_is_gone(self):

@@ -5,7 +5,7 @@
 # script, and only inside a stream that a signed, single-use script_open ticket asked this agent to open.
 # Reports go over the same pinned SSH transport as the Linux agent (hxsentinel, forced command, Ed25519 identity).
 import json, os, pathlib, plistlib, re, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hxagent'); VERSION='2.0.1'
+BASE=pathlib.Path('/opt/hxagent'); VERSION='2.0.2'
 # HX RMM 2.0 moved the agent from /opt/hyperx-agent to /opt/hxagent and its launchd labels from com.hyperx.agent.* to
 # app.hxrmm.agent.*. The first heartbeat of this version (as root) moves the folder and leaves a link at the old path,
 # so a 1.x updater or LaunchDaemon that still names it keeps working; labels_migrate() then moves the LaunchDaemons.

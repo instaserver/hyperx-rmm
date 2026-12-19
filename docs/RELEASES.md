@@ -105,16 +105,16 @@ hxrmm-upgrade publish-agents
 ## Downloading a release by hand
 
 Every release is on the release server as three files, `https://releases.hxrmm.app/v1/files/hxrmm-<VERSION>.tar.gz`,
-`hxrmm-<VERSION>-release.json` and `hxrmm-<VERSION>-SHA256SUMS`. To download and check one (here 2.0.1-Build017):
+`hxrmm-<VERSION>-release.json` and `hxrmm-<VERSION>-SHA256SUMS`. To download and check one (here 2.0.2-Build018):
 
 ```
-V=2.0.1-Build017
+V=2.0.2-Build018
 curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V.tar.gz
 curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V-SHA256SUMS
 sha256sum -c --ignore-missing hxrmm-$V-SHA256SUMS
 ```
 
-`sha256sum` prints `hxrmm-2.0.1-Build017.tar.gz: OK`. Then install it as a new server
+`sha256sum` prints `hxrmm-2.0.2-Build018.tar.gz: OK`. Then install it as a new server
 (`tar xzf hxrmm-$V.tar.gz && ./hxrmm-$V/installer/install.sh`) or upgrade one (`hxrmm-upgrade install hxrmm-$V.tar.gz`).
 The checksum file comes from the same server as the archive; the publisher's signature is in the release feed, and
 Update Center checks it for every release it installs.

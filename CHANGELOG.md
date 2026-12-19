@@ -3,6 +3,13 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 2.0.2-Build018 — 2026-12-19
+
+- Fix: a Windows agent that moved from HyperX RMM 1.x kept the old "HyperX Agent Heartbeat" task and the
+  C:\ProgramData\HyperXAgent folder. The move stopped its own task before removing it, which ended the move early.
+  The new heartbeat now removes the old task and then the old folder, which also cleans up agents that already moved.
+- Agent update 2.0.2.
+
 ## 2.0.1-Build017 — 2026-12-19
 
 - Fix: agent enrollment and agent updates through Nginx Proxy Manager failed ("Enrollment could not be turned on",
