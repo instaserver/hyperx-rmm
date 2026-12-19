@@ -11,8 +11,14 @@ itself runs installer/upgrade.py in its own systemd unit (backup, install, healt
 GitHub access: a read-only token is needed while the repository is private; a public repository needs none. The
 token lives in /var/lib/hyperx-rmm/update-center/github/config.json (root, 0600), is never sent back to the browser
 and is only sent to api.github.com.
+
+HX RMM release feed: from HX RMM 2.0 on, releases are published at releases.hxrmm.app instead of GitHub. The feed
+(FEED_URL + releases.json, or the "url" in /etc/hyperx-rmm/update-center/release-feed.json) lists each release with
+its manifest, an Ed25519 signature over that manifest by a key in FEED_KEYS, and the archive's https URL on the feed's
+own host. A release is trusted only when its signature checks out; the download must then match the manifest's size
+and SHA-256. Nothing secret is sent to the feed.
 """
-import hashlib, json, os, pathlib, re, secrets, shutil, subprocess, tarfile, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, tarfile, threading, time, urllib.error, urllib.parse, urllib.request
 
 API = 'https://api.github.com'
 DEFAULT_REPO = 'instaserver/hyperx-rmm'
@@ -22,6 +28,14 @@ LABEL_RE = re.compile(r'(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})-Bui
 TAG_RE = re.compile(r'v(' + LABEL_RE.pattern[:-2] + r')\Z')
 HEX = re.compile(r'[0-9a-f]{64}\Z')
 JOB_RE = re.compile(r'[0-9a-f]{32}\Z')
+FEED_URL = 'https://releases.hxrmm.app/v1/'
+# Public keys that sign HX RMM release manifests (key id -> raw Ed25519 public key, base64). The private keys never
+# leave the publisher. A release signed by any other key is skipped.
+FEED_KEYS = {
+    'hx-release-1': 'rj2BUNrDdTM0y/m/ZnYxXz+PhWYIjouB6UFbIviudv8=',
+}
+FEED_CONTEXT = b'hxrmm-release-manifest\n'
+PRODUCTS = ('hyperx-rmm', 'hxrmm')
 ASSET_HOSTS = {'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'github-releases.githubusercontent.com'}
 RELEASE_AUTHOR = 'github-actions[bot]'
 MANIFEST = 'hyperx-rmm-release.json'
@@ -164,10 +178,10 @@ def get_asset(repo, asset_id, token, cap):
 
 
 def check_manifest(m, label):
-    need(isinstance(m, dict) and m.get('schema') == 2 and m.get('product') == 'hyperx-rmm', 'Not a HyperX RMM release manifest')
+    need(isinstance(m, dict) and m.get('schema') == 2 and m.get('product') in PRODUCTS, 'Not a HyperX RMM release manifest')
     need(m.get('version') == label, 'Manifest does not match its release tag')
     p = m.get('package')
-    need(isinstance(p, dict) and p.get('name') == f'hyperx-rmm-{label}.tar.gz' and HEX.fullmatch(str(p.get('sha256', '')))
+    need(isinstance(p, dict) and p.get('name') == f'{m["product"]}-{label}.tar.gz' and HEX.fullmatch(str(p.get('sha256', '')))
          and type(p.get('bytes')) is int and 0 < p['bytes'] <= LIMIT, 'Manifest package entry is invalid')
     comps = m.get('components')
     need(isinstance(comps, dict) and all(isinstance(c, dict) and key(c.get('version')) for c in comps.values()), 'Manifest components are invalid')
@@ -193,6 +207,133 @@ def verify_assets(m, sums, assets):
     d = a.get('digest')
     need(d in (None, '') or d == 'sha256:' + p['sha256'], "GitHub's own digest differs from the manifest")
     return a
+
+
+# --- HX RMM release feed -----------------------------------------------------------------------------------------
+
+def feed_url():
+    """The feed's base URL: release-feed.json's "url" when it is a valid https URL, else FEED_URL. "enabled": false turns
+    the feed off."""
+    try:
+        c = json.loads((uc.CONF / 'release-feed.json').read_text())
+    except (OSError, ValueError):
+        c = {}
+    if not isinstance(c, dict):
+        c = {}
+    if c.get('enabled') is False:
+        return None
+    url = str(c.get('url') or FEED_URL)
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != 'https' or not u.hostname or u.username or u.password or u.query or u.fragment:
+        url = FEED_URL
+    return url if url.endswith('/') else url + '/'
+
+
+def feed_host(url):
+    return (urllib.parse.urlsplit(url).hostname or '').lower()
+
+
+class FeedRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirects stay on the feed's own host, over https."""
+    host = None
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlsplit(newurl)
+        if u.scheme != 'https' or (u.hostname or '').lower() != (urllib.parse.urlsplit(req.full_url).hostname or '').lower():
+            raise urllib.error.HTTPError(req.full_url, code, 'The release feed redirected to another host', headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+FEED_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler(), FeedRedirect())
+
+
+def open_feed(url, timeout=30):
+    """Open a feed URL. Separated so the tests can replace it."""
+    return FEED_OPENER.open(urllib.request.Request(url, headers={'Accept': 'application/json, application/octet-stream', 'User-Agent': UA}), timeout=timeout)
+
+
+def verify_signature(manifest_text, key_id, signature):
+    """True when signature (base64) is key_id's Ed25519 signature over FEED_CONTEXT + the manifest's UTF-8 bytes."""
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError:
+        raise uc.Error('python3-cryptography is missing, so signed releases cannot be checked')
+    pub = FEED_KEYS.get(key_id) if isinstance(key_id, str) else None
+    try:
+        raw = base64.b64decode(pub or '', validate=True)
+        sig = base64.b64decode(signature if isinstance(signature, str) else '', validate=True)
+    except ValueError:
+        return False
+    if len(raw) != 32 or len(sig) != 64:
+        return False
+    try:
+        Ed25519PublicKey.from_public_bytes(raw).verify(sig, FEED_CONTEXT + manifest_text.encode('utf-8'))
+        return True
+    except InvalidSignature:
+        return False
+
+
+def feed_entry(e, base):
+    """One verified feed release for the cache, or raises uc.Error with why it was skipped."""
+    label = e.get('version')
+    need(key(label), 'invalid version')
+    text = e.get('manifest')
+    need(isinstance(text, str) and len(text) <= 1024 * 1024, 'manifest missing')
+    need(verify_signature(text, e.get('key'), e.get('signature')), 'signature does not match a trusted HX RMM release key')
+    man = check_manifest(json.loads(text), label)
+    url = e.get('url')
+    u = urllib.parse.urlsplit(url if isinstance(url, str) else '')
+    need(u.scheme == 'https' and (u.hostname or '').lower() == feed_host(base) and not u.username and not u.password,
+         'archive is not on the feed\'s own https host')
+    need(u.path.rsplit('/', 1)[-1] == man['package']['name'], 'archive name differs from the manifest')
+    pub = e.get('published')
+    return {'version': label, 'source': 'hxrmm', 'manifest': man, 'manifest_text': text, 'signature': e.get('signature'), 'key': e.get('key'),
+            'package_url': url, 'published': pub if isinstance(pub, str) else None, 'url': None, 'prerelease': e.get('prerelease') is True}
+
+
+def check_feed():
+    """(releases, skipped, error) from the HX RMM release feed. Never raises for network or feed problems."""
+    base = feed_url()
+    if not base:
+        return [], [], None
+    try:
+        with open_feed(base + 'releases.json') as r:
+            data = json.loads(read_capped(r, 16 * 1024 * 1024))
+        need(isinstance(data, dict) and data.get('schema') == 1 and isinstance(data.get('releases'), list), 'Unexpected release feed answer')
+    except urllib.error.HTTPError as e:
+        return [], [], f'The HX RMM release feed answered with error {e.code}.'
+    except urllib.error.URLError as e:
+        return [], [], f'Could not reach the HX RMM release feed ({str(e.reason)[:160]}).'
+    except (uc.Error, OSError, ValueError) as e:
+        return [], [], f'HX RMM release feed: {str(e)[:200]}'
+    out, skipped = [], []
+    for e in data['releases'][:100]:
+        if not isinstance(e, dict):
+            continue
+        try:
+            out.append(feed_entry(e, base))
+        except (uc.Error, ValueError, KeyError, TypeError) as x:
+            skipped.append({'version': str(e.get('version'))[:40], 'why': str(x)[:200]})
+    return out, skipped, None
+
+
+def fetch_feed_to(url, dest, expect_bytes, expect_sha):
+    h = hashlib.sha256()
+    n = 0
+    with open_feed(url, 300) as r, dest.open('xb') as f:
+        while True:
+            b = r.read(1 << 20)
+            if not b:
+                break
+            n += len(b)
+            need(n <= expect_bytes, 'Download is larger than the release says')
+            h.update(b)
+            f.write(b)
+        f.flush()
+        os.fsync(f.fileno())
+    need(n == expect_bytes, 'Download is incomplete')
+    need(h.hexdigest() == expect_sha, 'The download does not match its published SHA-256; nothing was installed')
 
 
 def check(manual=False):
@@ -238,10 +379,21 @@ def check(manual=False):
                 except (uc.Error, ValueError, KeyError, TypeError) as e:
                     new['skipped'].append({'version': label, 'why': str(e)[:200]})
                     continue
-                new['releases'].append({'version': label, 'manifest_asset': ma['id'], 'sums_asset': assets[SUMS]['id'], 'manifest': man, 'sums': sums,
+                new['releases'].append({'version': label, 'source': 'github', 'manifest_asset': ma['id'], 'sums_asset': assets[SUMS]['id'], 'manifest': man, 'sums': sums,
                                         'published': rel.get('published_at'), 'url': rel.get('html_url'), 'prerelease': bool(rel.get('prerelease'))})
         except (uc.Error, OSError, ValueError) as e:
             new = dict(old, checked=time.time(), repo=repo, error=str(e) if isinstance(e, uc.Error) else friendly(e, repo, token))
+            new['releases'] = [r for r in new.get('releases', []) if r.get('source', 'github') == 'github']
+        feed, fskipped, ferror = check_feed()
+        have = {r['version'] for r in new['releases']}
+        new['releases'] += [r for r in feed if r['version'] not in have]
+        new['skipped'] = new.get('skipped', []) + fskipped
+        new['feed'] = {'url': feed_url(), 'error': ferror, 'releases': len(feed)}
+        if feed and new.get('error'):
+            # GitHub is no longer where releases come from once the feed answers: its errors are only a note.
+            new['github_error'], new['error'] = new['error'], None
+        elif ferror and not new.get('error') and not any(r.get('source', 'github') == 'github' for r in new['releases']):
+            new['error'] = ferror
         uc.atomic(home() / 'rmm-releases.json', new)
         return new
     finally:
@@ -446,7 +598,7 @@ def fetch_to(repo, asset_id, token, dest, expect_bytes, expect_sha):
 
 
 def install(source, version, confirm, actor, client):
-    need(source in ('github', 'upload'), 'Invalid source')
+    need(source in ('github', 'upload', 'hxrmm'), 'Invalid source')
     need(key(version), 'Invalid version')
     need(confirm == 'INSTALL ' + version, 'Confirmation does not match the version')
     cur = installed()
@@ -460,9 +612,11 @@ def install(source, version, confirm, actor, client):
             path = uploads_dir() / m['file']
             return launch('install', actor['user'], client, target=version, package=str(path), sha256=m['sha256'],
                           source={'type': 'upload', 'file': m['file'], 'prerelease': True})
+        if source == 'hxrmm':
+            return install_feed(version, actor, client)
         c = config()
         repo, token = c['repo'], c['token']
-        cached = {r['version']: r for r in cache().get('releases', [])}
+        cached = {r['version']: r for r in cache().get('releases', []) if r.get('source', 'github') == 'github'}
         need(version in cached, 'Release not found; press Check for updates')
         # Look the release up again so a deleted or replaced release is never installed from a stale list.
         try:
@@ -491,6 +645,39 @@ def install(source, version, confirm, actor, client):
                       source={'type': 'github', 'repo': repo, 'url': rel.get('html_url'), 'commit': man.get('commit'), 'prerelease': bool(rel.get('prerelease'))})
     finally:
         INSTALL_LOCK.release()
+
+
+def prepare_download(p):
+    need(shutil.disk_usage(uc.ROOT).free > 4 * p['bytes'] + 512 * 1024 * 1024, 'Not enough free disk space')
+    dl = downloads_dir()
+    for old in dl.iterdir():
+        if not running():
+            old.unlink(missing_ok=True)
+    dest = dl / p['name']
+    dest.unlink(missing_ok=True)
+    return dest
+
+
+def install_feed(version, actor, client):
+    """Install a release from the HX RMM release feed (INSTALL_LOCK held by install())."""
+    cached = {r['version']: r for r in cache().get('releases', []) if r.get('source') == 'hxrmm'}
+    need(version in cached, 'Release not found; press Check for updates')
+    # Read the feed again so a withdrawn or replaced release is never installed from a stale list.
+    feed, _, err = check_feed()
+    need(not err, err or '')
+    now = next((r for r in feed if r['version'] == version), None)
+    need(now and now['manifest_text'] == cached[version]['manifest_text'] and now['package_url'] == cached[version]['package_url'],
+         'Release changed since the last check; press Check for updates')
+    p = now['manifest']['package']
+    dest = prepare_download(p)
+    try:
+        fetch_feed_to(now['package_url'], dest, p['bytes'], p['sha256'])
+    except (OSError, ValueError) as e:
+        dest.unlink(missing_ok=True)
+        raise uc.Error(e.args[0] if isinstance(e, uc.Error) else f'Download from the HX RMM release feed failed: {str(e)[:200]}')
+    return launch('install', actor['user'], client, target=version, package=str(dest), sha256=p['sha256'],
+                  source={'type': 'hxrmm', 'url': now['package_url'], 'key': now['key'], 'commit': now['manifest'].get('commit'),
+                          'prerelease': now['prerelease']})
 
 
 def backups():
@@ -552,13 +739,13 @@ def view():
     if stable:
         r = stable[0]
         m = r['manifest']
-        update = offer(r['version'], m['components'], m['changelog'], cur, source='github', published=r['published'], url=r['url'],
+        update = offer(r['version'], m['components'], m['changelog'], cur, source=r.get('source', 'github'), published=r['published'], url=r['url'],
                        bytes=m['package']['bytes'], sha256=m['package']['sha256'])
     pre = []
     for r in rels:
         if r['prerelease'] and key(r['version']) > low:
             m = r['manifest']
-            pre.append(offer(r['version'], m['components'], m['changelog'], cur, source='github', published=r['published'], url=r['url'],
+            pre.append(offer(r['version'], m['components'], m['changelog'], cur, source=r.get('source', 'github'), published=r['published'], url=r['url'],
                              bytes=m['package']['bytes'], sha256=m['package']['sha256']))
     for u in uploads():
         pre.append(offer(u['version'], u['components'], u['changelog'], cur, source='upload', uploaded=u['uploaded'], by=u.get('by'),
@@ -571,7 +758,8 @@ def view():
             'rollback': bk[0] if bk else None, 'enabled': (uc.CONF / 'enabled').exists(),
             'github': {'repo': cf['repo'], 'token': bool(cf['token']), 'token_hint': ('…' + cf['token'][-4:]) if cf['token'] else None,
                        'token_expires': c.get('token_expires'), 'checked': c.get('checked'), 'error': c.get('error'),
-                       'checking': CHECK_LOCK.locked(), 'skipped': c.get('skipped', [])[:10]}}
+                       'checking': CHECK_LOCK.locked(), 'skipped': c.get('skipped', [])[:10], 'note': c.get('github_error')},
+            'feed': c.get('feed') or {'url': feed_url(), 'error': None, 'releases': 0}}
 
 
 def log_chunk(j, offset):

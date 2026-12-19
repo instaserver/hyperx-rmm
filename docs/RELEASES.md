@@ -87,3 +87,35 @@ hyperx-rmm-upgrade publish-agents
 
 The repository is public, so update checks and downloads need no token. Update Center's **GitHub access** section
 still accepts a read-only token, for a private fork or for higher GitHub rate limits.
+
+## HX RMM release feed
+
+From HX RMM 2.0 on, releases are published at `releases.hxrmm.app` instead of GitHub. Update Center checks both:
+GitHub for the releases already there, and the feed at `https://releases.hxrmm.app/v1/releases.json`. A server can
+point at another feed, or turn it off, in `/etc/hyperx-rmm/update-center/release-feed.json`:
+
+```
+{"url": "https://releases.example.com/v1/", "enabled": true}
+```
+
+Each feed entry carries the release manifest as text, an Ed25519 signature over it and the archive's https URL on
+the feed's own host. Update Center offers a release only when the signature matches a key in `FEED_KEYS`
+(`src/update-center/releases.py`), and installs it only when the download matches the manifest's size and SHA-256.
+The private signing key stays with the publisher and is never committed.
+
+```
+python3 tools/release_feed.py sign --key release-signing.key --manifest dist/hyperx-rmm-release.json \
+    --base-url https://releases.hxrmm.app/v1/files/ --feed releases.json
+python3 tools/release_feed.py verify --feed releases.json
+```
+
+Once the feed answers, a GitHub error (for example after the repository is archived or removed) is shown only as a note.
+
+### Releases that install themselves
+
+A release whose `RELEASE.json` has `"upgrade": {"handoff": 1}` and ships `installer/upgrade.py` takes over the install
+after this version's checks and backup. The installed upgrade tool runs
+`python3 -I <release>/installer/upgrade.py handoff <job dir> <release dir> <archive> <backup name>` while it holds the
+upgrade lock, and the new tool installs, checks services, publishes agents, rolls back on failure and finishes the
+job's `state.json`. HX RMM 2.0 uses this to move the install to its new paths. Archives named `hxrmm-<VERSION>` are
+accepted as well as `hyperx-rmm-<VERSION>`.
