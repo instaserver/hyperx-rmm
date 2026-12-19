@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.11.0-Build014.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.12.0-Build015.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,7 +25,7 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.11.0-Build014/hyperx-rmm-1.11.0-Build014.tar.gz && tar xzf hyperx-rmm-1.11.0-Build014.tar.gz && ./hyperx-rmm-1.11.0-Build014/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.12.0-Build015/hyperx-rmm-1.12.0-Build015.tar.gz && tar xzf hyperx-rmm-1.12.0-Build015.tar.gz && ./hyperx-rmm-1.12.0-Build015/installer/install.sh
 ```
 <!-- /install-command -->
 

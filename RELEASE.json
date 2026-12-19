@@ -1,73 +1,73 @@
 {
   "schema": 1,
   "product": "HyperX RMM",
-  "version": "1.11.0-Build014",
+  "version": "1.12.0-Build015",
   "previous": {
-    "version": "1.10.0-Build013",
+    "version": "1.11.0-Build014",
     "components": {
-      "platform": "1.10.0-Build013",
-      "ops": "1.9.0-Build013",
+      "platform": "1.11.0-Build014",
+      "ops": "1.10.0-Build014",
       "identity": "1.6.0-Build013",
-      "command": "1.7.0-Build013",
-      "remote": "1.5.4-Build013",
+      "command": "1.8.0-Build014",
+      "remote": "1.5.5-Build014",
       "update-center": "1.4.2-Build013",
-      "agent": "1.8.0-Build013",
+      "agent": "1.9.0-Build014",
       "proxmox": "1.2.0-Build006",
       "mirror-status": "1.0.0-Build001"
     },
-    "agent_update_number": "1.9.0"
+    "agent_update_number": "1.9.1"
   },
   "components": {
     "platform": {
       "title": "Installer and platform",
-      "version": "1.11.0-Build014",
+      "version": "1.12.0-Build015",
       "paths": [
         "installer",
         "packaging",
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "936916218c9112e5cb3ae7f199b76d6acce49911555ca8498d2a5ce33c63c07f"
+      "fingerprint": "dd9fae391b7460a14200910b47128a2f45679c1455bfd3f06ee5e3e9180a16a2"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
-      "version": "1.10.0-Build014",
+      "version": "1.10.1-Build015",
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "19697c3875494ae953cdb0f436d7fe48c6047d19ddfc7d8e894f130a7a1f060c"
+      "fingerprint": "724888973d5ea0d27271862228d476842a38c3016b67abb1b65edc48bbc38248"
     },
     "identity": {
       "title": "Sign-in and users",
-      "version": "1.6.0-Build013",
+      "version": "1.6.1-Build015",
       "paths": [
         "src/identity"
       ],
-      "fingerprint": "cafe77d282807c1a7ca20cc459ce715442e5729c89e859a9f9ebfae8a85f4a69"
+      "fingerprint": "6355474b459e92dbcc3d7c7ee803c5f2932486dfd653f7f6c1839330cde5ca3d"
     },
     "command": {
       "title": "Command, Patch Center and patching actions",
-      "version": "1.8.0-Build014",
+      "version": "1.8.1-Build015",
       "paths": [
         "src/command"
       ],
-      "fingerprint": "de8e99552c3be38440c435ae5969824cfb048ff4460f96ed4ee1b836559d75d1"
+      "fingerprint": "3b75d40659887255e593428bac203bb370befa66f8db90908ea9aedaca08ed91"
     },
     "remote": {
       "title": "Remote access and Script Library",
-      "version": "1.5.5-Build014",
+      "version": "1.5.6-Build015",
       "paths": [
         "src/remote"
       ],
-      "fingerprint": "7f77c3c7c4caaa39879ce5e760d2e13154b5161adb1a3b9aa50af105cd29c920"
+      "fingerprint": "0d5136960e4d98f78cf05e483a54e249c80613b3a45f9dcf1d6a7da57ec75c33"
     },
     "update-center": {
       "title": "Update Center",
-      "version": "1.4.2-Build013",
+      "version": "1.4.3-Build015",
       "paths": [
         "src/update-center"
       ],
-      "fingerprint": "2728b378331f06069e284e4b803369eee76a350ed5836cf8fb4760870468d48f"
+      "fingerprint": "0affca817322dd7bd52a3a2fb3026d0fdf189c5dd445e6ae7907b3d36cfc0398"
     },
     "agent": {
       "title": "Windows and Linux agent",
