@@ -1,0 +1,47 @@
+name: Release server test
+
+# Checks the HXDEPLOY_* secrets without releasing anything: connects to the release server with the workflow key,
+# uploads a small test file to releases/v1/files/, reads it back over HTTPS, then deletes it. The feed is not touched.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload, read back and remove a test file
+        env:
+          KEY: ${{ secrets.HXDEPLOY_SSH_KEY }}
+          TARGET: ${{ secrets.HXDEPLOY_TARGET }}
+          KNOWN: ${{ secrets.HXDEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEY" ] || { echo "::error::HXDEPLOY_SSH_KEY is empty"; exit 1; }
+          [ -n "$TARGET" ] || { echo "::error::HXDEPLOY_TARGET is empty"; exit 1; }
+          [ -n "$KNOWN" ] || { echo "::error::HXDEPLOY_KNOWN_HOSTS is empty"; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/hxdeploy; chmod 600 ~/.ssh/hxdeploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          ssh-keygen -y -f ~/.ssh/hxdeploy > /dev/null || { echo "::error::HXDEPLOY_SSH_KEY is not a valid private key"; exit 1; }
+          ssh="ssh -i $HOME/.ssh/hxdeploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          name="upload-test-$GITHUB_RUN_ID.txt"
+          mkdir up empty
+          echo "HX RMM release upload test $GITHUB_RUN_ID" > "up/$name"
+          echo "1. Upload"
+          rsync -r -e "$ssh" --chmod=F644 up/ "$TARGET:releases/v1/files/"
+          echo "2. Read back over HTTPS"
+          got=$(curl -fsS "https://releases.hxrmm.app/v1/files/$name")
+          [ "$got" = "$(cat "up/$name")" ] || { echo "::error::The file read back differs"; exit 1; }
+          echo "3. Remove"
+          rsync -r -e "$ssh" --delete --include="$name" --exclude='*' empty/ "$TARGET:releases/v1/files/"
+          if curl -fsS -o /dev/null "https://releases.hxrmm.app/v1/files/$name"; then
+            echo "::warning::Upload works, but the test file $name could not be removed. Delete it on the server."
+          fi
+          echo "Release server upload works." >> "$GITHUB_STEP_SUMMARY"
