@@ -1,10 +1,11 @@
 # Script Library
 
 Saved PowerShell and Bash scripts with typed parameters and a version history, run on one device or up to 100 at
-once, with the results of every device gathered in one place. It is in **Remote Management › Script Library**.
+once, with the results of every device gathered in one place. It is in **Automation › Script Library**.
 
 - Windows scripts run as `NT AUTHORITY\SYSTEM` through the HyperX agent (PowerShell must be on for the device).
-- Linux scripts run as root over the managed SSH trust.
+- Linux scripts run as root over the managed SSH trust, or through the HyperX agent (1.9.0 or later) on a device that
+  refuses root SSH logins. The script reaches bash through a pipe there, never a file.
 - macOS scripts (Bash) run as root through the HyperX agent's command channel ([macOS](MACOS.md)). macOS has bash
   3.2 and BSD tools, and `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`; a script meant for both Linux and macOS can
   branch on `uname -s`.
@@ -146,3 +147,4 @@ clients' devices in runs, outcome groups and results, and cannot change scripts.
 | `/var/lib/hyperx-rmm/remote/scripts/library.sqlite3` | Scripts, versions, host groups, runs and output |
 | `/etc/hyperx-rmm/remote/script-library.disabled` | If present, no script runs (saving and history still work) |
 | `/etc/hyperx-rmm/remote/macos-scripts.json` | Which Macs take scripts: `{"enabled": true, "hosts": "all"}` or a list of host names |
+| `/etc/hyperx-rmm/remote/linux-agent.json` | Which Linux devices without SSH trust take scripts, tools and the terminal through their agent: `{"enabled": true, "hosts": "all"}` or a list of host names |

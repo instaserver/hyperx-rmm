@@ -11,13 +11,14 @@ cover printers, switches, websites and appliances.
 | TCP port | Opens a connection to the host and port. | no connection |
 | Ping | Three ICMP echo requests (no `ping` program needed). | no reply at all; a lost reply is a warning |
 | Certificate | The certificate a TLS service presents on a port (LDAPS 636, SMTPS 465, RDP gateways, appliances…). | an expired certificate, or an untrusted one when *Require a trusted certificate* is on |
+| DNS name | Looks the host name up with this server's resolver (A and AAAA records). Optionally it must resolve to the addresses in *Must resolve to*. | the name does not exist, the resolver does not answer within the timeout, or an expected address is missing |
 
 Every type except Certificate can also warn on a slow answer (*Slow answer after (ms)*).
 
 **Certificates.** A certificate that expires within the warning days raises a warning, within the critical days a
 critical incident. The defaults come from **Settings → Warnings & thresholds** (*A certificate expires within*) when
 that setting is installed, otherwise 30 and 7 days. A probe can set its own days. Certificates found in Nginx Proxy
-Manager and the extra endpoints of the compliance page are still listed on **Protection → Patch & backup compliance**;
+Manager and the extra endpoints of the compliance page are still listed on **Patching → Patch compliance**;
 use a probe when you want a separate schedule, a trust check or its own thresholds.
 
 **Incidents and notifications.** Sentinel runs every probe that is due, about every 30 seconds. A result has to be

@@ -198,8 +198,8 @@ const trustNote=()=>CERT?.pinned?' The command trusts exactly this server\'s cur
 const PKG={apt:{tool:'APT',pre:'apt-get update && apt-get install -y python3 openssh-client curl openssl',inv:true,os:true},
  dnf:{tool:'DNF',pre:'dnf install -y python3 openssh-clients openssl',inv:true,os:true},
  zypper:{tool:'Zypper',pre:'zypper --non-interactive install python3 openssh-clients curl openssl',inv:true,os:true},
- pacman:{tool:'pacman',pre:'pacman -S --needed --noconfirm python openssh curl openssl',inv:false,os:true,osNote:' On Arch, pending updates are one system upgrade (Arch does not support partial upgrades).'},
- portage:{tool:'Portage',pre:'emerge --noreplace dev-lang/python net-misc/openssh net-misc/curl dev-libs/openssl',inv:false,os:false},
+ pacman:{tool:'pacman',pre:'pacman -S --needed --noconfirm python openssh curl openssl',inv:true,os:true,osNote:' On Arch, pending updates are one system upgrade (Arch does not support partial upgrades).'},
+ portage:{tool:'Portage',pre:'emerge --noreplace dev-lang/python net-misc/openssh net-misc/curl dev-libs/openssl app-portage/gentoolkit',inv:true,os:true,osNote:' Gentoo builds from source, so an install can take a while; security updates come from glsa-check (app-portage/gentoolkit).'},
  any:{tool:'',pre:'',inv:false,os:false}};
 const D=(id,name,versions,pkg,route,extra)=>({id,name,versions,pkg,route,...extra});
 const DISTROS=[['Debian and Ubuntu',[D('debian','Debian','11, 12 and 13','apt','debian'),D('ubuntu','Ubuntu','20.04 LTS or later','apt','ubuntu'),D('linuxmint','Linux Mint','21 or later','apt','linux'),D('popos','Pop!_OS','22.04 or later','apt','linux'),D('proxmox','Proxmox','VE, Backup Server, Datacenter Manager','apt','debian',{pre:'',note:'These Debian-based platforms already have everything the agent needs.'})]],
@@ -215,7 +215,7 @@ function platform(){
  if(selected==='windows')return {...FAMILY.windows,logo:'windows',req:FAMILY.windows.req+trustNote(),cmd:windowsCmd(),pre:''};
  if(selected==='macos')return {...FAMILY.macos,logo:'macos',req:FAMILY.macos.req+trustNote(),cmd:linux('macos'),pre:''};
  const d=selected==='linux'&&DISTRO[distro];if(!d)return null;const k=PKG[d.pkg];
- const v=/[0-9,]/.test(d.versions)?` (${d.versions})`:'',os=k.os?' Patch Center installs its operating system updates.'+(k.osNote||''):' The agent reports health, inventory and services, and runs scripts and the terminal; Patch Center installs operating system updates on APT, DNF, Zypper and pacman distributions.';
+ const v=/[0-9,]/.test(d.versions)?` (${d.versions})`:'',os=k.os?' Patch Center installs its operating system updates.'+(k.osNote||''):' The agent reports health, inventory and services, and runs scripts and the terminal; Patch Center installs operating system updates on APT, DNF, Zypper, pacman and Portage distributions.';
  return {name:d.name,kind:'linux',logo:d.id,shell:'Root shell · Bash',pre:d.pre??k.pre,req:`Run as root on ${d.name}${v} with systemd and Python 3.8 or later.${d.note?' '+d.note:''}${os}`+trustNote(),cmd:linux(d.route)};
 }
 function ready(){return !!platform();}
@@ -226,7 +226,7 @@ const combo=get('hx-distro-combo'),dbtn=get('hx-distro-button'),dpop=get('hx-dis
 function distroValue(){const v=get('hx-distro-value'),d=DISTRO[distro];if(!d){v.replaceChildren(txt('span','hx-combo-placeholder','Choose a distribution'));return;}
  const t=txt('span','hx-combo-text');t.append(txt('strong','',d.name),txt('small','',d.versions));v.replaceChildren(tile(d.id,'hx-os-tile hx-os-tile-sm'),t);}
 function distroCaps(){const ul=get('hx-distro-caps'),d=DISTRO[distro];ul.hidden=!d;if(!d){ul.replaceChildren();return;}const k=PKG[d.pkg];
- const caps=[['Health, services and alerts',true],['Scripts and terminal',true],[k.inv?'Software inventory':'Software inventory (APT, DNF and Zypper only)',k.inv],[k.os?`OS updates with ${k.tool}`:'OS updates (APT, DNF, Zypper and pacman only)',k.os]];
+ const caps=[['Health, services and alerts',true],['Scripts and terminal',true],[k.inv?'Software inventory':'Software inventory (APT, DNF, Zypper, pacman and Portage only)',k.inv],[k.os?`OS updates with ${k.tool}`:'OS updates (APT, DNF, Zypper, pacman and Portage only)',k.os]];
  ul.replaceChildren(...caps.map(([t,on])=>{const li=txt('li',on?'hx-cap-on':'hx-cap-off');li.append(svgEl(on?'m5 12.5 4.5 4.5L19 7':'M6 12h12'),txt('span','',t));return li;}));}
 function option(d){const o=txt('div','hx-combo-option');o.id='hx-distro-opt-'+d.id;o.dataset.id=d.id;o.setAttribute('role','option');o.setAttribute('aria-selected',String(d.id===distro));
  const t=txt('span','hx-combo-text');t.append(txt('strong','',d.name),txt('small','',d.versions));o.append(tile(d.id,'hx-os-tile hx-os-tile-sm'),t);if(PKG[d.pkg].tool)o.append(txt('span','hx-combo-badge',PKG[d.pkg].tool));o.append(svgEl('m5 12.5 4.5 4.5L19 7'));
@@ -358,7 +358,7 @@ function hrRender(r,online){
  function paint(ready,text){hrURL=ready?'/updates/remote/terminal.html?host='+encodeURIComponent(name):null;$('hr-inline').disabled=!hrURL;const pop=$('hr-pop');pop.hidden=!hrURL;pop.setAttribute('aria-disabled',String(!hrURL));if(hrURL)pop.href=hrURL;else pop.removeAttribute('href');$('hr-state').textContent=text;}
  if(!valid){paint(false,'A fresh, enrolled agent is required.');rdPaint(null,false,'A fresh, enrolled Windows agent is required.');return;}
  // Keep working Linux launch behavior identical.
- if(kind==='linux'){paint(true,'Enrolled Linux endpoint · managed SSH.');return;}
+ if(kind==='linux'){paint(true,'Enrolled Linux endpoint · managed SSH, or the agent channel where root SSH logins are off.');return;}
  paint(false,'Checking approved Windows SSH configuration…');rdPaint(null,false,'Checking agent remote desktop…');
  fetch('/updates/remote/status?host='+encodeURIComponent(name),{cache:'no-store',credentials:'same-origin'}).then(async res=>{if(!res.ok)throw Error('Status unavailable');return res.json();}).then(v=>{if(request!==hrCheck||current?.[1]!==name)return;const ready=v.authenticated===true&&v.managed_ready===true&&v.protocol==='powershell';rdPaint(name,v.authenticated===true&&v.desktop===true,v.desktop===true?'HyperX agent desktop enabled · view and control the screen in your browser.':'Remote desktop needs agent 1.5.0 online and the desktop policy enabled on the RMM server.');paint(ready,ready?(v.authentication==='password'?'Native Windows login · enter credentials in terminal.':v.authentication==='agent'?'HyperX agent shell enabled · PowerShell runs as SYSTEM.':'Windows SSH account approved · PowerShell console available.'):'Windows shell not enabled for this host, or agent/SSH identity not ready.');}).catch(()=>{if(request===hrCheck&&current?.[1]===name)(rdPaint(null,false,'Remote readiness unavailable.'),paint(false,'Remote readiness unavailable.'));});
 }

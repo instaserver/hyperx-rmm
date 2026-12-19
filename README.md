@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.9.1-Build012.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.10.0-Build013.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,11 +25,21 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.9.1-Build012/hyperx-rmm-1.9.1-Build012.tar.gz && tar xzf hyperx-rmm-1.9.1-Build012.tar.gz && ./hyperx-rmm-1.9.1-Build012/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.10.0-Build013/hyperx-rmm-1.10.0-Build013.tar.gz && tar xzf hyperx-rmm-1.10.0-Build013.tar.gz && ./hyperx-rmm-1.10.0-Build013/installer/install.sh
 ```
 <!-- /install-command -->
 
 Then open the setup link it prints. Details and requirements: [docs/INSTALL.md](docs/INSTALL.md).
+
+## New in 1.10.0-Build013
+
+**Passkeys, Linux without root SSH, and a lot more.** Passkeys (WebAuthn) as the second sign-in factor
+([docs/SIGN-IN.md](docs/SIGN-IN.md)); the Linux terminal, scripts and tools through the agent, so `PermitRootLogin no`
+servers work; Gentoo patching and CVE matching for RHEL, SLES and openSUSE; bulk actions and saved views on All
+devices; a report builder; an on-call rota with Pushover and Matrix channels; an optional SNMP trap receiver; Docker
+container restart, start and stop; Hetzner, deSEC, Azure DNS and RFC 2136 for certificates; DNS uptime probes;
+canned replies and ticket merges; and an OpenAPI description of the REST API. The full list is in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## New in 1.9.0-Build011
 

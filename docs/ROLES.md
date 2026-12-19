@@ -1,7 +1,7 @@
 # Roles, permissions and four-eyes approval
 
 Every person in HyperX RMM has one role. Two are built in, and Administrators can add custom roles at
-**Administration › User Management › Roles**.
+**Administration › Users & roles › Roles**.
 
 | Role | Can |
 | --- | --- |
@@ -69,7 +69,7 @@ Administrators if you turn it on).
 
 1. The person starts the action as usual. Instead of running it, HyperX RMM files an approval request and says so:
    *Needs a second person's approval: request #12 was sent.*
-2. Someone else whose role holds the same permission on the same devices opens **User Management › Approvals**, checks
+2. Someone else whose role holds the same permission on the same devices opens **Users & roles › Approvals**, checks
    what the request does (devices, script, options) and approves or declines it. Nobody can decide their own request.
 3. The person repeats the action within 4 hours. It runs once. A different device, script or option is a different
    request and needs its own approval.

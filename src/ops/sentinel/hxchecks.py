@@ -514,7 +514,7 @@ def notify_drift(changes, send=None):
     for d in changes[:40]:
         c = CHECK_BY_ID[d['check']]
         lines.append('%s on %s: %s [%s]. Fix: %s' % (d['check'], d['host'], c['title'], c['severity'].upper(), c['fix']))
-    if len(changes) > 40: lines.append('... and %d more. See Protection > Configuration checks.' % (len(changes) - 40))
+    if len(changes) > 40: lines.append('... and %d more. See Security › Configuration checks.' % (len(changes) - 40))
     lines += ['', 'These checks passed before and fail now. Nothing has been changed on any device by HyperX RMM.']
     hosts = sorted({d['host'] for d in changes})
     subject = 'HyperX RMM: configuration drift on %d device%s' % (len(hosts), '' if len(hosts) == 1 else 's')

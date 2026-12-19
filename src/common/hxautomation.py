@@ -10,6 +10,9 @@ A workflow is a trigger, optional conditions and up to five actions:
                               of a group
               vulnerability   a new vulnerability finding on a device (at or above a risk level, optionally only
                               known exploited)
+              event           a server event: a device goes offline or enrolls, a patch run finishes (or fails), a
+                              user asks for help, a certificate expires soon or fails to renew or install, HyperX
+                              Anti-Virus finds a threat (read from the webhook journal, hxwebhooks.journal)
   conditions  device in / not in a group, has / lacks a tag, platform, name pattern, severity at least, time of day,
               weekday, device covered / not covered by a policy (hxpolicies) (all or any must hold)
   actions     notify          through the notification channels (hxnotify) with a severity
@@ -20,6 +23,7 @@ A workflow is a trigger, optional conditions and up to five actions:
               approval        an approval request for a Script Library script, a Patch management install or a
                               Proxmox snapshot of the device
               playbook        an auto-fix playbook on the device (see below)
+              ticket          open a ticket for the device (HyperX PSA, hxpsa), once while the same ticket is open
 
 Only a playbook can change a device without a person in the loop, and only when an administrator made both the
 playbook automatic and turned on auto-fix for the server. Any other script, patch or snapshot happens when an
@@ -68,7 +72,18 @@ PROBE_ID = re.compile(r'[0-9a-f]{8}\Z')
 APPROVAL_ID = re.compile(r'[0-9a-f]{16}\Z')
 HHMM = re.compile(r'([01][0-9]|2[0-3]):[0-5][0-9]\Z')
 
-TRIGGERS = ('incident', 'metric', 'device_joined', 'schedule', 'vulnerability')
+TRIGGERS = ('incident', 'metric', 'device_joined', 'schedule', 'vulnerability', 'event')
+# HX AUTOMATION 1.1: server events (the webhook journal, hxwebhooks.journal) that can start a workflow
+EVENT_TRIGGERS = {
+    'device.offline': 'A device goes offline',
+    'device.enrolled': 'A new device enrolls',
+    'patch_run.finished': 'A patch run finishes',
+    'help.requested': 'A user asks for help',
+    'certificate.expiring': 'A certificate is about to expire',
+    'certificate.failed': 'A certificate renewal or install fails',
+    'av.detection': 'HyperX Anti-Virus finds a threat',
+}
+PATCH_FAILED = ('failed', 'partial', 'timeout', 'error')
 CONDITIONS = {
     'group': ('in', 'not_in'),
     'tag': ('has', 'lacks'),
@@ -79,7 +94,8 @@ CONDITIONS = {
     'weekday': ('in',),
     'policy': ('in', 'not_in'),     # HX POLICIES 1.0: the device is (not) covered by a policy
 }
-ACTIONS = ('notify', 'incident', 'tag', 'group', 'check', 'approval', 'playbook')
+ACTIONS = ('notify', 'incident', 'tag', 'group', 'check', 'approval', 'playbook', 'ticket')
+TICKET_PRIORITIES = ('low', 'normal', 'high', 'urgent')
 APPROVAL_KINDS = ('script', 'patch', 'snapshot', 'playbook')
 CHECKS = ('device_health', 'probe')
 METRICS = ('cpu', 'memory', 'disk')
@@ -220,6 +236,13 @@ def clean_trigger(t, groups):
         lvl = t.get('min_level', 'warning')
         need(lvl in ('warning', 'critical'), 'An incident trigger fires on warning or critical')
         return {'type': kind, 'min_level': lvl, 'contains': label(t.get('contains', ''), 80, 'Text', empty=True)}
+    if kind == 'event':
+        need(t.get('event') in EVENT_TRIGGERS, 'Choose a server event')
+        need(type(t.get('failed_only', True)) is bool, 'Invalid failed-runs setting')
+        out = {'type': kind, 'event': t['event']}
+        if t['event'] == 'patch_run.finished':
+            out['failed_only'] = t.get('failed_only', True)
+        return out
     if kind == 'metric':
         need(t.get('metric') in METRICS, 'Choose CPU, memory or disk')
         need(t.get('op', 'above') in ('above', 'below'), 'Choose above or below')
@@ -275,6 +298,9 @@ def clean_action(a, groups, playbooks=None):
     if kind == 'playbook':
         need(type(a.get('playbook')) is int and a['playbook'] in (playbooks or {}), 'Choose an auto-fix playbook')
         return {'type': kind, 'playbook': a['playbook']}
+    if kind == 'ticket':
+        need(a.get('priority', 'normal') in TICKET_PRIORITIES, 'A ticket priority is low, normal, high or urgent')
+        return {'type': kind, 'priority': a.get('priority', 'normal'), 'subject': label(a.get('subject', ''), 120, 'Ticket subject', empty=True)}
     if kind == 'notify':
         need(a.get('severity', 'warning') in NOTIFY_SEVERITIES, 'A notice is info, warning or critical')
         return {'type': kind, 'severity': a.get('severity', 'warning'), 'message': label(a.get('message', ''), 300, 'Message', empty=True)}
@@ -398,9 +424,27 @@ def read_json(name):
 class Context:
     """What the engine knows on one run. Sources are read once, on first use."""
 
-    def __init__(self, now, sentinel=None, vulns=None, groups=None):
+    def __init__(self, now, sentinel=None, vulns=None, groups=None, events=None):
         self.now = now
         self._sentinel, self._vulns, self._groups = sentinel, vulns, groups
+        self._events = events          # tests: a list of journal rows instead of hxwebhooks.journal()
+        self._journal = {}
+
+    def journal_head(self):
+        if self._events is not None:
+            return max((e['seq'] for e in self._events), default=0)
+        import hxwebhooks
+        return hxwebhooks.journal_head()
+
+    def journal(self, after):
+        """Server events after sequence number 'after' (read once per run for each starting point)."""
+        if after not in self._journal:
+            if self._events is not None:
+                self._journal[after] = [e for e in self._events if e['seq'] > after]
+            else:
+                import hxwebhooks
+                self._journal[after] = hxwebhooks.journal(after)
+        return self._journal[after]
 
     @property
     def sentinel(self):
@@ -601,8 +645,66 @@ def t_vulnerability(t, ctx, mem, first):
     return out
 
 
+def _host(x):
+    return x if isinstance(x, str) and HOST.fullmatch(x) else None
+
+
+def event_item(event, data, hosts):
+    """A journal row as a workflow event, or None when it does not fit (bad data)."""
+    if not isinstance(data, dict):
+        return None
+    dev = _host(data.get('device') or data.get('host')) or next((h for h in hosts if _host(h)), None)
+    who = dev or 'the server'
+    if event == 'device.offline':
+        return dev and ('warning', '%s went offline' % dev, str(data.get('status') or '')[:200])
+    if event == 'device.enrolled':
+        return dev and ('info', '%s enrolled' % dev, ('Platform: %s' % data['platform']) if data.get('platform') else '')
+    if event == 'patch_run.finished':
+        state = str(data.get('state') or '')
+        bad = state in PATCH_FAILED
+        return ('warning' if bad else 'info', 'Patch run on %s %s' % (who, 'failed (%s)' % state if bad else 'finished (%s)' % (state or 'done')),
+                str(data.get('message') or '')[:300])
+    if event == 'help.requested':
+        return ('warning' if data.get('urgency') == 'high' else 'info',
+                'Help request from %s on %s' % (str(data.get('user') or 'a user')[:60], who), str(data.get('subject') or '')[:200])
+    if event == 'certificate.expiring':
+        days = data.get('days') if type(data.get('days')) is int else None
+        sev = 'critical' if data.get('level') in ('cert.expired', 'cert.expiring_soon') or (days is not None and days <= 7) else 'warning'
+        when = 'expired %d days ago' % -days if days is not None and days < 0 else 'expires in %s days' % days if days is not None else 'expires soon'
+        return sev, 'Certificate %s %s' % (str(data.get('name') or '?')[:80], when), ', '.join(str(n) for n in (data.get('names') or [])[:5])
+    if event == 'certificate.failed':
+        what = 'install failed' if data.get('event') == 'deploy_failed' else 'renewal failed'
+        return 'warning', 'Certificate %s: %s%s' % (str(data.get('name') or '?')[:80], what, ' on ' + dev if dev else ''), str(data.get('message') or '')[:300]
+    if event == 'av.detection':
+        sev = data.get('severity') if data.get('severity') in RANK else 'high'
+        return (sev, 'Threat on %s: %s' % (who, str(data.get('name') or data.get('rule') or 'detection')[:100]),
+                ' '.join(x for x in (str(data.get('path') or '')[:200], ('Action: %s' % data['action']) if data.get('action') else '') if x))
+    return None
+
+
+def t_event(t, ctx, mem, first):
+    head = ctx.journal_head()
+    if first or not isinstance(mem.get('seq'), int) or mem['seq'] > head:
+        mem['seq'] = head          # start from now; a journal that was reset starts again from its end
+        return []
+    out = []
+    for row in ctx.journal(mem['seq']):
+        mem['seq'] = max(mem['seq'], row['seq'])
+        if row['event'] != t['event']:
+            continue
+        data, hosts = row.get('data'), [h for h in row.get('hosts') or [] if isinstance(h, str)]
+        if t['event'] == 'patch_run.finished' and t.get('failed_only', True) and isinstance(data, dict) and data.get('state') not in PATCH_FAILED:
+            continue
+        item = event_item(t['event'], data, hosts)
+        if not item:
+            continue
+        dev = _host((data or {}).get('device') or (data or {}).get('host')) or next((h for h in hosts if _host(h)), None)
+        out.append({'key': 'event:%d' % row['seq'], 'device': dev, 'severity': item[0], 'title': item[1], 'detail': item[2]})
+    return out
+
+
 TRIGGER_RUN = {'incident': t_incident, 'metric': t_metric, 'device_joined': t_device_joined, 'schedule': t_schedule,
-               'vulnerability': t_vulnerability}
+               'vulnerability': t_vulnerability, 'event': t_event}
 
 
 # ---------------------------------------------------------------- conditions
@@ -693,6 +795,28 @@ def a_incident(c, a, wf, wid, ev, ctx):
     c.execute('INSERT INTO incidents(key, opened, level, subject, message, workflow, name) VALUES(?,?,?,?,?,?,?)',
               (key, ctx.now, a['level'], subject, ('%s: %s' % (wf['name'], ev['title']))[:300], wid, wf['name']))
     return 'ok', 'Opened a %s incident' % a['level']
+
+
+def a_ticket(a, wf, ev, actor):
+    """Open a PSA ticket for the event's device (HyperX PSA, hxpsa)."""
+    dev = ev.get('device')
+    if not dev:
+        return 'skipped', 'No device for a ticket'
+    import hxpsa
+    subject = (a.get('subject') or ev['title'])[:120]
+    desc = '%s\n%s\n\nOpened by the automation workflow %s.' % (ev['title'], ev.get('detail', ''), wf['name'])
+    subject = ' '.join(subject.split())
+    with hxpsa.db() as c:
+        same = c.execute('SELECT id FROM tickets WHERE device=? AND subject=? AND status NOT IN (%s)' % ','.join('?' * len(hxpsa.DONE)),
+                         (dev.upper(), subject) + tuple(hxpsa.DONE)).fetchone()
+    if same:
+        return 'ok', 'Ticket %s for %s is still open' % (same[0], dev)
+    try:
+        r = hxpsa.apply('ticket_open', {'device': dev, 'subject': subject, 'description': desc.strip()[:4000], 'priority': a['priority']}, actor)
+    except hxpsa.Error as e:
+        return 'failed', str(e)[:200]
+    tid = r.get('id') if isinstance(r, dict) else r
+    return 'ok', 'Opened ticket %s for %s' % (tid, dev) if tid else 'Opened a ticket for %s' % dev
 
 
 def a_approval(c, a, wf, wid, ev, ctx):
@@ -997,7 +1121,7 @@ def notify_body(wf, ev, results):
         lines.append(ev['detail'])
     if ev.get('device'):
         lines.append('Device: ' + ev['device'])
-    lines += [m for kind, m in results if kind in ('check', 'approval', 'incident', 'playbook')]
+    lines += [m for kind, m in results if kind in ('check', 'approval', 'incident', 'playbook', 'ticket')]
     url = ops_url()
     if url:
         lines.append(url + '/#automation')
@@ -1033,6 +1157,8 @@ def perform(c, wf, wid, ev, ctx):
                 res = a_check(a, ev, ctx)
             elif kind == 'playbook':
                 res = a_playbook(c, a, wf, wid, ev, ctx)
+            elif kind == 'ticket':
+                res = a_ticket(a, wf, ev, actor)
             else:
                 res = a_approval(c, a, wf, wid, ev, ctx)
         except hxgroups.Error as e:
@@ -1189,6 +1315,8 @@ def simulate(d, now=None, ctx=None):
         events = t_metric(dict(t, minutes=0), ctx, {}, False)
     elif t['type'] == 'device_joined':
         events = t_device_joined(t, ctx, {'members': []}, False)
+    elif t['type'] == 'event':
+        return {'matches': 0, 'events': [], 'note': 'Server events start this workflow as they happen; there is nothing to match right now.'}
     else:
         events = TRIGGER_RUN[t['type']](t, ctx, {}, False)
     events = [ev for ev in events if conditions_hold(wf, ev, ctx, t.get('tz', 'UTC'))]

@@ -20,7 +20,7 @@ some clients sees only their devices.
 ## How it works
 
 - **Nothing is installed on the device.** Each run is a script that the Remote service runs exactly like a Script
-  Library script: Linux as root over the managed SSH trust, Windows as SYSTEM in the agent's PowerShell session. It
+  Library script: Linux as root over the managed SSH trust (or through the agent), Windows as SYSTEM in the agent's PowerShell session. It
   appears in Script Library history with its output and in the remote session audit. Windows devices therefore need
   the same remote PowerShell policy that Script Library uses.
 - **Secrets stay in the vault.** A storage target names two [vault secrets](VAULT.md): the storage secret (S3 secret
@@ -39,7 +39,7 @@ some clients sees only their devices.
 
 ## Set it up
 
-1. **Make the secrets.** Remote Management › Script Library › Secrets, **New**:
+1. **Make the secrets.** Automation › Script Library › Secrets, **New**:
    - S3: `FILE_BACKUP_S3` with the secret access key, and `FILE_BACKUP_KEY` with a long random passphrase
      (`openssl rand -base64 32` makes one).
    - PBS: `FILE_BACKUP_PBS` with the API token secret, and `FILE_BACKUP_PBS_KEY` with a key file. Make it on any Linux

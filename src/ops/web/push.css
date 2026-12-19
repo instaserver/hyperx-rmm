@@ -10,6 +10,7 @@
 .hx-ap-badge{margin-left:auto;min-width:20px;padding:1px 6px;border-radius:99px;background:#b7791f;color:#fff;font-size:11px;font-weight:700;text-align:center}
 .hx-ap-list{display:grid;gap:12px;margin-bottom:16px}
 .hx-ap-item{border:1px solid var(--border);border-radius:12px;background:#0b1c2c;padding:14px 16px}
+.hx-ap-bulk{border:1px dashed var(--border);border-radius:12px;padding:10px 16px}.hx-ap-bulk .hx-actions{align-items:center}.hx-ap-pick{margin-right:8px;vertical-align:middle}.hx-ap-bulk .hx-ap-by{margin-right:12px}
 .hx-ap-item[data-done="1"]{opacity:.6}
 .hx-ap-head{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted)}
 .hx-ap-source{text-transform:uppercase;letter-spacing:.06em}

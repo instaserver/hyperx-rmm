@@ -179,10 +179,11 @@ html:has(.hx-ux3){scroll-padding-top:64px}
 .hx-enterprise.hx-ux3 .af-panel p{margin:0;font-size:12px}
 .hx-enterprise.hx-ux3 .af-table{font-size:12.5px}
 .hx-enterprise.hx-ux3 .af-controls{margin-bottom:8px;gap:8px}
-/* Embedded consoles fill the viewport instead of fixed 1200–1400px frames */
-.hx-enterprise.hx-ux3 :is(#updates,#command)>.pagehead{background:none;border:0;box-shadow:none;padding:0 2px;margin:0 0 6px;justify-content:flex-end}
-.hx-enterprise.hx-ux3 :is(#updates,#command)>.pagehead :is(.eyebrow,h1,p){display:none}
-.hx-enterprise.hx-ux3 :is(#updates,#command)>.pagehead>div{display:flex;justify-content:flex-end;width:100%}
+/* Embedded consoles fill the viewport instead of fixed 1200–1400px frames. A console with its own header keeps it, and
+   the dashboard's header of that page shrinks to the pop-out link (one header card per page; test_one_header.py). */
+.hx-enterprise.hx-ux3 :is(#updates,#command,#patches,#software,#scripts,#maintenance,#ha,#audit)>.pagehead{background:none;border:0;box-shadow:none;padding:0 2px;margin:0 0 6px;justify-content:flex-end}
+.hx-enterprise.hx-ux3 :is(#updates,#command,#patches,#software,#scripts,#maintenance,#ha,#audit)>.pagehead :is(.eyebrow,h1,p){display:none}
+.hx-enterprise.hx-ux3 :is(#updates,#command,#patches,#software,#scripts,#maintenance,#ha,#audit)>.pagehead>div{display:flex;justify-content:flex-end;width:100%}
 .hx-enterprise.hx-ux3 :is(#updates,#command)>iframe{height:calc(100dvh - var(--hx-header) - 64px)!important;min-height:560px}
 .hx-enterprise.hx-ux3 .hx-users-frame{min-height:calc(100dvh - var(--hx-header) - 110px)}
 .hx-enterprise.hx-ux3 .pagehead a[target=_blank]{font-size:12px}

@@ -52,7 +52,9 @@ class Settings(unittest.TestCase):
                dict(kind='ping', target='example.com', interval=2), dict(kind='ping', target='example.com', timeout=60),
                dict(kind='cert', target='example.com', cert_warning_days=5, cert_critical_days=9),
                dict(kind='http', target='http://example.com/', cert_warning_days=5), dict(kind='cert', target='example.com', slow_ms=100),
-               dict(kind='dns', target='example.com'), dict(kind='ping', target='1.2.3')]
+               dict(kind='smtp', target='example.com'), dict(kind='ping', target='1.2.3'),
+               dict(kind='dns', target='192.0.2.1'), dict(kind='dns', target='example.com', answer='not-an-ip'),
+               dict(kind='dns', target='example.com', answer=','.join('192.0.2.%d' % i for i in range(9)))]
         for b in bad:
             with self.assertRaises(P.Invalid, msg=b):
                 probe(**b)
@@ -101,6 +103,39 @@ class Settings(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which('openssl'), 'openssl not installed')
+class DnsProbe(unittest.TestCase):
+    """HX PROBES 1.1: a name looked up with the server's resolver, optionally to the addresses it must return."""
+    def addr(self, *ips):
+        return lambda name: [(socket.AF_INET6 if ':' in ip else socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, 0)) for ip in ips]
+
+    def test_settings(self):
+        p = probe(kind='dns', target='Intranet.Example.com', answer='192.0.2.10 , 2001:db8::10')
+        self.assertEqual((p['target'], p['port'], p['answer']), ('intranet.example.com', None, '192.0.2.10,2001:db8::10'))
+        self.assertEqual(probe(kind='http', target='https://example.com/', answer='192.0.2.1')['answer'], '')
+
+    def test_runs(self):
+        p = probe(kind='dns', target='intranet.example.com', answer='192.0.2.10')
+        r = P.run_dns(p, 0, resolve=self.addr('192.0.2.10', '192.0.2.11', '2001:db8::10'))
+        self.assertEqual((r['level'], r['up']), ('healthy', True))
+        self.assertEqual(r['status'], 'Resolves to 192.0.2.10, 192.0.2.11, 2001:db8::10')
+        r = P.run_dns(p, 0, resolve=self.addr('192.0.2.99'))
+        self.assertEqual((r['level'], r['up'], r['status']), ('critical', False, 'Resolves to 192.0.2.99, not 192.0.2.10'))
+
+        def gone(name):
+            raise socket.gaierror(socket.EAI_NONAME, 'Name or service not known')
+        r = P.run_dns(p, 0, resolve=gone)
+        self.assertEqual((r['up'], r['status']), (False, 'The name does not exist'))
+
+    def test_slow_resolver_times_out(self):
+        p = probe(kind='dns', target='intranet.example.com', timeout=1)
+        r = P.run_dns(p, 0, resolve=lambda name: time.sleep(3) or [])
+        self.assertEqual((r['up'], r['status']), (False, 'No answer from the DNS server within 1 s'))
+
+    def test_run_dispatches(self):
+        self.assertIs(P.RUNNERS['dns'], P.run_dns)
+        self.assertIn("dns:'DNS name'", (pathlib.Path(__file__).resolve().parent.parent / 'src/ops/web/probes.js').read_text())
+
+
 class Runners(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

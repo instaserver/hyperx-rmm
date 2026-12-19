@@ -1,6 +1,6 @@
 # Software: deployment, package library and app policies
 
-**Remote Management › Software** builds on the [software inventory](VULNERABILITIES.md#software-inventory) that every
+**Patching › Software** builds on the [software inventory](VULNERABILITIES.md#software-inventory) that every
 agent already sends. It has five tabs:
 
 | Tab | What it shows and does |

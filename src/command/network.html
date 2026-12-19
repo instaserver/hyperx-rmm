@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Network devices</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="network.css?v=1.1.0"><script defer src="netmap.js?v=1.0.0"></script><script defer src="network.js?v=1.1.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="network"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HyperX RMM · Network devices</title><link rel="stylesheet" href="../patches/patches.css?v=1.6.0"><link rel="stylesheet" href="network.css?v=1.2.0"><script defer src="netmap.js?v=1.0.0"></script><script defer src="network.js?v=1.2.0"></script><script src="/auth/readonly.js?v=1.0.0" data-app="network"></script></head>
 <body><!-- HX NETWORK DISCOVERY 1.0, HX NETWORK MAP 1.0 --><main>
 <header data-view="devices"><div><div class="eyebrow">HYPERX RMM / DEVICES</div><h1>Network devices <small>1.1</small></h1><p>Switches, routers, printers, UPS and other devices without an agent. HyperX RMM reads them over SNMP (v2c or v3) or pings them, and raises Sentinel incidents and notifications by the rules in Settings › Warnings &amp; thresholds. <a href="?view=discovery">Network discovery</a> finds them.</p></div>
 <div class="head-right"><span id="chip-devices" class="chip">Loading…</span><span id="chip-poll" class="chip">Sentinel</span></div></header>
@@ -11,6 +11,22 @@
 <div class="nd-head"><h2>Monitored devices</h2><button type="button" id="add" data-hx-change hidden>Add a device</button></div>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Status</th><th>Name</th><th>Type</th><th>Address</th><th>Read by</th><th>Detail</th><th>Checked</th><th></th></tr></thead><tbody id="devices"></tbody></table></div>
 <p class="muted small" id="devices-note"></p>
+</section>
+
+<section class="panel" data-view="devices" id="traps-panel">
+<div class="nd-head"><h2>SNMP traps</h2><span id="trap-state" class="chip"></span></div>
+<p class="muted small">Devices can also tell HyperX RMM about a problem the moment it happens, by sending an SNMP trap: a port that goes down, a restart, a UPS on battery. Turn the receiver on, then point the devices' trap destination at this server with the community below. SNMP v1 and v2c traps and informs are accepted.</p>
+<form id="trap-form" class="nd-trapform" data-hx-change hidden>
+<label class="check"><input type="checkbox" id="t-enabled"> Receive SNMP traps</label>
+<label>Listen on address<input id="t-bind" placeholder="0.0.0.0" spellcheck="false"></label>
+<label>UDP port<input id="t-port" type="number" min="1" max="65535" placeholder="162"></label>
+<label>Communities (one per line)<textarea id="t-com" rows="2" spellcheck="false" autocomplete="off"></textarea></label>
+<label>Notify for<select id="t-notify"><option value="warning">Warnings and critical</option><option value="info">Every trap</option><option value="critical">Critical only</option><option value="never">Never (only list them)</option></select></label>
+<label class="check"><input type="checkbox" id="t-any"> Accept traps from addresses that are not monitored devices</label>
+<div class="row"><button type="submit">Save trap settings</button></div>
+</form>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Received</th><th>From</th><th>Trap</th><th>Severity</th><th>Details</th></tr></thead><tbody id="traps"></tbody></table></div>
+<p class="muted small" id="trap-note"></p>
 </section>
 
 <section class="panel" data-view="discovery" id="map-panel">

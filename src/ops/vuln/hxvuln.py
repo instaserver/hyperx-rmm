@@ -303,7 +303,42 @@ def ecosystem(h):
     if h['manager'] == 'rpm' and ident == 'rocky' and major.isdigit(): return 'Rocky Linux:' + major, 'rpm'
     if h['manager'] == 'rpm' and ident == 'almalinux' and major.isdigit(): return 'AlmaLinux:' + major, 'rpm'
     if h['manager'] == 'apk' and ident == 'alpine' and re.fullmatch(r'\d+\.\d+(?:\.\d+)?', ver): return 'Alpine:v' + '.'.join(ver.split('.')[:2]), 'apk'
+    # HX VULNERABILITY COVERAGE 1.1: Red Hat Enterprise Linux, SUSE Linux Enterprise and openSUSE through OSV.dev. RHEL
+    # and SLE publish one ecosystem per repository or module; the family key below collects them (eco_family).
+    if h['manager'] == 'rpm' and ident == 'rhel' and major.isdigit(): return 'Red Hat:enterprise_linux:' + major, 'rpm'
+    if h['manager'] == 'rpm' and ident == 'opensuse-leap' and re.fullmatch(r'\d+\.\d+', ver): return 'openSUSE:Leap ' + ver, 'rpm'
+    if h['manager'] == 'rpm' and ident == 'opensuse-tumbleweed': return 'openSUSE:Tumbleweed', 'rpm'
+    m = re.fullmatch(r'(\d+)(?:\.(\d+))?', ver)
+    if h['manager'] == 'rpm' and ident in ('sles', 'sled', 'sles_sap') and m:
+        return 'SUSE:Linux Enterprise ' + m[1] + (' SP' + m[2] if m[2] and m[2] != '0' else ''), 'rpm'
     return None, (os_label(h) + ' is not covered by the distribution feeds yet')
+
+
+def eco_family(key):
+    """The OSV ecosystems a family key stands for, as a regular expression; None for an exact ecosystem."""
+    if key.startswith('Red Hat:enterprise_linux:'):
+        return re.compile(re.escape(key) + r'(?:::[a-z0-9_]+|\.\d+)')
+    m = re.fullmatch(r'SUSE:Linux Enterprise (\d+)( SP\d+)?', key)
+    if m:
+        rel = re.escape(m[1]) + (re.escape(m[2]) if m[2] else r'(?:\.0)?')
+        return re.compile(r'SUSE:Linux Enterprise (?:Server|Desktop|Module for [^:]{1,60}?) ' + rel)
+    return None
+
+
+def eco_key(pkg_eco, want):
+    """The ecosystem (or family key) in want that an OSV record's ecosystem belongs to, or None."""
+    if pkg_eco in want: return pkg_eco
+    for w in want:
+        rx = eco_family(w)
+        if rx and rx.fullmatch(pkg_eco or ''): return w
+    return None
+
+
+def osv_sources(eco):
+    """Every OSV download that holds records of an ecosystem: SUSE publishes SUSE Linux Enterprise and openSUSE records in
+    both the SUSE and the openSUSE download."""
+    if eco.startswith(('SUSE:', 'openSUSE:')): return [('SUSE/all.zip', None), ('openSUSE/all.zip', None)]
+    return [osv_source(eco)]
 
 
 def osv_source(eco):
@@ -355,10 +390,11 @@ def osv_index(con, src, path, ecos, prefixes):
             summary = (d.get('summary') or d.get('details') or '')[:600]
             for a in d.get('affected') or []:
                 pkg = a.get('package') or {}
-                if pkg.get('ecosystem') not in want: continue
+                key = eco_key(pkg.get('ecosystem'), want)
+                if key is None: continue
                 es = a.get('ecosystem_specific') or {}
                 urg = es.get('urgency') or es.get('ubuntu_priority') or ''
-                con.execute('INSERT INTO adv VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (src, pkg['ecosystem'], pkg.get('name', ''), d.get('id', ''), json.dumps(cves),
+                con.execute('INSERT INTO adv VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (src, key, pkg.get('name', ''), d.get('id', ''), json.dumps(cves),
                             json.dumps(_ranges(a)), urg, words or '', vector or '', summary, d.get('published', '')[:10], json.dumps(refs)))
                 n += 1
     con.execute('INSERT OR REPLACE INTO loaded VALUES(?,?,?,?)', (src, mtime, n, time.time())); con.commit()
@@ -380,7 +416,7 @@ def affected(version, ranges, scheme):
 def match_linux(con, h, cfg):
     eco, scheme = ecosystem(h)
     if not eco: return None, scheme
-    found = []; by_source = {}
+    found = []; by_source = {}; seen = set()
     for n, v, a, sn, sv, _ in h['packages']: by_source.setdefault((sn, sv), []).append(n)
     for (sn, sv), binaries in by_source.items():
         for aid, cves, rng, urg, words, vector, summary, published, refs in con.execute(
@@ -389,6 +425,8 @@ def match_linux(con, h, cfg):
             hit, fixed = affected(sv, json.loads(rng), scheme)
             if not hit: continue
             for cve in json.loads(cves) or [aid]:
+                if (cve, sn, aid) in seen: continue   # one advisory listed for several repositories of a family
+                seen.add((cve, sn, aid))
                 found.append(dict(cve=cve, package=sn, binaries=sorted(binaries)[:20], installed=sv, fixed=fixed, source='osv:' + eco, advisory=aid,
                                   confidence='confirmed', urgency=urg, words=words, vector=vector, summary=summary, published=published, refs=json.loads(refs),
                                   scheme=scheme, eol=urg == 'end-of-life'))
@@ -744,14 +782,17 @@ def run_match(cfg, hosts, now, scopes=None, images=None, nas=None):
         con = osv_db(); groups = {}
         for h in linux + [r[3] for r in image_recs]:
             eco, _ = ecosystem(h)
-            if eco: groups.setdefault(osv_source(eco), set()).add(eco)
-        ok_ecos = set()
+            if eco:
+                for src in osv_sources(eco): groups.setdefault(src, set()).add(eco)
+        ok_ecos = set(); failed = set()
         for (src, prefixes), ecos in sorted(groups.items()):
             def load(src=src, prefixes=prefixes, ecos=ecos):
                 path = FEEDS / 'osv' / src.replace('/', '_').replace(':', '_')
                 download(OSV_BUCKET + urllib.parse.quote(src), path, max_age=REFRESH['osv'])
                 return osv_index(con, src, path, ecos, prefixes)
             if feed('osv:' + src.split('/')[0], load) is not None: ok_ecos |= ecos
+            else: failed |= ecos
+        ok_ecos -= failed   # an ecosystem read from two downloads needs both
         for h in linux:
             eco, _ = ecosystem(h)
             if eco and eco not in ok_ecos: coverage[h['host']] = 'Feed for ' + eco + ' unavailable'; continue
@@ -857,8 +898,8 @@ def notify(con, rows, cfg, now, send=None):
         lines.append('%s [%s] %s' % (c['cve'], c['level'].upper(), '; '.join(c['why'])))
         lines.append('  %s on %s' % (c['package'], ', '.join(sorted(set(hs))[:10]) + (' and more' if len(set(hs)) > 10 else '')))
         lines.append('  Proposed fix: ' + c['fix']['text'])
-    if len(by) > 25: lines.append('... and %d more. See Protection > Vulnerabilities.' % (len(by) - 25))
-    lines += ['', 'Nothing has been changed on any device. Review and approve fixes in HyperX RMM under Protection > Vulnerabilities and Patch management.']
+    if len(by) > 25: lines.append('... and %d more. See Security › Vulnerabilities.' % (len(by) - 25))
+    lines += ['', 'Nothing has been changed on any device. Review and approve fixes in HyperX RMM under Security › Vulnerabilities and Patch management.']
     if send is None:
         import hxnotify
         send = hxnotify.send
@@ -891,6 +932,38 @@ def webhooks(con, rows, now, emit=None):
         log('Finding webhooks not queued:', type(e).__name__)
 
 
+FEED_STALE = 86400   # a feed with no successful read for a day is stale
+
+
+def feed_health(status, previous, now, send=None):
+    """HX VULN FEEDS 1.1: carry each feed's last successful read across runs, mark a feed stale after a day without
+    one, and send one warning when a feed becomes stale (and nothing more until it has read again). Changes status in
+    place; returns the notification outcome or None."""
+    prev = (previous or {}).get('feeds') or {}
+    newly = []
+    for name, st in status.items():
+        old = prev.get(name) or {}
+        ok = bool(st.get('ok'))
+        st['last_ok'] = now if ok else old.get('last_ok')
+        st['first_failed'] = None if ok else (old.get('first_failed') if old and not old.get('ok') and old.get('first_failed') else now)
+        st['stale'] = not ok and now - (st['last_ok'] or st['first_failed']) >= FEED_STALE
+        st['stale_notified'] = bool(st['stale'] and old.get('stale_notified'))
+        if st['stale'] and not st['stale_notified']:
+            newly.append(name); st['stale_notified'] = True
+    if not newly:
+        return None
+    lines = ['%s: %s, last good read %s' % (n, status[n].get('error') or 'failed',
+             time.strftime('%Y-%m-%d %H:%M', time.localtime(status[n]['last_ok'])) if status[n]['last_ok'] else 'never') for n in sorted(newly)]
+    lines += ['', 'Findings from these feeds are not current: new CVEs are not found and fixed ones are not closed. Check the '
+              "server's internet access, or the feed under Integrations › Vulnerability feeds."]
+    if send is None:
+        import hxnotify
+        send = hxnotify.send
+    try: return send('HyperX RMM: %d vulnerability feed%s not updated for a day' % (len(newly), '' if len(newly) == 1 else 's'),
+                     '\n'.join(lines), severity='warning')
+    except Exception as e: return 'failed: ' + type(e).__name__
+
+
 def overdue_reminder(data, cfg, now, send=None, path=None):
     """At most once a day: one message listing findings past their fix-by date, so they do not go quiet after the first alert."""
     if cfg['notify'] == 'off': return None
@@ -904,7 +977,7 @@ def overdue_reminder(data, cfg, now, send=None, path=None):
     hosts = sorted({h['host'] for _, h in late})
     subject = 'HyperX RMM: %d vulnerabilit%s past the fix-by date on %d device%s' % (len(late), 'y' if len(late) == 1 else 'ies', len(hosts), '' if len(hosts) == 1 else 's')
     lines = ['%s [%s] %s on %s: due %s. %s' % (c['cve'], c['level'].upper(), h['package'], h['host'], time.strftime('%Y-%m-%d', time.localtime(h['due'])), h['fix']['text']) for c, h in late[:30]]
-    if len(late) > 30: lines.append('... and %d more. See Protection > Vulnerabilities (Status: Overdue).' % (len(late) - 30))
+    if len(late) > 30: lines.append('... and %d more. See Security › Vulnerabilities (Status: Overdue).' % (len(late) - 30))
     lines += ['', 'Nothing has been changed on any device. Approve the fixes in Patch management, or record an accepted risk with a reason and an end date.']
     if send is None:
         import hxnotify
@@ -1096,6 +1169,9 @@ def run(now=None, force_images=False):
         nas = synology_systems() if cfg['feeds']['synology'] else {}
         scopes = set()
         results, coverage, status, kev, epss = run_match(cfg, hosts, now, scopes, images, nas)
+        try: previous = json.loads((FEEDS / 'status.json').read_text())
+        except (OSError, ValueError): previous = {}
+        stale = feed_health(status, previous, now)
         con = vuln_db(); record(con, results, scopes, now)
         import hxbundle
         data = snapshot(con, results, coverage, status, kev, epss, hosts, cfg, now, images=images, nas=nas or None,
@@ -1105,6 +1181,7 @@ def run(now=None, force_images=False):
         try: reminder = overdue_reminder(data, cfg, now)
         except Exception as e: reminder = 'failed: ' + str(e)[:200]
         if reminder: outcome = (outcome + '; ' if outcome else '') + 'overdue reminder: ' + str(reminder)
+        if stale: outcome = (outcome + '; ' if outcome else '') + 'stale feeds: ' + str(stale)
         con.close()
         atomic(FEEDS / 'status.json', json.dumps(dict(checked=now, feeds=status, notified=outcome, offline=cfg['offline'])), 0o600)
         s = data['summary']
@@ -1126,7 +1203,8 @@ def bundle_request(now=None):
                 proxmox=cfg['feeds']['proxmox'], synology=cfg['feeds']['synology'])
 
 
-OSV_ECOSYSTEM = re.compile(r'(?:Debian:\d{1,2}|Ubuntu:\d\d\.\d\d(?::LTS)?|Rocky Linux:\d{1,2}|AlmaLinux:\d{1,2}|Alpine:v\d+\.\d+)')
+OSV_ECOSYSTEM = re.compile(r'(?:Debian:\d{1,2}|Ubuntu:\d\d\.\d\d(?::LTS)?|Rocky Linux:\d{1,2}|AlmaLinux:\d{1,2}|Alpine:v\d+\.\d+|'
+                           r'Red Hat:enterprise_linux:\d{1,2}|openSUSE:Leap \d{1,2}\.\d{1,2}|openSUSE:Tumbleweed|SUSE:Linux Enterprise \d{1,2}(?: SP\d{1,2})?)')
 
 
 def clean_request(d):
@@ -1146,7 +1224,7 @@ def bundle_create(req, out, key, now=None):
     now = now or time.time(); req = clean_request(req)
     stage = pathlib.Path(tempfile.mkdtemp(prefix='hxvuln-bundle-')); old = FEEDS; FEEDS = stage; OFFLINE = False
     try:
-        for src, prefixes in sorted({osv_source(e) for e in req['osv']}):
+        for src, prefixes in sorted({x for e in req['osv'] for x in osv_sources(e)}, key=lambda x: x[0]):
             log('OSV.dev', src); download(OSV_BUCKET + urllib.parse.quote(src), stage / 'osv' / src.replace('/', '_').replace(':', '_'))
         if req['msrc_months']: log('Microsoft security updates,', req['msrc_months'], 'months'); msrc_load(dict(msrc_months=req['msrc_months']))
         if req['kev']: log('CISA KEV'); kev_load()

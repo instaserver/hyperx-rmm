@@ -43,6 +43,27 @@ class Chain(unittest.TestCase):
     def tamper(self, sql):
         self.c.executescript('DROP TRIGGER events_no_update; DROP TRIGGER events_no_delete;' + sql)
 
+    def test_daily_check_alerts_only_when_broken(self):
+        self.add(3)
+        sent = []
+        send = lambda subject, body, severity=None: sent.append((subject, body, severity)) or 'sent'
+        self.assertEqual(self.A.verify_notify(self.A.verify(self.c), send=send), 0)
+        self.assertEqual(sent, [])
+        self.tamper("UPDATE events SET actor='mallory' WHERE seq=2;")
+        self.assertEqual(self.A.verify_notify(self.A.verify(self.c), send=send), 1)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][2], 'critical')
+        self.assertIn('changed', sent[0][1])
+
+    def test_daily_check_is_installed(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        timer = (root / 'packaging/systemd/hyperx-rmm-audit-verify.timer').read_text()
+        self.assertIn('OnCalendar', timer)
+        svc = (root / 'packaging/systemd/hyperx-rmm-audit-verify.service').read_text()
+        self.assertIn('verify --notify', svc)
+        for f in ('installer/provision.py', 'src/setup/setup.py'):
+            self.assertIn('hyperx-rmm-audit-verify.timer', (root / f).read_text(), f)
+
     def test_changed_record_is_found(self):
         self.add(5)
         self.tamper("UPDATE events SET actor='mallory' WHERE seq=3;")

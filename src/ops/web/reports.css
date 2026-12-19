@@ -35,3 +35,7 @@
 .rp-brand input[type=color]{width:64px;height:36px;padding:2px;cursor:pointer}
 .rp-brand input[type=file]{max-width:280px}
 .rp-contacts{width:100%;min-width:220px;box-sizing:border-box}
+/* HX REPORT BUILDER 1.0 */
+.rp-build{margin-top:12px;border-top:1px solid var(--border);padding-top:12px}
+.rp-filters{display:flex;flex-direction:column;gap:2px}
+.rp-filter select,.rp-filter input{min-height:34px}

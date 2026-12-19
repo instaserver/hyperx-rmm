@@ -5,9 +5,9 @@ import protocol as p
 # HX INVENTORY 1.0: software inventories are larger than heartbeats; every mode is still validated field by field.
 REPORT_MAX=1048576
 def shell_stream(head,host,kind):
-    # Windows agent PowerShell stream, or a macOS agent script stream (HX MACOS MANAGEMENT 1.0). Identity comes from the
-    # forced command, never from the agent's claim.
-    r=json.loads(head.decode('utf-8'));p.need(isinstance(r,dict) and r.get('mode')=='shell_attach' and r.get('host')==host and r.get('kind')==kind and kind in ('windows','macos') and p.enrolled().get(host)==kind,'Agent identity mismatch')
+    # Windows agent PowerShell stream, a macOS agent script stream (HX MACOS MANAGEMENT 1.0), or a Linux agent terminal
+    # or script stream (HX LINUX AGENT CHANNEL 1.0). Identity comes from the forced command, never from the agent's claim.
+    r=json.loads(head.decode('utf-8'));p.need(isinstance(r,dict) and r.get('mode')=='shell_attach' and r.get('host')==host and r.get('kind')==kind and kind in ('windows','macos','linux') and p.enrolled().get(host)==kind,'Agent identity mismatch')
     s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);s.settimeout(10);s.connect('/run/hyperx-command/agent.sock');s.sendall(json.dumps(dict(host=host,kind=kind,request=r),allow_nan=False).encode()+b'\n')
     signal.alarm(7200+300);s.setblocking(True);s.settimeout(None);watch=[0,s];out=sys.stdout.buffer.raw if hasattr(sys.stdout.buffer,'raw') else sys.stdout.buffer
     while s in watch:

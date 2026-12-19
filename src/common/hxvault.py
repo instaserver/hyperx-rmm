@@ -2,7 +2,7 @@
 """HyperX RMM secrets vault: passwords, API keys and other values that scripts need, kept encrypted.
 
 How it works
-  * Administrators add a secret on Remote Management > Script Library > Secrets: a name such as DB_PASSWORD, the value
+  * Administrators add a secret on Automation › Script Library > Secrets: a name such as DB_PASSWORD, the value
     and a description. The value is never shown again, to anyone: the console only lists names and descriptions,
     and a value can only be replaced or deleted.
   * A script uses a secret by its variable: $HX_SECRET_DB_PASSWORD in Bash, $env:HX_SECRET_DB_PASSWORD in PowerShell.

@@ -14,6 +14,6 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
-ReadWritePaths=/var/lib/hyperx-rmm/automation /var/lib/hyperx-rmm/groups -/var/lib/hyperx-rmm/notify
+ReadWritePaths=/var/lib/hyperx-rmm/automation /var/lib/hyperx-rmm/groups -/var/lib/hyperx-rmm/notify -/var/lib/hyperx-rmm/webhooks -/var/lib/hyperx-rmm/psa
 InaccessiblePaths=-/etc/hyperx-rmm/agent-release/signing.key -/etc/hyperx-rmm/ops/sentinel-enrollment
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

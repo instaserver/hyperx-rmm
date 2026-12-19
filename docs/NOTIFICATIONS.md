@@ -13,6 +13,10 @@ Every channel has a **Send test** button. It saves the page first if you changed
 on that channel at once, whatever its routing, and shows the result: "Sent", or why it failed (for example "The
 service answered HTTP 401" or "Certificate not trusted"). A channel can be tested before it is switched on.
 
+**Send a test of each severity**, under the channels, sends one info, one warning and one critical test notice through
+the normal routing and lists what each channel did with each one: sent, skipped (below its minimum), held for quiet
+hours or added to the digest. Use it after changing the routing to see where a real notice would go.
+
 ## Channels
 
 | Channel | What you need | Notes |
@@ -23,6 +27,8 @@ service answered HTTP 401" or "Certificate not trusted"). A channel can be teste
 | Gotify | Server and an application token | Severity sets the Gotify priority: info 2, warning 5, critical 8 |
 | Discord | A channel webhook address | Mentions such as @everyone in a notice never ping anyone |
 | Slack | An incoming webhook address | |
+| Pushover | An application API token (create an application at pushover.net) and your user or group key | Severity sets the Pushover priority: info -1 (quiet), warning 0, critical 1 (high). Both keys are kept secret |
+| Matrix | Homeserver address, room ID (`!…:example.com`, under Room settings › Advanced) and the access token of an account in the room | Formatted message; the token is needed again when the homeserver changes |
 | Signed webhook | Your own HTTPS address and a signing secret (16–256 characters; **Generate** makes one) | JSON, signed with HMAC-SHA256; see below |
 | Browser push | Nothing here: each person turns push on in their own browser or phone | Encrypted for each device; see [Browser push and approvals](#browser-push-and-approvals) |
 
@@ -61,6 +67,26 @@ Held notices are kept in `/var/lib/hyperx-rmm/notify/held.json` (root only) and 
 which runs every minute. A summary that fails is tried again five minutes later. Up to 500 notices are held per
 channel and none longer than seven days; turning a channel off drops what it held. If a notice cannot be held (for
 example the folder is missing), it is sent at once instead of being lost.
+
+## On-call rota
+
+The **On-call rota** card under the channels pages one person directly when something critical happens, even at
+night. Fill in:
+
+- **People**, one per line, as `name, e-mail, RMM account`. Give an e-mail address, an account, or both. They take
+  turns in the order listed.
+- **First shift starts** and **Handover time**: the first person's shift starts then, in the time zone above.
+- **Shift length**: 1 to 28 days; 7 gives weekly turns.
+- **Overrides**: whole days when someone else covers, such as `2026-02-02 to 2026-02-03 Sam`. The name must be on the
+  rota.
+- **Page for**: critical notices only (the default), or warnings and critical.
+
+The person on call gets the notice by e-mail through the E-mail channel's server (it needs a server and a sender
+address, but the channel itself can be off) and by browser push on the devices where their RMM account turned push
+on. Quiet hours and the digest do not apply to paging. When the E-mail channel already sent the notice to the same
+address, it is not sent twice. The card shows who is on call now and the next six shifts.
+
+Alerts that a [policy](POLICIES.md) routes to chosen channels only do not page anyone; every other notice does.
 
 ## Signed webhook
 
@@ -108,6 +134,8 @@ unchanged: a channel without routing settings sends everything at once.
   "gotify":  {"enabled": false, "url": "https://gotify.example.com", "token": "..."},
   "discord": {"enabled": true, "url": "https://discord.com/api/webhooks/...", "digest": true},
   "slack":   {"enabled": false, "url": "https://hooks.slack.com/services/..."},
+  "pushover": {"enabled": false, "token": "...", "user": "..."},
+  "matrix":  {"enabled": false, "url": "https://matrix.example.com", "room": "!AbCdEf:example.com", "token": "..."},
   "webhook": {"enabled": true, "url": "https://hooks.example.com/hyperx", "secret": "..."},
   "webpush": {"enabled": true, "min_severity": "warning"},
   "digest_time": "08:00",
@@ -143,6 +171,9 @@ four-eyes request. **Approve** or **Decline** asks for the newest
 6-digit code from your authenticator app the first time; the code confirms it is you for the next five minutes, so
 further decisions take one tap. An account that signs in through Entra ID or OpenID Connect has no code here: a
 sign-in in the last ten minutes counts instead. Read-only users see the list but cannot decide.
+With more than one request waiting, tick the ones you want and use **Approve selected** or **Decline selected**
+(up to 50 at once, after the same code). Each request is still checked and decided on its own; the page says which
+ones were decided and why any were not.
 Approval requests are pushed to Administrators' devices. Each decision is
 written to the audit log (`approvals.decide`, with what was decided and that it was confirmed), and each code check
 too (`step-up`).

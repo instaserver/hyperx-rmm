@@ -95,6 +95,69 @@ class Senders(unittest.TestCase):
         self.assertEqual(N.test('gotify', cfg={'gotify': {'url': 'https://gotify.example.com'}})[0], False)
 
 
+    def test_routing_test_follows_each_channels_routing(self):
+        cfg = {'teams': dict(CHANNELS['teams'], min_severity='warning'), 'ntfy': dict(CHANNELS['ntfy'], min_severity='critical')}
+        o = Opener(); out = N.test_routing(cfg=cfg, opener=o, actor='admin', now=at(12), state=self.state)
+        self.assertEqual(set(out), {'info', 'warning', 'critical'})
+        self.assertIn('Teams skipped', out['info']); self.assertIn('ntfy skipped', out['info'])
+        self.assertIn('Teams accepted', out['warning']); self.assertIn('ntfy skipped', out['warning'])
+        self.assertEqual(out['critical'], 'Teams accepted; ntfy accepted')
+        self.assertEqual(len(o.seen), 3)
+        self.assertIn('admin', o.seen[-1].json['message'])
+
+    def test_routing_test_wired(self):
+        uc = (helpers.ROOT / 'src/update-center/update_center.py').read_text()
+        self.assertIn("if path.endswith('/test') and d.get('routing') is True:", uc)
+        self.assertIn("{routing:true}", (helpers.ROOT / 'src/ops/web/notify.js').read_text())
+
+
+class PushoverAndMatrix(unittest.TestCase):
+    """HX NOTIFY 1.3: Pushover and Matrix channels."""
+    class Raw(Opener):
+        def open(self, req, timeout):
+            self.seen.append(types.SimpleNamespace(url=req.full_url, method=req.get_method(), data=req.data,
+                                                   headers={k.lower(): v for k, v in req.header_items()}))
+            class R:
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+            r = R(); r.status = 200; return r
+
+    CFG = {'pushover': {'enabled': True, 'token': 'a' * 30, 'user': 'u' * 30},
+           'matrix': {'enabled': True, 'url': 'https://matrix.example.com/', 'room': '!AbCdEf:example.com', 'token': 'syt_secret'}}
+
+    def test_send(self):
+        import urllib.parse
+        o = self.Raw()
+        out = N.send('Disk <full> on FS01', 'C: is at 99%', cfg=self.CFG, opener=o, severity='critical', state=tempfile.mkdtemp())
+        self.assertEqual(out, 'Pushover accepted; Matrix accepted')
+        p, m = o.seen
+        self.assertEqual((p.url, p.method), (N.PUSHOVER, 'POST'))
+        form = urllib.parse.parse_qs(p.data.decode())
+        self.assertEqual((form['token'], form['user'], form['priority']), (['a' * 30], ['u' * 30], ['1']))
+        self.assertEqual(p.headers['content-type'], 'application/x-www-form-urlencoded')
+        self.assertEqual(m.method, 'PUT')
+        self.assertTrue(m.url.startswith('https://matrix.example.com/_matrix/client/v3/rooms/%21AbCdEf%3Aexample.com/send/m.room.message/hx'))
+        self.assertEqual(m.headers['authorization'], 'Bearer syt_secret')
+        msg = json.loads(m.data)
+        self.assertIn('&lt;full&gt;', msg['formatted_body'])
+        self.assertIn('Disk <full> on FS01', msg['body'])
+
+    def test_validation_and_secrets(self):
+        for bad in ({'pushover': {'enabled': True, 'token': 'short', 'user': 'u' * 30}},
+                    {'matrix': {'enabled': True, 'url': 'https://matrix.example.com', 'room': '#alias:example.com', 'token': 't'}},
+                    {'matrix': {'enabled': True, 'url': 'http://matrix.example.com', 'room': '!a:example.com', 'token': 't'}},
+                    {'matrix': {'enabled': True, 'url': 'https://matrix.example.com', 'room': '!a:example.com'}}):
+            with self.assertRaises(N.Invalid, msg=bad):
+                N.validate(bad)
+        pub = N.public(N.validate(self.CFG))['channels']
+        self.assertNotIn('token', pub['pushover']); self.assertNotIn('user', pub['pushover']); self.assertTrue(pub['pushover']['user_set'])
+        self.assertNotIn('token', pub['matrix']); self.assertEqual(pub['matrix']['room'], '!AbCdEf:example.com')
+        moved = N.merge(N.validate(self.CFG), {'matrix': {'enabled': False, 'url': 'https://other.example.com', 'room': '!AbCdEf:example.com'}})
+        self.assertNotIn('token', moved['matrix'])          # a new homeserver needs the token again
+        kept = N.merge(N.validate(self.CFG), {'matrix': {'enabled': True, 'url': 'https://matrix.example.com/', 'room': '!Other:example.com'}})
+        self.assertEqual(kept['matrix']['token'], 'syt_secret')
+
+
 class Routing(unittest.TestCase):
     def setUp(self):
         self.state = tempfile.mkdtemp()
@@ -171,6 +234,85 @@ class Routing(unittest.TestCase):
         cfg = {'ntfy': dict(CHANNELS['ntfy'], digest=True)}
         N.send('s', 'b', cfg=cfg, opener=Opener(), state=self.state)
         self.assertEqual(os.stat(pathlib.Path(self.state) / 'held.json').st_mode & 0o777, 0o600)
+
+
+class OnCall(unittest.TestCase):
+    """HX NOTIFY 1.3: the on-call rota."""
+    ROTA = {'enabled': True, 'start': '2026-01-05', 'handover': '09:00', 'days': 7,
+            'people': [{'name': 'Alex', 'email': 'alex@example.com'}, {'name': 'Sam', 'account': 'sam'},
+                       {'name': 'Kim', 'email': 'kim@example.com', 'account': 'kim'}],
+            'overrides': [{'from': '2026-02-02', 'to': '2026-02-03', 'name': 'Kim'}]}
+
+    def cfg(self, **kw):
+        return {'oncall': N.validate_oncall(dict(self.ROTA, **kw))}
+
+    def ts(self, *a):
+        return datetime.datetime(*a).timestamp()
+
+    def test_turns_and_handover(self):
+        c = self.cfg()
+        who = lambda *a: N.on_call(c, self.ts(*a))
+        self.assertEqual(who(2026, 1, 5, 8, 59), (None, ''))            # before the first shift
+        self.assertEqual(who(2026, 1, 5, 9)[0]['name'], 'Alex')
+        self.assertEqual(who(2026, 1, 12, 8, 59)[0]['name'], 'Alex')
+        self.assertEqual(who(2026, 1, 12, 9)[0]['name'], 'Sam')
+        self.assertEqual(who(2026, 1, 19, 10)[0]['name'], 'Kim')
+        self.assertEqual(who(2026, 1, 26, 10)[0]['name'], 'Alex')      # back to the start
+        self.assertEqual(who(2026, 2, 3, 23), (c['oncall']['people'][2], 'override'))
+        self.assertEqual(who(2026, 2, 4, 10)[0]['name'], 'Sam')       # the override ended
+        self.assertEqual(N.on_call(dict(c, oncall=dict(c['oncall'], enabled=False)), self.ts(2026, 1, 6)), (None, ''))
+
+    def test_shifts(self):
+        s = N.shifts(self.cfg(days=1), self.ts(2026, 1, 6, 8), count=3)
+        self.assertEqual(s, [{'name': 'Alex', 'from': '2026-01-05 09:00', 'to': '2026-01-06 09:00'},
+                             {'name': 'Sam', 'from': '2026-01-06 09:00', 'to': '2026-01-07 09:00'},
+                             {'name': 'Kim', 'from': '2026-01-07 09:00', 'to': '2026-01-08 09:00'}])
+        self.assertEqual(N.shifts(self.cfg(), self.ts(2025, 12, 1), count=1)[0]['from'], '2026-01-05 09:00')
+
+    def test_validation(self):
+        bad = [dict(people=[]), dict(start='2026-02-30'), dict(days=0), dict(handover='9am'), dict(min_severity='info'),
+               dict(people=[{'name': 'Alex'}]), dict(people=[{'name': 'Alex', 'email': 'nope'}]),
+               dict(people=[{'name': 'A', 'email': 'a@example.com'}, {'name': 'a', 'email': 'b@example.com'}]),
+               dict(overrides=[{'from': '2026-02-03', 'to': '2026-02-02', 'name': 'Kim'}]),
+               dict(overrides=[{'from': '2026-02-02', 'to': '2026-02-02', 'name': 'Pat'}])]
+        for b in bad:
+            with self.assertRaises(N.Invalid, msg=b): N.validate_oncall(dict(self.ROTA, **b))
+        self.assertEqual(N.validate_oncall({'enabled': False})['people'], [])
+        saved = N.merge({}, {'oncall': self.ROTA, 'timezone': ''})
+        self.assertEqual(N.public(saved)['oncall']['people'][1], {'name': 'Sam', 'account': 'sam'})
+
+    def test_pages_by_email_whatever_the_quiet_hours(self):
+        sent = []
+        cfg = dict(self.cfg(), smtp={'enabled': False, 'host': 'smtp.example.com', 'from': 'rmm@example.com', 'to': ['ops@example.com']},
+                   ntfy=dict(CHANNELS['ntfy'], quiet_hours={'start': '00:00', 'end': '23:59'}))
+        real = N.SENDERS['smtp']
+        N.SENDERS['smtp'] = lambda c, m, o: sent.append((c['to'], m['severity']))
+        try:
+            out = N.send('FS01 down', 'details', cfg=cfg, opener=Opener(), severity='critical', now=self.ts(2026, 1, 6, 3),
+                         state=tempfile.mkdtemp())
+            self.assertIn('On call (Alex): e-mail sent', out); self.assertEqual(sent, [(['alex@example.com'], 'critical')])
+            out = N.send('FS01 slow', 'details', cfg=cfg, opener=Opener(), severity='warning', now=self.ts(2026, 1, 6, 3),
+                         state=tempfile.mkdtemp())
+            self.assertNotIn('On call', out); self.assertEqual(len(sent), 1)
+            # no channel at all: the person on call is still paged
+            only = self.cfg(); only['smtp'] = cfg['smtp']
+            self.assertEqual(N.send('FS01 down', 'x', cfg=only, severity='critical', now=self.ts(2026, 1, 6, 3)), 'On call (Alex): e-mail sent')
+            # a policy that limits the channels does not page
+            self.assertEqual(N.send('x', 'y', cfg=only, severity='critical', now=self.ts(2026, 1, 6, 3), only=['teams']),
+                             'None of the policy\'s channels is on')
+        finally:
+            N.SENDERS['smtp'] = real
+
+    def test_push_to_the_account(self):
+        import hxwebpush
+        calls = []
+        real = hxwebpush.send
+        hxwebpush.send = lambda *a, **kw: calls.append(kw['who']) or (1, 0, '')
+        try:
+            out = N.send('FS01 down', 'x', cfg=self.cfg(), severity='critical', now=self.ts(2026, 1, 13, 3))
+        finally:
+            hxwebpush.send = real
+        self.assertEqual((out, calls), ('On call (Sam): push accepted', ['sam']))
 
 
 class Settings(unittest.TestCase):

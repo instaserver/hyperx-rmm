@@ -32,9 +32,21 @@ same channel as remote tools.
 
 ### DNS providers
 
-Cloudflare (API token), Amazon Route 53 (access key, signed requests), DigitalOcean (API token) and acme-dns
-(registered from the Setup page). **Test** checks the credentials before the first order. For other DNS hosts,
-choose **By hand**: the certificate waits with the TXT records to add and continues when you press **Continue**.
+Cloudflare (API token), Amazon Route 53 (access key, signed requests), DigitalOcean (API token), Hetzner (a
+Hetzner Console project API token with Read & Write; zones still on the old dns.hetzner.com must be moved to the
+Console first), deSEC (API token; records use the domain's minimum TTL), Azure DNS, RFC 2136 and acme-dns (registered
+from the Setup page). **Test** checks the credentials before the first order.
+
+- **Azure DNS** needs an app registration: its tenant ID, application (client) ID and a client secret, with the *DNS
+  Zone Contributor* role on the zone, plus the subscription ID and the zone's resource group.
+- **RFC 2136** works with any DNS server that takes signed dynamic updates, such as BIND, Knot or PowerDNS. Give the
+  primary server, the zone, and a TSIG key (name, algorithm and the base64 secret). Updates go over TCP, to port 53
+  unless you set another. On BIND, create the key with `tsig-keygen -a hmac-sha256 acme-update` and allow only the
+  challenge names, for example `update-policy { grant acme-update name _acme-challenge.example.com. TXT; };`. **Test**
+  sends an empty signed update, which shows whether the server accepts the key without changing anything. The
+  server's clock must be within five minutes of this server's.
+
+For other DNS hosts, choose **By hand**: the certificate waits with the TXT records to add and continues when you press **Continue**.
 Before telling the CA to check, HyperX RMM looks the records up itself on the resolvers set in Settings.
 
 ## Installing on devices

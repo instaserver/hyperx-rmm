@@ -46,8 +46,8 @@ the device sees it:
 
 1. The new password is stored as *pending*.
 2. The device is asked to use it: on Windows through the agent's signed PowerShell channel, as SYSTEM (ADSI); on Linux
-   over the managed root SSH trust (`chpasswd`, which hashes it the way the system is set up to). The same paths as
-   [Remote tools](DEVICE-TOOLS.md), so agents need no update.
+   over the managed root SSH trust, or through the agent where the device refuses root SSH logins (`chpasswd`, which
+   hashes it the way the system is set up to). The same paths as [Remote tools](DEVICE-TOOLS.md).
 3. What the device answers decides what is kept:
 
 | The device | Then |

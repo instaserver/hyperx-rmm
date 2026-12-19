@@ -438,6 +438,9 @@ FILES['/probes.js']=('probes.js','application/javascript; charset=utf-8')
 FILES['/probes.css']=('probes.css','text/css; charset=utf-8')
 FILES['/alerts.js']=('alerts.js','application/javascript; charset=utf-8')
 FILES['/fleet.css']=('fleet.css','text/css; charset=utf-8')
+FILES['/bulk.js']=('bulk.js','application/javascript; charset=utf-8'); FILES['/bulk.css']=('bulk.css','text/css; charset=utf-8')  # HX BULK ACTIONS 1.0
+FILES['/find.js']=('find.js','application/javascript; charset=utf-8'); FILES['/find.css']=('find.css','text/css; charset=utf-8')  # HX FIND 1.0
+FILES['/datakept.js']=('datakept.js','application/javascript; charset=utf-8'); FILES['/datakept.css']=('datakept.css','text/css; charset=utf-8')  # HX DATA 1.0
 # HX OPS HOSTS 1.0.0 BEGIN
 # HX OPS HOSTS 1.0.0: Virtualization hosts overview. Read-only Proxmox node status plus the last 15 minutes of each
 # node's RRD (1-minute averages: CPU, memory, network, IO wait, load). It uses the Proxmox API token the collector
@@ -524,7 +527,7 @@ FILES['/docs.css']=('docs.css','text/css; charset=utf-8')
 # HX DEVICE TOOLS 1.0.0: the device page's Tools tab (data from the Remote broker, /updates/remote/tools/api/).
 FILES['/tools.js']=('tools.js','application/javascript; charset=utf-8')
 FILES['/tools.css']=('tools.css','text/css; charset=utf-8')
-# HX ENDPOINT SECURITY 1.0.0: Antivirus & encryption card and Protection > Recovery keys (data from the Remote broker, /updates/remote/security/api/).
+# HX ENDPOINT SECURITY 1.0.0: Antivirus & encryption card and Security › Recovery keys (data from the Remote broker, /updates/remote/security/api/).
 FILES['/endsec.js']=('endsec.js','application/javascript; charset=utf-8')
 FILES['/endsec.css']=('endsec.css','text/css; charset=utf-8')
 # HX SSL AUTOMATION 1.0.0: Certificate Management (data from the Remote broker, /updates/remote/certs/api/).
@@ -810,7 +813,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception: self.lifecycle_reply({'error':'Invalid request'},400); return
         try:
             s=json.loads((ROOT/'sentinel.json').read_text()) if (ROOT/'sentinel.json').exists() else {}
-            r=hxcorrelate.acknowledge(data.get('action'),data.get('key'),s.get('incidents') or [],actor['user']+' @ '+self.headers.get('X-HX-Client','?'),data.get('note',''))
+            r=hxcorrelate.acknowledge(data.get('action'),data.get('key'),s.get('incidents') or [],actor['user']+' @ '+self.headers.get('X-HX-Client','?'),data.get('note',''),hours=data.get('hours'))
         except ValueError as e: self.lifecycle_reply({'error':str(e)[:300]},400); return
         except Exception: self.store_failed('Incident store unavailable'); return
         self.lifecycle_reply(r)

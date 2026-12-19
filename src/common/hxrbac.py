@@ -437,6 +437,8 @@ def classify(service, path, body=None, query=None):
             return perm, (_hosts(body, 'hosts') if PERMISSIONS[perm][1] == 'device' else [])
         if sub.startswith('maintenance/'):
             return 'proxmox', []
+        if sub == 'integrations/api/docker/container':   # HX INTEGRATIONS 1.2: restart, start or stop one container
+            return 'commands', _hosts(body, 'host')
         if sub.startswith('integrations/'):
             return 'settings', []
         if sub.startswith('ha/'):   # High availability: fallback servers and agent relays are server-wide settings

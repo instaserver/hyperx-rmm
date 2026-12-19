@@ -1,6 +1,6 @@
 # Security posture
 
-**Protection → Security posture** shows how each device protects itself: one row per device, one column per check.
+**Security → Security posture** shows how each device protects itself: one row per device, one column per check.
 Select a row for the details. **Export CSV** saves what the filters show.
 
 To act on antivirus and encryption findings (scans, signature updates, real-time protection, BitLocker recovery keys), use the device page's Security tab; see [Antivirus and disk encryption](ENDPOINT-SECURITY.md).

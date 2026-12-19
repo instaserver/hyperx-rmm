@@ -176,6 +176,7 @@ function detailPanel() {
  const quick = [15, 30, 60].map(m => h('button', {type: 'button', class: 'button secondary tk-quick', text: '+' + dur(m), onclick: () => { mins.value = String((Number(mins.value) || 0) + m); }}));
  const add = work ? h('form', {class: 'tk-form tk-entry', 'data-hx-change': true},
   h('div', {class: 'tk-row'}, h('label', {}, 'Time worked', h('span', {class: 'tk-inline'}, mins, ...quick)), h('label', {}, 'Date', day), h('label', {class: 'tk-check'}, billable, ' Billable'), h('label', {class: 'tk-check', title: 'People at the client read this note in the client portal. Time is never shown to them.'}, shared, ' Share with the client (portal)')),
+  (S.replies || []).length ? h('label', {class: 'tk-wide'}, 'Canned reply', cannedPick(note)) : null,
   h('label', {class: 'tk-wide'}, 'Note', note),
   h('div', {class: 'tk-actions'}, h('button', {type: 'submit', class: 'button', text: 'Add'}))) : null;
  if (add) add.addEventListener('submit', e => { e.preventDefault(); act(msg, {action: 'entry_add', ticket: t.id, minutes: Number(mins.value) || 0, date: day.value, billable: billable.checked, text: note.value, shared: shared.checked}); });
@@ -196,9 +197,38 @@ function detailPanel() {
     ' · opened ' + when(t.created) + ' by ' + t.created_by.split(' @ ')[0] + ' · plan ' + t.plan_name)),
    h('div', {class: 'tk-actions'}, msg, h('button', {type: 'button', class: 'button secondary', text: 'Close panel', onclick: () => { picked = null; render(); }}))),
   h('div', {class: 'tk-slas tk-big'}, chip(t, 'response'), chip(t, 'resolve'), h('span', {class: 'tk-muted', text: 'Time logged ' + dur(t.minutes) + ' (' + dur(t.billable_minutes) + ' billable)'})),
+  t.merged_into ? h('p', {class: 'tk-desc'}, 'Merged into ', h('a', {href: '#tickets', text: '#' + t.merged_into, onclick: e => { e.preventDefault(); pick(t.merged_into); }}), '.') : null,
   upd,
   t.description ? h('p', {class: 'tk-desc', text: t.description}) : null,
-  add, entries, hist);
+  add, entries, hist, work && !t.merged_into ? mergeForm(t, msg) : null);
+}
+/* HX PSA 1.1: canned replies and merging a duplicate into another ticket of the same client. */
+function cannedPick(note) {
+ const sel = h('select', {'aria-label': 'Insert a canned reply'}, h('option', {value: '', text: 'Insert a canned reply…'}), ...(S.replies || []).map(r => h('option', {value: String(r.id), text: r.title})));
+ sel.addEventListener('change', () => { const r = (S.replies || []).find(x => String(x.id) === sel.value); if (r) { note.value = note.value ? note.value.replace(/\s*$/, '') + '\n\n' + r.text : r.text; note.focus(); } sel.value = ''; });
+ return sel;
+}
+function mergeForm(t, msg) {
+ const same = S.tickets.filter(x => x.id !== t.id && x.client === t.client && !x.merged_into && !['resolved', 'closed'].includes(x.status));
+ if (!same.length) return null;
+ const into = h('select', {'aria-label': 'Merge into'}, ...same.map(x => h('option', {value: String(x.id), text: '#' + x.id + ' ' + x.subject})));
+ const f = h('form', {class: 'tk-row tk-merge', 'data-hx-change': true}, h('label', {}, 'Duplicate of', into), h('button', {type: 'submit', class: 'button secondary', text: 'Merge into it'}));
+ f.addEventListener('submit', e => { e.preventDefault(); const to = Number(into.value);
+  if (confirm('Merge #' + t.id + ' into #' + to + '? Its notes and time move there and #' + t.id + ' is closed.')) act(msg, {action: 'ticket_merge', id: t.id, into: to}, () => { picked = to; }); });
+ return h('details', {class: 'tk-hist'}, h('summary', {text: 'Merge into another ticket'}), f);
+}
+function repliesPanel(msg, edit) {
+ const form = (r) => { const title = h('input', {type: 'text', maxlength: 80, value: r ? r.title : '', 'aria-label': 'Title', required: true});
+  const text = h('textarea', {rows: 3, maxlength: 4000, 'aria-label': 'Reply text', required: true}); text.value = r ? r.text : '';
+  const f = h('form', {class: 'tk-form', 'data-hx-change': true}, h('label', {}, 'Title', title), h('label', {class: 'tk-wide'}, 'Text', text),
+   h('div', {class: 'tk-actions'}, h('button', {type: 'submit', class: 'button', text: 'Save'}),
+    r ? h('button', {type: 'button', class: 'button secondary danger', text: 'Delete', onclick: () => { if (confirm('Delete the reply ' + r.title + '?')) act(msg, {action: 'reply_delete', id: r.id}); }}) : null));
+  f.addEventListener('submit', e => { e.preventDefault(); act(msg, {action: 'reply_save', ...(r ? {id: r.id} : {}), title: title.value, text: text.value}); });
+  return f; };
+ return [h('h3', {text: 'Canned replies'}),
+  h('p', {class: 'tk-muted', text: 'Texts technicians insert into a note on a ticket. ' + (edit ? '' : 'Changing them needs the Settings permission.')}),
+  ...(S.replies || []).map(r => h('details', {class: 'tk-plan'}, h('summary', {}, h('b', {text: r.title})), edit ? form(r) : h('p', {class: 'tk-note', text: r.text}))),
+  edit ? h('details', {class: 'tk-plan'}, h('summary', {}, h('b', {text: 'Add a canned reply'})), form(null)) : null];
 }
 
 // ------------------------------------------------------------ billing
@@ -293,7 +323,7 @@ function plansPanel() {
   h('h3', {text: 'Plans'}), ...plans, edit ? h('details', {class: 'tk-plan'}, h('summary', {}, h('b', {text: 'Add a plan'})), planForm(null, msg)) : null,
   h('h3', {text: 'Clients'}),
   h('div', {class: 'tk-tablewrap'}, h('table', {class: 'tk-table'}, h('thead', {}, h('tr', {}, ...['Client', 'SLA plan', 'Rate per hour', 'Contract hours per month', ''].map(x => h('th', {text: x})))), terms)),
-  h('h3', {text: 'Billing'}), sf);
+  h('h3', {text: 'Billing'}), sf, ...repliesPanel(msg, edit));
 }
 
 

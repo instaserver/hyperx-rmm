@@ -190,6 +190,30 @@ class Correlate(unittest.TestCase):
         self.assertEqual(X.acks(), {})
 
 
+    def test_snooze_ends_by_itself(self):
+        d = tempfile.mkdtemp(); A.DB = pathlib.Path(d) / 'automation.sqlite3'
+        inc = [{'key': 'FS01:cpu', 'subject': 'FS01 cpu', 'level': 'critical', 'message': '97%', 'first': NOW - 100, 'last': NOW, 'observation': 'current'}]
+        mock.patch.stopall()
+        with A.db(write=True) as c:   # an acknowledgement saved before snoozes existed (no until column)
+            c.execute('CREATE TABLE acks(key TEXT PRIMARY KEY, first REAL NOT NULL, actor TEXT NOT NULL, at REAL NOT NULL, note TEXT NOT NULL)')
+        r = X.acknowledge('ack', 'FS01:cpu', inc, ME, 'Patch window', now=NOW, hours=4)
+        self.assertEqual(r['ack']['until'], NOW + 4 * 3600)
+        self.assertEqual(X.acks(now=NOW + 3600)['FS01:cpu']['until'], NOW + 4 * 3600)
+        self.assertEqual(X.view({'sampled': NOW, 'incidents': inc}, ack=X.acks(now=NOW + 3600), now=NOW)['groups'][0]['incidents'][0]['ack']['note'], 'Patch window')
+        self.assertEqual(X.acks(now=NOW + 4 * 3600 + 1), {})          # over: it alerts again
+        for bad in (2, 0, '4', 4.0, 1000):
+            with self.assertRaises(ValueError):
+                X.acknowledge('ack', 'FS01:cpu', inc, ME, now=NOW, hours=bad)
+        X.acknowledge('ack', 'FS01:cpu', inc, ME, now=NOW)               # until it resolves
+        self.assertIsNone(X.acks(now=NOW + 10 ** 6)['FS01:cpu']['until'])
+
+    def test_snooze_wiring(self):
+        self.assertIn("hours=data.get('hours')", (ROOT / 'src/ops/ops4.py').read_text())
+        js = (ROOT / 'src/ops/web/alertcenter.js').read_text()
+        self.assertIn('function ackForm', js)
+        self.assertIn("'Snooze '", js)
+
+
 FLEET = {'schema': 1, 'agents': [{'name': 'FS01', 'kind': 'windows', 'os': 'Windows Server 2022'},
                                  {'name': 'WEB01', 'kind': 'linux', 'os': 'Debian 13'}]}
 

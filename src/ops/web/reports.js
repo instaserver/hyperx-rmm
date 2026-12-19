@@ -23,6 +23,7 @@ function h(tag, attrs, ...kids) {
 }
 let S = null, failed = false, loading = null, editing = null, dl = null, dlKey = '';
 let brandRole = null;
+let building = null, buildBox = null, buildKey = '';   // HX REPORT BUILDER 1.0: the custom report being edited
 const ro = () => !S || S.read_only === true || (typeof window.hxReadOnly === 'function' && window.hxReadOnly() === true);
 const when = ts => ts ? new Date(ts * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : '';
 const kindTitle = k => ((S && S.kinds.find(x => x.key === k)) || {}).title || k;
@@ -78,7 +79,7 @@ const picked = (root, name) => [...root.querySelectorAll(`input[name="${name}"]:
 // ------------------------------------------------------------ download now (everyone)
 function downloadPanel() {
  const box = h('section', {class: 'panel rp-panel'});
- const kinds = kindBoxes(S.kinds.map(k => k.key), 'rp-now-kind');
+ const kinds = kindBoxes(S.kinds.filter(k => !k.custom).map(k => k.key), 'rp-now-kind');
  const group = groupSelect(null, 'rp-now-group');
  const range = h('select', {'aria-label': 'Period'}, h('option', {value: 'weekly', text: 'Last 7 days'}), h('option', {value: 'monthly', text: 'Last 30 days'}));
  const msg = h('span', {class: 'rp-msg', role: 'status'});
@@ -284,6 +285,79 @@ function contactsPanel(admin) {
 }
 let brandPanel = null, brandDirty = true, contactsBox = null, contactsDirty = true, contactsKey = '';
 
+// ------------------------------------------------------------ HX REPORT BUILDER 1.0: custom reports
+// One row per device, with the columns, filters and sort order chosen here. A saved custom report can be downloaded
+// above and added to any schedule like the built-in reports.
+function builderPanel(admin) {
+ const box = h('section', {class: 'panel rp-panel rp-builder'});
+ const list = S.custom || [];
+ const colName = k => ((S.columns || []).find(c => c.key === k) || {}).label || k;
+ const opName = o => (S.ops || {})[o] || o;
+ const rows = list.map(r => h('tr', {},
+  h('td', {}, h('b', {text: r.name})),
+  h('td', {text: r.columns.map(colName).join(', ')}),
+  h('td', {text: r.filters.length ? r.filters.map(f => `${colName(f.column)} ${opName(f.op)}${f.value ? ' "' + f.value + '"' : ''}`).join('; ') : 'Every device'}),
+  h('td', {class: 'rp-actions'},
+   h('a', {class: 'button secondary', href: '/api/reports/download?' + new URLSearchParams({kinds: 'custom:' + r.id, format: 'pdf', group: '', frequency: 'weekly'}), download: '', text: 'PDF'}),
+   h('a', {class: 'button secondary', href: '/api/reports/download?' + new URLSearchParams({kinds: 'custom:' + r.id, format: 'csv', group: '', frequency: 'weekly'}), download: '', text: 'CSV'}),
+   admin ? h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: 'Edit', onclick: () => { building = JSON.parse(JSON.stringify(r)); buildBox = null; render(true); }}) : null,
+   admin ? confirmButton('Delete', () => act(msg, {action: 'custom_delete', id: r.id})) : null)));
+ const msg = h('span', {class: 'rp-msg', role: 'status'});
+ box.append(h('h2', {text: 'Report builder'}),
+  h('p', {class: 'muted', text: 'Make your own device report: pick the columns, filter the devices and choose the order. Saved reports appear under Download a report now and in schedules.'}),
+  list.length ? h('div', {class: 'tablewrap'}, h('table', {class: 'rp-table'}, h('thead', {}, h('tr', {}, ...['Report', 'Columns', 'Filters', ''].map(x => h('th', {text: x})))), h('tbody', {}, ...rows)))
+   : h('p', {class: 'muted', text: 'No custom reports yet.'}),
+  admin && building === null ? h('div', {class: 'rp-row'}, h('button', {type: 'button', class: 'button secondary', 'data-hx-change': true, text: 'New custom report',
+   onclick: () => { building = {name: '', columns: ['device', 'client', 'os'], filters: [], sort: 'device', descending: false}; buildBox = null; render(true); }}), msg) : msg);
+ if (admin && building !== null) box.append(builderForm(box));
+ return box;
+}
+function builderForm(box) {
+ const b = building, cols = S.columns || [];
+ const form = h('form', {class: 'rp-editor rp-build', 'data-hx-change': true});
+ const dirty = () => { box.dataset.dirty = '1'; };
+ form.addEventListener('input', dirty); form.addEventListener('change', dirty);
+ const name = h('input', {type: 'text', maxlength: 80, value: b.name, placeholder: 'For example Warranty ending this year', required: true, 'aria-label': 'Report name'});
+ const colBoxes = h('div', {class: 'rp-kinds'}, ...cols.map(c => h('label', {class: 'rp-check'},
+  h('input', {type: 'checkbox', name: 'rp-col', value: c.key, checked: b.columns.includes(c.key), disabled: c.key === 'device'}), ' ' + c.label)));
+ const sort = h('select', {'aria-label': 'Sort by'});
+ const desc = h('input', {type: 'checkbox', checked: !!b.descending});
+ const chosen = () => ['device', ...picked(form, 'rp-col').filter(k => k !== 'device')];
+ const syncSort = () => { const v = sort.value || b.sort; sort.replaceChildren(...chosen().map(k => h('option', {value: k, text: (cols.find(c => c.key === k) || {}).label || k}))); sort.value = chosen().includes(v) ? v : 'device'; };
+ colBoxes.addEventListener('change', syncSort);
+ const filters = h('div', {class: 'rp-filters'});
+ const filterRow = f => {
+  const col = h('select', {'aria-label': 'Filter column'}, ...cols.map(c => h('option', {value: c.key, text: c.label})));
+  col.value = f.column || 'os';
+  const op = h('select', {'aria-label': 'Condition'}, ...Object.entries(S.ops || {}).map(([k, v]) => h('option', {value: k, text: v})));
+  op.value = f.op || 'contains';
+  const val = h('input', {type: 'text', maxlength: 200, value: f.value || '', 'aria-label': 'Value', placeholder: 'Value'});
+  const kindOf = () => (cols.find(c => c.key === col.value) || {}).kind;
+  const sync = () => { val.hidden = op.value === 'empty' || op.value === 'not_empty'; val.placeholder = kindOf() === 'date' ? '2026-12-31' : kindOf() === 'number' ? 'A number' : 'Value'; };
+  col.addEventListener('change', sync); op.addEventListener('change', sync); sync();
+  const row = h('div', {class: 'rp-row rp-filter'}, col, op, val, h('button', {type: 'button', class: 'button secondary', text: 'Remove', onclick: () => { row.remove(); dirty(); }}));
+  row.read = () => ({column: col.value, op: op.value, value: val.hidden ? '' : val.value.trim()});
+  return row;
+ };
+ for (const f of b.filters) filters.append(filterRow(f));
+ const msg = h('span', {class: 'rp-msg', role: 'status'});
+ form.append(h('h3', {text: b.id ? 'Edit ' + b.name : 'New custom report'}),
+  h('label', {class: 'rp-field'}, h('span', {text: 'Name'}), name),
+  h('div', {class: 'rp-field'}, h('span', {text: 'Columns'}), colBoxes),
+  h('div', {class: 'rp-field'}, h('span', {text: 'Only devices where'}), filters,
+   h('div', {class: 'rp-row'}, h('button', {type: 'button', class: 'button secondary', text: 'Add a filter', onclick: () => { filters.append(filterRow({})); dirty(); }}))),
+  h('div', {class: 'rp-row'}, h('label', {}, 'Sort by ', sort), h('label', {class: 'rp-check'}, desc, ' Highest or latest first')),
+  h('div', {class: 'rp-row'}, h('button', {type: 'submit', class: 'button', text: 'Save report'}),
+   h('button', {type: 'button', class: 'button secondary', text: 'Cancel', onclick: () => { building = null; buildBox = null; render(true); }}), msg));
+ syncSort(); sort.value = b.sort && chosen().includes(b.sort) ? b.sort : 'device';
+ form.addEventListener('submit', e => {
+  e.preventDefault();
+  const report = {name: name.value, columns: chosen(), filters: [...filters.children].map(r => r.read()), sort: sort.value, descending: desc.checked};
+  act(msg, {action: 'custom_save', id: b.id ?? null, report}, () => { building = null; buildBox = null; });
+ });
+ return form;
+}
+
 function render(force) {
  const root = $('rp-root'), live = $('rp-live');
  if (!root) return;
@@ -297,9 +371,11 @@ function render(force) {
  if (brandDirty || !brandPanel || brandRole !== admin) { brandPanel = brandingPanel(admin); brandDirty = false; brandRole = admin; }
  const ck = JSON.stringify([admin, (S.client_list || []).map(c => [c.id, c.name, c.count])]);
  if (contactsDirty || !contactsBox || ck !== contactsKey) { contactsBox = contactsPanel(admin); contactsDirty = false; contactsKey = ck; }
- const key = JSON.stringify(S.groups);
+ const key = JSON.stringify([S.groups, S.clients, S.kinds]);
  if (!dl || key !== dlKey) { dl = downloadPanel(); dlKey = key; } // keeps the choices made in it across refreshes
- root.replaceChildren(...[ed, schedulesPanel(admin), brandPanel, contactsBox, dl, runsPanel(), changesPanel()].filter(Boolean));
+ const bk = JSON.stringify([admin, building === null ? null : building.id ?? 'new', S.custom, S.columns]);
+ if (!buildBox || (bk !== buildKey && !(building && buildBox.dataset.dirty))) { buildBox = builderPanel(admin); buildKey = bk; }
+ root.replaceChildren(...[ed, schedulesPanel(admin), dl, buildBox, brandPanel, contactsBox, runsPanel(), changesPanel()].filter(Boolean));
 }
 function onRoute() { if (location.hash === '#reports') { render(true); load(); } }
 function init() {

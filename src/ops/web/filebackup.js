@@ -308,7 +308,7 @@ const FIELDS = {
 function targetsView() {
  const box = h('details', {class: 'panel hd-panel fb-targets', open: editing && editing.startsWith('target') ? true : null},
   h('summary', {}, h('strong', {text: 'Storage targets'}), ` · ${(D.targets || []).length} configured, shared by every device`));
- box.append(h('p', {class: 'fb-note', text: 'Secrets are never typed here: put them in Remote Management › Script Library › Secrets and name them below. ' +
+ box.append(h('p', {class: 'fb-note', text: 'Secrets are never typed here: put them in Automation › Script Library › Secrets and name them below. ' +
   'Keep a copy of the encryption key away from this server: without it no backup can be opened.'}));
  if (D.vault_readable === false) box.append(h('p', {class: 'fb-note fb-warn', text: 'The secrets vault cannot be read right now, so missing secrets are not checked.'}));
  for (const t of D.targets || []) {

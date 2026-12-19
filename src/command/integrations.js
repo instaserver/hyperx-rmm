@@ -41,7 +41,20 @@ function render(){
   const again=el('button','secondary small','Check again');again.type='button';again.addEventListener('click',()=>guard(again,async()=>{await api('docker/add',{host:n});msg(n+' checked again.');await load();}));
   const rm=el('button','secondary small','Remove');rm.type='button';rm.addEventListener('click',()=>{if(confirm('Remove '+n+' as a Docker host? Patching actions can no longer use Docker steps on it.'))guard(rm,async()=>{await api('docker/remove',{host:n});msg(n+' removed.');await load();});});
   box.append(again,rm);return [n,h.version,h.compose||'—',run+' running / '+(h.containers||[]).length,when(h.checked),box];})));
- else ds.append(el('p','small muted','No Docker hosts yet.'));}
+ else ds.append(el('p','small muted','No Docker hosts yet.'));
+ for(const [n,h] of hosts)if((h.containers||[]).length)ds.append(containers(n,h));}
+// HX INTEGRATIONS 1.2: restart, start or stop one container. Needs Device commands on the host; a role that needs
+// four-eyes approval gets a request sent, and does the same again once someone approves it.
+function containers(n,h){
+ const d=el('details','dk-containers');d.append(el('summary','',`Containers on ${n} (${h.containers.length})`));
+ d.append(table(['Container','State','Image','Compose project',''],h.containers.map(c=>{const box=el('span','row');
+  const acts=c.state==='running'?['restart','stop']:['start'];
+  for(const a of acts){const b=el('button','secondary small',a[0].toUpperCase()+a.slice(1));b.type='button';
+   b.addEventListener('click',()=>{if(a==='stop'&&!confirm(`Stop ${c.name} on ${n}? It stays stopped until someone starts it (or its restart policy does).`))return;
+    guard(b,async()=>{const o=await api('docker/container',{host:n,container:c.name,action:a});msg(`${c.name} on ${n}: ${a} done, ${o.state} now.`);await load();});});
+   box.append(b);}
+  return [c.name,c.state,c.image,c.project||'—',box];})));
+ return d;}
 async function load(){try{S=await api('state');render();window.hxStorageRender?.();window.hxVulnRender?.();window.hxUpsRender?.();window.hxEnterpriseRender?.();window.hxAppliancesRender?.();window.hxHyperVRender?.();window.hxM365Render?.();}catch(e){msg(e.message,true);}}
 
 // ---------------------------------------------------------------- wizard plumbing

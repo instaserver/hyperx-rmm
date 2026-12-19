@@ -16,7 +16,7 @@ memory and 20 GB of disk. The installer needs internet access for Debian package
 
    <!-- install-command -->
    ```
-   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.9.1-Build012/hyperx-rmm-1.9.1-Build012.tar.gz && tar xzf hyperx-rmm-1.9.1-Build012.tar.gz && ./hyperx-rmm-1.9.1-Build012/installer/install.sh
+   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.10.0-Build013/hyperx-rmm-1.10.0-Build013.tar.gz && tar xzf hyperx-rmm-1.10.0-Build013.tar.gz && ./hyperx-rmm-1.10.0-Build013/installer/install.sh
    ```
    <!-- /install-command -->
 
@@ -68,3 +68,10 @@ hyperx-rmm-networks set --admin "172.16.10.0/24 172.16.20.0/24"
 ```
 
 `--agents` changes the agent networks the same way.
+
+## How much disk space HyperX RMM uses
+
+**Administration › Settings › Data kept on this server** lists what takes space (session recordings, server backups,
+performance history, the audit log, script runs, Anti-Virus, help requests, vulnerability feeds, webhooks, builds and
+everything else), how long each kind is kept, a link to the page that sets it, and the free space of the file system.
+It is counted from the disk at most every 10 minutes (**Count again** counts now) and never deletes anything.

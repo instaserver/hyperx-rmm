@@ -5,7 +5,7 @@ them by name, so the values are never written into a script, shown in the consol
 
 ## Adding a secret
 
-**Remote Management › Script Library › Secrets** (administrators only):
+**Automation › Script Library › Secrets** (administrators only):
 
 1. **New**, then a name such as `DB_PASSWORD` (capital letters, digits and `_`, starting with a letter).
 2. A description (what it is for, who owns it) and the value. **Save**.

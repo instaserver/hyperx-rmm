@@ -18,6 +18,8 @@ some problems turn into a stream of notices. This module, called by the Sentinel
   Acknowledge  a person can acknowledge an open incident (POST /api/incidents on the dashboard). Its further changes
                are held from notices until it resolves; the resolve itself is still sent. An acknowledgement covers
                that occurrence only (the incident's "first" time), so the next time it opens it alerts again.
+               A snooze (HX ALERTS 1.1) is an acknowledgement with an end: after `until` it lapses by itself and the
+               incident notifies and shows as unacknowledged again.
 
 Webhooks and the audit trail still get every single change; only the notification channels get the grouped notice.
 State: the table flapping in Sentinel's history database; acknowledgements in the automation store (table acks,
@@ -84,29 +86,43 @@ def annotate(con, incidents, hosts, now, cfg=None):
         i['cause'] = cause(i['key'], open_keys, hosts)
         i['flapping'] = i['key'] in flapping
         a = ack.get(i['key'])
-        i['ack'] = {'by': a['by'], 'at': a['at'], 'note': a['note']} if a and a['first'] == i.get('first') else None
+        i['ack'] = _ack(a) if a and a['first'] == i.get('first') else None
     return incidents
 
 
 # ---------------------------------------------------------------- acknowledgements
 
-ACK_SCHEMA = 'CREATE TABLE IF NOT EXISTS acks(key TEXT PRIMARY KEY, first REAL NOT NULL, actor TEXT NOT NULL, at REAL NOT NULL, note TEXT NOT NULL)'
+ACK_SCHEMA = 'CREATE TABLE IF NOT EXISTS acks(key TEXT PRIMARY KEY, first REAL NOT NULL, actor TEXT NOT NULL, at REAL NOT NULL, note TEXT NOT NULL, until REAL)'
+SNOOZE_HOURS = (1, 4, 8, 24, 72)
 
 
-def acks():
-    """{key: {'first', 'by', 'at', 'note'}} from the automation store; {} when it cannot be read."""
+def _ack(a):
+    return {'by': a['by'], 'at': a['at'], 'note': a['note'], 'until': a.get('until')}
+
+
+def acks(now=None):
+    """{key: {'first', 'by', 'at', 'note', 'until'}} from the automation store, snoozes that ended left out; {} when it
+    cannot be read."""
+    import time
+    now = time.time() if now is None else now
     try:
         import hxautomation
         with hxautomation.db() as c:
             if not c.execute("SELECT 1 FROM sqlite_master WHERE name='acks'").fetchone():
                 return {}
-            return {r['key']: {'first': r['first'], 'by': r['actor'], 'at': r['at'], 'note': r['note']} for r in c.execute('SELECT * FROM acks')}
+            out = {}
+            for r in c.execute('SELECT * FROM acks'):
+                until = r['until'] if 'until' in r.keys() else None
+                if until is None or until > now:
+                    out[r['key']] = {'first': r['first'], 'by': r['actor'], 'at': r['at'], 'note': r['note'], 'until': until}
+            return out
     except Exception:
         return {}
 
 
-def acknowledge(action, key, incidents, actor, note='', now=None):
-    """Acknowledge (or take back) one open incident. incidents: Sentinel's open incidents. Raises ValueError."""
+def acknowledge(action, key, incidents, actor, note='', now=None, hours=None):
+    """Acknowledge (or take back) one open incident; hours (one of SNOOZE_HOURS) snoozes it for that long instead of
+    until it resolves. incidents: Sentinel's open incidents. Raises ValueError."""
     import time, hxautomation
     now = time.time() if now is None else now
     if action not in ('ack', 'unack') or not isinstance(key, str) or not 0 < len(key) <= 300 or not key.isprintable():
@@ -114,9 +130,14 @@ def acknowledge(action, key, incidents, actor, note='', now=None):
     note = ' '.join(str(note or '').split())
     if len(note) > 200 or not note.isprintable():
         raise ValueError('The note is up to 200 printable characters')
+    if hours is not None and (type(hours) is not int or hours not in SNOOZE_HOURS):
+        raise ValueError('Snooze for 1, 4, 8, 24 or 72 hours')
+    until = now + hours * 3600 if hours else None
     inc = next((i for i in incidents if i.get('key') == key), None)
     with hxautomation.db(write=True) as c:
         c.execute(ACK_SCHEMA)
+        if 'until' not in [r[1] for r in c.execute('PRAGMA table_info(acks)')]:
+            c.execute('ALTER TABLE acks ADD COLUMN until REAL')
         open_keys = [i.get('key') for i in incidents if isinstance(i.get('key'), str)]
         c.execute('DELETE FROM acks WHERE key NOT IN (%s)' % ','.join('?' * len(open_keys)), open_keys)   # resolved since
         if action == 'unack':
@@ -124,8 +145,9 @@ def acknowledge(action, key, incidents, actor, note='', now=None):
             return {'ok': True}
         if inc is None:
             raise ValueError('This incident is not open (any more)')
-        c.execute('INSERT OR REPLACE INTO acks VALUES(?,?,?,?,?)', (key, inc.get('first') or 0, str(actor)[:120], now, note))
-    return {'ok': True, 'ack': {'by': str(actor)[:120], 'at': now, 'note': note}}
+        c.execute('INSERT OR REPLACE INTO acks(key, first, actor, at, note, until) VALUES(?,?,?,?,?,?)',
+                  (key, inc.get('first') or 0, str(actor)[:120], now, note, until))
+    return {'ok': True, 'ack': {'by': str(actor)[:120], 'at': now, 'note': note, 'until': until}}
 
 
 def view(sentinel, ack=None, now=None):
@@ -142,7 +164,7 @@ def view(sentinel, ack=None, now=None):
         a = ack.get(i['key'])
         row = {k: i.get(k) for k in ('key', 'subject', 'level', 'message', 'first', 'last', 'observation')}
         row.update(cause=i.get('cause'), flapping=bool(i.get('flapping')),
-                   ack={'by': a['by'], 'at': a['at'], 'note': a['note']} if a and a['first'] == i.get('first') else None)
+                   ack=_ack(a) if a and a['first'] == i.get('first') else None)
         g = i.get('group') or group(i['key'], hosts)
         groups.setdefault(g, {'group': g, 'device': device(i['key'], hosts), 'incidents': []})['incidents'].append(row)
     rank = {'critical': 0, 'warning': 1}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, pathlib, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.8.0'
+BASE=pathlib.Path('/opt/hyperx-agent'); HOST=socket.gethostname().split('.')[0].upper(); VERSION='1.9.0'
 IS_PVE=pathlib.Path('/usr/bin/pveversion').is_file()
 ENV={**os.environ,'LC_ALL':'C','DEBIAN_FRONTEND':'noninteractive'}
 def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()
@@ -27,6 +27,8 @@ def remember_endpoint(e,preferred):
         if e==preferred:SERVERS_STATE.unlink(missing_ok=True)
         else:atomic_json(SERVERS_STATE,{'host':e[0],'port':e[1],'at':time.time()})
     except OSError:pass
+def ssh_args(key,e,connect=10):
+    return ['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','HostKeyAlias=__HX_SERVER__','-o','ConnectTimeout=%d'%connect,'-o','ClearAllForwardings=yes','-i',str(key),'-p',str(e[1]),'hxsentinel@'+e[0]]
 def ssh_call(key,data,connect=10,timeout=40):
     # ssh exits 255 when it cannot connect or log in: try the next address. Any other failure is the server's answer.
     lst=endpoints();preferred=None
@@ -34,7 +36,7 @@ def ssh_call(key,data,connect=10,timeout=40):
     except (OSError,ValueError,KeyError,TypeError,IndexError):preferred=('__HX_SERVER__',22)
     err=None
     for e in lst[:4]:
-        args=['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(BASE/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-o','HostKeyAlias=__HX_SERVER__','-o','ConnectTimeout=%d'%connect,'-o','ClearAllForwardings=yes','-i',str(key),'-p',str(e[1]),'hxsentinel@'+e[0]]
+        args=ssh_args(key,e,connect)
         r=subprocess.run(args,input=data,capture_output=True,timeout=timeout)
         if r.returncode==255:err=subprocess.CalledProcessError(255,args[:1],r.stdout,r.stderr);continue
         remember_endpoint(e,preferred)
@@ -463,8 +465,8 @@ def patch():
     r=dict(mode='patch',ok=False)
     pm=patch_manager()
     if not pm:
-        # Gentoo (Portage) and other distributions: health, inventory and scripts only.
-        try:patch_record([],False,'Operating system updates are managed for APT, DNF, Zypper and pacman distributions; this device has none of them')
+        # Distributions without a supported package manager: health, inventory and scripts only.
+        try:patch_record([],False,'Operating system updates are managed for APT, DNF, Zypper, pacman and Portage distributions; this device has none of them')
         except Exception:pass
         return r
     try:
@@ -508,6 +510,24 @@ def inventory_packages():
             m=re.match(r'(.+)-[^-]+-[^-]+\.src\.rpm$',src)
             rows.append([n,v,a,m.group(1),''] if m and m.group(1)!=n else [n,v,a])
         return 'rpm',rows[:INVENTORY_MAX]
+    # HX INVENTORY 1.1: pacman (Arch, Manjaro) and Portage (Gentoo), read without changing anything.
+    pacman=ptool('pacman')
+    if pacman:
+        raw=subprocess.run([pacman,'-Q'],capture_output=True,text=True,timeout=60,env=ENV).stdout
+        for line in raw.splitlines():
+            f=line.split()
+            if len(f)==2:rows.append([inv_text(f[0],120),inv_text(f[1],120),''])
+        return 'pacman',[r for r in rows if r[0] and r[1]][:INVENTORY_MAX]
+    vdb=pathlib.Path('/var/db/pkg')
+    if ptool('emerge') and vdb.is_dir():
+        for cat in sorted(vdb.iterdir()):
+            if not cat.is_dir() or cat.name.startswith('.'):continue
+            for pk in sorted(cat.iterdir()):
+                m=re.fullmatch(PORTAGE_PF,pk.name)
+                if not m or not pk.is_dir():continue
+                arch=safe(lambda:(pk/'KEYWORDS').read_text(errors='replace').split()[0].lstrip('~'),'') if (pk/'KEYWORDS').is_file() else ''
+                rows.append([inv_text(cat.name+'/'+m[1],120),inv_text(m[2],120),inv_text(arch or '',40)])
+        return 'portage',rows[:INVENTORY_MAX]
     return 'none',rows
 def inventory_hardware():
     import re
@@ -565,6 +585,7 @@ def valid_action(action):
     if action.startswith('consent_ask:'):
         m=re.fullmatch(CONSENT_RE,action);return bool(m and 10<=int(m[1])<=90)
     if action.startswith('wake_on_lan:'):return bool(re.fullmatch(WAKE_RE,action))
+    if action.startswith(('shell_open:','script_open:')):return bool(re.fullmatch(STREAM_OPEN_RE,action)) and not stream_disabled(action.split(':')[0][:-5])  # HX LINUX AGENT CHANNEL 1.0
     if action.startswith(('patch_install:','patch_reboot:')):return bool((re.fullmatch(PATCH_INSTALL_RE,action) or re.fullmatch(PATCH_REBOOT_RE,action)) and not re.match(PATCH_LIFECYCLE_HOST,HOST) and not IS_PVE)
     if action.startswith('pve_'):return IS_PVE and pve_wire(action) is not None
     if action.startswith('net_scan:'):return net_scan_wire(action) is not None
@@ -889,7 +910,210 @@ def net_scan(action):
     rows=[[a,arp.get(a,''),names.get(a,''),rtt.get(a),opened.get(a,[])] for a in alive]
     return net_scan_pack(rows,{'network':str(net),'ports':ports,'scanned':len(targets),'own':own,'gateways':safe(lambda:net_scan_gateways(net),[]),'seconds':round(time.monotonic()-begin,1),'columns':['address','mac','name','ms','ports']})
 
+# ---------------------------------------------------------------------------------------------- HX LINUX AGENT CHANNEL 1.0
+# Remote terminal, Script Library and device tools without an SSH login to this device. A signed, single-use
+# shell_open:<token> or script_open:<token> ticket makes the agent open one more SSH connection to the server, over its
+# own enrolled key (the same way it reports), that presents the token; the server hands that stream to the Remote
+# broker. Nothing listens on this device and the server never logs in to it.
+#   shell   a root login shell on a pseudo-terminal. Server: b'HXSHELL1\n', then frames 0 = keyboard bytes,
+#           1 = size (cols, rows as two big-endian 16-bit numbers), 2 = close. Agent: the terminal's output, raw.
+#   script  as on a Mac: server 3 = {"size","timeout","sha256"}, 0 = script bytes, 2 = stop; agent 0 = output,
+#           4 = {"state","code","message"} once the script ended.
+# Turn them off on the device with: touch /opt/hyperx-agent/remote-shell.disabled (or scripts.disabled)
+STREAM_OPEN_RE=r'(?:shell|script)_open:([0-9a-f]{32})'
+STREAM_SLOTS=4; SHELL_MAX_SECONDS=2*3600+300
+SCRIPT_MAX=12*1024*1024   # device tools upload files of up to 8 MB inside the program
+STREAM_PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+def stream_disabled(kind):
+    return (BASE/('remote-shell.disabled' if kind=='shell' else 'scripts.disabled')).exists()
+def frame(kind,payload=b''):
+    import struct
+    return struct.pack('>BH',kind,len(payload))+payload
+def read_exact(f,n):
+    b=b''
+    while len(b)<n:
+        c=f.read(n-len(b))
+        if not c:raise EOFError('Stream closed')
+        b+=c
+    return b
+def read_frame(f):
+    import struct
+    k,n=struct.unpack('>BH',read_exact(f,3));return k,read_exact(f,n)
+def stream_slot():
+    import fcntl
+    d=BASE/'streams';d.mkdir(mode=0o700,exist_ok=True)
+    for i in range(STREAM_SLOTS):
+        f=(d/('slot-%d.lock'%i)).open('a+b')
+        try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);return f
+        except BlockingIOError:f.close()
+    raise RuntimeError('Remote session limit reached on this device')
+def stream_dir():
+    return '/root' if os.path.isdir('/root') and os.access('/root',os.X_OK) else '/'
+
+def stream_env():
+    return {'PATH':STREAM_PATH,'HOME':'/root','USER':'root','LOGNAME':'root','SHELL':'/bin/bash','LANG':'C.UTF-8','TERM':'xterm-256color','TMPDIR':'/tmp'}
+def stream_connect(kind,token):
+    """An SSH connection to the server that presents the ticket's token; returns the ssh process (pipes)."""
+    e=endpoints()[0]
+    p=subprocess.Popen(ssh_args(BASE/'id_ed25519',e),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,close_fds=True,bufsize=0)
+    p.stdin.write(json.dumps(dict(mode='shell_attach',host=HOST,kind='linux',token=token,agent_version=VERSION)).encode()+b'\n');p.stdin.flush()
+    return p
+def script_receive(f):
+    """The script the broker sends: header frame, then exactly SIZE bytes whose SHA-256 it named."""
+    import hashlib,re
+    if read_exact(f,10)!=b'HXSCRIPT1\n':raise ValueError('Unexpected stream')
+    k,raw=read_frame(f);h=json.loads(raw)
+    if (k!=3 or not isinstance(h,dict) or set(h)!={'size','timeout','sha256'} or type(h['size']) is not int or not 0<h['size']<=SCRIPT_MAX
+            or type(h['timeout']) is not int or not 30<=h['timeout']<=43200 or not isinstance(h['sha256'],str) or not re.fullmatch('[0-9a-f]{64}',h['sha256'])):
+        raise ValueError('Invalid script header')
+    body=bytearray()
+    while len(body)<h['size']:
+        k,part=read_frame(f)
+        if k!=0 or len(body)+len(part)>h['size']:raise ValueError('Invalid script body')
+        body+=part
+    if hashlib.sha256(body).hexdigest()!=h['sha256']:raise ValueError('Script checksum mismatch')
+    return bytes(body),h['timeout']
+def kill_group(pid):
+    import signal
+    for sig in (signal.SIGTERM,signal.SIGKILL):
+        try:os.killpg(pid,sig)
+        except (ProcessLookupError,PermissionError):return
+        time.sleep(2)
+def script_execute(body,limit,send,stopped):
+    """Run BODY with /bin/bash as root in its own session; SEND(bytes) gets the output. Returns (state, exit code).
+    The script reaches bash through a pipe, never a file: a password a tool sets is not written to the disk."""
+    import threading
+    rd,wr=os.pipe()
+    try:
+        p=subprocess.Popen(['/bin/bash','/dev/fd/%d'%rd],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,cwd=stream_dir(),env=stream_env(),start_new_session=True,close_fds=True,pass_fds=(rd,))
+    except BaseException:
+        os.close(wr);raise
+    finally:
+        os.close(rd)
+    def feed():
+        try:
+            view=memoryview(body)
+            while view:view=view[os.write(wr,view[:65536]):]
+        except OSError:pass
+        finally:os.close(wr)
+    def pump():
+        while True:
+            b=os.read(p.stdout.fileno(),16384)
+            if not b:break
+            try:send(b)
+            except OSError:pass
+    threading.Thread(target=feed,daemon=True).start()
+    t=threading.Thread(target=pump,daemon=True);t.start()
+    end=time.monotonic()+limit;why=None
+    while p.poll() is None:
+        why='cancelled' if stopped.is_set() else 'timeout' if time.monotonic()>end else None
+        if why:kill_group(p.pid);break
+        time.sleep(0.2)
+    p.wait();t.join(5);p.stdout.close()
+    kill_group(p.pid)   # anything the script left running in its session
+    return (why or 'done'),(None if why else p.returncode)
+def script_stream(token):
+    import threading
+    os.umask(0o077)   # what a script creates is private unless it says otherwise, as over SSH
+    slot=stream_slot()
+    try:
+        p=stream_connect('script',token);lock=threading.Lock();stopped=threading.Event()
+        def send(b,kind=0):
+            with lock:
+                for i in range(0,max(len(b),1),60000):p.stdin.write(frame(kind,b[i:i+60000]))
+                p.stdin.flush()
+        try:
+            body,limit=script_receive(p.stdout)
+            def watch():
+                try:
+                    while read_frame(p.stdout)[0]!=2:pass
+                except Exception:pass
+                stopped.set()
+            threading.Thread(target=watch,daemon=True).start()
+            print('Script session',token[:8],'started',file=sys.stderr,flush=True)
+            state,code=script_execute(body,limit,send,stopped)
+            send(json.dumps(dict(state=state,code=code,message={'timeout':'Stopped after the time limit','cancelled':'Stopped'}.get(state,''))).encode(),4)
+            print('Script session',token[:8],state,code,file=sys.stderr,flush=True)
+        except Exception as ex:
+            try:send(json.dumps(dict(state='error',code=None,message=''.join(c for c in str(ex) if c.isprintable())[:200])).encode(),4)
+            except Exception:pass
+            raise
+        finally:
+            try:p.stdin.close()
+            except OSError:pass
+            try:p.wait(15)
+            except subprocess.TimeoutExpired:p.kill()
+    finally:
+        slot.close()
+def shell_stream(token):
+    """A root login shell on a pseudo-terminal, joined to the stream until either side closes it."""
+    import fcntl,pty,select,struct,termios,threading
+    slot=stream_slot()
+    try:
+        p=stream_connect('shell',token)
+        line=b''
+        while not line.endswith(b'\n'):
+            c=p.stdout.read(1)
+            if not c or len(line)>16:raise RuntimeError('The server did not accept the session')
+            line+=c
+        if line!=b'HXSHELL1\n':raise RuntimeError('Unexpected stream')
+        pid,master=pty.fork()
+        if pid==0:
+            try:
+                os.chdir(stream_dir())
+                os.execve('/bin/bash',['-bash','--login'],stream_env())
+            finally:os._exit(127)
+        print('Shell session',token[:8],'started',file=sys.stderr,flush=True)
+        done=threading.Event();end=time.monotonic()+SHELL_MAX_SECONDS
+        def size(cols,rows):
+            if 20<=cols<=400 and 5<=rows<=160:fcntl.ioctl(master,termios.TIOCSWINSZ,struct.pack('HHHH',rows,cols,0,0))
+        size(100,28)
+        def keyboard():
+            try:
+                while True:
+                    k,b=read_frame(p.stdout)
+                    if k==0:
+                        while b:b=b[os.write(master,b):]
+                    elif k==1 and len(b)==4:size(*struct.unpack('>HH',b))
+                    else:break
+            except (OSError,EOFError,ValueError):pass
+            done.set()
+        threading.Thread(target=keyboard,daemon=True).start()
+        try:
+            while not done.is_set() and time.monotonic()<end:
+                r,_,_=select.select([master],[],[],1)
+                if not r:continue
+                try:b=os.read(master,16384)
+                except OSError:break       # the shell exited
+                if not b:break
+                p.stdin.write(b);p.stdin.flush()
+        except (OSError,ValueError):pass
+        finally:
+            try:os.killpg(pid,1)           # hang up the shell and what it started in its session
+            except (ProcessLookupError,PermissionError):pass
+            kill_group(pid)
+            try:os.waitpid(pid,0)
+            except ChildProcessError:pass
+            os.close(master)
+            try:p.stdin.close()
+            except OSError:pass
+            try:p.wait(15)
+            except subprocess.TimeoutExpired:p.kill()
+            print('Shell session',token[:8],'ended',file=sys.stderr,flush=True)
+    finally:
+        slot.close()
+def stream_open(action):
+    import re
+    m=re.fullmatch(STREAM_OPEN_RE,action);kind=action.split(':')[0][:-5]
+    if not m:raise ValueError('Invalid session ticket')
+    if stream_disabled(kind):raise RuntimeError(('Remote shell' if kind=='shell' else 'Scripts')+' turned off on this device')
+    # Detached from the command channel (its own session), so a restart of the channel never stops the session.
+    with open('/var/log/hyperx-agent.log','ab') as log:
+        subprocess.Popen([sys.executable,'-E','-s',str(BASE/'agent.py'),'stream',kind,m[1]],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True,cwd=str(BASE),env=ENV)
+    return {kind:'started','identity':'root'}
+
 def command_action(action,r):
+    if action.startswith(('shell_open:','script_open:')):return stream_open(action)  # HX LINUX AGENT CHANNEL 1.0
     if action.startswith('av_'):return av_command(action)  # HX ANTIVIRUS 1.0
     if action.startswith('consent_ask:'):return consent_ask(action)
     if action.startswith('wake_on_lan:'):return wake_on_lan(action)
@@ -965,7 +1189,9 @@ PATCH_REBOOT_RE=r'patch_reboot:([0-9a-f]{32})'
 PATCH_LIFECYCLE_HOST=r'(?!)'
 PATCH_REBOOT_PKG=(r'^(?:linux-(?:image|modules)|proxmox-kernel|pve-kernel|libc6$|systemd$|dbus$|libssl|openssl$|intel-microcode|amd64-microcode|'
                   r'kernel(?:-core|-default|-modules(?:-core)?)?$|glibc$|openssl-libs$|libopenssl|dbus-1$|dbus-broker$|microcode_ctl$|ucode-(?:intel|amd)$|'
-                  r'linux(?:-lts|-zen|-hardened)?$|(?:intel|amd)-ucode$|linux-firmware$)')
+                  r'linux(?:-lts|-zen|-hardened)?$|(?:intel|amd)-ucode$|linux-firmware$|'
+                  r'sys-kernel/(?:gentoo-kernel(?:-bin)?|gentoo-sources|vanilla-kernel|linux-firmware)$|sys-libs/glibc$|sys-apps/systemd$|sys-apps/dbus$|'
+                  r'dev-libs/openssl$|sys-firmware/intel-microcode$)')
 PATCH_LINE=r'([a-z0-9][a-z0-9+.-]*)/(\S+) (\S+) (\S+) \[upgradable from: (\S+)\]'
 def patch_id(name,version):
     import hashlib
@@ -1063,14 +1289,14 @@ def patch_ge(a,b):return subprocess.run(['/usr/bin/dpkg','--compare-versions',a,
 # only reads; an install names exact versions, is simulated first, and is refused when it would remove a package.
 # pacman: Arch does not support partial upgrades, so the scan uses its own copy of the sync databases (as checkupdates
 # does) and an install must cover every pending update of that scan; it then upgrades to exactly those versions.
-PATCH_TOOL={'apt':'APT','dnf':'DNF','zypper':'Zypper','pacman':'pacman'}
+PATCH_TOOL={'apt':'APT','dnf':'DNF','zypper':'Zypper','pacman':'pacman','portage':'Portage'}
 PATCH_PKG=r'[A-Za-z0-9_+][A-Za-z0-9._+-]{0,127}'
 PATCH_EVR=r'(?:[0-9]{1,10}:)?[A-Za-z0-9._+~^]{1,64}(?:-[A-Za-z0-9._+~^]{1,64})?'
 PATCH_ARCH=r'(?:x86_64|aarch64|noarch|i[3-6]86|ppc64le|s390x|armv7hl|armv7h|riscv64|any)'
 PATCH_SEC_CMDS=(('updateinfo','list','--updates','--security'),('advisory','list','--updates','--security'))
 def pacman_db():return BASE/'pacman-db'
 def patch_manager():
-    for pm,tool in (('apt','apt-get'),('dnf','dnf'),('zypper','zypper'),('pacman','pacman')):
+    for pm,tool in (('apt','apt-get'),('dnf','dnf'),('zypper','zypper'),('pacman','pacman'),('portage','emerge')):
         if ptool(tool):return pm
     return None
 def patch_tool_run(args,timeout,ok=(0,)):
@@ -1235,11 +1461,57 @@ def pacman_scan(refresh):
         try:sec=set(patch_tool_run(['/usr/bin/arch-audit','--upgradable','--format','%n'],120,(0,1)).split())
         except Exception:pass
     return pacman_upgrades(text,sec)
+# HX OS PATCHING 2.1: Gentoo (Portage). The scan asks emerge what an update of @world would do (--pretend changes
+# nothing) and lists each package it would upgrade with the exact new version; security comes from glsa-check. An
+# install emerges exactly the approved versions (=category/package-version, --oneshot so @world is not changed), is
+# simulated first, and is refused when it would uninstall or block a package. Gentoo builds from source, so an install
+# may take hours: the time limit is longer than on binary distributions.
+PORTAGE_PF=r'([A-Za-z0-9_+][A-Za-z0-9_+-]*?)-([0-9][0-9.]*[a-z]?(?:_(?:alpha|beta|pre|rc|p)[0-9]*)*(?:-r[0-9]+)?)'
+PORTAGE_CPV=r'([A-Za-z0-9_+][A-Za-z0-9_+.-]{0,63}/[A-Za-z0-9_+][A-Za-z0-9_+-]{0,95}?)-([0-9][0-9.]*[a-z]?(?:_(?:alpha|beta|pre|rc|p)[0-9]*)*(?:-r[0-9]+)?)'
+PORTAGE_ATOM=r'[A-Za-z0-9_+][A-Za-z0-9_+.-]{0,63}/[A-Za-z0-9_+][A-Za-z0-9_+-]{0,95}'
+PORTAGE_VER=r'[0-9][0-9.]*[a-z]?(?:_(?:alpha|beta|pre|rc|p)[0-9]*)*(?:-r[0-9]+)?'
+PORTAGE_TIMEOUT=5*3600+1800   # under Patch Center's 6-hour run limit
+def portage_env():return {**ENV,'NOCOLOR':'true'}
+def portage_plan(text):
+    """emerge --pretend output -> ([(atom, new, old or '', flags)], problems): what it would merge, and anything it would
+    uninstall or that blocks the merge."""
+    import re
+    out=[];bad=[]
+    for line in text.splitlines():
+        line=line.strip()
+        m=re.match(r'\[(ebuild|binary)\s+([A-Za-z~#*% ]{1,12})\]\s+'+PORTAGE_CPV+r'(?:::\S+)?(?:\s+\[([^\]]{1,80})\])?',line)
+        if m:
+            old=(m[5] or '').split('::')[0]
+            out.append((m[3],m[4],old if re.fullmatch(PORTAGE_VER,old) else '',m[2]))
+            continue
+        if re.match(r'\[(?:uninstall|blocks\s+B)',line):bad.append(line[:120])
+    return out,bad
+def portage_security():
+    """Packages (category/name) that an applicable GLSA names (glsa-check, from app-portage/gentoolkit), when installed."""
+    import re
+    g=ptool('glsa-check')
+    if not g:return set()
+    p=subprocess.run([g,'--list','affected','--nocolor'],capture_output=True,text=True,timeout=600,env=portage_env(),stdin=subprocess.DEVNULL)
+    atoms=set()
+    for grp in re.findall(r'\(\s*([^()]*?)\s*\)\s*$',p.stdout,re.M):atoms.update(a for a in grp.split() if re.fullmatch(PORTAGE_ATOM,a))
+    return atoms
+def portage_scan(refresh):
+    em=ptool('emerge')
+    if refresh:
+        sync=ptool('emaint')
+        patch_tool_run([sync,'sync','--auto'] if sync else [em,'--sync','--quiet'],1800)
+    p=subprocess.run([em,'--pretend','--update','--deep','--newuse','--with-bdeps=y','--quiet','--color=n','--nospinner','@world'],
+                     capture_output=True,text=True,timeout=1800,env=portage_env(),stdin=subprocess.DEVNULL)
+    plan,bad=portage_plan(p.stdout)
+    if p.returncode!=0 and not plan:raise RuntimeError(((p.stderr or p.stdout).strip().splitlines() or ['emerge exit '+str(p.returncode)])[-1][:200])
+    sec=portage_security()
+    rows=[patch_row('portage',a,new,old,'','gentoo',a in sec) for a,new,old,flags in plan if old and 'U' in flags]
+    return rows
 def apt_scan(refresh):
     if refresh:subprocess.run(['apt-get','-o','APT::Update::Error-Mode=any','-o','Acquire::Retries=1','update'],env=ENV,timeout=900,check=True,stdout=subprocess.DEVNULL)
     return patch_rows([x[:400] for x in run(['apt','list','--upgradable'],90).splitlines() if '[upgradable from:' in x])
 def patch_scan(pm,refresh=False):
-    rows={'apt':apt_scan,'dnf':dnf_scan,'zypper':zypper_scan,'pacman':pacman_scan}[pm](refresh)
+    rows={'apt':apt_scan,'dnf':dnf_scan,'zypper':zypper_scan,'pacman':pacman_scan,'portage':portage_scan}[pm](refresh)
     rows.sort(key=lambda x:(x['c']!='Security Updates',x['name'],x.get('arch') or ''))
     return rows
 def patch_have(x):
@@ -1248,6 +1520,13 @@ def patch_have(x):
     if pm=='apt':
         cur=patch_installed(x['name'])
         return None if cur is None else patch_ge(cur,x['version'])
+    if pm=='portage':
+        q=ptool('portageq')
+        if not q:return None
+        p=subprocess.run([q,'has_version','/','>='+x['name']+'-'+x['version']],capture_output=True,text=True,timeout=60,env=ENV)
+        if p.returncode==0:return True
+        p=subprocess.run([q,'has_version','/',x['name']],capture_output=True,text=True,timeout=60,env=ENV)
+        return False if p.returncode==0 else None
     if pm in ('dnf','zypper'):
         p=subprocess.run(['/usr/bin/rpm','-q','--qf','%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n',x['name']+('.'+x['arch'] if x.get('arch') else '')],capture_output=True,text=True,timeout=20,env=ENV)
         have=[v[2:] if v.startswith('0:') else v for v in p.stdout.split()] if p.returncode==0 else []
@@ -1290,6 +1569,20 @@ def patch_os_install(pm,todo,st):
             st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
             p=subprocess.run(['/usr/bin/apt-get','-y','-q','install','--only-upgrade','--no-install-recommends',*opts,*spec],capture_output=True,text=True,timeout=5400,env=env)
             if p.returncode!=0:st['error']='apt-get exit '+str(p.returncode)+': '+last(p)
+        return
+    if pm=='portage':
+        for x in todo:
+            if not re.fullmatch(PORTAGE_ATOM,x.get('name') or '') or not re.fullmatch(PORTAGE_VER,x.get('version') or ''):st['error']='Refused: invalid inventory row';return
+        em=ptool('emerge');spec=['='+x['name']+'-'+x['version'] for x in todo]
+        base=[em,'--oneshot','--color=n','--nospinner']
+        sim=subprocess.run(base+['--pretend','--quiet',*spec],capture_output=True,text=True,timeout=1800,env=portage_env(),stdin=subprocess.DEVNULL)
+        plan,bad=portage_plan(sim.stdout)
+        if sim.returncode!=0 or not plan:st['error']='Portage could not plan the update (a version may no longer be available; scan again): '+last(sim);return
+        if bad:st['error']='Refused: the update would uninstall or block '+'; '.join(bad[:4]);return
+        st['phase']='installing';atomic_json(BASE/'patch-install.json',st)
+        p=subprocess.run(base+['--quiet-build=y',*spec],capture_output=True,text=True,timeout=PORTAGE_TIMEOUT,env=portage_env(),stdin=subprocess.DEVNULL)
+        if p.returncode!=0:st['error']='emerge exit '+str(p.returncode)+': '+last(p)
+        if any(re.match(PATCH_REBOOT_PKG,a) for a,_,_,_ in plan):patch_mark_reboot()
         return
     for x in todo:
         if not re.fullmatch(PATCH_PKG,x.get('name') or '') or not re.fullmatch(PATCH_EVR,x.get('version') or '') or (x.get('arch') and not re.fullmatch(PATCH_ARCH,x['arch'])) or \
@@ -1842,7 +2135,7 @@ def command_cycle(key,r=None,expected=None):
         now=time.time()
         for p in seen.iterdir():
             if p.is_file() and not p.is_symlink() and now-p.stat().st_mtime>86400:p.unlink()
-        request={'mode':'command_wait','agent_version':VERSION,'software_capable':True,'av_capable':True,'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
+        request={'mode':'command_wait','agent_version':VERSION,'software_capable':True,'av_capable':True,'shell_capable':not stream_disabled('shell'),'script_capable':not stream_disabled('script'),'watch_updates':time.monotonic()>=NEXT_UPDATE_SIGNAL and not (BASE/'updates.disabled').exists()}
         response=command_transport(key,request);env=response.get('job');handle_tls(response)
         try:handle_servers(response)
         except Exception as e:print('Server list not updated:',type(e).__name__,file=sys.stderr,flush=True)
@@ -3108,6 +3401,10 @@ if __name__=='__main__':
     if mode=='software' and len(sys.argv)==3:sw_run(sys.argv[2]);sys.exit(0)
     if mode=='pveop' and len(sys.argv)==4 and sys.argv[2] in ('plan','upgrade'):pve_op_run(sys.argv[2],sys.argv[3]);sys.exit(0)
     if mode=='command':command_worker();sys.exit(0)
+    if mode=='stream' and len(sys.argv)==4 and sys.argv[2] in ('shell','script'):   # HX LINUX AGENT CHANNEL 1.0
+        import re
+        if not re.fullmatch('[0-9a-f]{32}',sys.argv[3]) or stream_disabled(sys.argv[2]):sys.exit(2)
+        (shell_stream if sys.argv[2]=='shell' else script_stream)(sys.argv[3]);sys.exit(0)
     if mode=='relay':relay_main();sys.exit(0)
     if mode=='av':AvEngine(BASE/'id_ed25519').run();sys.exit(0)  # HX ANTIVIRUS 1.0
     if mode=='avscan' and len(sys.argv)==4:av_scan_run(sys.argv[2],sys.argv[3]);sys.exit(0)

@@ -29,14 +29,21 @@ async function load(force){if(!force&&D&&Date.now()-at<20000)return D;if(busy)re
 async function clients(){if(C&&Date.now()-cAt<60000)return C;try{C=await get('/api/clients');cAt=Date.now();}catch(e){C=null;}return C;}
 function open(){return (D&&D.groups||[]).flatMap(g=>g.incidents.map(i=>({...i,group:g.group,device:g.device}))).filter(i=>i.observation!=='maintenance');}
 function badge(){const b=$('hx-al-badge');if(!b)return;const l=open().filter(i=>!i.ack),c=l.filter(i=>i.level==='critical').length;b.hidden=!l.length;b.textContent=l.length>99?'99+':String(l.length);b.dataset.level=c?'critical':'warning';b.title=c+' critical · '+(l.length-c)+' warning';}
-async function ack(i,btn,note){btn.disabled=true;try{const r=await fetch('/api/incidents',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-HX-Incidents':'1'},body:JSON.stringify(i.ack?{action:'unack',key:i.key}:{action:'ack',key:i.key,note:note||''})});
+async function ack(i,btn,note,hours){btn.disabled=true;try{const r=await fetch('/api/incidents',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-HX-Incidents':'1'},body:JSON.stringify(i.ack?{action:'unack',key:i.key}:{action:'ack',key:i.key,note:note||'',...(hours?{hours}:{})})});
   let d={};try{d=await r.json();}catch(e){}if(!r.ok)throw Error(d.error||'Not saved ('+r.status+')');await load(true);draw();drawDevice();}catch(e){btn.disabled=false;btn.textContent=e.message;}}
+/* HX ALERTS 1.1: acknowledge with a note, until it resolves or for a while (snooze). */
+function ackForm(i,cell){const f=n('form','hxal-ackform'),note=n('input'),hrs=n('select'),save=n('button','button hxal-btn','Save'),cancel=n('button','button secondary hxal-btn','Cancel');
+ note.type='text';note.maxLength=200;note.placeholder='Note (optional)';note.setAttribute('aria-label','Note');hrs.setAttribute('aria-label','How long');
+ hrs.append(new Option('Until it resolves',''),...[[1,'1 hour'],[4,'4 hours'],[8,'8 hours'],[24,'1 day'],[72,'3 days']].map(([h,t])=>new Option('Snooze '+t,String(h))));
+ save.type='submit';cancel.type='button';cancel.addEventListener('click',()=>draw().then(drawDevice));
+ f.addEventListener('submit',e=>{e.preventDefault();ack(i,save,note.value.trim(),hrs.value?Number(hrs.value):0);});
+ f.append(note,hrs,save,cancel);cell.replaceChildren(f);note.focus();}
 function row(i,showDev){const tr=n('tr');tr.dataset.level=i.level;
  const lv=n('td');lv.append(n('span','hxal-pill hxal-'+(i.level==='critical'?'bad':'warn'),i.level==='critical'?'Critical':'Warning'));
- const same=i.device&&String(i.subject).toUpperCase()===i.device.toUpperCase();const what=n('td');add(what,same?n('b','',i.message):n('b','',i.subject),same?null:n('div','muted small',i.message),i.ack?n('div','hxal-ack','Acknowledged by '+i.ack.by+' · '+when(i.ack.at)+(i.ack.note?' · '+i.ack.note:'')):null,i.flapping?n('span','hxal-pill hxal-muted','Flapping'):null,i.observation==='unavailable'?n('div','muted small','No fresh reading: the last state is shown'):null);
+ const same=i.device&&String(i.subject).toUpperCase()===i.device.toUpperCase();const what=n('td');add(what,same?n('b','',i.message):n('b','',i.subject),same?null:n('div','muted small',i.message),i.ack?n('div','hxal-ack',(i.ack.until?'Snoozed until '+when(i.ack.until)+' by ':'Acknowledged by ')+i.ack.by+' · '+when(i.ack.at)+(i.ack.note?' · '+i.ack.note:'')):null,i.flapping?n('span','hxal-pill hxal-muted','Flapping'):null,i.observation==='unavailable'?n('div','muted small','No fresh reading: the last state is shown'):null);
  const tds=[lv];if(showDev){const d=n('td');d.append(i.device?devLink(i.device):n('span','',i.group));tds.push(d);}
  tds.push(what,n('td','',since(i.first)));const act=n('td');
- if(canAck&&!ro){const b=n('button','button secondary hxal-btn',i.ack?'Unacknowledge':'Acknowledge');b.type='button';b.addEventListener('click',()=>ack(i,b));act.append(b);}
+ if(canAck&&!ro){const b=n('button','button secondary hxal-btn',i.ack?(i.ack.until?'End snooze':'Unacknowledge'):'Acknowledge…');b.type='button';b.addEventListener('click',()=>i.ack?ack(i,b):ackForm(i,act));act.append(b);}
  tds.push(act);tr.append(...tds);return tr;}
 function table(list,showDev,empty){if(!list.length)return n('p','hd-empty muted',empty);const t=n('table','hxal-table'),h=n('thead'),hr=n('tr');
  for(const x of ['Severity',...(showDev?['Device or area']:[]),'Alert','Open for',''])hr.append(n('th','',x));h.append(hr);const b=n('tbody');for(const i of list)b.append(row(i,showDev));t.append(h,b);return t;}
@@ -65,7 +72,7 @@ function init(){
  window.addEventListener('hashchange',()=>{draw();drawDevice();});
  document.addEventListener('click',e=>{if(e.target.closest('#device [data-hd-tab]'))setTimeout(drawDevice,0);});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(false).then(()=>{draw();drawDevice();});});
- setInterval(()=>{if(!document.hidden)load(true).then(()=>{draw();drawDevice();});},60000);
+ setInterval(()=>{if(!document.hidden&&!document.querySelector('.hxal-ackform'))load(true).then(()=>{draw();drawDevice();});},60000);
  load(false).then(()=>{draw();drawDevice();});}
 window.hxAlertCenter={load,open:()=>open(),table:(list)=>table(list,true,'Nothing needs attention.')};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();

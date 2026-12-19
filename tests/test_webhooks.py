@@ -145,6 +145,40 @@ class Events(Base):
         self.assertIn("webhook('patch_run.finished'", pc)
 
 
+class Retry(Base):
+    def test_failed_delivery_can_be_sent_again(self):
+        hook, _ = self.hook()
+        hxwebhooks.emit('incident.opened', {'key': 'probe:FS01'}, ['FS01'], now=1000.0)
+        with hxwebhooks.db(True) as c:
+            c.execute("UPDATE outbox SET state='failed', attempts=14, last_status='HTTP 500'")
+        self.assertEqual(hxwebhooks.hooks()[0]['failed'], 1)
+        did = hxwebhooks.recent()[0]['id']
+        self.assertEqual(hxwebhooks.retry(did, now=5000.0), 1)
+        r = hxwebhooks.recent()[0]
+        self.assertEqual((r['state'], r['attempts'], r['next_at']), ('pending', 0, 5000.0))
+        with self.assertRaises(hxwebhooks.Error):     # not failed any more
+            hxwebhooks.retry(did)
+        sent = []
+        self.assertEqual(hxwebhooks.deliver(now=5000.0, post_fn=lambda *a: sent.append(a) or (True, 'HTTP 200')), (1, 0))
+        self.assertEqual(len(sent), 1)
+
+    def test_retry_every_failed_one_of_a_receiver(self):
+        hook, _ = self.hook()
+        for i in range(3):
+            hxwebhooks.emit('incident.opened', {'key': 'probe:FS0%d' % i}, ['FS01'], now=1000.0 + i)
+        with hxwebhooks.db(True) as c:
+            c.execute("UPDATE outbox SET state='failed'")
+        self.assertEqual(hxwebhooks.retry(hook=hook['id'], now=5000.0), 3)
+        self.assertEqual(hxwebhooks.retry(hook=hook['id'], now=5000.0), 0)
+        for bad in ({}, {'did': 'x' * 32}, {'hook': '../etc'}):
+            with self.assertRaises(hxwebhooks.Error):
+                hxwebhooks.retry(bad.get('did'), bad.get('hook'))
+
+    def test_wired_to_the_page(self):
+        self.assertIn("'api/webhook_retry'", (ROOT / 'src/command/api_access.py').read_text())
+        self.assertIn("act('webhook_retry'", (ROOT / 'src/ops/web/api.js').read_text())
+
+
 class DeviceAndAlertEvents(Base):
     """HX API ACCESS 1.1.0: device.*, alert.acknowledged and emit_once."""
     def outbox(self):

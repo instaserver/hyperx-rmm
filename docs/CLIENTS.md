@@ -11,7 +11,7 @@ console looks exactly as before until a second client exists.
 
 ## Set up clients
 
-Open **All Agents › Clients & sites** as an Administrator.
+Open **Devices › Clients & sites** as an Administrator.
 
 1. Type a client name (and, if you like, notes such as contract hours) and press **Add client**.
 2. On the client's card, press **Change** to rename it, add sites, or delete it. Deleting a client moves its devices
@@ -29,7 +29,7 @@ them as `HX_CLIENT_FIELD_<key>`, and the Custom fields report lists them. See [G
 
 ## Give a technician one client
 
-On **User Management › Roles**, make a custom role and, under **Clients**, choose **Only these clients**. People with
+On **Users & roles › Roles**, make a custom role and, under **Clients**, choose **Only these clients**. People with
 that role:
 
 - see only those clients' devices on every page they can open: overview, All devices, posture, configuration checks

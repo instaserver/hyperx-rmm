@@ -1,7 +1,7 @@
 # Custom Patching Actions
 
 A patching action wraps a device's restart in steps you choose: steps **before the restart**, the restart, then steps
-**after** it. Open **Remote Management → Patch management → Patching actions**.
+**after** it. Open **Patching → Patch management → Patching actions**.
 
 An action runs on every restart of its devices:
 
@@ -55,7 +55,7 @@ Remote service over a local socket (`/run/hyperx-remote/actions.sock`, root only
 Library's run history and in **Users → Remote session audit** with the operator "Patch Center". The browser never
 sends a command: steps come from the fixed list above and every setting is checked when you save.
 
-So a device needs what the Script Library needs: Linux SSH trust ready (the agent renews it every few minutes), or on
+So a device needs what the Script Library needs: Linux SSH trust ready (the agent renews it every few minutes) or agent 1.9.0 with its channel on, or on
 Windows agent 1.4.9 or later with PowerShell enabled (the default on a new install). If the Script Library is turned
 off (`/etc/hyperx-rmm/remote/script-library.disabled`), these steps fail.
 

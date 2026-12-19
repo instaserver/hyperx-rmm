@@ -52,7 +52,7 @@ Agent updates are signed and verified exactly like the Windows and Linux agents 
 
 ## Security posture
 
-macOS rows on **Protection → Security posture** use the same columns as Windows and Linux:
+macOS rows on **Security → Security posture** use the same columns as Windows and Linux:
 
 | Column | macOS check |
 | --- | --- |

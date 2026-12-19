@@ -20,7 +20,7 @@ The receiver checks every field (lengths, characters, at most 8,000 packages or 
 `hyperx-rmm-vuln.timer` collects the newest inventory of every enrolled agent every 15 minutes into
 `/var/lib/hyperx-rmm/ops/inventory.db`.
 
-**Protection › Software inventory** shows every device with its operating system level and hardware, the full
+**Security › Software inventory** shows every device with its operating system level and hardware, the full
 package or program list of a device (filter and CSV export), and a fleet-wide search: "where is 7-Zip installed?",
 "which devices still have openssl 3.0.15?".
 
@@ -45,7 +45,7 @@ The server needs outbound HTTPS to the addresses below.
 
 | Feed | Address | Used for | Refreshed |
 | --- | --- | --- | --- |
-| [OSV.dev](https://osv.dev) | `osv-vulnerabilities.storage.googleapis.com` | Debian, Ubuntu, Rocky Linux and AlmaLinux advisories with the fixed package version per release (about 90 MB for Debian, 150 MB per Ubuntu release) | Every 6 hours, only when changed |
+| [OSV.dev](https://osv.dev) | `osv-vulnerabilities.storage.googleapis.com` | Debian, Ubuntu, Red Hat Enterprise Linux, Rocky Linux, AlmaLinux, SUSE Linux Enterprise and openSUSE advisories with the fixed package version per release (about 90 MB for Debian, 150 MB per Ubuntu release, 30 MB for Red Hat, 80 MB for SUSE and openSUSE together) | Every 6 hours, only when changed |
 | [Microsoft Security Response Center](https://msrc.microsoft.com/update-guide) | `api.msrc.microsoft.com` | The monthly security update documents (CVRF): CVE, product, fixed build and KB | Every 12 hours |
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | `www.cisa.gov`, fallback `raw.githubusercontent.com/cisagov/kev-data` | CVEs known to be exploited, with CISA's due date | Every 3 hours |
 | [FIRST EPSS](https://www.first.org/epss/) | `epss.empiricalsecurity.com` | Probability that a CVE is exploited in the next 30 days | Every 12 hours |
@@ -75,6 +75,14 @@ Alpine.
 - **Container images** on Docker hosts: see below.
 - Devices whose operating system no feed covers yet (for example Arch Linux) are listed under *Devices not checked*,
   with the reason.
+
+### When a feed stops updating
+
+Each feed's last good read is kept across checks and shown under **Integrations › Vulnerability feeds** and as a
+tooltip on the feed pills of **Security › Vulnerabilities**. A feed that has not read successfully for a day is marked
+out of date, and one warning goes to the notification channels naming the feed, its error and its last good read. No
+more warnings follow until the feed has read again. Until then, new CVEs from that feed are not found and fixed ones are
+not closed.
 
 ## Container images on Docker hosts
 
@@ -157,7 +165,7 @@ Each CVE gets one level, shown with the reasons:
 
 ### What you see
 
-**Protection › Vulnerabilities**:
+**Security › Vulnerabilities**:
 
 - Critical and high findings that have a fix, known exploited CVEs, devices affected, findings still waiting for a
   vendor fix, findings resolved in the last 30 days and the mean time to fix.

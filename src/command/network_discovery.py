@@ -20,6 +20,7 @@ import hxnetmap
 
 C = None   # the hxcommand module, set by web()
 STATE = pathlib.Path('/var/lib/hyperx-rmm/ops/network-devices.json')
+TRAPS = pathlib.Path('/var/lib/hyperx-rmm/ops/snmp-traps.json')   # HX SNMP TRAPS 1.0: written by hyperx-rmm-snmptrap
 ACTOR = 'Network discovery'
 _tested = {}; _tlock = threading.Lock()
 KICK = threading.Event()
@@ -203,8 +204,19 @@ def view(actor, scope=None):
                 devices=devices, sampled=polled.get('sampled'), error=cfg.get('error'), scan_ports=cfg['scan_ports'], scans=disc['scans'][:20],
                 hosts=hosts, agents=[dict(name=a['name'], ready=a['ready'], online=a['online']) for a in agents], agent_error=agent_error,
                 command_available=C.available(), can_edit=not C.ops_read_only(actor),
+                traps=dict(hxnetdev.public(cfg)['traps'], **trap_log()),
                 options=dict(kinds=hxnetdev.KIND_LABELS, versions=list(hxnetdev.VERSIONS), auth=list(hxnetdev.AUTHS), priv=list(hxnetdev.PRIVS),
                              intervals=list(hxnetdev.INTERVALS)))
+
+
+def trap_log(limit=100):
+    """HX SNMP TRAPS 1.0: the newest traps the receiver kept, and its counters."""
+    try:
+        d = json.loads(TRAPS.read_text())
+    except (OSError, ValueError):
+        return {'recent': [], 'counts': {}, 'saved': None}
+    rows = [t for t in d.get('traps') or [] if isinstance(t, dict)][-limit:]
+    return {'recent': rows[::-1], 'counts': d.get('counts') or {}, 'saved': d.get('saved')}
 
 
 def test(d):
@@ -240,7 +252,7 @@ def request(d, actor, who):
         need(isinstance(a, list) and 1 <= len(a) <= 4096 and all(isinstance(x, str) and len(x) <= 15 for x in a), 'Choose hosts first')
         need(type(d.get('known')) is bool, 'Invalid on/off value')
         hxnetmap.mark_known(a, d['known']); return {'ok': True}
-    if act in ('save', 'delete', 'ports'):
+    if act in ('save', 'delete', 'ports', 'traps'):
         cfg = hxnetdev.apply(d)
         print('Network devices: %s %s by %s' % (act, ((d.get('device') or {}).get('name') if isinstance(d.get('device'), dict) else d.get('id')) or '', who), flush=True)
         return {'ok': True, 'devices': hxnetdev.public(cfg)['devices']}

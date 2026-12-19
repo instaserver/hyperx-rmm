@@ -92,6 +92,8 @@ def web(h, post, path, actor):
             h.reply(200, {'deleted': hxwebhooks.delete_hook(d.get('id'))}); return
         if sub == 'api/webhook_test':
             h.reply(200, hxwebhooks.test_hook(d.get('id'), actor['user'])); return
+        if sub == 'api/webhook_retry':
+            h.reply(200, {'queued': hxwebhooks.retry(d.get('delivery'), d.get('hook'))}); return
     except (hxapi.Error, hxwebhooks.Error) as e:
         raise Error(str(e))
     raise Error('Unknown route')

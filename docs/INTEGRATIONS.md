@@ -5,7 +5,7 @@ Administration) has one page per integration (Proxmox VE & Backup Server, Portai
 mirror, UPS) and **All integrations**, which shows them together. Open the page of the one to add. Each one has a wizard that explains every step, with a **GUI** tab (do it in a web page) and a **CLI** tab (do it
 from a terminal) wherever both are possible.
 
-**Single sign-on (OpenID Connect)** also has a card there. Its wizard lives in **User Management › OpenID Connect**,
+**Single sign-on (OpenID Connect)** also has a card there. Its wizard lives in **Users & roles › OpenID Connect**,
 next to Active Directory and Entra ID; see [DIRECTORY.md](DIRECTORY.md).
 
 **SIEM export**, **Ticketing** (Jira, ServiceNow, Zendesk, webhook) and **Intune & Entra ID** device sync have their own
@@ -77,9 +77,9 @@ The wizard has three steps:
 1. **Before you start**:
    - **CLI:** install Docker on Debian or Ubuntu with `sudo apt-get install -y docker.io docker-compose` (or Docker's
      own packages), check it with `sudo docker version` and `sudo docker ps -a`, and install the HyperX agent from
-     **All Agents → Add an agent** if the device has none.
-   - **GUI:** the same in the RMM web pages: add the agent from **All Agents → Add an agent**, then check that the
-     device is listed under **All Agents → Linux**.
+     **Devices → Add a device** if the device has none.
+   - **GUI:** the same in the RMM web pages: add the agent from **Devices → Add a device**, then check that the
+     device is listed under **Devices → All devices **, filtered to Linux.
 2. **Choose the device** (enrolled Linux agents that are not Docker hosts yet).
 3. **Check Docker.** RMM runs a read-only check on the device: Docker and Compose versions and every container with
    its state, image and Compose project. **Add Docker host** saves the list. **Check again** on the Integrations page
@@ -87,6 +87,16 @@ The wizard has three steps:
 
 The list is stored in `/etc/hyperx-rmm/integrations/docker.json` (root only, mode 0600). **Remove** is refused while a
 patching action still has Docker steps on that host.
+
+### Restarting a container
+
+Under each Docker host, **Containers on …** lists its containers. A running container has **Restart** and **Stop**; a
+stopped one has **Start**. The action runs `docker restart`, `docker stop` or `docker start` on the device the same
+audited way, then reads the host again, so the state shown is the one Docker reports afterwards.
+
+These buttons need the **Device commands** permission on that device. When a role needs four-eyes approval for device
+commands, the first press sends an approval request instead; once someone else approves it under **Users ›
+Approvals**, press the same button again to run it, once.
 
 With Vulnerability Intelligence on, the images that the containers on each Docker host use are also checked for known
 vulnerabilities, read the same way (read only); see
@@ -149,7 +159,7 @@ log as `hx-rmm` from the RMM server). A NAS that cannot be read shows one grey r
 
 ## Package mirror
 
-Shows an offline package mirror (for example Proxmox Offline Mirror) on **Monitoring → Package mirror** (health,
+Shows an offline package mirror (for example Proxmox Offline Mirror) on **Patching → Package mirror** (health,
 synchronization, schedule and progress), its disk use on **Storage capacity**, and a card on the overview. The status
 address is a setting.
 

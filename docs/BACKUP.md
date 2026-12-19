@@ -22,7 +22,7 @@ Nginx Proxy Manager logs.
 ## Where backups go
 
 - **On the server**: `/var/backups/hyperx-rmm/hyperx-rmm-YYYYMMDD-HHMMSS.hxbak`, root only. The newest 14 are kept.
-- **Copies (optional)**, set up on **Administration › Backups**, or with `hyperx-rmm-backup target add`:
+- **Copies (optional)**, set up on **Backups › Server backups**, or with `hyperx-rmm-backup target add`:
   - **S3**: Amazon S3 or any S3-compatible storage (MinIO, Wasabi, Backblaze B2, Synology C2, ...). The access key
     needs to write, list and delete objects in the bucket or folder.
   - **Synology**: a shared folder through DSM File Station. Use a DSM account without two-factor sign-in that may use
@@ -33,7 +33,7 @@ Nginx Proxy Manager logs.
   Each target keeps the same number of backups as the server unless you set its own number. A copy that fails never
   removes the backup on the server; it shows on the page and raises a Sentinel warning.
 
-The nightly run starts at about 02:30 (server time, up to 30 minutes later). **Administration › Backups** shows the
+The nightly run starts at about 02:30 (server time, up to 30 minutes later). **Backups › Server backups** shows the
 last backup, the copies, the backups kept on the server, and has **Back up now**.
 
 ## Alerts

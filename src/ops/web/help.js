@@ -106,7 +106,7 @@ function detailPanel(r) {
  if (r.device.session) info.push(['Session', r.device.session]);
  if (r.device.uptime !== undefined) info.push(['Up for', Math.round(r.device.uptime / 3600) + ' h']);
  info.push(['Taken by', r.assignee || 'Nobody yet']);
- if (r.ticket) info.push(['Ticket', r.ticket.url ? h('a', {href: r.ticket.url, target: '_blank', rel: 'noopener noreferrer', text: r.ticket.id}) : r.ticket.id]);
+ if (r.ticket) info.push(['Ticket', r.ticket.url ? h('a', r.ticket.url.startsWith('#') ? {href: r.ticket.url, text: r.ticket.id} : {href: r.ticket.url, target: '_blank', rel: 'noopener noreferrer', text: r.ticket.id}) : r.ticket.id]);
  else if (r.ticket_wanted) info.push(['Ticket', 'Opening…']);
  else if (r.ticket_error) info.push(['Ticket', h('span', {class: 'hq-bad', text: r.ticket_error})]);
  box.append(h('dl', {class: 'hq-info'}, ...info.flatMap(([k, v]) => [h('dt', {text: k}), h('dd', {}, v)])));
@@ -135,7 +135,7 @@ function detailPanel(r) {
    h('label', {class: 'hq-inline'}, 'State ', state),
    r.assignee === S.me ? h('button', {type: 'button', class: 'button secondary', text: 'Release', onclick: () => act(msg, {action: 'assign', id: r.id, to: ''})})
     : h('button', {type: 'button', class: 'button secondary', text: 'Take it', onclick: () => act(msg, {action: 'assign', id: r.id, to: 'me'})}),
-   !r.ticket && !r.ticket_wanted ? h('button', {type: 'button', class: 'button secondary', disabled: S.status && S.status.ticketing === false ? true : null, title: S.status && S.status.ticketing === false ? 'Connect a ticketing system on Integrations > Ticketing first' : null, text: 'Open ticket', onclick: () => act(msg, {action: 'ticket', id: r.id})}) : null,
+   !r.ticket && !r.ticket_wanted ? h('button', {type: 'button', class: 'button secondary', title: S.status && S.status.ticketing === false ? 'Opens a ticket on Workspace › Tickets (no ticketing integration is set up)' : 'Opens a ticket in the ticketing integration', text: 'Open ticket', onclick: () => act(msg, {action: 'ticket', id: r.id})}) : null,
    confirmButton('Delete request', () => act(msg, {action: 'delete', id: r.id}, () => { sel = null; })), msg));
  }
  return box;
@@ -172,7 +172,7 @@ function settingsPanel() {
   field('phone', 'Support phone', {maxlength: '40'}), field('email', 'Support e-mail', {maxlength: '120', placeholder: 'help@example.com'}),
   field('url', 'Support page (https)', {maxlength: '300', placeholder: 'https://help.example.com'}), field('hours', 'Support hours', {maxlength: '120', placeholder: 'Mon–Fri 08:00–18:00'}),
   check('screenshots', 'Offer "Include a screenshot" (always the person\'s choice)'),
-  check('ticket', 'Open a ticket for every new request (Integrations > Ticketing)'),
+  check('ticket', 'Open a ticket for every new request (Integrations › Ticketing, or Workspace › Tickets when none is set up)'),
   num('retention_days', 'Delete resolved requests after (days)', 7, 3650), num('screenshot_days', 'Delete screenshots after (days)', 0, 365),
   can ? h('div', {class: 'hq-tools', 'data-hx-change': true}, h('button', {type: 'button', class: 'button', text: 'Save settings', onclick: () => {
    const out = {};

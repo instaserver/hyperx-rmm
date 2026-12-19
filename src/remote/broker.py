@@ -10,6 +10,7 @@ import windows_shell
 import windows_desktop
 # HX MACOS MANAGEMENT 1.0: Script Library runs on Macs through the agent (script_open tickets)
 import macos_scripts
+import linux_agent  # HX LINUX AGENT CHANNEL 1.0
 # HX OPS SECURITY 3.1.0
 import session_audit
 import hxaudit # HX RMM AUDIT 1.0.0
@@ -83,7 +84,9 @@ def connection(host,now):
  try:
   data=read(FLEET)
   if eligible(host,data,now):
-   return ('linux',None) if trust_ready(host,now) else None
+   if trust_ready(host,now):return ('linux',None)
+   # HX LINUX AGENT CHANNEL 1.0: no SSH login to the device (sshd refuses root, or no trust lease): through its agent.
+   return ('linux-agent',None) if linux_agent_ready(host,data,'shell',now) else None
   if eligible(host,data,now,'windows'):
    if agent_shell_ready(host,data):return ('windows-agent',None)
    return ('windows',windows_profile(host,P,HOME))
@@ -128,6 +131,20 @@ def mac_script_ready(host,data,now=None):
  try:t=read(MAC_CAPS,65536)['hosts'].get(host)
  except (OSError,ValueError,KeyError,TypeError,AttributeError):return False
  return type(t) is int and 0<=(time.time() if now is None else now)-t<=120
+LINUX_CAPS=pathlib.Path('/run/hyperx-command/shell/linux-agent.json')
+def linux_agent_ready(host,data,what='shell',now=None):
+ """Linux agent channel (HX LINUX AGENT CHANNEL 1.0): explicit root policy, agent 1.9.0 or later, and Command saw this
+ device's agent waiting on its command channel with the terminal (or scripts) on within the last two minutes. Command
+ checks all of it again when it issues the ticket."""
+ if not linux_agent.allowed(host):return False
+ rows=[x for x in data.get('agents',[]) if isinstance(x,dict) and x.get('name')==host and x.get('kind')=='linux']
+ if len(rows)!=1 or not linux_agent.agent_version_ok(rows[0].get('reported_version')):return False
+ try:v=read(LINUX_CAPS,262144)['hosts'].get(host)
+ except (OSError,ValueError,KeyError,TypeError,AttributeError):return False
+ return isinstance(v,dict) and v.get(what) is True and type(v.get('at')) is int and 0<=(time.time() if now is None else now)-v['at']<=120
+def same_route(a,b):
+ """A Linux session keeps going while the device stays reachable, whichever way (SSH trust or agent) is ready now."""
+ return a==b or (bool(a) and bool(b) and {a[0],b[0]}=={'linux','linux-agent'})
 def request_mac_script(host,actor):
  """A signed script_open ticket for a Mac; returns the agent's authenticated stream (see script_library.MacSession)."""
  return request_agent_shell(host,actor,'script')
@@ -359,7 +376,7 @@ class Broker:
    resp.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://"+HOST+"; img-src 'self' data:; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"})
   return resp
  async def status(self,r):
-  auth=bool(self.session(r)[0]);host=r.query.get('host','');route=connection(host,time.time()) if auth else None;return web.json_response({'authenticated':auth,'managed_ready':bool(route),'protocol':'powershell' if route and route[0] in ('windows','windows-password','windows-agent') else 'ssh' if route else None,'authentication':'password' if route and route[0]=='windows-password' else 'agent' if route and route[0]=='windows-agent' else 'key' if route else None,'desktop':bool(auth) and desktop_route(host,time.time())})
+  auth=bool(self.session(r)[0]);host=r.query.get('host','');route=connection(host,time.time()) if auth else None;return web.json_response({'authenticated':auth,'managed_ready':bool(route),'protocol':'powershell' if route and route[0] in ('windows','windows-password','windows-agent') else 'bash' if route and route[0]=='linux-agent' else 'ssh' if route else None,'authentication':'password' if route and route[0]=='windows-password' else 'agent' if route and route[0] in ('windows-agent','linux-agent') else 'key' if route else None,'desktop':bool(auth) and desktop_route(host,time.time())})
  async def asset(self,r):
   name=r.match_info.get('name','terminal.html');paths={'terminal.html':APP/'terminal.html','terminal.js':APP/'terminal.js','terminal.css':APP/'terminal.css','xterm.js':APP/'vendor/xterm.js','xterm.css':APP/'vendor/xterm.css','fit.js':APP/'vendor/fit.js','desktop.html':APP/'desktop.html','desktop.js':APP/'desktop.js','desktop.css':APP/'desktop.css','transfer.js':APP/'transfer.js','audit.html':APP/'audit.html','audit.js':APP/'audit.js','audit.css':APP/'audit.css','scripts.html':APP/'scripts.html','scripts.js':APP/'scripts.js','vault.js':APP/'vault.js','scripts.css':APP/'scripts.css','player.html':APP/'player.html','player.js':APP/'player.js','player.css':APP/'player.css'}
   if name not in paths:raise web.HTTPNotFound()
@@ -375,7 +392,7 @@ class Broker:
    try:login=windows_account(r.query.get('user',''))
    except ValueError:raise web.HTTPBadRequest(text='A valid named Windows account is required')
   if self.active>=MAX_CONNECTIONS:raise web.HTTPTooManyRequests()
-  if route[0]=='windows-agent':return await self.agent_ws(r,host,route,sess)
+  if route[0] in ('windows-agent','linux-agent'):return await self.agent_ws(r,host,route,sess)
   ws=web.WebSocketResponse(heartbeat=20,max_msg_size=65536,compress=False);self.active+=1;fd=None;proc=None;tasks=[];started=time.monotonic();last=started;sid=secrets.token_hex(8)
   kind='ssh' if route[0]=='linux' else 'powershell-ssh';rec=None;extra={};result=None
   try:
@@ -420,7 +437,7 @@ class Broker:
      await asyncio.sleep(2);now=time.monotonic()
      if not self.session(r)[0] or now>=sess[0] or now-last>=IDLE or now-started>=7200 or not private(PROXY,r.headers):return
      try:
-      if connection(host,time.time())!=route:return
+      if not same_route(connection(host,time.time()),route):return
      except (OSError,ValueError,TypeError,AttributeError):return
    tasks=[asyncio.create_task(x()) for x in (output,input_,monitor)];await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
   except (OSError,ConnectionError,RuntimeError):session_audit.fail(sid);LOG.warning('SSH session failure id=%s host=%s',sid,host)
@@ -435,29 +452,30 @@ class Broker:
   return ws
  async def agent_ws(self,r,host,route,sess):
   ws=web.WebSocketResponse(heartbeat=20,max_msg_size=65536,compress=False);self.active+=1;sock=None;writer=None;tasks=[];started=time.monotonic();last=started;sid=secrets.token_hex(8);reason='ended';rec=None;extra={}
+  lin=route[0]=='linux-agent';skind='agent-bash' if lin else 'powershell'   # HX LINUX AGENT CHANNEL 1.0
   try:
    await ws.prepare(r)
    # HX HELP 1.0.0: the person signed in at the Windows console allows PowerShell first (through the HyperX Help app),
    # when the policy asks for it.
-   consent=session_policy.consent('windows_terminal')
+   consent=session_policy.consent('linux_terminal' if lin else 'windows_terminal')
    if consent:
     await ws.send_bytes(b'\x1b[90m[Asking the person signed in on '+host.encode()+b' to allow this session...]\x1b[0m\r\n')
     try:answer=await asyncio.to_thread(request_consent,host,sess[1],consent,session_policy.recording('terminal'))
     except AgentShellError as e:answer='error';await ws.send_bytes(('\r\n['+str(e)+']\r\n').encode())
     extra['consent']=answer
     if not consent_allows(answer,consent):
-     reason='refused';session_audit.start(sid,'powershell',host,sess[1],r,**extra);LOG.warning('Agent shell consent refused id=%s host=%s answer=%s',sid,host,answer)
-     if answer in CONSENT_TEXT:await ws.send_bytes(('\r\n['+(CONSENT_WINDOWS_UNAVAILABLE if answer=='unavailable' else CONSENT_TEXT['nobody-refused' if answer=='nobody' else answer])+']\r\n').encode())
+     reason='refused';session_audit.start(sid,skind,host,sess[1],r,**extra);LOG.warning('Agent shell consent refused id=%s host=%s answer=%s',sid,host,answer)
+     if answer in CONSENT_TEXT:await ws.send_bytes(('\r\n['+(CONSENT_WINDOWS_UNAVAILABLE if answer=='unavailable' and not lin else CONSENT_TEXT['nobody-refused' if answer=='nobody' else answer])+']\r\n').encode())
      return ws
     await ws.send_bytes(('\x1b[90m['+CONSENT_TEXT[answer if answer=='allowed' else 'nobody-allowed']+']\x1b[0m\r\n').encode())
    try:rec=session_record.start(sid,'terminal',host,sess[1],session_policy.safe()) # HX REMOTE EXTRAS 1.0.0
    except OSError as e:
-    reason='refused';session_audit.start(sid,'powershell',host,sess[1],r);LOG.error('Recording unavailable id=%s host=%s: %s',sid,host,e)
+    reason='refused';session_audit.start(sid,skind,host,sess[1],r);LOG.error('Recording unavailable id=%s host=%s: %s',sid,host,e)
     await ws.send_bytes(b'\r\n[Session recording is required but the recording could not be started; ask an administrator to check free disk space on the RMM server]\r\n');return ws
    if rec:extra['recorded']=True;rec.add(session_record.SIZE,b'{"cols":100,"rows":28}')
-   LOG.info('Agent shell requested id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,'powershell',host,sess[1],r,**extra)
+   LOG.info('Agent shell requested id=%s host=%s operator=%s',sid,host,sess[1]);session_audit.start(sid,skind,host,sess[1],r,**extra)
    if rec:await ws.send_bytes(b'\x1b[90m[This session is recorded]\x1b[0m\r\n')
-   await ws.send_bytes(b'\x1b[90m[Requesting PowerShell from the HyperX agent on '+host.encode()+b'...]\x1b[0m\r\n')
+   await ws.send_bytes(b'\x1b[90m[Requesting '+(b'a root shell' if lin else b'PowerShell')+b' from the HyperX agent on '+host.encode()+b'...]\x1b[0m\r\n')
    try:sock=await asyncio.to_thread(request_agent_shell,host,sess[1])
    except AgentShellError as e:
     reason='refused';LOG.warning('Agent shell refused id=%s host=%s reason=%s',sid,host,e);await ws.send_bytes(('\r\n['+str(e)+']\r\n').encode());return ws
@@ -488,7 +506,7 @@ class Broker:
      await asyncio.sleep(2);now=time.monotonic()
      if not self.session(r)[0] or now>=sess[0] or now-last>=IDLE or now-started>=7200 or not private(PROXY,r.headers):return
      try:
-      if connection(host,time.time())!=route:return
+      if not same_route(connection(host,time.time()),route):return
      except (OSError,ValueError,TypeError,AttributeError):return
    tasks=[asyncio.create_task(x()) for x in (output,input_,monitor)];await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
   except (OSError,ConnectionError,RuntimeError):reason='failure';LOG.warning('Agent shell failure id=%s host=%s',sid,host)
@@ -503,7 +521,7 @@ class Broker:
    if sock is not None:sock.close()
    self.active-=1;LOG.info('Agent shell closed id=%s host=%s operator=%s result=%s duration=%ss',sid,host,sess[1],reason,round(time.monotonic()-started))
    if rec:rec.close(reason)
-   session_audit.end(sid,'powershell',host,sess[1],r,time.monotonic()-started,reason,**extra);await ws.close()
+   session_audit.end(sid,skind,host,sess[1],r,time.monotonic()-started,reason,**extra);await ws.close()
   return ws
  async def desktop_ws(self,r):
   token,sess=self.session(r)

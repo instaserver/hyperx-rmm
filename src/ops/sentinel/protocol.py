@@ -251,7 +251,7 @@ KB=re.compile(r'KB[0-9]{1,9}\Z')
 def field(v,n=120,empty=True):
     need(isinstance(v,str) and len(v)<=n and (empty or v) and all(ord(c)>=32 and ord(c)!=127 for c in v),'Invalid inventory text'); return v
 def validate_inventory(r,d,kind):
-    manager=r.get('manager'); need(manager in {'windows':('windows',),'macos':('macos',)}.get(kind,('dpkg','rpm','none')),'Invalid package manager')
+    manager=r.get('manager'); need(manager in {'windows':('windows',),'macos':('macos',)}.get(kind,('dpkg','rpm','pacman','portage','none')),'Invalid package manager')
     d.update(manager=manager,truncated=r.get('truncated') is True,packages=[],programs=[],hotfixes=[],kernel='',os={},hardware={})
     if kind in ('linux','macos'):   # macOS: applications as [name, version, source]
         rows=r.get('packages'); need(isinstance(rows,list) and len(rows)<=INVENTORY_LIMITS['packages'],'Invalid package list')

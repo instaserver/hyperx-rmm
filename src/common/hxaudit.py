@@ -19,6 +19,8 @@ What is recorded: who (HyperX RMM user), from which workstation, which service, 
 and a few request fields. Passwords, tokens, keys and codes are never recorded (see summarize()).
 
   hyperx-rmm-audit verify [--json]     check the hash chain and the journal checkpoints (exit code 1 if broken)
+  hyperx-rmm-audit verify --notify     the same, and a critical notification when it is broken (run daily by
+                                       hyperx-rmm-audit-verify.timer)
   hyperx-rmm-audit head                the newest record's number and hash
   hyperx-rmm-audit show [--last N]     print the newest records
   hyperx-rmm-audit serve               run the writer (hxaudit.service)
@@ -495,6 +497,24 @@ def fmt(ms):
     return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(ms / 1000)) if ms else '-'
 
 
+def verify_notify(r, send=None):
+    """HX AUDIT 1.1: the daily check. A broken chain is a critical notice on every channel (and in the journal)."""
+    problems = ([r['problem']['reason']] if r.get('problem') else []) + list(r.get('checkpoints', {}).get('problems') or [])
+    if r.get('ok'):
+        print('Audit log verified: %d records, chain intact' % r.get('records', 0), flush=True); return 0
+    body = ('The HyperX RMM audit log was changed: its hash chain no longer checks out.\n\n' + '\n'.join('- ' + p for p in problems[:10]) +
+            '\n\nKeep a copy of %s and of the journal (journalctl -u %s) before anything else, then find out who had root '
+            'access to the server. Check it again with: sudo hyperx-rmm-audit verify' % (DB, UNIT))
+    try:
+        if send is None:
+            import hxnotify
+            send = hxnotify.send
+        print('Audit log BROKEN; notice: ' + str(send('HyperX RMM: the audit log was changed', body, severity='critical')), flush=True)
+    except Exception as e:
+        print('Audit log BROKEN; notice not sent: ' + type(e).__name__, flush=True)
+    return 1
+
+
 def main(argv):
     cmd = argv[:1]
     if cmd == ['serve']:
@@ -504,6 +524,8 @@ def main(argv):
     c = connect()
     if cmd == ['verify']:
         r = verify(c, journal_checkpoints())
+        if '--notify' in argv:
+            return verify_notify(r)
         if '--json' in argv:
             print(json.dumps(r, indent=2)); return 0 if r['ok'] else 1
         print('Audit log: %d records, newest #%d at %s' % (r['records'], r['head']['seq'], fmt(r['head']['ts'])))

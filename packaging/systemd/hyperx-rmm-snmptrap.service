@@ -1,0 +1,29 @@
+[Unit]
+Description=HyperX RMM SNMP trap receiver (optional; idles until SNMP traps are turned on under Network devices)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+# Root: reads the network device settings with the trap communities and the notification settings (both root only).
+# It listens only while traps are on, on the address and UDP port chosen there (162 by default).
+ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/common/hxsnmptrap.py serve
+Restart=on-failure
+RestartSec=10
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/hyperx-rmm/ops -/var/lib/hyperx-rmm/notify
+InaccessiblePaths=-/etc/hyperx-rmm/agent-release/signing.key
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+[Install]
+WantedBy=multi-user.target

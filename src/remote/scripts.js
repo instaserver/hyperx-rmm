@@ -26,7 +26,7 @@ for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.datas
 async function load(keep){
  try{S=await api('state');}catch(e){msg(e.message,true);return;}
  if(S.disabled)msg('Script runs are turned off on the RMM server (script-library.disabled). Saving and history still work.',true);
- renderScripts();renderGroups();renderTargets();renderHosts();renderStarter();
+ renderScripts();renderGroups();renderTargets();renderHosts();renderStarter();handoff();
  $('s-cats').replaceChildren(...[...new Set(S.scripts.map(s=>s.category).filter(Boolean))].sort().map(c=>el('option',{value:c})));
  if(!keep&&!cur&&S.scripts.length)pick(S.scripts[0].id);}
 
@@ -67,9 +67,16 @@ function renderTargets(){
  for(const kind of kindsNow())sel.append(el('option',{value:'all:'+kind,text:'All '+KIND[kind]}));
  for(const g of S.groups)sel.append(el('option',{value:'g:'+g.id,text:g.name+' ('+g.hosts.length+')'}));
  if([...sel.options].some(o=>o.value===old))sel.value=old;}
+// HX BULK ACTIONS 1.0: devices selected on Devices › All devices arrive here selected (taken once, within 10 minutes).
+let bulkWant=null;
+function handoff(){let d=null;try{d=JSON.parse(sessionStorage.getItem('hx-bulk-hosts')||'null');sessionStorage.removeItem('hx-bulk-hosts');}catch{}
+ if(!d||!Array.isArray(d.hosts)||!(Date.now()-d.at<600000))return;
+ const want=new Set(d.hosts.filter(n=>typeof n==='string').slice(0,100));bulkWant=want;$('r-target').value='';let n=0;
+ for(const i of $('r-hosts').querySelectorAll('input[type=checkbox]')){const on=want.has(i.value)&&!i.disabled;i.checked=on;n+=on?1:0;}
+ count();msg(`${n} of ${want.size} device${want.size===1?'':'s'} from All devices selected`+(n<want.size?' (the others are offline, busy or run another shell)':'')+'. Choose a script, then Run.');}
 function chosen(){return [...$('r-hosts').querySelectorAll('input:checked')].map(i=>i.value);}
 function renderHosts(){
- const box=$('r-hosts'),keep=new Set(chosen()),q=$('r-filter').value.trim().toUpperCase(),kinds=kindsNow(),t=$('r-target').value;
+ const box=$('r-hosts'),keep=new Set([...chosen(),...(bulkWant||[])]),q=$('r-filter').value.trim().toUpperCase(),kinds=kindsNow(),t=$('r-target').value;
  let pre=null;if(t.startsWith('all:'))pre=new Set(S.hosts.filter(h=>h.kind===t.slice(4)).map(h=>h.name));else if(t.startsWith('g:')){const g=S.groups.find(x=>'g:'+x.id===t);pre=new Set(g?g.hosts:[]);}
  box.replaceChildren();
  const list=S.hosts.filter(h=>kinds.includes(h.kind)||(pre&&pre.has(h.name)));
@@ -86,7 +93,7 @@ function count(){const n=chosen().length,ok=!!cur&&!dirty&&!S.disabled&&!!runDef
  $('r-note').textContent=!cur?'Save the script first.':dirty?'Save your changes first.':`${SHELL[cur.shell]} · runs as ${cur.shell==='bash'?'root':'SYSTEM'}`;}
 $('r-target').onchange=renderHosts;$('r-filter').oninput=renderHosts;
 $('r-all').onclick=()=>{for(const i of $('r-hosts').querySelectorAll('input:not(:disabled)'))if(!i.closest('label').hidden)i.checked=true;$('r-target').value='';count();};
-$('r-none').onclick=()=>{for(const i of $('r-hosts').querySelectorAll('input'))i.checked=false;$('r-target').value='';count();};
+$('r-none').onclick=()=>{bulkWant=null;for(const i of $('r-hosts').querySelectorAll('input'))i.checked=false;$('r-target').value='';count();};
 $('r-run').onclick=async()=>{
  const hosts=chosen();if(!cur||!hosts.length)return;
  const t=$('r-target'),label=t.value?t.options[t.selectedIndex].text.replace(/ \(\d+\)$/,''):'';

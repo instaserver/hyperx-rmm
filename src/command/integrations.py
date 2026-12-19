@@ -16,8 +16,11 @@ Docker hosts (/etc/hyperx-rmm/integrations/docker.json, root only, 0600)
                             "containers": [{"name": "web", "state": "running", "image": "nginx:1.27", "project": "site"}]}}}
     A Docker host is an enrolled Linux agent. RMM reaches Docker through the Script Library's audited path (root SSH with
     the managed trust): no Docker API port is opened and nothing is installed.
+    HX INTEGRATIONS 1.2: a container on a Docker host can be restarted, started or stopped from the Integrations page.
+    That needs the Device commands permission on the host, so a role that needs four-eyes approval for device commands
+    waits for a second person first (hxrbac maps the route; hxapprovals keeps the request).
 """
-import hashlib, http.client, json, os, pathlib, re, ssl, subprocess, time, urllib.parse
+import hashlib, http.client, json, os, pathlib, re, shlex, ssl, subprocess, time, urllib.parse
 import storage_integrations  # Phase 5: Synology and the package mirror
 import hxappdir  # RMM 1.0: Application directory editor
 import vuln_settings  # HX VULNERABILITY INTELLIGENCE 1.0: Vulnerability feeds card
@@ -28,7 +31,7 @@ import appliance_integrations  # Home Assistant, OPNsense, pfSense, UniFi, TrueN
 import hyperv_integration  # Hyper-V hosts' VMs, reported by the Windows agent (read only)
 import m365_health  # Microsoft 365 tenant health: licences, MFA, risk (read only)
 
-VERSION = '1.0.0'
+VERSION = '1.2.0'
 DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
 PORTAINER = DIR / 'portainer.json'; DOCKER = DIR / 'docker.json'
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
@@ -310,6 +313,29 @@ def docker_add(host, kinds, broker, actor):
     _write(DOCKER, s); return hosts[host]
 
 
+CONTAINER_ACTIONS = {'restart': 'Restart', 'start': 'Start', 'stop': 'Stop'}
+
+
+def docker_container(host, name, action, kinds, broker, actor):
+    """Restart, start or stop one container of a Docker host, then read the host again. Returns the host's new state."""
+    hosts = docker_settings().get('hosts', {})
+    need(host in hosts, f'{host} is not a Docker host')
+    need(action in CONTAINER_ACTIONS, 'Choose restart, start or stop')
+    need(isinstance(name, str) and CONTAINER.fullmatch(name), 'Choose a container')
+    need(any(c.get('name') == name for c in hosts[host].get('containers') or []), f'{name} is not a container on {host}; check the host again')
+    need(kinds.get(host) == 'linux', f'{host} is no longer an enrolled Linux agent')
+    body = ('out=$(docker %s -- %s 2>&1) || { echo "HXERR $(printf %%s "$out" | tail -n 1)"; exit 5; }\n' % (action, shlex.quote(name))) + PROBE
+    d = broker({'op': 'run', 'host': host, 'name': f'Integrations: {action} container {name}', 'shell': 'bash', 'body': body,
+                'timeout': 120, 'actor': actor, 'target': f'Docker container {name}'}, 300)
+    if d.get('state') not in ('success', 'failed'): raise Problem(d.get('message') or 'The action did not run on ' + host)
+    info = parse_probe(d.get('output') or '')
+    s = docker_settings(); old = s.setdefault('hosts', {}).get(host)
+    if old is not None:
+        s['hosts'][host] = dict(old, **info, checked=time.time()); _write(DOCKER, s)
+    now = next((c for c in info['containers'] if c['name'] == name), None)
+    return dict(host=host, container=name, action=action, state=now['state'] if now else 'gone')
+
+
 def docker_remove(host):
     s = docker_settings(); need(host in s.get('hosts', {}), 'Not a Docker host')
     del s['hosts'][host]; _write(DOCKER, s)
@@ -367,6 +393,10 @@ def web(h, post, path, actor, C, broker, in_use, log):
             used = in_use('portainer', None)
             need(not used, 'These patching actions use Portainer steps; remove those steps first: ' + ', '.join(used[:5]))
             PORTAINER.unlink(missing_ok=True); out = dict(ok=True); log(who, 'Portainer disconnected')
+        elif r == 'docker/container':
+            host = d.get('host'); need(isinstance(host, str) and HOST.fullmatch(host), 'Choose a device')
+            out = docker_container(host, d.get('container'), d.get('action'), C.registered(), broker, who)
+            log(who, f'Docker container {out["container"]} on {host}: {out["action"]} ({out["state"]} now)')
         elif r in ('docker/check', 'docker/add', 'docker/remove'):
             host = d.get('host'); need(isinstance(host, str) and HOST.fullmatch(host), 'Choose a device')
             if r == 'docker/check': out = docker_check(host, C.registered(), broker)

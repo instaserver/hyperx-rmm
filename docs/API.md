@@ -43,6 +43,7 @@ Everything is limited to the token's devices.
 | Endpoint | Answer |
 | --- | --- |
 | `GET /api/v1/` | The token itself (name, access, devices, expiry) and the list of endpoints |
+| `GET /api/v1/openapi.json` | The OpenAPI 3.1 description of this API, for client generators and API tools. The same document is in [openapi.json](openapi.json) |
 | `GET /api/v1/devices` | Devices: platform, operating system, online, agent version, last seen, patch status, groups, tags, custom fields, and `client` (id, name and the client's custom fields) |
 | `GET /api/v1/devices/{name}` | One device |
 | `GET /api/v1/devices/{name}/inventory` | Its software inventory: operating system, hardware, hotfixes, packages |
@@ -55,6 +56,15 @@ Everything is limited to the token's devices.
 | `GET /api/v1/incidents` | Open Sentinel incidents and recent incident changes. A token limited to device groups sees only incidents about its devices |
 | `GET /api/v1/requests` | This token's approval requests (filter: `state`) |
 | `GET /api/v1/requests/{id}` | One of them |
+
+
+A small read-only client in Python (standard library only) is in [tools/hxrmm_api.py](../tools/hxrmm_api.py):
+
+```sh
+export HXRMM_URL=https://ops.example.com HXRMM_TOKEN=hxr_...
+python3 hxrmm_api.py devices                    # every device, one JSON line each (all pages)
+python3 hxrmm_api.py alerts --level critical    # any endpoint, with its filters as --name value
+```
 
 ## Approval requests
 
@@ -136,6 +146,11 @@ growing pause (30 seconds up to 3 hours) for 24 hours; redirects are not followe
 loopback, link-local, multicast, unspecified or cloud metadata address; this is checked on every attempt and the
 connection goes to the address that was checked. Only the status code of the answer is kept, never its body.
 `hyperx-rmm-webhooks status` shows the receivers and what is waiting.
+
+A delivery that gave up stays in **Recent deliveries** for 7 days with its last answer. **Retry** next to it sends it
+again on the next run, and **Retry N failed** next to a receiver does that for all of its failed deliveries (for
+example after the receiver was down for a day). A retry starts a fresh 24-hour budget and keeps the same
+`X-HyperX-Delivery` id.
 
 ## How it is built
 

@@ -30,7 +30,7 @@ distribution family.
 | Fedora | 40 or later | same as RHEL | `/deploy/linux` |
 | openSUSE Tumbleweed, Leap 16, SLES 16 | | `zypper --non-interactive install python3 openssh-clients curl openssl` | `/deploy/linux` |
 | Arch Linux, Manjaro | rolling | `pacman -S --needed --noconfirm python openssh curl openssl` | `/deploy/linux` |
-| Gentoo (systemd profile) | rolling | `emerge --noreplace dev-lang/python net-misc/openssh net-misc/curl dev-libs/openssl` | `/deploy/linux` |
+| Gentoo (systemd profile) | rolling | `emerge --noreplace dev-lang/python net-misc/openssh net-misc/curl dev-libs/openssl app-portage/gentoolkit` | `/deploy/linux` |
 | Other Linux | systemd, Python 3.8+ | the packages above under your distribution's names | `/deploy/linux` |
 
 Version 8 of RHEL and its rebuilds, and openSUSE Leap 15, ship Python 3.6 as `/usr/bin/python3`, which is too old.
@@ -42,9 +42,9 @@ All routes serve the same installer; `/deploy/debian` and `/deploy/ubuntu` stay 
 | | APT (Debian, Ubuntu, Mint, Pop!_OS, Proxmox) | DNF and Zypper (Red Hat family, SUSE) | pacman and Portage (Arch, Manjaro, Gentoo) |
 |---|---|---|---|
 | Health, services, alerts, Command Center, scripts, terminal | yes | yes | yes |
-| Software inventory | yes | yes (RPM) | no |
-| Vulnerability matching (OSV.dev) | Debian, Ubuntu | Rocky Linux, AlmaLinux | no |
-| Operating system updates in Patch Center | yes | yes | pacman: yes (as one system upgrade); Portage: no |
+| Software inventory | yes | yes (RPM) | yes (`pacman -Q`, and Portage's installed-package database) |
+| Vulnerability matching (OSV.dev) | Debian, Ubuntu | Red Hat Enterprise Linux, Rocky Linux, AlmaLinux, SUSE Linux Enterprise, openSUSE Leap and Tumbleweed | no: OSV.dev has no Arch or Gentoo feed, so Vulnerabilities lists these devices under *Not covered* (Gentoo's GLSAs still mark security updates in Patch Center) |
+| Operating system updates in Patch Center | yes | yes | yes (pacman: as one system upgrade) |
 | Flatpak and Snap app updates | yes | yes | yes |
 
 ### Operating system updates
@@ -59,6 +59,7 @@ versions that were approved.
 | DNF (dnf 4 and dnf5) | `dnf makecache`, `dnf repoquery --upgrades` | applicable security advisories (`dnf updateinfo`) | `dnf upgrade name-[epoch:]version-release.arch`, simulated with `--assumeno` first; weak dependencies are not added |
 | Zypper | `zypper refresh`, `zypper list-updates` | packages the needed security patches update | `zypper install --no-recommends name=version`, simulated with `--dry-run` first |
 | pacman | `pacman -Sy` into the agent's own copy of the sync databases, `pacman -Qu` (as `checkupdates` does) | packages `arch-audit` reports, when it is installed | `pacman -Su` to exactly the scanned versions |
+| Portage | `emaint sync --auto`, `emerge --pretend --update --deep --newuse @world` | packages an applicable GLSA names (`glsa-check`, from `app-portage/gentoolkit`), when it is installed | `emerge --oneshot =category/package-version`, simulated with `--pretend` first; refused when it would uninstall or block a package |
 
 Every install is refused when it would remove a package (DNF retiring an old kernel under `installonly_limit` is fine).
 After an install the agent reads the installed versions back, so each update shows succeeded or failed.
@@ -71,8 +72,14 @@ refuses and the next scan lists the new set for approval. The scan never changes
 the agent asks `dnf needs-restarting -r`; on every package manager an installed kernel, C library, systemd, D-Bus,
 OpenSSL or microcode update marks the device as needing a restart until it boots again.
 
-Gentoo (Portage) and distributions without one of these package managers record "this device has none of them" instead
-of an error, so Patch Center shows why no operating system updates are listed. Proxmox VE nodes are patched through
+**Gentoo:** each package that an `@world` update would upgrade is its own row with the exact new version. An install
+emerges exactly the approved versions with `--oneshot`, so the world file is not changed, and may pull in new
+dependencies; it is refused when it would uninstall or block a package. Gentoo builds from source: an install may take
+up to five and a half hours before Patch Center counts it as failed. Rebuilds without a new version (`R`, changed USE
+flags) are not listed; do those on the device.
+
+Distributions without one of these package managers record "this device has none of them" instead of an error, so
+Patch Center shows why no operating system updates are listed. Proxmox VE nodes are patched through
 Node maintenance, never Patch Center.
 
 ## Test on a VM

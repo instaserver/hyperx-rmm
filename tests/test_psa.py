@@ -41,6 +41,42 @@ class Base(unittest.TestCase):
         return next(t for t in hxpsa.snapshot(now=now, status='all')['tickets'] if t['id'] == tid)
 
 
+class MergeAndReplies(Base):
+    """HX PSA 1.1: merge a duplicate ticket into another, and canned replies."""
+    def test_merge(self):
+        a = self.open(subject='Printer offline', description='Since 9:00', device='FS01')
+        b = self.open(subject='Printer still offline', device='FS02')
+        hxpsa.apply('entry_add', {'ticket': b, 'minutes': 15, 'text': 'Restarted the spooler'}, 'ann @ 192.0.2.10', now=MON + 60)
+        r = hxpsa.apply('ticket_merge', {'id': b, 'into': a}, 'ann @ 192.0.2.10', now=MON + 120)
+        self.assertEqual((r['id'], r['moved']), (a, 1))
+        src, dst = self.ticket(b, MON + 130), hxpsa.snapshot(ticket=a, now=MON + 130, status='all')['ticket']
+        self.assertEqual((src['status'], src['merged_into'], src['minutes']), ('closed', a, 0))
+        self.assertEqual(dst['minutes'], 15)
+        self.assertIn('#%d Printer still offline merged in' % b, ' '.join(x['what'] for x in dst['history']))
+        with self.assertRaisesRegex(hxpsa.Error, 'already merged'):
+            hxpsa.apply('ticket_merge', {'id': b, 'into': a}, 'ann', now=MON + 200)
+        with self.assertRaisesRegex(hxpsa.Error, 'itself merged'):
+            hxpsa.apply('ticket_merge', {'id': a, 'into': b}, 'ann', now=MON + 200)
+        other = self.open(client=self.beta, subject='DC01 slow', device='DC01')
+        with self.assertRaisesRegex(hxpsa.Error, 'same client'):
+            hxpsa.apply('ticket_merge', {'id': other, 'into': a}, 'ann', now=MON + 200)
+        with self.assertRaises(hxpsa.Error):
+            hxpsa.apply('ticket_merge', {'id': a, 'into': a}, 'ann', now=MON + 200)
+        with self.assertRaises(hxpsa.Error):   # a person limited to Beta cannot merge Acme's tickets
+            hxpsa.apply('ticket_merge', {'id': other, 'into': a}, 'bob', scope=hxpsa.Scope({self.beta}), now=MON + 200)
+
+    def test_canned_replies(self):
+        rid = hxpsa.apply('reply_save', {'title': 'Restart first', 'text': 'Please restart the computer and try again.'}, 'ann')['id']
+        self.assertEqual(hxpsa.snapshot()['replies'], [{'id': rid, 'title': 'Restart first', 'text': 'Please restart the computer and try again.'}])
+        with self.assertRaisesRegex(hxpsa.Error, 'exists'):
+            hxpsa.apply('reply_save', {'title': 'restart FIRST', 'text': 'x'}, 'ann')
+        hxpsa.apply('reply_save', {'id': rid, 'title': 'Restart first', 'text': 'Changed'}, 'ann')
+        self.assertEqual(hxpsa.snapshot()['replies'][0]['text'], 'Changed')
+        hxpsa.apply('reply_delete', {'id': rid}, 'ann')
+        self.assertEqual(hxpsa.snapshot()['replies'], [])
+        self.assertIn('reply_save', hxpsa.SETTINGS_ACTIONS)
+
+
 class Tickets(Base):
     def test_open_takes_the_device_client_and_plan_targets(self):
         tid = self.open(client=None, device='fs02', site=None)

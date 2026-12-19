@@ -3,6 +3,40 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.10.0-Build013 — 2026-12-19
+
+- Sign-in: passkeys (WebAuthn) as the second factor, next to authenticator codes. Users add and remove their own
+  passkeys on Administration › Users; resetting a user's two-factor sign-in removes them too. Details: docs/SIGN-IN.md.
+- Linux devices: the terminal, scripts and device tools now run through the agent, so servers with
+  `PermitRootLogin no` work without root SSH logins. Agents update on their own (agent update 1.9.0).
+- Patching and vulnerabilities: Gentoo patching, pacman and Portage software inventory, and CVE matching for RHEL,
+  SLES and openSUSE. A device that vulnerability matching cannot check now says so instead of showing zero CVEs. Each
+  vulnerability feed keeps its last good read and warns once when it is a day out of date.
+- All devices: select devices to tag them, add them to a group, run a script, hand them to Patch management or export
+  CSV; saved views.
+- Automation: server events start workflows, a workflow can open a ticket, and workflows can start from a template.
+- Approvals: approve or decline several requests at once after one code.
+- Alerts: acknowledge with a note and an optional snooze that ends by itself.
+- Notifications: Pushover and Matrix channels, a test message of each severity through the routing, and an on-call
+  rota that pages the person on call (docs/NOTIFICATIONS.md).
+- Network devices: an optional SNMP trap receiver (v1 and v2c, informs acknowledged), off until turned on
+  (docs/NETWORK-DEVICES.md).
+- Reports: a report builder for custom device reports, which can be scheduled and downloaded like the built-in ones
+  (docs/REPORTS.md).
+- Tickets: canned replies and merging a duplicate into another ticket. Help requests open a ticket on Workspace ›
+  Tickets without a ticketing integration.
+- Certificates: Hetzner (Console DNS), deSEC, Azure DNS and RFC 2136 (TSIG) as ACME DNS providers.
+- Integrations: restart, start or stop a Docker container, with four-eyes approval (docs/INTEGRATIONS.md).
+- Uptime probes: DNS name probes, optionally with the addresses the name must resolve to.
+- Audit log: a daily hash chain check with a critical notice when the chain is broken.
+- Webhooks: retry a failed delivery, or every failed delivery of a receiver.
+- REST API: an OpenAPI 3.1 description at /api/v1/openapi.json (also docs/openapi.json) and a small read-only Python
+  client, tools/hxrmm_api.py.
+- Settings: Ctrl K finds settings as well as pages; Administration › Settings lists them, and a new Data kept on this
+  server page shows disk used per kind, how long it is kept and where to change it.
+- Dashboard: every page has one header card (a test now enforces it), and pages and docs use the sidebar's menu
+  names.
+
 ## 1.9.1-Build012 — 2026-12-18
 
 - Security: on Windows, secrets no longer appear in PowerShell script text, where Script Block Logging (event 4104)

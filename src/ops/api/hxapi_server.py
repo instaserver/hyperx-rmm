@@ -15,7 +15,7 @@ from contextlib import closing
 import hxsettings as HXS
 import hxapi, hxaudit
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 PORT = 8450
 OPS = pathlib.Path(os.environ.get('HX_API_OPS', '/var/lib/hyperx-rmm/ops'))
 CF = ('CF-Connecting-IP', 'CF-Connecting-IPv6', 'CF-Ray', 'CF-Visitor', 'CF-Worker', 'True-Client-IP', 'CF-Access-Jwt-Assertion')
@@ -30,7 +30,7 @@ YES_NO = {'true': True, 'false': False, '1': True, '0': False, 'yes': True, 'no'
 ENDPOINTS = ['GET /api/v1/', 'GET /api/v1/devices', 'GET /api/v1/devices/{name}', 'GET /api/v1/devices/{name}/inventory',
              'GET /api/v1/devices/{name}/alerts', 'GET /api/v1/alerts', 'GET /api/v1/clients', 'GET /api/v1/groups',
              'GET /api/v1/vulnerabilities', 'GET /api/v1/patches', 'GET /api/v1/incidents', 'GET /api/v1/requests',
-             'GET /api/v1/requests/{id}', 'POST /api/v1/requests']
+             'GET /api/v1/requests/{id}', 'POST /api/v1/requests', 'GET /api/v1/openapi.json']
 
 
 class Fail(Exception):
@@ -383,6 +383,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if parts[2:] == ['inventory']: return 'v1.devices.inventory', name, inventory_host(name)
             if parts[2:] == ['alerts']: return 'v1.devices.alerts', name, alerts(allowed, q, name)
             raise Fail(404, 'Unknown endpoint')
+        if parts == ['openapi.json']:   # HX API 1.2
+            import openapi
+            return 'v1.openapi', '', openapi.spec(VERSION, hxapi.KINDS, hxapi.STATES)
         if parts == ['vulnerabilities']: return 'v1.vulnerabilities', q.get('host', [''])[0][:64], vulnerabilities(allowed, q)
         if parts == ['patches']: return 'v1.patches', '', patches(allowed, q)
         if parts == ['incidents']: return 'v1.incidents', '', incidents(allowed, q)

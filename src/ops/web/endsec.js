@@ -2,7 +2,7 @@
  *  - Device page, Security tab: the "Antivirus & encryption" card (#hd-endsec). Live state from the device (Microsoft
  *    Defender, other registered antivirus, ClamAV or Defender for Endpoint; BitLocker or LUKS volumes), actions, and the
  *    recovery keys stored for the device.
- *  - Protection > Recovery keys (#recovery-keys): every stored key and which BitLocker devices have none.
+ *  - Security › Recovery keys (#recovery-keys): every stored key and which BitLocker devices have none.
  * Data and changes go through the Remote broker (/updates/remote/security/api/), which checks the role (Antivirus and
  * encryption to look, Antivirus and encryption actions to act, Show recovery keys to reveal one) and writes every
  * request to the audit log. A key is shown only on request, as text, and hidden again after a minute. */

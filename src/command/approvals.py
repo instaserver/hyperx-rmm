@@ -22,6 +22,7 @@ import json, re, time
 
 PROVIDERS = {}
 MAX_ITEMS = 100
+MAX_BATCH = 50       # requests decided together (HX APPROVALS 1.1)
 ID = re.compile(r'[A-Za-z0-9_.:-]{1,80}\Z')
 NAME = re.compile(r'[a-z][a-z0-9-]{0,31}\Z')
 DECISIONS = ('approve', 'decline')
@@ -83,6 +84,26 @@ def decide(source, item, decision, actor, now=None):
     return waiting[item], result
 
 
+def decide_many(items, decision, actor, now=None):
+    """HX APPROVALS 1.1: the same decision for several requests, after one step-up. Each request is checked and decided
+    on its own, exactly as decide() does it; one that fails never stops the others. Returns [(item, result, error)]."""
+    need(isinstance(items, list) and 0 < len(items) <= MAX_BATCH, 'Choose between 1 and %d requests' % MAX_BATCH)
+    need(all(isinstance(x, dict) and set(x) == {'source', 'id'} for x in items), 'Invalid request list')
+    need(len({(x['source'], x['id']) for x in items}) == len(items), 'A request is listed twice')
+    need(decision in DECISIONS, 'Choose approve or decline')
+    if not stepped_up(actor, now): raise StepUp('Confirm it is you first')
+    out = []
+    for x in items:
+        try:
+            it, result = decide(x['source'], x['id'], decision, actor, now)
+            out.append((dict(it, source=x['source']), result, None))
+        except Error as e:
+            out.append(({'source': x['source'], 'id': x['id'], 'title': x['id']}, None, str(e)[:200]))
+        except Exception as e:   # a source that breaks never hides what happened to the others
+            out.append(({'source': x['source'], 'id': x['id'], 'title': x['id']}, None, 'Could not decide (%s)' % type(e).__name__))
+    return out
+
+
 def web(h, post, path, actor, prefix, host):
     """Called by hxcommand's route() after the private-network, workstation and sign-in checks (and, for a POST, the
     Read-only check)."""
@@ -93,12 +114,25 @@ def web(h, post, path, actor, prefix, host):
         h.reply(200, {'items': items, 'problems': problems, 'can_decide': can_decide(actor),
                       'stepup_until': actor.get('stepup') if stepped_up(actor) else None, 'sources': {k: v['label'] for k, v in PROVIDERS.items()}})
         return
-    need(post and sub == 'api/decide', 'Unknown route')
+    need(post and sub in ('api/decide', 'api/decide_many'), 'Unknown route')
     if not can_decide(actor):
         h.reply(403, {'error': 'Read-only access: ask a HyperX RMM administrator to decide this'}); return
     need(h.headers.get('Origin') == 'https://' + host, 'Invalid origin')
     d = h.data(); src, item, decision = d.get('source'), d.get('id'), d.get('decision')
     who = actor.get('user', '') + ' @ ' + h.headers.get('X-HX-Client', '?')
+    if sub == 'api/decide_many':
+        try:
+            done = decide_many(d.get('items'), decision, actor)
+        except StepUp as e:
+            h.hx_body = {'decision': decision, 'count': len(d.get('items') or []), 'reason': 'step-up required'}
+            h.reply(403, {'error': str(e), 'need': 'stepup'}); return
+        h.hx_body = {'decision': decision, 'count': len(done), 'confirmed_with': 'step-up', 'via': 'Approvals page (several at once)',
+                     'items': [{'source': it['source'], 'id': it['id'], 'name': str(it.get('title', it['id']))[:120], 'ok': err is None} for it, _, err in done]}
+        for it, result, err in done:
+            print(f'Approvals: {who} {decision}d {it["source"]}:{it["id"]} ({str(it.get("title", ""))[:120]})' + (f' failed: {err}' if err else ''), flush=True)
+        h.reply(200, {'ok': all(err is None for _, _, err in done),
+                      'results': [{'source': it['source'], 'id': it['id'], 'title': it.get('title', ''), 'result': result, 'error': err} for it, result, err in done]})
+        return
     try:
         it, result = decide(src, item, decision, actor)
     except StepUp as e:
