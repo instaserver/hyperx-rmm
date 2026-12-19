@@ -342,7 +342,7 @@ def _hosts(body, *keys):
 
 
 # Command fixed actions: everything is a device command.
-COMMAND_SETTINGS = ('api/enable', 'api/disable', 'api/enrollment/enable', 'api/enrollment/disable', 'api/compliance/endpoints')
+COMMAND_SETTINGS = ('api/enable', 'api/disable', 'api/enrollment/enable', 'api/enrollment/disable', 'api/enrollment/msi', 'api/compliance/endpoints')
 PATCH = {'approve': 'patch.approve', 'settings': 'patch.approve', 'ring': 'patch.approve', 'ring_delete': 'patch.approve',
          'assign': 'patch.approve',
          # A patching action runs Script Library scripts on its devices before and after the restart: defining one is
