@@ -13,7 +13,7 @@ Three parts, all read-only towards the network:
   a monitored switch's MAC table (BRIDGE-MIB) or LLDP neighbours say so (hxnetdev.poll_topology). Switches are linked
   to each other through LLDP. Agents report their default gateway with each scan.
 
-Settings: /etc/hyperx-rmm/integrations/network-sites.json (root, 0600), written by hxcommand:
+Settings: /etc/hxrmm/integrations/network-sites.json (root, 0600), written by hxcommand:
 
 {
   "schema": 1,
@@ -27,7 +27,7 @@ client_site  a site id from Clients & sites, or null
 ports        TCP ports to try, or null for the default list of Network devices
 schedule     off, daily or weekly; hour 0-23 (server time); weekday 0 (Monday) to 6, for weekly
 
-Runs and their progress are kept with the scans in /var/lib/hyperx-rmm/command/network-discovery.json (hxnetdev).
+Runs and their progress are kept with the scans in /var/lib/hxrmm/command/network-discovery.json (hxnetdev).
 """
 import ipaddress, json, os, pathlib, re, secrets, threading, time
 

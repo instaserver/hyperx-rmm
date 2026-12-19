@@ -16,8 +16,8 @@ Who sees a key
   released.
 
 Storage
-  The secrets vault's key (/etc/hyperx-rmm/vault/vault.key, hxremote-native, 0600) and cipher (hxvault.seal: AES-256-CTR
-  by openssl under a per-key derived key, HMAC-SHA256 seal), in /var/lib/hyperx-rmm/remote/vault/recovery.sqlite3.
+  The secrets vault's key (/etc/hxrmm/vault/vault.key, hxremote-native, 0600) and cipher (hxvault.seal: AES-256-CTR
+  by openssl under a per-key derived key, HMAC-SHA256 seal), in /var/lib/hxrmm/remote/vault/recovery.sqlite3.
   Each key is sealed together with its device, kind, volume and protector ID, so a key moved to another device or
   volume in the database is refused. The self-backup carries both files, like the secrets vault.
 
@@ -31,7 +31,7 @@ from contextlib import contextmanager
 import hashlib, hmac, os, pathlib, re, sqlite3, sys, time
 import hxvault
 
-DB = pathlib.Path(os.environ.get('HX_RECOVERY_DB', '/var/lib/hyperx-rmm/remote/vault/recovery.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_RECOVERY_DB', '/var/lib/hxrmm/remote/vault/recovery.sqlite3'))
 KINDS = {'bitlocker': 'BitLocker', 'filevault': 'FileVault', 'luks': 'LUKS', 'other': 'Other'}
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 BITLOCKER = re.compile(r'\d{6}(-\d{6}){7}\Z')

@@ -11,13 +11,13 @@ What is sent
     incidents        Sentinel incident changes (opened, resolved), with their severity.
     vulnerabilities  a vulnerability found on a device (first seen) and the same finding fixed (resolved).
 
-Settings (/etc/hyperx-rmm/integrations/siem.json, root only, 0600; nothing secret in it)
+Settings (/etc/hxrmm/integrations/siem.json, root only, 0600; nothing secret in it)
     {"enabled": true, "host": "siem.example.com", "port": 6514, "transport": "tls"|"tcp"|"udp",
      "format": "cef"|"json", "facility": 16, "pin": "<sha256 of a self-signed certificate>"|null,
      "sources": {"audit": true, "incidents": true, "vulnerabilities": true}, "min_severity": 0,
      "changed": ..., "changed_by": ...}
 
-Delivery state (/var/lib/hyperx-rmm/command/siem-state.json): the last audit record and incident event sent, the
+Delivery state (/var/lib/hxrmm/command/siem-state.json): the last audit record and incident event sent, the
 vulnerability findings already reported, counters and the last error. A record is only marked sent once the SIEM
 accepted the connection and the bytes were written, so nothing is skipped while the SIEM is down: the backlog is sent
 when it comes back (UDP cannot confirm delivery; prefer TCP or TLS).
@@ -28,11 +28,11 @@ Message: an RFC 5424 syslog line, newline-terminated, with the CEF or JSON event
 import hashlib, json, os, pathlib, re, socket, ssl, threading, time
 
 VERSION = '1.0.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'siem.json'
-STATE = pathlib.Path(os.environ.get('HX_SIEM_STATE', '/var/lib/hyperx-rmm/command/siem-state.json'))
-SENTINEL = pathlib.Path(os.environ.get('HX_SENTINEL_JSON', '/var/lib/hyperx-rmm/ops/sentinel.json'))
-VULN = pathlib.Path(os.environ.get('HX_VULN_SNAPSHOT', '/var/lib/hyperx-rmm/ops/vulnerabilities.json'))
+STATE = pathlib.Path(os.environ.get('HX_SIEM_STATE', '/var/lib/hxrmm/command/siem-state.json'))
+SENTINEL = pathlib.Path(os.environ.get('HX_SENTINEL_JSON', '/var/lib/hxrmm/ops/sentinel.json'))
+VULN = pathlib.Path(os.environ.get('HX_VULN_SNAPSHOT', '/var/lib/hxrmm/ops/vulnerabilities.json'))
 TRANSPORTS = ('tls', 'tcp', 'udp')
 FORMATS = ('cef', 'json')
 SOURCES = ('audit', 'incidents', 'vulnerabilities')

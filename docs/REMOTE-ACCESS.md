@@ -59,13 +59,13 @@ sudo hxremote-windesk clipboard off       # no clipboard sync
 sudo hxremote-windesk disable             # off everywhere
 
 # Linux terminal and Linux scripts over SSH: set "enabled" to false
-sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/trust-policy.json
+sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hxrmm/remote/trust-policy.json
 
 # Linux terminal, scripts and tools through the agent: set "enabled" to false, or list hosts in "hosts"
-sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/linux-agent.json
+sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hxrmm/remote/linux-agent.json
 
 # macOS scripts (through the agent): set "enabled" to false, or list hosts in "hosts"
-sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hyperx-rmm/remote/macos-scripts.json
+sudo sed -i 's/"enabled": true/"enabled": false/' /etc/hxrmm/remote/macos-scripts.json
 ```
 
 ## Session recording
@@ -78,7 +78,7 @@ Off on a new installation. When it is on, HX RMM keeps what the operator saw in 
 Keystrokes, clipboard text and file contents are never recorded. The operator sees **● Recording** in the remote
 desktop toolbar (and a line at the top of a terminal), and the Windows on-screen banner says the session is recorded.
 
-Recordings are kept on the RMM server in `/var/lib/hyperx-rmm/remote/recordings` (readable only by the Remote
+Recordings are kept on the RMM server in `/var/lib/hxrmm/remote/recordings` (readable only by the Remote
 service), deleted after the retention period, and the oldest are deleted first when the total passes its limit. A
 recording that reaches the per-session limit stops there; the session goes on. When recording is on and a recording
 cannot be started (for example the disk is full), the session is refused rather than started unrecorded.
@@ -95,7 +95,7 @@ period and status. Each recording can also be played from **Remote session audit
   count toward the total size limit, so the oldest other recordings go first.
 - **Share** lets the people at the device's client play it in the [client portal](PORTAL.md) under **Recordings**,
   for 7, 30 or 90 days or a year, with an optional note. HX RMM copies the recording to
-  `/var/lib/hyperx-rmm/shared-recordings` for the portal, which never reads the recordings folder itself.
+  `/var/lib/hxrmm/shared-recordings` for the portal, which never reads the recordings folder itself.
   **Stop sharing** removes the copy at once. A share also ends when it expires, when the recording is deleted, and when the
   device moves to another client. Copies are left out of the server backup (the recording itself is not).
 - **Delete** removes the recording (and its portal copy) now.
@@ -143,7 +143,7 @@ sudo hxremote-session consent unattended deny     # refuse when nobody is there 
 sudo hxremote-session consent windows-desktop off
 ```
 
-The settings live in `/etc/hyperx-rmm/remote/sessions.json` (root-owned). If that file is damaged, recording is
+The settings live in `/etc/hxrmm/remote/sessions.json` (root-owned). If that file is damaged, recording is
 off and consent is asked everywhere, with unattended sessions refused, until it is fixed.
 
 ## Wake-on-LAN
@@ -159,7 +159,7 @@ Wake-on-LAN packet to that network's broadcast address. The server itself does n
 - The agent that sends the packet only sends to the broadcast address of a network it is on itself.
 - Each wake request is written to the audit log with the agent that sent it.
 
-To turn Wake-on-LAN off on the server: `sudo touch /etc/hyperx-rmm/command/wake-on-lan.disabled`.
+To turn Wake-on-LAN off on the server: `sudo touch /etc/hxrmm/command/wake-on-lan.disabled`.
 
 ## Multiple monitors
 

@@ -6,7 +6,7 @@ ticketing system; nothing on a device changes. Tickets are opened by hand ("Crea
 or automatically for new incidents and findings at or above a level the administrator chose (off by default). Each
 incident or vulnerability gets at most one ticket: the ticket number is remembered and shown next to it.
 
-Settings (/etc/hyperx-rmm/integrations/ticketing.json, root only, 0600). The credential never goes back to the browser.
+Settings (/etc/hxrmm/integrations/ticketing.json, root only, 0600). The credential never goes back to the browser.
     {"provider": "jira"|"servicenow"|"zendesk"|"webhook", "url": "https://example.atlassian.net",
      "user": "rmm@example.com" (Jira Cloud e-mail, ServiceNow user, Zendesk agent e-mail; empty for a Jira Data Center
              personal access token), "secret": "<API token, password or webhook signing secret>",
@@ -14,18 +14,18 @@ Settings (/etc/hyperx-rmm/integrations/ticketing.json, root only, 0600). The cre
      "auto": {"incidents": "off"|"critical"|"warning", "vulnerabilities": "off"|"kev"|"critical"|"high"},
      "changed": ..., "changed_by": ...}
 
-Tickets opened (/var/lib/hyperx-rmm/command/tickets.json):
+Tickets opened (/var/lib/hxrmm/command/tickets.json):
     {"tickets": {"incident:<key>:<opened>": {"id": "OPS-12", "url": "...", "created": ..., "by": ..., "subject": ...},
                  "vuln:CVE-2026-0001": {...}}, "failures": {"<ref>": {"at": ..., "error": ...}}}
 """
 import base64, hashlib, hmac, json, os, pathlib, re, ssl, threading, time, urllib.error, urllib.parse, urllib.request
 
 VERSION = '1.0.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'ticketing.json'
-TICKETS = pathlib.Path(os.environ.get('HX_TICKETS_STATE', '/var/lib/hyperx-rmm/command/tickets.json'))
-SENTINEL = pathlib.Path(os.environ.get('HX_SENTINEL_JSON', '/var/lib/hyperx-rmm/ops/sentinel.json'))
-VULN = pathlib.Path(os.environ.get('HX_VULN_SNAPSHOT', '/var/lib/hyperx-rmm/ops/vulnerabilities.json'))
+TICKETS = pathlib.Path(os.environ.get('HX_TICKETS_STATE', '/var/lib/hxrmm/command/tickets.json'))
+SENTINEL = pathlib.Path(os.environ.get('HX_SENTINEL_JSON', '/var/lib/hxrmm/ops/sentinel.json'))
+VULN = pathlib.Path(os.environ.get('HX_VULN_SNAPSHOT', '/var/lib/hxrmm/ops/vulnerabilities.json'))
 PROVIDERS = ('jira', 'servicenow', 'zendesk', 'webhook')
 LABEL = {'jira': 'Jira', 'servicenow': 'ServiceNow', 'zendesk': 'Zendesk', 'webhook': 'Webhook'}
 AUTO_INCIDENTS = ('off', 'critical', 'warning')
@@ -37,7 +37,7 @@ AUTO_PER_ROUND = 10        # tickets opened automatically per minute at most (an
 RETRY = 900                # seconds before a failed automatic ticket is tried again
 MAX_TICKETS = 20000
 TIMEOUT = 15
-USER_AGENT = 'HyperX-RMM-Ticketing/1.0'
+USER_AGENT = 'HX-RMM-Ticketing/1.0'
 LOCK = threading.RLock()
 CTX = {}
 

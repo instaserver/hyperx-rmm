@@ -3,7 +3,7 @@
 An administrator shares a finished recording from Security > Session recordings. The Remote broker (which owns the
 recordings) copies it here, so the client portal never reads the recordings folder itself:
 
-    /var/lib/hyperx-rmm/shared-recordings          hxremote-native:hxops-portal, 2750
+    /var/lib/hxrmm/shared-recordings          hxremote-native:hxops-portal, 2750
         <id>.hxrec   a copy of the recording, 0640
         <id>.json    what the portal shows: device, kind, technician, when, how long, size, client, expiry, note
 
@@ -13,7 +13,7 @@ device moving to another client all end it; the broker removes expired and orpha
 """
 import json, os, pathlib, re, shutil, time
 
-DIR = pathlib.Path(os.environ.get('HX_SHARED_RECORDING_DIR', '/var/lib/hyperx-rmm/shared-recordings'))
+DIR = pathlib.Path(os.environ.get('HX_SHARED_RECORDING_DIR', '/var/lib/hxrmm/shared-recordings'))
 ID = re.compile(r'[0-9a-f]{16}\Z')
 DAYS = (1, 365)
 DEFAULT_DAYS = 30

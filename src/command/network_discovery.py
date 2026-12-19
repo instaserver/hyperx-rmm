@@ -5,7 +5,7 @@
   reads its ARP table and reverse DNS, and returns what answered (see net_scan in linux-agent.py). Read-only.
 * Monitored devices: switches, printers, UPS and other agentless devices polled by Sentinel over SNMP v2c/v3 or ping
   (src/common/hxnetdev.py). Their settings, with the SNMP secrets, are saved here in
-  /etc/hyperx-rmm/integrations/network-devices.json (root, 0600). The page never receives a secret back.
+  /etc/hxrmm/integrations/network-devices.json (root, 0600). The page never receives a secret back.
 
 * HX NETWORK MAP 1.0, Devices -> Network discovery: discovery sites (subnets of a location, the agent that scans them
   and a schedule), unmanaged devices (hosts that match no agent and no monitored device) and the topology map
@@ -19,8 +19,8 @@ import hxnetdev
 import hxnetmap
 
 C = None   # the hxcommand module, set by web()
-STATE = pathlib.Path('/var/lib/hyperx-rmm/ops/network-devices.json')
-TRAPS = pathlib.Path('/var/lib/hyperx-rmm/ops/snmp-traps.json')   # HX SNMP TRAPS 1.0: written by hyperx-rmm-snmptrap
+STATE = pathlib.Path('/var/lib/hxrmm/ops/network-devices.json')
+TRAPS = pathlib.Path('/var/lib/hxrmm/ops/snmp-traps.json')   # HX SNMP TRAPS 1.0: written by hxrmm-snmptrap
 ACTOR = 'Network discovery'
 _tested = {}; _tlock = threading.Lock()
 KICK = threading.Event()

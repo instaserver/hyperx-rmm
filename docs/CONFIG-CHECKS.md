@@ -137,6 +137,6 @@ certification and does not replace an assessor.
 
 | Path | Contents |
 | --- | --- |
-| `/etc/hyperx-rmm/integrations/config-checks.json` | Checks turned off, accepted failures, drift alerts on or off (root only, 0600) |
-| `/var/lib/hyperx-rmm/ops/checks.json` | The page's view, written by the Sentinel collector |
-| `/var/lib/hyperx-rmm/ops/checks-state.json` | Last result of each check per device, and the drift log |
+| `/etc/hxrmm/integrations/config-checks.json` | Checks turned off, accepted failures, drift alerts on or off (root only, 0600) |
+| `/var/lib/hxrmm/ops/checks.json` | The page's view, written by the Sentinel collector |
+| `/var/lib/hxrmm/ops/checks-state.json` | Last result of each check per device, and the drift log |

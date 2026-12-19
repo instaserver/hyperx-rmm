@@ -122,7 +122,7 @@ $('gh-save').onclick=()=>act(async()=>{const v=await api('token',{repo:$('gh-rep
 confirmClick($('gh-forget'),'Remove token','Confirm: remove token',()=>api('forget',{confirm:'FORGET'}));
 $('job-log').ontoggle=()=>{if($('job-log').open)poll()};
 $('upload').onclick=()=>{
-  const f=$('file').files[0];if(!f){message('Choose a hyperx-rmm-<version>.tar.gz file first');return}
+  const f=$('file').files[0];if(!f){message('Choose a hxrmm-<version>.tar.gz file first');return}
   act(()=>new Promise((ok,fail)=>{
     const x=new XMLHttpRequest(),p=$('upload-progress');x.open('POST','/updates/api/upload');x.setRequestHeader('X-HX-Update','1');x.setRequestHeader('Content-Type','application/octet-stream');
     p.hidden=false;p.value=0;x.upload.onprogress=e=>{if(e.lengthComputable)p.value=100*e.loaded/e.total};

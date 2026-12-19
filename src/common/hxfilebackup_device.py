@@ -152,7 +152,7 @@ class S3:
             c = self.connect(timeout)
             try:
                 h = {'Host': self.host, 'X-Amz-Date': amz_date, 'X-Amz-Content-Sha256': payload, 'Authorization': auth,
-                     'User-Agent': 'HyperX-RMM-FileBackup', 'Content-Length': str(len(body))}
+                     'User-Agent': 'HX-RMM-FileBackup', 'Content-Length': str(len(body))}
                 h.update(headers or {})
                 c.request(method, path + ('?' + cq if cq else ''), body=body if body or method in ('PUT', 'POST') else None, headers=h)
                 r = c.getresponse()

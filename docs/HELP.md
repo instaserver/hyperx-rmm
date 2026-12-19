@@ -74,8 +74,8 @@ terminals. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#asking-the-user-first-consent
 
 | | |
 | --- | --- |
-| `hyperx-rmm-help.timer` | Every 30 seconds, as root: `hxhelp sync` takes new requests from `/var/lib/hxsentinel/inbox/help`, notifies, opens tickets and writes each device's app view to `/var/lib/hxsentinel/help` |
-| `/var/lib/hyperx-rmm/help/help.sqlite3` | Requests, screenshots and conversations (group `hxops-help`, shared with the dashboard) |
+| `hxrmm-help.timer` | Every 30 seconds, as root: `hxhelp sync` takes new requests from `/var/lib/hxsentinel/inbox/help`, notifies, opens tickets and writes each device's app view to `/var/lib/hxsentinel/help` |
+| `/var/lib/hxrmm/help/help.sqlite3` | Requests, screenshots and conversations (group `hxops-help`, shared with the dashboard) |
 | `hxhelp list`, `hxhelp show ID` | Open requests, one request with its conversation |
 
 Agents need the release that carries HX Help (agent update after 1.3.0); older agents simply never show the app.

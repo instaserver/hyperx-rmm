@@ -9,11 +9,11 @@ size and SHA-256 agree three ways: hyperx-rmm-release.json, SHA256SUMS and GitHu
 itself runs installer/upgrade.py in its own systemd unit (backup, install, health check, automatic roll back).
 
 GitHub access: a read-only token is needed while the repository is private; a public repository needs none. The
-token lives in /var/lib/hyperx-rmm/update-center/github/config.json (root, 0600), is never sent back to the browser
+token lives in /var/lib/hxrmm/update-center/github/config.json (root, 0600), is never sent back to the browser
 and is only sent to api.github.com.
 
 HX RMM release feed: from HX RMM 2.0 on, releases are published at releases.hxrmm.app instead of GitHub. The feed
-(FEED_URL + releases.json, or the "url" in /etc/hyperx-rmm/update-center/release-feed.json) lists each release with
+(FEED_URL + releases.json, or the "url" in /etc/hxrmm/update-center/release-feed.json) lists each release with
 its manifest, an Ed25519 signature over that manifest by a key in FEED_KEYS, and the archive's https URL on the feed's
 own host. A release is trusted only when its signature checks out; the download must then match the manifest's size
 and SHA-256. Nothing secret is sent to the feed.
@@ -42,11 +42,11 @@ MANIFEST = 'hyperx-rmm-release.json'
 SUMS = 'SHA256SUMS'
 INTERVAL = 6 * 3600
 MANUAL_GAP = 15
-UA = 'HyperX-RMM-Update-Center/2.0'
+UA = 'HX-RMM-Update-Center/2.0'
 LIMIT = 256 * 1024 * 1024
 UPLOADS_KEPT = 3
 
-OPT = pathlib.Path('/opt/hyperx-rmm')
+OPT = pathlib.Path('/opt/hxrmm')
 UPGRADE = OPT / 'installer' / 'upgrade.py'
 
 uc = None  # the running update_center module (attach)
@@ -485,7 +485,7 @@ def upload(h, actor):
                 left -= len(b)
         version, comps, log = read_archive(tmp)
         digest = hh.hexdigest()
-        name = f'hyperx-rmm-{version}-{digest[:12]}.tar.gz'
+        name = f'hxrmm-{version}-{digest[:12]}.tar.gz'
         os.replace(tmp, d / name)
         meta = {'id': digest[:16], 'file': name, 'version': version, 'sha256': digest, 'bytes': n, 'uploaded': time.time(),
                 'by': actor.get('user'), 'components': comps, 'changelog': log[:50]}
@@ -511,12 +511,14 @@ def remove_upload(uid):
 # --- Upgrade jobs ------------------------------------------------------------------------------------------------
 
 def unit(j):
-    return 'hyperx-rmm-upgrade-' + j[:12]
+    return 'hxrmm-upgrade-' + j[:12]
 
 
 def unit_active(j):
-    r = subprocess.run(['systemctl', 'is-active', unit(j) + '.service'], capture_output=True, text=True, timeout=15)
-    return r.stdout.strip() in ('active', 'activating', 'reloading')
+    # The upgrade from HyperX RMM 1.x to 2.0 runs in the unit 1.x started (hyperx-rmm-upgrade-...).
+    r = subprocess.run(['systemctl', 'is-active', unit(j) + '.service', 'hyperx-rmm-upgrade-' + j[:12] + '.service'],
+                       capture_output=True, text=True, timeout=15)
+    return any(x.strip() in ('active', 'activating', 'reloading') for x in r.stdout.splitlines())
 
 
 def job_view(j, now=None):

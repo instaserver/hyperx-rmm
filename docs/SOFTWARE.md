@@ -114,7 +114,7 @@ the request; deployments name the person (or the policy) on each device's Comman
 
 | Where | What |
 | --- | --- |
-| `/var/lib/hyperx-rmm/command/software.sqlite3` (server) | Library, policies, deployments and their results, inventory snapshots and changes |
+| `/var/lib/hxrmm/command/software.sqlite3` (server) | Library, policies, deployments and their results, inventory snapshots and changes |
 | `software-<deployment>.json` (agent folder) | The device's record of one deployment: operation, package, state, message, installed version. Kept 14 days |
 | `patch-install.log` (Windows agent folder) | One line per software operation, next to the patch lines |
 | `journalctl -u 'hx-software-*'` (Linux) | The output of each software operation |

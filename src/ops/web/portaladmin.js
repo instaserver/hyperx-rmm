@@ -62,7 +62,7 @@ function settingsPanel() {
   form,
   h('h3', {text: 'Who can reach it'}),
   h('p', {text: nets ? 'From these networks: ' + nets + '.' : 'Only from the administrator networks (' + (S.admin_networks || []).join(' ') + '), like the console. To let clients sign in from their own offices or from anywhere, run this on the server (the console stays limited to the administrator networks):'}),
-  h('pre', {class: 'pa-cmd', text: nets ? 'sudo hyperx-rmm-networks portal --admin-only        # back to the administrator networks\nsudo hyperx-rmm-networks portal "198.51.100.0/24"   # one client office' : 'sudo hyperx-rmm-networks portal "0.0.0.0/0 ::/0"   # anywhere\nsudo hyperx-rmm-networks portal "198.51.100.0/24"  # only a client\'s office'}));
+  h('pre', {class: 'pa-cmd', text: nets ? 'sudo hxrmm-networks portal --admin-only        # back to the administrator networks\nsudo hxrmm-networks portal "198.51.100.0/24"   # one client office' : 'sudo hxrmm-networks portal "0.0.0.0/0 ::/0"   # anywhere\nsudo hxrmm-networks portal "198.51.100.0/24"  # only a client\'s office'}));
 }
 function linkBox() {
  if (!link) return null;

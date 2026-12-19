@@ -1,13 +1,13 @@
 """HX RMM Application directory: the links on Administration > Application directory.
 
 Edited in the web page (the editor saves through hxcommand, which runs as root) and read by the collector, which puts
-the list in the dashboard snapshot. Stored in /etc/hyperx-rmm/integrations/app-directory.json (root only, 0600):
+the list in the dashboard snapshot. Stored in /etc/hxrmm/integrations/app-directory.json (root only, 0600):
 
     {"schema": 1, "updated": 1765860000.0, "updated_by": "admin @ 192.0.2.10",
      "links": [{"name": "Proxmox VE", "href": "https://pve1.example.com:8006/", "group": "Infrastructure",
                 "description": "Cluster", "icon": "proxmox"}]}
 
-Before the first save, the list is the one in /etc/hyperx-rmm/ops/native-integrations.json ("links"), if any, so an
+Before the first save, the list is the one in /etc/hxrmm/ops/native-integrations.json ("links"), if any, so an
 existing directory carries over into the editor.
 
 A link is any ordinary web address: http or https, a host name or IP address, an optional port, path, query string
@@ -16,9 +16,9 @@ so is anything that is not http or https (javascript:, data:, file: ...).
 """
 import json, os, pathlib, re, time, urllib.parse
 
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 PATH = DIR / 'app-directory.json'
-LEGACY = pathlib.Path(os.environ.get('HX_OPS_NATIVE_CONFIG', '/etc/hyperx-rmm/ops/native-integrations.json'))
+LEGACY = pathlib.Path(os.environ.get('HX_OPS_NATIVE_CONFIG', '/etc/hxrmm/ops/native-integrations.json'))
 MAX_LINKS = 300
 DEFAULT_GROUP = 'Applications'
 ICON = re.compile(r'[a-z0-9][a-z0-9-]{0,39}\Z')

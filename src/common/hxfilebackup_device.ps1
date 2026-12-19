@@ -132,7 +132,7 @@ public class S3 {
             string amz = DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'"), payload = Util.Hex(Util.Sha256(body, length)), path = PathFor(key), cq;
             string auth = Sign(method, path, query, payload, amz, out cq);
             var req = (HttpWebRequest)WebRequest.Create(baseUrl + path + (cq.Length > 0 ? "?" + cq : ""));
-            req.Method = method; req.Timeout = 900000; req.ReadWriteTimeout = 900000; req.UserAgent = "HyperX-RMM-FileBackup";
+            req.Method = method; req.Timeout = 900000; req.ReadWriteTimeout = 900000; req.UserAgent = "HX-RMM-FileBackup";
             req.ServicePoint.Expect100Continue = false; req.AllowWriteStreamBuffering = false; req.Proxy = null;
             req.Headers["x-amz-date"] = amz; req.Headers["x-amz-content-sha256"] = payload; req.Headers["Authorization"] = auth;
             try {

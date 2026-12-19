@@ -55,7 +55,7 @@ class Senders(unittest.TestCase):
         d = by['https://discord.example.com/api/webhooks/1/abc'].json
         self.assertEqual(d['allowed_mentions'], {'parse': []}); self.assertEqual(d['embeds'][0]['title'], 'Disk full on FS01')
         self.assertIn('*Disk full on FS01*', by['https://hooks.example.com/services/T/B/x'].json['text'])
-        for r in o.seen: self.assertTrue(r.headers['user-agent'].startswith('HyperX-RMM'))
+        for r in o.seen: self.assertTrue(r.headers['user-agent'].startswith('HX-RMM'))
 
     def test_webhook_signature(self):
         o = Opener()

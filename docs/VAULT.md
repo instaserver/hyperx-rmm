@@ -72,8 +72,8 @@ description, never the value.
 
 | What | Where |
 | --- | --- |
-| Vault key | `/etc/hyperx-rmm/vault/vault.key`, owner `hxremote-native`, mode 0600, made at install |
-| Values | `/var/lib/hyperx-rmm/remote/vault/vault.sqlite3`, folder owner `hxremote-native`, mode 0700 |
+| Vault key | `/etc/hxrmm/vault/vault.key`, owner `hxremote-native`, mode 0600, made at install |
+| Values | `/var/lib/hxrmm/remote/vault/vault.sqlite3`, folder owner `hxremote-native`, mode 0700 |
 
 Each value is encrypted with AES-256-CTR (openssl, as the self-backup does) under its own key derived from the vault
 key and a random salt, and sealed with HMAC-SHA256 over its name, salt and ciphertext. A value that was changed,
@@ -89,7 +89,7 @@ The [self-backup](BACKUP.md) archive carries both the vault and its key (inside 
 server runs scripts with their secrets straight away. That also means **anyone who has a backup archive and the
 backup key can read the vault**: keep the backup key as safe as the vault itself.
 
-After a restore, `hyperx-rmm-backup restore` checks that the vault and its key belong together and lists a problem
+After a restore, `hxrmm-backup restore` checks that the vault and its key belong together and lists a problem
 if not. To check by hand:
 
 ```
@@ -99,5 +99,5 @@ sudo hxvault check           # decrypt and check the seal of every value (exit c
 ```
 
 If the key is lost, the values cannot be recovered: delete the secrets on the Secrets tab and add them again
-(with a new key: stop `hxremote-native`, move `/var/lib/hyperx-rmm/remote/vault/vault.sqlite3` away, run the
+(with a new key: stop `hxremote-native`, move `/var/lib/hxrmm/remote/vault/vault.sqlite3` away, run the
 installer's provisioning again or reinstall the same release, and start the service).

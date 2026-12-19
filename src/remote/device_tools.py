@@ -27,8 +27,8 @@ import win_seal  # HX SEALED HAND-OVER 1.0
 
 MARK = 'HX DEVICE TOOLS 1.0.0'
 APP = pathlib.Path(__file__).resolve().parent
-DISABLED = pathlib.Path(os.environ.get('HX_DEVICE_TOOLS_DISABLED', '/etc/hyperx-rmm/remote/device-tools.disabled'))
-LOG = logging.getLogger('hyperx-remote')
+DISABLED = pathlib.Path(os.environ.get('HX_DEVICE_TOOLS_DISABLED', '/etc/hxrmm/remote/device-tools.disabled'))
+LOG = logging.getLogger('hxrmm-remote')
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 ANSWER = '@@HXTOOL@@'
 MAX_ANSWER = 16 * 1024 * 1024

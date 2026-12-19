@@ -48,7 +48,7 @@ function render(){if(!D)return;const t=$('ps-time');
  if(!list.length){const tr=n('tr'),td=n('td','muted','No device matches this filter.');td.colSpan=CHECKS.length+2;tr.append(td);tb.append(tr);}
  add(tbl,add(n('thead'),head),tb);wrap.replaceChildren(tbl);
  const s=D.settings||{};const notes=[];if(D.waiting)notes.push(D.waiting+' device'+(D.waiting>1?'s have':' has')+' not sent a posture report yet.');if(D.stale)notes.push(D.stale+' report'+(D.stale>1?'s are':' is')+' older than '+(s.stale_hours||3)+' hours.');
- notes.push('Select a device for the details. Defender signatures warn after '+Math.round((s.signature_warning_hours||72)/24)+' days. Thresholds, the expected administrators and the automatic-update policy are set in /etc/hyperx-rmm/ops/posture.json (see docs/POSTURE.md).');
+ notes.push('Select a device for the details. Defender signatures warn after '+Math.round((s.signature_warning_hours||72)/24)+' days. Thresholds, the expected administrators and the automatic-update policy are set in /etc/hxrmm/ops/posture.json (see docs/POSTURE.md).');
  $('ps-note').textContent=notes.join(' ');}
 function csv(){if(!D)return;const q=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
  const out=[['Device','Kind','Operating system','Reported',...CHECKS.flatMap(([,l])=>[l,l+' level'])]];

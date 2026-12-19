@@ -470,7 +470,7 @@ TEMPLATE = """<!DOCTYPE html>
 </head>
 <body>
 <header><button id="menu" type="button" aria-label="Menu">☰</button>
-<a class="brand" href="index.html">HyperX <span>RMM</span> docs</a><div class="spacer"></div>
+<a class="brand" href="index.html">HX <span>RMM</span> docs</a><div class="spacer"></div>
 <a class="gh" href="{repo}" rel="noopener">GitHub</a><a class="gh" href="{repo}/releases/latest" rel="noopener">Download</a></header>
 <div class="layout">
 <nav><input id="filter" type="search" placeholder="Filter pages" aria-label="Filter pages">

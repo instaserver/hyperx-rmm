@@ -112,9 +112,9 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('innerHTML', js)
 
     def test_dashboard_may_write_the_store(self):
-        unit = (ROOT / 'packaging/systemd/hyperx-rmm-ops.service').read_text()
+        unit = (ROOT / 'packaging/systemd/hxrmm-ops.service').read_text()
         self.assertIn('hxops-docs', unit)
-        self.assertIn('ReadWritePaths=/var/lib/hyperx-rmm/docs', unit)
+        self.assertIn('ReadWritePaths=/var/lib/hxrmm/docs', unit)
         import provision
         self.assertIn('hxops-docs', provision.GROUPS)
         self.assertEqual(provision.DIRS[provision.VAR / 'docs'], ('root', 'hxops-docs', 0o2770))

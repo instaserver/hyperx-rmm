@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Read-only agent fleet snapshot. No credentials or release payloads exported."""
 import json, math, pathlib, re, sys, time
-sys.path.insert(0,'/opt/hyperx-rmm/ops/sentinel')
+sys.path.insert(0,'/opt/hxrmm/ops/sentinel')
 VERSION='1.0.0'
-ROOT=pathlib.Path('/var/lib/hyperx-rmm/ops')
-RELEASE=pathlib.Path('/var/lib/hyperx-rmm/agent-release/current/release.json')
-ENABLED=pathlib.Path('/etc/hyperx-rmm/agent-release/deployment.enabled')
-LEGACY=pathlib.Path('/etc/hyperx-rmm/ops/compliance.json')
+ROOT=pathlib.Path('/var/lib/hxrmm/ops')
+RELEASE=pathlib.Path('/var/lib/hxrmm/agent-release/current/release.json')
+ENABLED=pathlib.Path('/etc/hxrmm/agent-release/deployment.enabled')
+LEGACY=pathlib.Path('/etc/hxrmm/ops/compliance.json')
 VER=re.compile(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z')
 HOST=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 STATES=('current','update_available','offline','awaiting_heartbeat','not_enrolled','ahead','unknown')
 
-PRODUCT=pathlib.Path('/opt/hyperx-rmm/RELEASE.json')
+PRODUCT=pathlib.Path('/opt/hxrmm/RELEASE.json')
 
 def labels():
     """Agent update number -> release label shown on screens (for example 1.0.0 -> 1.0.0-Build001)."""

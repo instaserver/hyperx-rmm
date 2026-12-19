@@ -76,8 +76,8 @@ audit record of a change never contains the password or the article text.
 
 | What | Where |
 | --- | --- |
-| Key | `/etc/hyperx-rmm/itdocs/itdocs.key`, owner root, group `hxops-itdocs`, mode 0640, made at install |
-| Store | `/var/lib/hyperx-rmm/itdocs/itdocs.sqlite3`, group `hxops-itdocs` (articles, checklists and the encrypted passwords) |
+| Key | `/etc/hxrmm/itdocs/itdocs.key`, owner root, group `hxops-itdocs`, mode 0640, made at install |
+| Store | `/var/lib/hxrmm/itdocs/itdocs.sqlite3`, group `hxops-itdocs` (articles, checklists and the encrypted passwords) |
 
 Each password is encrypted with AES-256-CTR (openssl) under its own key derived from the store key and a random salt,
 and sealed with HMAC-SHA256 over its entry, salt and ciphertext. A value that was changed, damaged or moved to another
@@ -91,7 +91,7 @@ access to the server as you protect the passwords themselves.
 
 The nightly [self-backup](BACKUP.md) carries the store and its key (inside the encrypted archive). A restored server
 shows the passwords straight away. That also means **anyone who has a backup archive and the backup key can read the
-passwords**: keep the backup key as safe as the passwords. `hyperx-rmm-backup restore` checks that the store and key
+passwords**: keep the backup key as safe as the passwords. `hxrmm-backup restore` checks that the store and key
 belong together and lists a problem if not.
 
 On the server:

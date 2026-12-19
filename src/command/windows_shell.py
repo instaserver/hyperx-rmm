@@ -1,7 +1,7 @@
 """Windows agent shell policy (Remote Native 2.4.0): root-controlled host allowlist, never browser input."""
 import json, pathlib, re, stat
 NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
-CONF=pathlib.Path('/etc/hyperx-rmm/remote')
+CONF=pathlib.Path('/etc/hxrmm/remote')
 POLICY=CONF/'windows-shell.json'
 DISABLED=CONF/'windows-shell.disabled'
 MIN_AGENT=(1,0,0)

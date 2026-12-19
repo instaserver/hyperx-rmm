@@ -2,18 +2,18 @@
 
 One JSON line when a session starts and one when it ends: who (Ops user and workstation IP), which host,
 what kind of session, when, how long and how it ended. Screen content and keystrokes are never recorded.
-Kept in /var/lib/hyperx-rmm/remote/audit (rotates at 4 MB, 6 files, roughly 20,000 sessions).
+Kept in /var/lib/hxrmm/remote/audit (rotates at 4 MB, 6 files, roughly 20,000 sessions).
 Every event is also in the journal (journalctl -u hxremote-native), so a failed write never blocks a session.
 HX RMM AUDIT 1.0.0: every start and end also goes to the tamper-evident audit log (Administration > Audit log).
 """
 import json, logging, os, pathlib, threading, time
 import hxaudit
 
-DIR = pathlib.Path(os.environ.get('HX_AUDIT_DIR', '/var/lib/hyperx-rmm/remote/audit'))
+DIR = pathlib.Path(os.environ.get('HX_AUDIT_DIR', '/var/lib/hxrmm/remote/audit'))
 ROTATE = 4 * 1024 * 1024
 KEEP = 5
 KINDS = {'ssh': 'Linux SSH terminal', 'powershell-ssh': 'Windows PowerShell (SSH)', 'powershell': 'Windows PowerShell', 'agent-bash': 'Linux terminal (agent)', 'desktop': 'Windows remote desktop', 'script': 'Script run'}
-LOG = logging.getLogger('hyperx-remote')
+LOG = logging.getLogger('hxrmm-remote')
 _lock = threading.Lock()
 _live = {}
 

@@ -1,3 +1,0 @@
-#!/bin/sh
-# Install an HX RMM release, roll back, or republish the agents. See: hyperx-rmm-upgrade help
-exec /usr/bin/python3 -I /opt/hyperx-rmm/installer/upgrade.py "$@"

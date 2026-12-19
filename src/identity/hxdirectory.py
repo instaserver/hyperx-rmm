@@ -2,7 +2,7 @@
 """Directory sign-in for HX RMM: on-premises Active Directory (LDAPS or StartTLS) and Microsoft Entra ID (OpenID
 Connect). Standard library only.
 
-Settings live in /etc/hyperx-rmm/identity/directory/directory.json (owner hxops-identity, mode 0600): one service
+Settings live in /etc/hxrmm/identity/directory/directory.json (owner hxops-identity, mode 0600): one service
 account for Active Directory and one client secret for Entra ID. Groups map to an HX RMM role:
 
     admin   Administrator: everything
@@ -12,16 +12,16 @@ A person who is in no mapped group cannot sign in. Local accounts (password + au
 working, so a local administrator is the break-glass account when the directory is unreachable.
 
 Command line (as root on the RMM server):
-    python3 /opt/hyperx-rmm/identity/hxdirectory.py status
-    python3 /opt/hyperx-rmm/identity/hxdirectory.py disable ad|entra
-    python3 /opt/hyperx-rmm/identity/hxdirectory.py check-ad USERNAME
+    python3 /opt/hxrmm/identity/hxdirectory.py status
+    python3 /opt/hxrmm/identity/hxdirectory.py disable ad|entra
+    python3 /opt/hxrmm/identity/hxdirectory.py check-ad USERNAME
 """
 import base64, datetime, hashlib, json, os, pathlib, re, secrets, subprocess, sys, tempfile, time
 import urllib.error, urllib.parse, urllib.request
 import hxldap
 import hxrbac  # HX RMM ROLES 1.0.0
 
-PATH = pathlib.Path(os.environ.get('HXRMM_DIRECTORY', '/etc/hyperx-rmm/identity/directory/directory.json'))
+PATH = pathlib.Path(os.environ.get('HXRMM_DIRECTORY', '/etc/hxrmm/identity/directory/directory.json'))
 ROLES = {'admin': 'Administrator', 'viewer': 'Read-only'}
 RANK = {'viewer': 1, 'admin': 2}
 GUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z')

@@ -28,7 +28,7 @@ This page is about the HX RMM URL itself. To issue, renew and install certificat
    the e-mail address and password at the end. They are also on the server, readable by root only:
 
    ```
-   sudo cat /etc/hyperx-rmm/npm/admin.json
+   sudo cat /etc/hxrmm/npm/admin.json
    ```
 
 2. **Find the HX RMM proxy host.** In NPM, open **Hosts → Proxy Hosts**. There is one entry with your HX RMM
@@ -79,7 +79,7 @@ set it to **DNS only** (grey cloud), never **Proxied** (orange cloud).
 
 ### Step 4: Use the certificate for HX RMM
 
-Continue with [Switch the HX RMM URL to the new certificate](#switch-the-hyperx-rmm-url-to-the-new-certificate).
+Continue with [Switch the HX RMM URL to the new certificate](#switch-the-hxrmm-url-to-the-new-certificate).
 
 NPM renews Let's Encrypt certificates by itself before they expire. HX RMM follows each renewal.
 
@@ -98,7 +98,7 @@ Steps:
 2. **Domain Names:** type your HX RMM name (for example `rmm.example.com`) and press Enter.
 3. Leave **Use a DNS Challenge** off.
 4. Enter an e-mail address if asked, agree to the terms and select **Save**.
-5. Continue with [Switch the HX RMM URL to the new certificate](#switch-the-hyperx-rmm-url-to-the-new-certificate).
+5. Continue with [Switch the HX RMM URL to the new certificate](#switch-the-hxrmm-url-to-the-new-certificate).
 
 Port 80 only answers the Let's Encrypt check and redirects to HTTPS. HX RMM itself still answers only the
 administrator and agent networks chosen in setup. Close the port forward again if you prefer option A.

@@ -4,7 +4,7 @@ Optional. Added on Administration -> Integrations (wizard) or with `hxsynology a
 Synology NAS; each uses one DSM account in the administrators group (DSM's storage API answers administrators only).
 Two-factor sign-in is supported: the wizard asks for one code and DSM then trusts HX RMM as a device.
 
-Settings: /etc/hyperx-rmm/integrations/synology.json (root only, 0600)
+Settings: /etc/hxrmm/integrations/synology.json (root only, 0600)
     {"systems": {"NAS01": {"url": "https://nas01.example.com:5001", "username": "hx-rmm", "password": "...",
                            "device_id": "<DSM trusted-device token or null>", "pin": "<sha256>"|null,
                            "capacity_alerts": true, "added": ..., "added_by": ..., "info": {...last check...}}}}
@@ -19,7 +19,7 @@ import hxhttp
 from hxhttp import Problem, need
 
 VERSION = '1.0.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'synology.json'
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 USER = re.compile(r'[^\s/\\:*?"<>|]{1,64}\Z')
@@ -292,7 +292,7 @@ def collect(cap, timeout=40):
 def remember(seen, path=None):
     """Model and DSM version of each NAS from the last read, for Vulnerability Intelligence (Synology advisories).
     Keeps the previous value of a NAS that could not be read this time. Holds no address or credentials."""
-    path = path or pathlib.Path(os.environ.get('HX4_STATE', '/var/lib/hyperx-rmm/ops')) / 'synology-systems.json'
+    path = path or pathlib.Path(os.environ.get('HX4_STATE', '/var/lib/hxrmm/ops')) / 'synology-systems.json'
     try:
         try: old = json.loads(path.read_text()).get('systems') or {}
         except (OSError, ValueError, AttributeError): old = {}

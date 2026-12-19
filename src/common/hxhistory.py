@@ -4,7 +4,7 @@ The collectors keep every sample for raw_days. Each run also folds the samples i
 low and sample count per hour) and the hours into a daily table, kept for hourly_days and daily_days. Charts pick the
 finest table that still covers the range asked for. Days and hours are UTC.
 
-Settings in /etc/hyperx-rmm/history.json (root-owned, world-readable, no secrets in it), written by Update Center from
+Settings in /etc/hxrmm/history.json (root-owned, world-readable, no secrets in it), written by Update Center from
 Settings -> Metric history. A missing or damaged file means the defaults:
 
   {"raw_days": 31, "hourly_days": 400, "daily_days": 1830}
@@ -15,7 +15,7 @@ columns (ts, name, metric, avg, peak, low, n); how far they are filled is kept i
 """
 import json, os, pathlib, tempfile
 
-FILE = pathlib.Path(os.environ.get('HXRMM_HISTORY', '/etc/hyperx-rmm/history.json'))
+FILE = pathlib.Path(os.environ.get('HXRMM_HISTORY', '/etc/hxrmm/history.json'))
 LIMITS = {'raw_days': (7, 90, 31), 'hourly_days': (31, 1100, 400), 'daily_days': (90, 3700, 1830)}   # min, max, default
 HOUR, DAY = 3600, 86400
 CHUNK = 7 * DAY          # most raw data folded per run, so a first run on a large database stays short

@@ -1,0 +1,35 @@
+[Unit]
+Description=HX RMM web dashboard
+After=network-online.target
+Wants=network-online.target
+[Service]
+SupplementaryGroups=hxops-session hxops-proxmox hxaudit hxops-groups hxops-reports hxops-automation hxops-docs hxops-help hxops-psa hxops-itdocs hxops-portal
+# Address, proxy and Ops host name come from /etc/hxrmm/rmm.json (hxsettings).
+ExecStart=/usr/bin/python3 /opt/hxrmm/ops/ops4.py serve --port 61211
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/etc/hxrmm/ops
+# Device groups, tags, custom fields, report schedules and automation workflows: the only places the dashboard
+# writes (group-shared, setgid folders).
+ReadWritePaths=/var/lib/hxrmm/groups /var/lib/hxrmm/reports /var/lib/hxrmm/automation
+# Device documentation (notes, runbooks, links, attachments): group-shared, setgid folder.
+ReadWritePaths=/var/lib/hxrmm/docs
+# Tickets, time entries, SLA plans and rates (HX PSA 1.0): group-shared, setgid folder.
+ReadWritePaths=/var/lib/hxrmm/psa
+# IT documentation: articles, checklists and encrypted passwords (HX IT DOCS 1.0): group-shared, setgid folder. The
+# password vault key (/etc/hxrmm/itdocs/itdocs.key) is read through group hxops-itdocs.
+ReadWritePaths=/var/lib/hxrmm/itdocs
+# Help requests from the HX Help app (replies, states, settings): group-shared, setgid folder.
+ReadWritePaths=/var/lib/hxrmm/help
+# Client portal accounts (HX PORTAL 1.0): Administrators create, invite and turn off accounts here.
+ReadWritePaths=/var/lib/hxrmm/portal
+UMask=0007
+RestrictAddressFamilies=AF_INET AF_UNIX
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

@@ -14,7 +14,7 @@ fingerprint, marks it used and runs it, once. Nothing ever runs automatically on
   expired        nobody decided in time, or the approval was not used in time
   withdrawn      the requester took it back
 
-Store: /var/lib/hyperx-rmm/approvals/approvals.sqlite3 (group hxapprovals, setgid folder). The services that run risky
+Store: /var/lib/hxrmm/approvals/approvals.sqlite3 (group hxapprovals, setgid folder). The services that run risky
 actions (Command, Remote) file and use requests; the identity service decides them. Every step goes to the audit log.
 
 Other features (mobile approvals, the API) can list and decide with pending() and decide().
@@ -24,7 +24,7 @@ Other features (mobile approvals, the API) can list and decide with pending() an
 from contextlib import contextmanager
 import hashlib, json, os, pathlib, sqlite3, sys, time
 
-DB = pathlib.Path(os.environ.get('HX_APPROVALS_DB', '/var/lib/hyperx-rmm/approvals/approvals.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_APPROVALS_DB', '/var/lib/hxrmm/approvals/approvals.sqlite3'))
 PENDING_TTL = 24 * 3600
 APPROVED_TTL = 4 * 3600
 KEEP = 2000

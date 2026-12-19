@@ -112,9 +112,9 @@ device the backup came from.
 
 | What | Where |
 | --- | --- |
-| Storage targets (vault names, never secrets) | `/etc/hyperx-rmm/file-backup/targets.json` (root, 0600) |
-| Plans, runs, backups you can restore | `/var/lib/hyperx-rmm/command/file-backup.sqlite3` |
-| Device programs | `/opt/hyperx-rmm/common/hxfilebackup_device.py` (Linux) and `hxfilebackup_device.ps1` (Windows) |
+| Storage targets (vault names, never secrets) | `/etc/hxrmm/file-backup/targets.json` (root, 0600) |
+| Plans, runs, backups you can restore | `/var/lib/hxrmm/command/file-backup.sqlite3` |
+| Device programs | `/opt/hxrmm/common/hxfilebackup_device.py` (Linux) and `hxfilebackup_device.ps1` (Windows) |
 
-Both are in the [self-backup](BACKUP.md). `sudo python3 /opt/hyperx-rmm/common/hxfilebackup.py status` lists the plans
+Both are in the [self-backup](BACKUP.md). `sudo python3 /opt/hxrmm/common/hxfilebackup.py status` lists the plans
 with their last run and next slot; `... points WEB01` lists one device's backups.

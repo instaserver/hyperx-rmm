@@ -101,11 +101,11 @@ print spooler on any Windows server and tells you only if the restart did not he
 
 ## On the server
 
-- Baselines: tables `baselines`, `baseline_hosts` and `growth` in `/var/lib/hyperx-rmm/sentinel-state/history.sqlite3`,
+- Baselines: tables `baselines`, `baseline_hosts` and `growth` in `/var/lib/hxrmm/sentinel-state/history.sqlite3`,
   learned again once an hour by the Sentinel collector (`src/common/hxbaselines.py`).
 - Grouping: table `flapping` in the same database (`src/common/hxcorrelate.py`); acknowledgements in the automation
   store.
-- Playbooks and their runs: `/var/lib/hyperx-rmm/automation/automation.sqlite3`. The steps run on
-  `hyperx-rmm-autofix.timer` (`hxautomation fixes`, root, every minute); the automation engine checks the result and
+- Playbooks and their runs: `/var/lib/hxrmm/automation/automation.sqlite3`. The steps run on
+  `hxrmm-autofix.timer` (`hxautomation fixes`, root, every minute); the automation engine checks the result and
   escalates. `hxautomation playbooks` lists playbooks, the server switch and recent runs.
 - Audit: `automation.fix_queued`, `automation.fix_run` and `automation.fix_result` (service `automation`).

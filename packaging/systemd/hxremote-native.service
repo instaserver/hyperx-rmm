@@ -4,12 +4,12 @@ After=network-online.target
 Wants=network-online.target
 [Service]
 SupplementaryGroups=hxops-session hxaudit hxapprovals hxops-groups
-ReadWritePaths=-/var/lib/hyperx-rmm/remote/audit
+ReadWritePaths=-/var/lib/hxrmm/remote/audit
 Type=simple
 User=hxremote-native
 Group=hxremote-native
-ExecStart=/usr/bin/python3 /opt/hyperx-rmm/remote/broker.py
-WorkingDirectory=/opt/hyperx-rmm/remote
+ExecStart=/usr/bin/python3 /opt/hxrmm/remote/broker.py
+WorkingDirectory=/opt/hxrmm/remote
 UMask=0077
 Environment=PYTHONDONTWRITEBYTECODE=1
 NoNewPrivileges=true
@@ -20,8 +20,8 @@ ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-ReadWritePaths=/var/lib/hyperx-rmm/remote /var/lib/hyperx-rmm/approvals /var/lib/hyperx-rmm/groups -/var/lib/hyperx-rmm/shared-recordings
-RuntimeDirectory=hyperx-remote
+ReadWritePaths=/var/lib/hxrmm/remote /var/lib/hxrmm/approvals /var/lib/hxrmm/groups -/var/lib/hxrmm/shared-recordings
+RuntimeDirectory=hxrmm-remote
 RuntimeDirectoryMode=0750
 CapabilityBoundingSet=
 Restart=on-failure

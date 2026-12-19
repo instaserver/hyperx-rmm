@@ -23,7 +23,7 @@ other roles can look at the page but not change it ([ROLES.md](ROLES.md)).
 
 The token (`hxr_<id>_<secret>`) is shown **once**, when it is made. Only its SHA-256 is stored, so it cannot be shown
 again; make a new one if it is lost. **Revoke** stops it at once and cancels its waiting requests. On the server,
-`hyperx-rmm-api tokens` lists tokens and `hyperx-rmm-api revoke <id>` revokes one.
+`hxrmm-api tokens` lists tokens and `hxrmm-api revoke <id>` revokes one.
 
 Send the token in a header. The sign-in cookie is never accepted by the API (the proxy does not even pass it on).
 
@@ -141,11 +141,11 @@ def valid(secret, headers, body):
     return abs(time.time() - int(ts)) <= 300 and hmac.compare_digest(want, headers['X-HyperX-Signature'])
 ```
 
-Delivery: `hyperx-rmm-webhooks.timer` sends what is due every minute. Any answer other than 2xx is retried with a
+Delivery: `hxrmm-webhooks.timer` sends what is due every minute. Any answer other than 2xx is retried with a
 growing pause (30 seconds up to 3 hours) for 24 hours; redirects are not followed. The address must not resolve to a
 loopback, link-local, multicast, unspecified or cloud metadata address; this is checked on every attempt and the
 connection goes to the address that was checked. Only the status code of the answer is kept, never its body.
-`hyperx-rmm-webhooks status` shows the receivers and what is waiting.
+`hxrmm-webhooks status` shows the receivers and what is waiting.
 
 A delivery that gave up stays in **Recent deliveries** for 7 days with its last answer. **Retry** next to it sends it
 again on the next run, and **Retry N failed** next to a receiver does that for all of its failed deliveries (for
@@ -156,12 +156,12 @@ example after the receiver was down for a day). A retry starts a fresh 24-hour b
 
 | Part | Where |
 | --- | --- |
-| `hxapi.service` | `/opt/hyperx-rmm/ops/api/hxapi_server.py` on `127.0.0.1:8450`, a dynamic user in groups `hxapi`, `hxaudit` and `hxops-groups`. Reads the files the dashboard reads; writes only `/var/lib/hyperx-rmm/api` (folder `root:hxapi` 2770). Cannot read the webhook secrets. |
-| Tokens and requests | `/var/lib/hyperx-rmm/api/api.sqlite3` (`hxapi.py`): token hashes, approval requests |
-| Patch summary | `/var/lib/hyperx-rmm/api/patches.json`, written by HX Command every minute |
+| `hxapi.service` | `/opt/hxrmm/ops/api/hxapi_server.py` on `127.0.0.1:8450`, a dynamic user in groups `hxapi`, `hxaudit` and `hxops-groups`. Reads the files the dashboard reads; writes only `/var/lib/hxrmm/api` (folder `root:hxapi` 2770). Cannot read the webhook secrets. |
+| Tokens and requests | `/var/lib/hxrmm/api/api.sqlite3` (`hxapi.py`): token hashes, approval requests |
+| Patch summary | `/var/lib/hxrmm/api/patches.json`, written by HX Command every minute |
 | Console | HX Command, `/updates/command/api-access/` (tokens, decisions, webhooks); every change is in the audit log, without token secrets or webhook addresses |
-| Webhooks | `/var/lib/hyperx-rmm/webhooks/webhooks.sqlite3` (root only, `hxwebhooks.py`): receivers, secrets and the outbox. Sentinel, Vulnerability Intelligence, the Help service and Command queue events; `hyperx-rmm-webhooks.timer` delivers them |
+| Webhooks | `/var/lib/hxrmm/webhooks/webhooks.sqlite3` (root only, `hxwebhooks.py`): receivers, secrets and the outbox. Sentinel, Vulnerability Intelligence, the Help service and Command queue events; `hxrmm-webhooks.timer` delivers them |
 | Proxy | `location ^~ /api/v1` in the HX RMM proxy host (`packaging/npm/api.conf.tmpl`), administrator networks only, cookies removed |
 
-Upgrades add the `/api/v1` location to Nginx Proxy Manager automatically (`hyperx-rmm-networks publish`, which keeps
+Upgrades add the `/api/v1` location to Nginx Proxy Manager automatically (`hxrmm-networks publish`, which keeps
 the networks already in use). If Nginx Proxy Manager was not reachable during the upgrade, run that command again.

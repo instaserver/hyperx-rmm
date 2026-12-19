@@ -5,9 +5,9 @@ Wants=network-online.target
 [Service]
 # Reads what the dashboard reads for its devices (no agent, Command or Remote access); writes only the portal database
 # and the tickets database (tickets and replies from the portal). Reads session recordings an administrator shared
-# with a client (/var/lib/hyperx-rmm/shared-recordings, group hxops-portal), never the Remote recordings folder.
+# with a client (/var/lib/hxrmm/shared-recordings, group hxops-portal), never the Remote recordings folder.
 SupplementaryGroups=hxops-portal hxops-psa hxops-groups hxaudit
-ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/ops/portal/hxportal_server.py
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/ops/portal/hxportal_server.py
 DynamicUser=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -22,8 +22,8 @@ RestrictRealtime=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 CapabilityBoundingSet=
-InaccessiblePaths=-/etc/hyperx-rmm/ops -/etc/hyperx-rmm/update-center -/etc/hyperx-rmm/agent-release -/etc/hyperx-rmm/integrations -/etc/hyperx-rmm/identity -/etc/hyperx-rmm/vault -/etc/hyperx-rmm/backup -/etc/hyperx-rmm/webpush -/var/lib/hyperx-rmm/webhooks -/var/lib/hyperx-rmm/identity -/var/lib/hyperx-rmm/api -/var/lib/hyperx-rmm/remote -/var/lib/hyperx-rmm/command
-ReadWritePaths=/var/lib/hyperx-rmm/portal /var/lib/hyperx-rmm/psa
+InaccessiblePaths=-/etc/hxrmm/ops -/etc/hxrmm/update-center -/etc/hxrmm/agent-release -/etc/hxrmm/integrations -/etc/hxrmm/identity -/etc/hxrmm/vault -/etc/hxrmm/backup -/etc/hxrmm/webpush -/var/lib/hxrmm/webhooks -/var/lib/hxrmm/identity -/var/lib/hxrmm/api -/var/lib/hxrmm/remote -/var/lib/hxrmm/command
+ReadWritePaths=/var/lib/hxrmm/portal /var/lib/hxrmm/psa
 UMask=0007
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 Restart=on-failure

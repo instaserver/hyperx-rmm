@@ -355,7 +355,7 @@ function render() {
   live.textContent = !S ? (failed ? 'Unavailable' : 'Loading…') : [plural(S.counts.articles, 'article'), plural(S.counts.open_runs, 'open checklist'), plural(S.counts.passwords, 'password')].join(' · ') + (S.counts.due ? ` · ${S.counts.due} due for rotation` : '');
   live.className = 'af-tag ' + (!S ? (failed ? 'af-warn' : '') : S.counts.due ? 'af-warn' : 'af-good');
  }
- if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'IT documentation is unavailable. Check hyperx-rmm-ops.service.' : 'Loading…'})); return; }
+ if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'IT documentation is unavailable. Check hxrmm-ops.service.' : 'Loading…'})); return; }
  const msg = h('span', {class: 'it-msg', role: 'status'});
  const tabs = [['docs', 'Knowledge base & client docs'], ['checklists', 'Checklists'], ['passwords', 'Passwords']];
  const bar = h('div', {class: 'it-tabs', role: 'tablist'}, ...tabs.map(([k, l]) => h('button', {type: 'button', role: 'tab', 'aria-selected': String(view === k), class: 'it-tab' + (view === k ? ' it-on' : ''), text: l,

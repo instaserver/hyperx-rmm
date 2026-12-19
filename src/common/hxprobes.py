@@ -5,7 +5,7 @@ failure is confirmed by two checks in a row, appears on Sentinel health and is s
 with its severity (hxnotify). Update Center (root) saves the list from the dashboard and runs "Test" on request.
 Nothing here changes anything on the probed systems: every probe only connects and reads.
 
-One settings file, /etc/hyperx-rmm/probes.json (root-owned, world-readable, no secrets in it):
+One settings file, /etc/hxrmm/probes.json (root-owned, world-readable, no secrets in it):
 
 {
   "schema": 1,
@@ -37,14 +37,14 @@ cert_warning_days, cert_critical_days  https and cert: override the certificate 
 """
 import datetime, http.client, ipaddress, json, os, pathlib, re, secrets, socket, ssl, struct, tempfile, threading, time, urllib.parse
 
-FILE = pathlib.Path(os.environ.get('HXRMM_PROBES', '/etc/hyperx-rmm/probes.json'))
+FILE = pathlib.Path(os.environ.get('HXRMM_PROBES', '/etc/hxrmm/probes.json'))
 KINDS = ('http', 'tcp', 'ping', 'cert', 'dns')
 MAX_ANSWERS = 8
 INTERVALS = (1, 5, 15, 60, 360, 1440)
 SEVERITIES = ('critical', 'warning')
 MAX_PROBES = 100
 MAX_BODY = 1024 * 1024
-USER_AGENT = 'HyperX-RMM-Probe/1.0'
+USER_AGENT = 'HX-RMM-Probe/1.0'
 ID = re.compile(r'[0-9a-f]{8}\Z')
 LABEL = re.compile(r'(?!-)[A-Za-z0-9-]{1,63}(?<!-)\Z')
 EXPECT = re.compile(r'[1-5][0-9]{2}(-[1-5][0-9]{2})?(,[1-5][0-9]{2}(-[1-5][0-9]{2})?)*\Z')
@@ -470,7 +470,7 @@ def run_ping(probe, now, count=3):
     ident = secrets.randbelow(65536); times = []; wait = max(1.0, probe['timeout'] / count)
     with s:
         for seq in range(1, count + 1):
-            payload = b'HyperX-RMM-probe' + struct.pack('!d', time.time())
+            payload = b'HX-RMM-probe' + struct.pack('!d', time.time())
             head = struct.pack('!BBHHH', request, 0, 0, ident, seq)
             pkt = struct.pack('!BBHHH', request, 0, _checksum(head + payload) if v4 else 0, ident, seq) + payload
             begin = time.monotonic()

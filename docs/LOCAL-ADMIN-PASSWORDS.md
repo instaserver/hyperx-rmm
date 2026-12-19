@@ -95,12 +95,12 @@ never contains a password.
 
 | What | Where |
 | --- | --- |
-| Key | The [secrets vault](VAULT.md) key, `/etc/hyperx-rmm/vault/vault.key` (`hxremote-native`, mode 0600) |
-| Passwords and policy | `/var/lib/hyperx-rmm/remote/vault/laps.sqlite3` (folder `hxremote-native`, mode 0700) |
+| Key | The [secrets vault](VAULT.md) key, `/etc/hxrmm/vault/vault.key` (`hxremote-native`, mode 0600) |
+| Passwords and policy | `/var/lib/hxrmm/remote/vault/laps.sqlite3` (folder `hxremote-native`, mode 0700) |
 
 Each password is encrypted like a vault secret (AES-256-CTR by openssl under a key derived for that value, sealed with
 HMAC-SHA256) and sealed to its device and row, so a password moved to another device in the database is refused. The
-nightly [self-backup](BACKUP.md) carries the store and the key; `hyperx-rmm-backup restore` checks that they belong
+nightly [self-backup](BACKUP.md) carries the store and the key; `hxrmm-backup restore` checks that they belong
 together. **Anyone with a backup archive and the backup key can read the passwords**: keep the backup key as safe as
 the passwords themselves.
 
@@ -115,7 +115,7 @@ sudo hxlaps check      # decrypt every password and check its seal (exit code 1 
 To stop every password change at once (stored passwords can still be shown):
 
 ```bash
-sudo touch /etc/hyperx-rmm/remote/local-admin.disabled
+sudo touch /etc/hxrmm/remote/local-admin.disabled
 ```
 
 ## IT documentation passwords

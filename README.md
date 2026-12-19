@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-banner.png" alt="HX RMM: self-hosted remote monitoring and management" width="100%">
+  <img src="docs/assets/hxrmm-banner.png" alt="HX RMM: self-hosted remote monitoring and management" width="100%">
 </p>
 
 <p align="center">
@@ -147,7 +147,7 @@ app, Macs are fully managed, and every machine can be imaged and put back on bar
 The people at each client sign in with a password and an authenticator app to see their own devices, open tickets
 and reply. You choose which ticket notes they see. Nothing else of the console is reachable from the portal.
 
-**📱 [Mobile app for technicians](docs/PORTAL.md#hyperx-rmm-mobile)**<br>
+**📱 [Mobile app for technicians](docs/PORTAL.md#hxrmm-mobile)**<br>
 HX RMM on your phone's Home Screen: devices with quick actions, alerts, approvals with a fresh two-factor code,
 help requests and tickets, with push.
 
@@ -405,7 +405,7 @@ for web remote desktop with an RDP session open.
 | 📚 **IT documentation** | A shared knowledge base, documents per client, checklists that save every tick, and a password vault per client: encrypted passwords shown only on request, every reveal audited first, rotation reminders ([details](docs/IT-DOCS.md)) |
 | 🎫 **Tickets and time** | A light service desk: tickets per client, time entries, SLA timers and a monthly billing summary per client (informational, no invoicing) ([details](docs/PSA.md)) |
 | 🪟 **Client portal** | The people at each client sign in (password and authenticator app) to see their own devices and tickets, open tickets and reply; you share notes with them from the ticket ([details](docs/PORTAL.md)) |
-| 📱 **Mobile app** | HX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hyperx-rmm-mobile)) |
+| 📱 **Mobile app** | HX RMM on a technician's phone: devices with quick actions, alerts with acknowledge, approvals, help requests and tickets, with push; installs to the Home Screen ([details](docs/PORTAL.md#hxrmm-mobile)) |
 | 🔐 **Sign-in and roles** | Two-factor sign-in; Active Directory, Entra ID and OpenID Connect; Administrator, Read-only and custom roles scoped to device groups, with four-eyes approval ([details](docs/ROLES.md)) |
 | 📈 **Uptime and history** | Website, TCP port, ping and certificate probes run by the server; metric history for up to five years ([details](docs/UPTIME-PROBES.md)) |
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
@@ -422,7 +422,7 @@ for web remote desktop with an RDP session open.
 | 🧱 **Integrations** | Optional, each with its own wizard: Proxmox VE and PBS, Synology, Portainer, Docker hosts, package mirrors, UPS (NUT), and read-only Home Assistant, OPNsense, pfSense, UniFi Network and TrueNAS ([details](docs/APPLIANCES.md)) |
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-vulnerabilities.png" alt="Vulnerability Intelligence: every CVE on every device, ranked and ready to fix" width="100%">
+  <img src="docs/assets/hxrmm-vulnerabilities.png" alt="Vulnerability Intelligence: every CVE on every device, ranked and ready to fix" width="100%">
 </p>
 
 ## Vulnerability Intelligence: every CVE on every device
@@ -496,7 +496,7 @@ request to every server that uses it, and keeps it there:
 See [docs/SSL-AUTOMATION.md](docs/SSL-AUTOMATION.md).
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-clients-ha.png" alt="Many clients. One RMM that stays up: clients and sites, warm standby and agent relays" width="100%">
+  <img src="docs/assets/hxrmm-clients-ha.png" alt="Many clients. One RMM that stays up: clients and sites, warm standby and agent relays" width="100%">
 </p>
 
 ## Everything on every device, from one page
@@ -556,7 +556,7 @@ to take over if the first one is lost.
 </p>
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-appliances.png" alt="Firewalls, Wi-Fi and NAS, watched like your servers: Home Assistant, OPNsense, pfSense, UniFi and TrueNAS" width="100%">
+  <img src="docs/assets/hxrmm-appliances.png" alt="Firewalls, Wi-Fi and NAS, watched like your servers: Home Assistant, OPNsense, pfSense, UniFi and TrueNAS" width="100%">
 </p>
 
 ## Firewalls, Wi-Fi and NAS, watched like your servers
@@ -586,7 +586,7 @@ HX RMM never changes a setting, starts an update or restarts anything on them.
 independent project, not affiliated with or endorsed by them.</sub>
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-automation.png" alt="Automation that asks before it acts: workflows, notifications, approvals and an API" width="100%">
+  <img src="docs/assets/hxrmm-automation.png" alt="Automation that asks before it acts: workflows, notifications, approvals and an API" width="100%">
 </p>
 
 ## Automation that asks before it acts
@@ -605,7 +605,7 @@ approvals all end in the same place: a request that an administrator approves.
 | 📊 **Client reports** | A branded monthly PDF for every client (your logo, colours and cover page) on health, patching, backups and tickets, e-mailed to each client's contacts; and weekly or monthly PDF and CSV reports on vulnerabilities, inventory, posture, uptime, warranties and licenses, and hardware refresh planning ([details](docs/REPORTS.md)) |
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-monitoring.png" alt="See the whole network, not just the agents: uptime probes, SNMP, UPS and five years of history" width="100%">
+  <img src="docs/assets/hxrmm-monitoring.png" alt="See the whole network, not just the agents: uptime probes, SNMP, UPS and five years of history" width="100%">
 </p>
 
 ## See the whole network, not just the agents
@@ -621,7 +621,7 @@ approvals all end in the same place: a request that an administrator approves.
 | 🎚️ **Cluster & replication warnings** | Choose what is critical, a warning or not worth a warning: replication age, HA guests without a job, backups, certificates, disks and more ([details](docs/WARNINGS.md)) |
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-trust.png" alt="An RMM you can prove you can trust: audit log, roles, vault and self-backup" width="100%">
+  <img src="docs/assets/hxrmm-trust.png" alt="An RMM you can prove you can trust: audit log, roles, vault and self-backup" width="100%">
 </p>
 
 ## An RMM you can prove you can trust
@@ -638,7 +638,7 @@ An RMM can reach every machine you own, so HX RMM records everything it does and
 | 🎥 **Accountable remote access** | Session recording with a built-in player, a consent prompt for the person at the device, Wake-on-LAN through a neighbouring agent, and multi-monitor remote desktop ([details](docs/REMOTE-ACCESS.md)) |
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-proxmox.png" alt="An RMM with deep integrations to Proxmox" width="100%">
+  <img src="docs/assets/hxrmm-proxmox.png" alt="An RMM with deep integrations to Proxmox" width="100%">
 </p>
 
 ## An RMM with deep integrations to Proxmox
@@ -673,7 +673,7 @@ is optional: the core never needs it.
 with or endorsed by Proxmox Server Solutions GmbH. The Proxmox logo comes from [Simple Icons](https://simpleicons.org) (CC0).</sub>
 
 <p align="center">
-  <img src="docs/assets/hyperx-rmm-directory.png" alt="HX RMM sign-in with Active Directory and Microsoft Entra ID accounts" width="100%">
+  <img src="docs/assets/hxrmm-directory.png" alt="HX RMM sign-in with Active Directory and Microsoft Entra ID accounts" width="100%">
 </p>
 
 ## Sign in with Active Directory and Entra ID
@@ -740,7 +740,7 @@ reports and the audit log are in the guides.</sub>
 
 ```
 installer/           install.sh (Debian 13) and provision.py
-src/common/          hxsettings.py: the one place that reads /etc/hyperx-rmm/rmm.json
+src/common/          hxsettings.py: the one place that reads /etc/hxrmm/rmm.json
 src/setup/           first-run setup wizard and the Nginx Proxy Manager client
 src/ops/             Ops API, collector, web UI, agent fleet, Sentinel, software inventory and vulnerabilities
 src/identity/        sign-in service
@@ -757,7 +757,7 @@ docs/                architecture, roadmap, porting rules
 
 ## Settings
 
-Every service reads `/etc/hyperx-rmm/rmm.json` through `src/common/hxsettings.py`. The setup wizard writes it, for
+Every service reads `/etc/hxrmm/rmm.json` through `src/common/hxsettings.py`. The setup wizard writes it, for
 example:
 
 ```json

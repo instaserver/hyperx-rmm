@@ -1,6 +1,6 @@
 """HX RMM warning settings: which conditions raise a warning or a critical alert, and at what thresholds.
 
-One file for every feature, /etc/hyperx-rmm/alerts.json (root-owned, world-readable, no secrets in it), written by
+One file for every feature, /etc/hxrmm/alerts.json (root-owned, world-readable, no secrets in it), written by
 Update Center when an administrator saves Settings -> Warnings & thresholds. Read-only users can view it. Every
 collector reads it through this module on each run (cached by modification time), so a change applies at the next
 collection without a restart. A missing or damaged file means the built-in defaults below, which are the values
@@ -26,7 +26,7 @@ normal (hxbaselines), and when incidents count as flapping or are folded into on
 """
 import json, os, pathlib, re, tempfile
 
-FILE = pathlib.Path(os.environ.get('HXRMM_ALERTS', '/etc/hyperx-rmm/alerts.json'))
+FILE = pathlib.Path(os.environ.get('HXRMM_ALERTS', '/etc/hxrmm/alerts.json'))
 SEVERITIES = ('critical', 'warning', 'off')
 MAX_VMS = 2000
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """HX RMM upgrades: install a cumulative release on a running server, with a backup and automatic roll back.
 
-Update Center starts this in its own systemd unit (hyperx-rmm-upgrade-<job>), so it keeps running when the install
+Update Center starts this in its own systemd unit (hxrmm-upgrade-<job>), so it keeps running when the install
 restarts Update Center itself. It can also be run by hand as root:
 
-  hyperx-rmm-upgrade install hyperx-rmm-<VERSION>.tar.gz   install a release archive (GitHub or pre-release build)
-  hyperx-rmm-upgrade rollback [BACKUP]                     put the newest (or the named) backup back
-  hyperx-rmm-upgrade backups                               list the backups
-  hyperx-rmm-upgrade publish-agents                        sign and publish the installed agents again
-  hyperx-rmm-upgrade status                                installed version and the last upgrade
+  hxrmm-upgrade install hxrmm-<VERSION>.tar.gz   install a release archive (GitHub or pre-release build)
+  hxrmm-upgrade rollback [BACKUP]                     put the newest (or the named) backup back
+  hxrmm-upgrade backups                               list the backups
+  hxrmm-upgrade publish-agents                        sign and publish the installed agents again
+  hxrmm-upgrade status                                installed version and the last upgrade
 
 An install goes through these steps, each written to the job's state.json for Update Center's progress bar:
   checks   the archive is an HX RMM release, newer than what is installed, and every Python file compiles
@@ -20,19 +20,29 @@ If install or health fails, the backup is put back and the services restarted: t
 Rolling back never downgrades agents that already updated (agents refuse older versions); the server keeps working
 with them because agent changes stay compatible with the server release before them.
 """
-import fcntl, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, tarfile, tempfile, time
+import fcntl, hashlib, importlib.util, json, os, pathlib, re, secrets, shutil, subprocess, sys, tarfile, tempfile, time
 
-OPT = pathlib.Path('/opt/hyperx-rmm')
-ETC = pathlib.Path('/etc/hyperx-rmm')
-VAR = pathlib.Path('/var/lib/hyperx-rmm')
+
+def _load_layout():
+    spec = importlib.util.spec_from_file_location('hx_layout', pathlib.Path(__file__).resolve().with_name('layout.py'))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+layout = _load_layout()
+
+OPT = pathlib.Path('/opt/hxrmm')
+ETC = pathlib.Path('/etc/hxrmm')
+VAR = pathlib.Path('/var/lib/hxrmm')
 JOBS = VAR / 'update-center' / 'upgrades'
 BACKUPS = VAR / 'backups'
 WORK = VAR / 'upgrade-work'
 INHIBIT = VAR / 'update-inhibit'          # hxsettings.UPDATE_INHIBIT: Command and Patch Center pause while it exists
-LOCK = pathlib.Path('/run/hyperx-rmm-upgrade.lock')
+LOCK = pathlib.Path('/run/hxrmm-upgrade.lock')
 UNITS = pathlib.Path('/etc/systemd/system')
 SBIN = pathlib.Path('/usr/local/sbin')
-LIBEXEC = pathlib.Path('/usr/local/libexec/hyperx-rmm')
+LIBEXEC = pathlib.Path('/usr/local/libexec/hxrmm')
 KEEP = 3
 LABEL = re.compile(r'(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})-Build(\d{3,5})\Z')
 LIMIT = 256 * 1024 * 1024
@@ -85,10 +95,15 @@ def atomic(path, obj, mode=0o600):
 class Job:
     """One upgrade or roll back: job.json (what to do, written by Update Center), state.json and log (written here)."""
 
-    def __init__(self, path, steps):
+    def __init__(self, path, steps, resume=False):
         self.dir = pathlib.Path(path)
         self.spec = json.loads((self.dir / 'job.json').read_text())
         self.logf = open(self.dir / 'log', 'ab', buffering=0)
+        if resume:   # a 1.x upgrade tool handed this job over (handoff): keep its steps and backup
+            self.state = json.loads((self.dir / 'state.json').read_text())
+            self.state.update(state='running', pid=os.getpid())
+            self.save()
+            return
         self.state = {'id': self.dir.name, 'kind': self.spec.get('kind'), 'state': 'running', 'from': installed(),
                       'to': self.spec.get('target'), 'started': time.time(), 'ended': None, 'detail': '', 'pid': os.getpid(),
                       'steps': [{'key': k, 'label': lb, 'state': 'pending'} for k, lb in steps]}
@@ -191,11 +206,11 @@ def unpack(archive, dest):
 def targets(src):
     """Everything provision.py install replaces outside the data folders, for the given (new) release tree."""
     src = pathlib.Path(src)
-    paths = [OPT, LIBEXEC, ETC / 'npm' / 'compose.yml', SBIN / 'hyperx-rmm-setup-url', SBIN / 'hyperx-rmm-upgrade']
+    paths = [OPT, LIBEXEC, ETC / 'npm' / 'compose.yml', SBIN / 'hxrmm-setup-url', SBIN / 'hxrmm-upgrade']
     paths += [UNITS / p.name for p in sorted((src / 'packaging' / 'systemd').iterdir())]
     paths += [SBIN / p.name for p in sorted((src / 'packaging' / 'bin').iterdir()) if not p.name.endswith('-snapshot')]
     import site
-    paths.append(pathlib.Path(site.getsitepackages()[0]) / 'hyperx_rmm.pth')
+    paths.append(pathlib.Path(site.getsitepackages()[0]) / 'hxrmm.pth')
     seen, out = set(), []
     for p in paths:
         if str(p) not in seen:
@@ -240,19 +255,41 @@ def backups():
     return sorted(out, key=lambda m: m.get('created', 0), reverse=True)
 
 
+def is_legacy(meta):
+    top = layout.FOLDERS[0][0]
+    return any(str(p) == top or str(p).startswith(top + '/') for p in meta.get('present', []))
+
+
+def start_legacy(job, units):
+    """After a 1.x backup is back: Nginx Proxy Manager from its 1.x compose file, then the 1.x units."""
+    compose = pathlib.Path(layout.FOLDERS[1][0]) / 'npm' / 'compose.yml'
+    if compose.is_file():
+        base = ['docker', 'compose'] if subprocess.run(['docker', 'compose', 'version'], capture_output=True).returncode == 0 else ['docker-compose']
+        job.run(*base, '-f', compose, '-p', layout.OLD_NPM[0], 'up', '-d', check=False, timeout=600)
+    old = [layout.old_name(u) for u in units]
+    if old:
+        job.run('systemctl', 'enable', '--now', *old, check=False, timeout=300)
+    return old
+
+
 def restore(job, name):
     meta = json.loads((BACKUPS / (name + '.json')).read_text())
     archive = BACKUPS / (name + '.tar.gz')
     need(archive.is_file(), 'Backup archive missing: ' + name)
     job.log(f'Restoring backup {name} (HX RMM {meta.get("version")})')
-    if OPT.exists():
-        aside = OPT.with_name('.hyperx-rmm.restore-' + secrets.token_hex(3))
-        OPT.rename(aside)
+    opt = OPT
+    if is_legacy(meta):
+        # A HyperX RMM 1.x backup: put the folders back under their 1.x names first.
+        layout.unmigrate(services=services(), log=job.log)
+        opt = pathlib.Path(layout.FOLDERS[0][0])
+    if opt.exists() and not opt.is_symlink():
+        aside = opt.with_name('.' + opt.name + '.restore-' + secrets.token_hex(3))
+        opt.rename(aside)
     else:
         aside = None
     for p in [*meta.get('present', []), *meta.get('absent', [])]:
         p = pathlib.Path(p)
-        if p == OPT:
+        if p == opt:
             continue
         if p.is_dir() and not p.is_symlink():
             shutil.rmtree(p)
@@ -377,7 +414,7 @@ def run_install(job):
                 job.finish('rolled_back', f'The install failed and HX RMM {installed()} was put back. Reason: {msg}')
             except Exception as r:
                 job.finish('failed', f'The install failed ({msg}) and putting the backup back failed too ({r}). '
-                                     f'Restore it by hand: hyperx-rmm-upgrade rollback {job.state.get("backup")}')
+                                     f'Restore it by hand: hxrmm-upgrade rollback {job.state.get("backup")}')
         else:
             job.finish('failed', 'Nothing was changed. ' + msg)
         return False
@@ -385,7 +422,11 @@ def run_install(job):
         if work is not None:
             shutil.rmtree(work, ignore_errors=True)
 
-    # Agents: only when the agent component changed. A failure here leaves the server on the new release.
+    return finish_install(job, spec)
+
+
+def finish_install(job, spec):
+    """Agents, then done. Agents only when the agent component changed; a failure leaves the server on the new release."""
     job.step('agents')
     new = (installed_release().get('components') or {}).get('agent', {}).get('version')
     was = (spec.get('from_components') or {}).get('agent')
@@ -399,7 +440,7 @@ def run_install(job):
             job.step('agents', 'done', f'Agent {new} published; agents update on their next check')
         except Exception as e:
             job.finish('agents_failed', f'HX RMM {installed()} is installed, but publishing the agents failed: {e}. '
-                                        'Try again with: hyperx-rmm-upgrade publish-agents')
+                                        'Try again with: hxrmm-upgrade publish-agents')
             return False
     job.step('done', 'done')
     job.finish('succeeded', f'HX RMM {installed()} is installed.')
@@ -437,8 +478,46 @@ def hand_over(job, src, archive):
         return st['state'] == 'succeeded'
     job.state = st
     job.finish('failed', f'The new release\'s installer stopped without finishing ({rc}). Check the server and, if needed, '
-                         f'put the backup back with: hyperx-rmm-upgrade rollback {job.state.get("backup")}')
+                         f'put the backup back with: hxrmm-upgrade rollback {job.state.get("backup")}')
     return False
+
+
+def legacy_services():
+    """The 1.x services (from the 1.x provision.py), read before the move to the 2.0 layout."""
+    try:
+        text = (pathlib.Path(layout.FOLDERS[0][0]) / 'installer' / 'provision.py').read_text()
+        m = re.search(r'^SERVICES = \(([^)]*)\)', text, re.M)
+        return re.findall(r"'([\w.-]+\.(?:service|timer))'", m.group(1))
+    except (OSError, AttributeError):
+        return []
+
+
+def run_handoff(job, src, archive, backup):
+    """Install this release for a 1.x upgrade tool that handed the job over after its checks and backup."""
+    before = [layout.new_name(u) for u in active(legacy_services())]
+    try:
+        job.step('install')
+        job.log(f'HX RMM {read_release(archive)["version"]} installs itself and moves this server to the HX RMM layout')
+        job.run('/usr/bin/python3', pathlib.Path(src) / 'installer' / 'provision.py', 'install', src, timeout=1800)
+        job.step('install', 'done')
+        job.step('health')
+        restart(job, [u for u in before if u not in active([u])])
+        wait_running(job, before)
+        job.step('health', 'done')
+    except Exception as e:
+        msg = str(e) if isinstance(e, Failed) else f'{type(e).__name__}: {e}'
+        job.log('Install failed:', msg)
+        try:
+            meta = restore(job, backup)
+            units = start_legacy(job, before) if is_legacy(meta) else before
+            restart(job, units)
+            wait_running(job, units)
+            job.finish('rolled_back', f'The install failed and HyperX RMM {meta.get("version")} was put back. Reason: {msg}')
+        except Exception as r:
+            job.finish('failed', f'The install failed ({msg}) and putting the backup back failed too ({r}). '
+                                 f'Restore it by hand: hxrmm-upgrade rollback {backup}')
+        return False
+    return finish_install(job, job.spec)
 
 
 def run_rollback(job):
@@ -456,6 +535,8 @@ def run_rollback(job):
         job.state['to'] = meta.get('version')
         job.step('restore', 'done')
         job.step('health')
+        if is_legacy(meta):
+            before = start_legacy(job, before)
         restart(job, before)
         wait_running(job, before)
         job.step('health', 'done')
@@ -528,6 +609,11 @@ def main(argv):
         publish_agents(job)
         job.finish('succeeded', 'Agents published')
         return 0
+    if cmd == ['handoff'] and len(argv) == 5:
+        # Called by a HyperX RMM 1.x upgrade tool (its hand_over), which holds the upgrade lock and the inhibit marker.
+        need(os.geteuid() == 0, 'Run as root')
+        job = Job(argv[1], INSTALL_STEPS, resume=True)
+        return 0 if run_handoff(job, argv[2], argv[3], argv[4]) else 1
     if cmd == ['status']:
         print(json.dumps({'installed': installed(), 'components': {n: c.get('version') for n, c in (installed_release().get('components') or {}).items()},
                           'backups': [b['name'] for b in backups()]}, indent=2))
@@ -540,5 +626,5 @@ if __name__ == '__main__':
     try:
         sys.exit(main(sys.argv[1:]))
     except Failed as e:
-        print('hyperx-rmm-upgrade:', e, file=sys.stderr)
+        print('hxrmm-upgrade:', e, file=sys.stderr)
         sys.exit(1)

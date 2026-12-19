@@ -187,11 +187,11 @@ See [ROLES.md](ROLES.md). Every change is in the audit log.
 
 ## Turning it off
 
-Create `/etc/hyperx-rmm/remote/certificates.disabled` to switch Certificate Management off (the pages say so);
-delete it to switch it back on. The alerts timer is `hyperx-rmm-certs.timer`.
+Create `/etc/hxrmm/remote/certificates.disabled` to switch Certificate Management off (the pages say so);
+delete it to switch it back on. The alerts timer is `hxrmm-certs.timer`.
 
 ## Backups
 
-Certificates, keys, accounts and settings are in `/var/lib/hyperx-rmm/remote/vault/certs.sqlite3` and are part of
+Certificates, keys, accounts and settings are in `/var/lib/hxrmm/remote/vault/certs.sqlite3` and are part of
 the nightly self-backup. Private keys and DNS credentials in it are sealed with the vault key, so a restore checks
 that the two belong together.

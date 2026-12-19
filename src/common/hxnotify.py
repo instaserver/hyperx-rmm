@@ -2,7 +2,7 @@
 """HX RMM notifications: e-mail, Microsoft Teams, ntfy, Gotify, Discord, Slack, Pushover, Matrix, a signed JSON webhook
 and browser push.
 
-One settings file for every sender, /etc/hyperx-rmm/notify.json (root-only, 0600). Administration → Notifications
+One settings file for every sender, /etc/hxrmm/notify.json (root-only, 0600). Administration → Notifications
 edits it (through Update Center); it can also be written by hand:
 
 {
@@ -20,7 +20,7 @@ edits it (through Update Center); it can also be written by hand:
   "digest_time": "08:00", "timezone": "Europe/London"
 }
 
-"webpush" (browser push) has no settings of its own: its key is /etc/hyperx-rmm/webpush/vapid.json and each person
+"webpush" (browser push) has no settings of its own: its key is /etc/hxrmm/webpush/vapid.json and each person
 turns it on for their own browsers (hxwebpush.py).
 
 Every channel also takes routing settings, all optional (left out, a channel delivers everything at once):
@@ -41,7 +41,7 @@ Shifts start at "handover" on "start" and last "days" days; people take turns in
 someone on call for whole days, from and to inclusive.
 
 Times are in "timezone" (an IANA name), or the server's own time zone when it is not set. Held notices are kept in
-/var/lib/hyperx-rmm/notify/ (root only) and sent by hyperx-rmm-notify.timer, which runs "hxnotify.py flush" every
+/var/lib/hxrmm/notify/ (root only) and sent by hxrmm-notify.timer, which runs "hxnotify.py flush" every
 minute. If a notice cannot be held, it is sent at once.
 
 send(subject, body, severity='warning') is used by Sentinel, Patch Center and node maintenance. severity is one of
@@ -52,14 +52,14 @@ The webhook posts JSON and signs it: X-HyperX-Signature is "sha256=" + hex HMAC-
 body), where timestamp is the X-HyperX-Timestamp header and body the raw request body. Receivers should reject a
 timestamp more than five minutes old. See docs/NOTIFICATIONS.md.
 
-  hxnotify.py flush              send held notices that are due (run by hyperx-rmm-notify.timer)
+  hxnotify.py flush              send held notices that are due (run by hxrmm-notify.timer)
   hxnotify.py test CHANNEL       send a test notice on one channel now
   hxnotify.py status             channels and held notices
 """
 import datetime, fcntl, hashlib, hmac, json, os, pathlib, re, secrets, ssl, sys, time, urllib.error, urllib.parse, urllib.request
 
-FILE = pathlib.Path('/etc/hyperx-rmm/notify.json')
-STATE = pathlib.Path('/var/lib/hyperx-rmm/notify')
+FILE = pathlib.Path('/etc/hxrmm/notify.json')
+STATE = pathlib.Path('/var/lib/hxrmm/notify')
 SEVERITIES = ('info', 'warning', 'critical')
 CHANNELS = ('smtp', 'teams', 'ntfy', 'gotify', 'discord', 'slack', 'pushover', 'matrix', 'webhook', 'webpush')
 LABEL = {'smtp': 'SMTP', 'teams': 'Teams', 'ntfy': 'ntfy', 'gotify': 'Gotify', 'discord': 'Discord', 'slack': 'Slack',
@@ -81,7 +81,7 @@ HELD_LIMIT = 500          # per channel; the oldest go first
 HELD_DAYS = 7             # a notice not delivered within a week is dropped
 RETRY = 300               # seconds before a failed summary is tried again
 TIMEOUT = 10
-USER_AGENT = 'HyperX-RMM-Notify/1.0'
+USER_AGENT = 'HX-RMM-Notify/1.0'
 
 
 class Invalid(ValueError):

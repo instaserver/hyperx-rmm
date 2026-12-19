@@ -139,20 +139,20 @@ Administration › Notifications to send reports* or *The mail server refused th
 
 | | |
 | --- | --- |
-| Schedules | `/var/lib/hyperx-rmm/reports/reports.sqlite3` (group `hxops-reports`, written by the dashboard), with the branding, the logo and the client report contacts |
-| Sending | `hyperx-rmm-reports.timer` runs `hxreports.py run` every minute as root: it works out each schedule's next send time, builds the reports that are due and e-mails them |
-| Data | The dashboard's own files in `/var/lib/hyperx-rmm/ops` (patch scans, backups, vulnerabilities, inventory, posture, Sentinel, metric history), the vulnerability store for the mean time to fix and the self-backup status |
+| Schedules | `/var/lib/hxrmm/reports/reports.sqlite3` (group `hxops-reports`, written by the dashboard), with the branding, the logo and the client report contacts |
+| Sending | `hxrmm-reports.timer` runs `hxreports.py run` every minute as root: it works out each schedule's next send time, builds the reports that are due and e-mails them |
+| Data | The dashboard's own files in `/var/lib/hxrmm/ops` (patch scans, backups, vulnerabilities, inventory, posture, Sentinel, metric history), the vulnerability store for the mean time to fix and the self-backup status |
 | Device availability | The share of minutes in the period with an agent heartbeat (one sample a minute in the metric history). A device enrolled during the period counts from its first heartbeat |
-| Tickets | The ticket store `/var/lib/hyperx-rmm/psa/psa.sqlite3`, read only |
-| Alerts | Sentinel's incident history `/var/lib/hyperx-rmm/sentinel-state/history.sqlite3` (root only), read only |
+| Tickets | The ticket store `/var/lib/hxrmm/psa/psa.sqlite3`, read only |
+| Alerts | Sentinel's incident history `/var/lib/hxrmm/sentinel-state/history.sqlite3` (root only), read only |
 | PDF | Written by `src/common/hxpdf.py` with the standard Helvetica fonts and the logo as an embedded JPEG; no extra packages |
 
 ### Commands
 
 ```
-hyperx-rmm-reports list                                # schedules and their next send time
-hyperx-rmm-reports send 3                              # send schedule 3 now
-hyperx-rmm-reports build patch,vulnerabilities pdf /tmp/report.pdf --group "Site A" --monthly
-hyperx-rmm-reports build health,patch,backups,tickets pdf /tmp/acme.pdf --client 2 --monthly
-journalctl -u hyperx-rmm-reports.service
+hxrmm-reports list                                # schedules and their next send time
+hxrmm-reports send 3                              # send schedule 3 now
+hxrmm-reports build patch,vulnerabilities pdf /tmp/report.pdf --group "Site A" --monthly
+hxrmm-reports build health,patch,backups,tickets pdf /tmp/acme.pdf --client 2 --monthly
+journalctl -u hxrmm-reports.service
 ```

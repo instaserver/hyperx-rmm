@@ -19,10 +19,10 @@ Click **Edit directory**. Each application has:
 The order in the editor is the order on the page (use the arrows). **Save directory** checks every row first and marks
 the ones to fix. Up to 300 applications.
 
-The list is stored on the RMM server in `/etc/hyperx-rmm/integrations/app-directory.json` (root only, mode 0600) and
+The list is stored on the RMM server in `/etc/hxrmm/integrations/app-directory.json` (root only, mode 0600) and
 saved through the same signed-in, administrator-workstation API as the integrations. Every save is written to the
 Patch Center activity log with the user and workstation address. Before the first save, the editor starts from the
-`links` list of `/etc/hyperx-rmm/ops/native-integrations.json`, if there is one, so an existing directory carries over.
+`links` list of `/etc/hxrmm/ops/native-integrations.json`, if there is one, so an existing directory carries over.
 
 ## Icon library and licensing
 

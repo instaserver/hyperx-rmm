@@ -9,7 +9,7 @@ Every POST is in the audit log (hxcommand records it); token secrets and webhook
 An approved request runs here, in-process, through Patch management's own checks, as the administrator who approved
 it. Nothing an API token sends runs without that decision.
 
-This module also writes /var/lib/hyperx-rmm/api/patches.json once a minute: the Patch management summary the API
+This module also writes /var/lib/hxrmm/api/patches.json once a minute: the Patch management summary the API
 service (which cannot read Command's database) serves at /api/v1/patches.
 """
 import json, os, pathlib, threading, time, urllib.parse

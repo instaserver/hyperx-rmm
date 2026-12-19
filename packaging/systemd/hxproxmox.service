@@ -9,13 +9,13 @@ User=hxproxmox
 Group=hxops-proxmox
 # hxaudit: the result of Verify Backup Now goes to the audit log.
 SupplementaryGroups=hxaudit
-ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/proxmox/hxproxmox.py serve
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/proxmox/hxproxmox.py serve
 Restart=on-failure
 RestartSec=5
 UMask=0077
-StateDirectory=hyperx-rmm/proxmox
+StateDirectory=hxrmm/proxmox
 StateDirectoryMode=0700
-RuntimeDirectory=hyperx-proxmox
+RuntimeDirectory=hxrmm-proxmox
 RuntimeDirectoryMode=0750
 NoNewPrivileges=yes
 ProtectSystem=strict

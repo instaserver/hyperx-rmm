@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# HX RMM software inventory and Vulnerability Intelligence.
+#   hxrmm-vuln run        collect the inventory and check for vulnerabilities now (as the timer does)
+#   hxrmm-vuln images     the same, and read the container images on every Docker host again now
+#   hxrmm-vuln status     show the state of each feed from the last check
+#   hxrmm-vuln bundle     offline feed bundles for servers without internet access (bundle help)
+case "${1:-}" in
+  run) exec systemctl start hxrmm-vuln.service ;;
+  images) exec /usr/bin/python3 /opt/hxrmm/ops/vuln/hxvuln.py images ;;
+  status) exec /usr/bin/python3 /opt/hxrmm/ops/vuln/hxvuln.py status ;;
+  bundle) shift; exec /usr/bin/python3 /opt/hxrmm/ops/vuln/hxvuln.py bundle "$@" ;;
+  *) echo "Usage: hxrmm-vuln run|images|status|bundle" >&2; exit 2 ;;
+esac

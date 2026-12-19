@@ -2,7 +2,7 @@
 import base64, json, os, pathlib, re, secrets, struct, tempfile, threading, time, subprocess
 from contextlib import suppress
 import hxsettings as HXS
-CONF=pathlib.Path('/etc/hyperx-rmm/remote'); MANAGED=CONF/'managed'; POLICY=CONF/'trust-policy.json'; LOCK=threading.RLock()
+CONF=pathlib.Path('/etc/hxrmm/remote'); MANAGED=CONF/'managed'; POLICY=CONF/'trust-policy.json'; LOCK=threading.RLock()
 LEASE=600; NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 def key(v):
     if not isinstance(v,str) or len(v)>200:raise ValueError('Invalid key')

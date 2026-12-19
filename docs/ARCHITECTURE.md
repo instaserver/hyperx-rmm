@@ -18,7 +18,7 @@ This is the short version.
    |  Remote 8448     Update Center 8446   Agent release 8445    |
    |  Proxmox (optional)                                         |
    +-------------------------------------------------------------+
-   SQLite state in /var/lib/hyperx-rmm, settings in /etc/hyperx-rmm
+   SQLite state in /var/lib/hxrmm, settings in /etc/hxrmm
 ```
 
 - Services bind to 127.0.0.1 and check the `X-HX-Client` and `X-HX-Transport` headers that Nginx Proxy Manager sets.
@@ -45,7 +45,7 @@ This is the short version.
 
 ## Settings
 
-`/etc/hyperx-rmm/rmm.json`, read only through `src/common/hxsettings.py`. Module settings sit next to it, for example
+`/etc/hxrmm/rmm.json`, read only through `src/common/hxsettings.py`. Module settings sit next to it, for example
 `notify.json` for notification channels and routing and `webpush/vapid.json` for the browser push key (see [NOTIFICATIONS.md](NOTIFICATIONS.md)) and `integrations/` (Portainer and Docker hosts, see
 [INTEGRATIONS.md](INTEGRATIONS.md)).
 
@@ -59,14 +59,14 @@ condition. See [POLICIES.md](POLICIES.md).
 ## Client portal and mobile app
 
 `hxportal.service` (127.0.0.1:8452) serves `/portal/` to the portal networks (`portal_networks` in `rmm.json`; the
-administrator networks unless changed with `hyperx-rmm-networks portal`). Its accounts, sessions and settings are in
-`/var/lib/hyperx-rmm/portal` (group `hxops-portal`, written by the portal and the dashboard); it reads the device
+administrator networks unless changed with `hxrmm-networks portal`). Its accounts, sessions and settings are in
+`/var/lib/hxrmm/portal` (group `hxops-portal`, written by the portal and the dashboard); it reads the device
 files the dashboard reads and writes tickets and replies through `hxpsa`. Its cookie is accepted nowhere else. The
 technicians' phone app (`/m/`) is a page of the dashboard over the existing routes. See [PORTAL.md](PORTAL.md).
 
 ## Optional Cloudflare Tunnel
 
-`hyperx-rmm-tunnel.service` runs cloudflared with a token in `/etc/hyperx-rmm/tunnel/token.env` (root only), set up at
+`hxrmm-tunnel.service` runs cloudflared with a token in `/etc/hxrmm/tunnel/token.env` (root only), set up at
 Integrations › Cloudflare Tunnel through Update Center. Nginx Proxy Manager then accepts Cloudflare requests only from
 cloudflared on the server (127.0.0.1) and passes the visitor's address as `X-HX-Client`; every web service asks
 `hxtunnel.edge_client()` before its own network check, which (when chosen) also verifies the Cloudflare Access token.
@@ -81,13 +81,13 @@ works. See [PROXMOX.md](PROXMOX.md).
 
 ## Self-backup
 
-`hyperx-rmm-backup.timer` writes a nightly encrypted archive of `/etc/hyperx-rmm`, `/var/lib/hyperx-rmm`, the agent
-SSH keys and the SSH host keys to `/var/backups/hyperx-rmm`, optionally copied to S3, Synology or Proxmox Backup
+`hxrmm-backup.timer` writes a nightly encrypted archive of `/etc/hxrmm`, `/var/lib/hxrmm`, the agent
+SSH keys and the SSH host keys to `/var/backups/hxrmm`, optionally copied to S3, Synology or Proxmox Backup
 Server. Sentinel raises an incident when it fails or gets old. See [BACKUP.md](BACKUP.md).
 
 ## Endpoint file backup
 
-hxcommand keeps file backup storage targets (`/etc/hyperx-rmm/file-backup`, vault names only) and per-device plans,
+hxcommand keeps file backup storage targets (`/etc/hxrmm/file-backup`, vault names only) and per-device plans,
 and every 30 seconds starts the backups that are due through the Remote broker's action socket, like Patch Center's
 patching actions. The broker runs a generated script on the device (the device program in `hxfilebackup_device.py` or
 `.ps1`) with the storage secret and encryption key from the vault. S3 archives are encrypted and uploaded by the
@@ -97,8 +97,8 @@ use the same storage targets and run queue, and are put back on bare metal by a 
 
 ## Software inventory and vulnerabilities
 
-Agents send a software inventory after each patch scan. `hyperx-rmm-vuln.timer` (every 15 minutes, `ops/vuln/hxvuln.py`)
-collects it into `/var/lib/hyperx-rmm/ops/inventory.db` and, when the Vulnerability feeds integration is on, downloads
+Agents send a software inventory after each patch scan. `hxrmm-vuln.timer` (every 15 minutes, `ops/vuln/hxvuln.py`)
+collects it into `/var/lib/hxrmm/ops/inventory.db` and, when the Vulnerability feeds integration is on, downloads
 the public feeds, matches them on the server and writes `vulnerabilities.json` for the dashboard. Vendor advisories
 for Proxmox and Synology are read by `hxadvisories.py`; container images on Docker hosts are read through the Remote
 broker's action socket (`hxcontainers.py`, the Script Library path); `hxbundle.py` signs and checks offline feed bundles.
@@ -107,7 +107,7 @@ See [VULNERABILITIES.md](VULNERABILITIES.md).
 ## Software deployment and app policies
 
 Patching › Software (`command/software.py`, served by hxcommand) reads the inventory in `inventory.db`, keeps
-a package library, deployments and app policies in `/var/lib/hyperx-rmm/command/software.sqlite3`, and sends each
+a package library, deployments and app policies in `/var/lib/hxrmm/command/software.sqlite3`, and sends each
 device one signed `sw_install` or `sw_remove` ticket through the Command job table. The agent runs it in the background
 (winget, Chocolatey or APT) and answers `sw_status` tickets. See [SOFTWARE.md](SOFTWARE.md).
 
@@ -122,14 +122,14 @@ build the network map from the agents' gateways and the LLDP, MAC and ARP tables
 
 ## Reports
 
-Administration › Reports keeps weekly and monthly report schedules in `/var/lib/hyperx-rmm/reports` (written by the
-dashboard). `hyperx-rmm-reports.timer` (root, every minute) builds the PDF and CSV reports that are due from the
+Administration › Reports keeps weekly and monthly report schedules in `/var/lib/hxrmm/reports` (written by the
+dashboard). `hxrmm-reports.timer` (root, every minute) builds the PDF and CSV reports that are due from the
 dashboard's data files and e-mails them through the E-mail notification channel. See [REPORTS.md](REPORTS.md).
 
 ## Asset lifecycle
 
 Devices › Asset lifecycle keeps purchase and warranty records, licenses and lifecycle settings in
-`/var/lib/hyperx-rmm/docs/lifecycle.sqlite3` (written by the dashboard, group `hxops-docs`). Hardware age falls back
+`/var/lib/hxrmm/docs/lifecycle.sqlite3` (written by the dashboard, group `hxops-docs`). Hardware age falls back
 to the firmware date agents report in their inventory. The reports timer also sends at most one expiry reminder a
 day. See [LIFECYCLE.md](LIFECYCLE.md).
 
@@ -137,7 +137,7 @@ day. See [LIFECYCLE.md](LIFECYCLE.md).
 
 A warm standby (a second install that never finishes setup) pulls the newest self-backup every hour as `hxstandby`
 over SSH and restores it with HX RMM stopped and agent logins closed; it reports what it restored, so
-Administration › High availability and Sentinel show its lag. `hyperx-rmm-standby promote` on the standby is the only
+Administration › High availability and Sentinel show its lag. `hxrmm-standby promote` on the standby is the only
 way it starts. Agent relays are Linux agents at remote sites that carry their site's SSH connections over one upgraded
 TLS link to `hxrelay` (127.0.0.1:8451), which connects them to the local SSH server. See
 [HIGH-AVAILABILITY.md](HIGH-AVAILABILITY.md).
@@ -160,7 +160,7 @@ installs, discovers and scans every five minutes; installs and discovery run fix
 Remote tools paths (`certificates_linux.py`, `certificates_windows.ps1`). A Windows Server CA is reached the same way:
 a domain-joined Windows device submits the server's CSR with `CertificateAuthority.Request` as its computer account,
 and asks again each round for a request a CA manager has to approve. Expiry alerts are sent by the root
-`hyperx-rmm-certs.timer` (`hxcerts alerts`) through notifications and webhooks. See
+`hxrmm-certs.timer` (`hxcerts alerts`) through notifications and webhooks. See
 [SSL-AUTOMATION.md](SSL-AUTOMATION.md).
 
 ## Local admin passwords

@@ -3,7 +3,7 @@
 Schedules that host's pre-patch snapshot for deletion (default 60 minutes later; kept if STATE is failed,
 interrupted or timed_out). Returns at once. Exit 0: recorded or nothing to do. 1: refused. 2: bad usage. 3: connector unreachable."""
 import json, os, re, socket, sys
-SOCK = os.environ.get('HXPX_SOCK', '/run/hyperx-proxmox/control.sock')
+SOCK = os.environ.get('HXPX_SOCK', '/run/hxrmm-proxmox/control.sock')
 if len(sys.argv) != 3 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,63}', sys.argv[1]) or not re.fullmatch(r'[a-z_]{1,32}', sys.argv[2]):
     print('Usage: post-patch-snapshot HOSTNAME STATE'); sys.exit(2)
 try:

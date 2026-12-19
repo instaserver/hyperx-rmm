@@ -30,8 +30,8 @@ import hxrecshare # HX SESSION RECORDINGS 1.0: keep for audits, share with a cli
 from identity_session import identity as ops_identity, token as ops_token, read_only as ops_read_only
 import hxsettings as HXS
 import hxtunnel  # HX CLOUDFLARE TUNNEL 1.0
-P=pathlib.Path('/etc/hyperx-rmm/remote'); HOME=pathlib.Path('/var/lib/hyperx-rmm/remote'); APP=pathlib.Path(__file__).resolve().parent
-FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json')
+P=pathlib.Path('/etc/hxrmm/remote'); HOME=pathlib.Path('/var/lib/hxrmm/remote'); APP=pathlib.Path(__file__).resolve().parent
+FLEET=pathlib.Path('/var/lib/hxrmm/ops/agent-fleet.json')
 HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PREFIX='/updates/remote/'; PROXY=HXS.PROXY; PORT=8448; BIND=HXS.BIND
 # HX CLIENTS 1.0: Script Library pages and sessions a role limited to clients may use (sessions only to its own devices).
 CLIENT_SCRIPT_OPS=('state','runs','run','script','output','run/cancel','versions','version','starter/script')
@@ -48,7 +48,7 @@ def client_denied(view,path,query):
  return not ok or bool(host) and not view.sees(host)
 ADMIN=P/'private-console.json'
 NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z'); CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
-LOG=logging.getLogger('hyperx-remote'); SESSION_TTL=8*3600; IDLE=20*60; MAX_CONNECTIONS=4
+LOG=logging.getLogger('hxrmm-remote'); SESSION_TTL=8*3600; IDLE=20*60; MAX_CONNECTIONS=4
 
 def read(p,limit=2*1024*1024):
  with p.open('rb') as f:b=f.read(limit+1)
@@ -95,7 +95,7 @@ def connection(host,now):
  except (OSError,ValueError,TypeError,AttributeError,KeyError):pass
  return None
 
-SHELL_SOCKET='/run/hyperx-command/shell/shell.sock'
+SHELL_SOCKET='/run/hxrmm-command/shell/shell.sock'
 class AgentShellError(Exception):pass
 def agent_shell_ready(host,data):
  """Windows agent PowerShell: explicit root policy plus a reporting agent >= 1.4.9."""
@@ -123,7 +123,7 @@ def request_agent_shell(host,actor,op='open'):
   if isinstance(e,AgentShellError):raise
   raise AgentShellError('Command shell relay unavailable')
  finally:s.close()
-MAC_CAPS=pathlib.Path('/run/hyperx-command/shell/macos-scripts.json')
+MAC_CAPS=pathlib.Path('/run/hxrmm-command/shell/macos-scripts.json')
 def mac_script_ready(host,data,now=None):
  """macOS agent scripts (HX MACOS MANAGEMENT 1.0): explicit root policy, and Command saw this Mac's agent waiting on its
  command channel with scripts on within the last two minutes. Command checks both again when it issues the ticket."""
@@ -133,7 +133,7 @@ def mac_script_ready(host,data,now=None):
  try:t=read(MAC_CAPS,65536)['hosts'].get(host)
  except (OSError,ValueError,KeyError,TypeError,AttributeError):return False
  return type(t) is int and 0<=(time.time() if now is None else now)-t<=120
-LINUX_CAPS=pathlib.Path('/run/hyperx-command/shell/linux-agent.json')
+LINUX_CAPS=pathlib.Path('/run/hxrmm-command/shell/linux-agent.json')
 def linux_agent_ready(host,data,what='shell',now=None):
  """Linux agent channel (HX LINUX AGENT CHANNEL 1.0): explicit root policy, agent 1.9.0 or later, and Command saw this
  device's agent waiting on its command channel with the terminal (or scripts) on within the last two minutes. Command

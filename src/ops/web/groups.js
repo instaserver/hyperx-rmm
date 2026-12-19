@@ -395,7 +395,7 @@ function renderPage(force) {
  const root = $('gx-root'), live = $('gx-live');
  if (!root) return;
  if (live) { live.textContent = !S ? (failed ? 'Unavailable' : 'Loading…') : ro() ? 'Read-only view' : `${S.groups.length} groups · ${S.tags.length} tags`; live.className = 'af-tag ' + (S ? 'af-good' : failed ? 'af-warn' : ''); }
- if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Groups and tags are unavailable. Check hyperx-rmm-ops.service.' : 'Loading…'})); return; }
+ if (!S) { root.replaceChildren(h('div', {class: 'empty', text: failed ? 'Groups and tags are unavailable. Check hxrmm-ops.service.' : 'Loading…'})); return; }
  if (!force && editing !== null && root.querySelector('.gx-editor')) return; // a background refresh leaves an open editor alone
  const admin = !ro();
  const ed = admin && editing !== null ? editor(editing === 'new' ? {} : groupById(editing) || {}) : null;

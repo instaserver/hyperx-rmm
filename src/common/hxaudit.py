@@ -2,8 +2,8 @@
 """HX RMM audit log: one tamper-evident record of every administrator action, from every service.
 
 Every service sends its records to one writer, hxaudit.service (user hxaudit), over a local socket
-(/run/hyperx-audit/audit.sock, group hxaudit). The writer is the only process that can change the database
-(/var/lib/hyperx-rmm/audit/audit.db, mode 0600), so a service can add records but never edit or remove one. The
+(/run/hxrmm-audit/audit.sock, group hxaudit). The writer is the only process that can change the database
+(/var/lib/hxrmm/audit/audit.db, mode 0600), so a service can add records but never edit or remove one. The
 kernel tells the writer which system account sent each record ("recorded by"), so a service cannot pose as another.
 
 Tamper evidence
@@ -18,12 +18,12 @@ Tamper evidence
 What is recorded: who (HX RMM user), from which workstation, which service, what action, on what, the result,
 and a few request fields. Passwords, tokens, keys and codes are never recorded (see summarize()).
 
-  hyperx-rmm-audit verify [--json]     check the hash chain and the journal checkpoints (exit code 1 if broken)
-  hyperx-rmm-audit verify --notify     the same, and a critical notification when it is broken (run daily by
-                                       hyperx-rmm-audit-verify.timer)
-  hyperx-rmm-audit head                the newest record's number and hash
-  hyperx-rmm-audit show [--last N]     print the newest records
-  hyperx-rmm-audit serve               run the writer (hxaudit.service)
+  hxrmm-audit verify [--json]     check the hash chain and the journal checkpoints (exit code 1 if broken)
+  hxrmm-audit verify --notify     the same, and a critical notification when it is broken (run daily by
+                                       hxrmm-audit-verify.timer)
+  hxrmm-audit head                the newest record's number and hash
+  hxrmm-audit show [--last N]     print the newest records
+  hxrmm-audit serve               run the writer (hxaudit.service)
 
 Services call record(); it never raises and never blocks a request. When the writer cannot be reached the record
 goes to the journal of the calling service as an "HXAUDIT-UNSENT" line (root callers append to the database directly).
@@ -31,15 +31,15 @@ goes to the journal of the calling service as an "HXAUDIT-UNSENT" line (root cal
 import atexit, hashlib, json, logging, os, pathlib, pwd, queue, re, socket, socketserver, sqlite3, struct, subprocess, sys
 import threading, time
 
-DB = pathlib.Path(os.environ.get('HX_AUDIT_DB', '/var/lib/hyperx-rmm/audit/audit.db'))
-SOCKET = os.environ.get('HX_AUDIT_SOCKET', '/run/hyperx-audit/audit.sock')
+DB = pathlib.Path(os.environ.get('HX_AUDIT_DB', '/var/lib/hxrmm/audit/audit.db'))
+SOCKET = os.environ.get('HX_AUDIT_SOCKET', '/run/hxrmm-audit/audit.sock')
 UNIT = 'hxaudit.service'
 GENESIS = '0' * 64
 MAX_MESSAGE = 16384
 CHECKPOINT_EVERY = 50
 FIELDS = ('seq', 'ts', 'service', 'origin', 'actor', 'client', 'action', 'target', 'result', 'detail')
 RESULTS = ('ok', 'failed', 'refused', 'error')
-LOG = logging.getLogger('hyperx-audit')
+LOG = logging.getLogger('hxrmm-audit')
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events(
@@ -504,7 +504,7 @@ def verify_notify(r, send=None):
         print('Audit log verified: %d records, chain intact' % r.get('records', 0), flush=True); return 0
     body = ('The HX RMM audit log was changed: its hash chain no longer checks out.\n\n' + '\n'.join('- ' + p for p in problems[:10]) +
             '\n\nKeep a copy of %s and of the journal (journalctl -u %s) before anything else, then find out who had root '
-            'access to the server. Check it again with: sudo hyperx-rmm-audit verify' % (DB, UNIT))
+            'access to the server. Check it again with: sudo hxrmm-audit verify' % (DB, UNIT))
     try:
         if send is None:
             import hxnotify

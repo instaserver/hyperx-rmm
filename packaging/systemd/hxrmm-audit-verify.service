@@ -1,0 +1,18 @@
+[Unit]
+Description=HX RMM audit log check: verify the hash chain and the journal checkpoints, notify when broken
+After=hxaudit.service
+[Service]
+Type=oneshot
+# Root reads the audit log (read-only) and the journal, and the notification settings (root only).
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/common/hxaudit.py verify --notify
+SuccessExitStatus=1
+TimeoutStartSec=600
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=-/var/lib/hxrmm/notify
+InaccessiblePaths=-/etc/hxrmm/agent-release/signing.key
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

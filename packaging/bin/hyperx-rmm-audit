@@ -1,3 +1,0 @@
-#!/bin/sh
-# The tamper-evident audit log: verify | head | show [--last N]. See: hyperx-rmm-audit help
-exec /usr/bin/python3 -I /opt/hyperx-rmm/common/hxaudit.py "$@"

@@ -439,7 +439,7 @@ function render() {
  }
  if (!S) {
   root.replaceChildren(failed ? h('div', {class: 'empty'}, h('b', {text: 'Tickets are unavailable. '}), failMsg ? h('span', {text: failMsg + '. '}) : null,
-   'Check hyperx-rmm-ops.service and the permissions of /var/lib/hyperx-rmm/psa. ', h('button', {type: 'button', class: 'button secondary', text: 'Try again', onclick: () => { failed = false; render(); load(); }}))
+   'Check hxrmm-ops.service and the permissions of /var/lib/hxrmm/psa. ', h('button', {type: 'button', class: 'button secondary', text: 'Try again', onclick: () => { failed = false; render(); load(); }}))
    : h('div', {class: 'empty', text: 'Loading…'}));
   return;
  }

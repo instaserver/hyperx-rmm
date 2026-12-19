@@ -1,0 +1,16 @@
+[Unit]
+Description=HX RMM Cloudflare Tunnel: refresh the Cloudflare Access signing keys
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/common/hxtunnel.py keys
+TimeoutStartSec=60
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/etc/hxrmm/tunnel
+InaccessiblePaths=-/etc/hxrmm/agent-release/signing.key -/etc/hxrmm/update-center -/etc/hxrmm/vault
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

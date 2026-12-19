@@ -6,15 +6,15 @@ authenticated command channel (hxcommand adds it to every command_wait reply), s
 server that does not hold the pinned host key: a relay only forwards bytes, and a standby restored from the self-backup
 has the same host keys.
 
-Settings  /etc/hyperx-rmm/ha/ha.json (root, 0644, no secrets)
+Settings  /etc/hxrmm/ha/ha.json (root, 0644, no secrets)
   fallback_servers       [{"address": "standby.example.com", "port": 22}], at most 4. Agents try them, in order, when
-                         the primary does not answer. `hyperx-rmm-standby allow` adds the standby here.
+                         the primary does not answer. `hxrmm-standby allow` adds the standby here.
   primary                address agents try first instead of server_address ('' = server_address). Set by
-                         `hyperx-rmm-standby repoint` after a failover, when the DNS name cannot be moved.
+                         `hxrmm-standby repoint` after a failover, when the DNS name cannot be moved.
   primary_port           SSH port of the primary (22)
   standby_max_age_hours  Sentinel warns when the standby's restored backup is older than this (default 36)
 
-State     /var/lib/hyperx-rmm/ha/ha.db (root): the relays table, keyed by the relay agent's host name.
+State     /var/lib/hxrmm/ha/ha.db (root): the relays table, keyed by the relay agent's host name.
 Report    /var/lib/hxstandby/report/report.json: written by the standby on every sync (see hxstandby.py).
 
 Nothing here changes a device. Turning a relay on or off is a signed relay_on / relay_off job that an administrator
@@ -22,8 +22,8 @@ starts on the High availability page; the agent runs it like any other Command j
 """
 import contextlib, ipaddress, json, os, pathlib, re, sqlite3, time
 
-CONFIG = pathlib.Path(os.environ.get('HX_HA_CONFIG', '/etc/hyperx-rmm/ha/ha.json'))
-DB = pathlib.Path(os.environ.get('HX_HA_DB', '/var/lib/hyperx-rmm/ha/ha.db'))
+CONFIG = pathlib.Path(os.environ.get('HX_HA_CONFIG', '/etc/hxrmm/ha/ha.json'))
+DB = pathlib.Path(os.environ.get('HX_HA_DB', '/var/lib/hxrmm/ha/ha.db'))
 STANDBY_HOME = pathlib.Path(os.environ.get('HX_STANDBY_HOME', '/var/lib/hxstandby'))
 REPORT = STANDBY_HOME / 'report' / 'report.json'
 

@@ -15,7 +15,7 @@ die(){ echo "HX RMM install: $*" >&2; exit 1; }
 systemctl is-system-running >/dev/null 2>&1 || [[ $(systemctl is-system-running 2>/dev/null) == degraded ]] || die "systemd must be running"
 
 for port in 80 443 81; do
-  if ss -Hltn "sport = :$port" | grep -q . && ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qx hyperx-rmm-npm; then
+  if ss -Hltn "sport = :$port" | grep -q . && ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qx hxrmm-npm; then
     die "port $port is already in use; HX RMM needs 80, 443 and 81 for Nginx Proxy Manager"
   fi
 done

@@ -82,10 +82,10 @@ use is in the audit log (`approval.request`, `approval.approve`, `approval.decli
 - Every service checks every change on the server with `hxrbac.gate()` (`src/common/hxrbac.py`): the dashboard,
   Command and Patch Center, Remote (including remote sessions and the Script Library) and Update Center. The browser
   pages only hide buttons; the servers decide.
-- Role definitions live in `/var/lib/hyperx-rmm/identity/roles.json` and are read on every check, so a change takes
+- Role definitions live in `/var/lib/hxrmm/identity/roles.json` and are read on every check, so a change takes
   effect at once. Changing what a role allows also ends its people's sessions. An unknown or deleted role, an
   unreadable roles file, an unknown permission and an unknown route all fail closed.
-- Approval requests are in `/var/lib/hyperx-rmm/approvals/approvals.sqlite3` (group `hxapprovals`). Each is bound to the
+- Approval requests are in `/var/lib/hxrmm/approvals/approvals.sqlite3` (group `hxapprovals`). Each is bound to the
   requester, the route and the SHA-256 of the exact request body.
 - Role changes are in the audit log as `role.create`, `role.update` and `role.delete` (with the permissions, device
   groups and four-eyes settings); a person's role change stays `user.role`.

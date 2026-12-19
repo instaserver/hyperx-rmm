@@ -3,12 +3,12 @@
 The remote terminal, Script Library runs and device tools reach a Linux device through its agent when the device has
 no SSH trust for the broker (sshd refuses root logins, or the trust lease is off): a signed, single-use shell_open or
 script_open ticket makes the agent open one more connection over its enrolled SSH identity, and Command hands that
-stream to the Remote broker. This file decides which Linux devices may be asked: /etc/hyperx-rmm/remote/linux-agent.json
+stream to the Remote broker. This file decides which Linux devices may be asked: /etc/hxrmm/remote/linux-agent.json
 ({"enabled": true, "hosts": "all"} or a list of host names); linux-agent.disabled next to it turns it off everywhere.
 """
 import json, pathlib, re, stat
 NAME=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
-CONF=pathlib.Path('/etc/hyperx-rmm/remote')
+CONF=pathlib.Path('/etc/hxrmm/remote')
 POLICY=CONF/'linux-agent.json'
 DISABLED=CONF/'linux-agent.disabled'
 MIN_AGENT=(1,9,0)

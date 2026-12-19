@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-exec /usr/bin/python3 /opt/hyperx-rmm/agent-release/release.py "$@"
+exec /usr/bin/python3 /opt/hxrmm/agent-release/release.py "$@"

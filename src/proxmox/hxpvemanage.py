@@ -3,7 +3,7 @@
 Loaded by hxproxmox.py (init(px) hands over the connector module).
 
 Two tokens. The connector's everyday token can change nothing on the nodes (see role_privs() in hxproxmox). Changes
-run with a second, optional *management token* (user hyperx-rmm-manage@pve, role HyperXRMM-Manage: Sys.Audit,
+run with a second, optional *management token* (user hxrmm-manage@pve, role HyperXRMM-Manage: Sys.Audit,
 Sys.Modify, SDN.Audit, SDN.Allocate, Datastore.Allocate, Datastore.Audit), saved in the connector settings under
 'manage' and never shown again. Without it every change is refused with the commands that create it.
 
@@ -24,7 +24,7 @@ import ipaddress, re, time
 
 px = None
 ROLE = 'HyperXRMM-Manage'
-USER = 'hyperx-rmm-manage@pve'
+USER = 'hxrmm-manage@pve'
 TOKEN = USER + '!manage'
 PRIVS = ('Sys.Audit', 'Sys.Modify', 'SDN.Audit', 'SDN.Allocate', 'Datastore.Allocate', 'Datastore.Audit')
 NEEDED = {'zfs': [('Sys.Modify', '/nodes'), ('Datastore.Allocate', '/storage')], 'vlan': [('SDN.Allocate', '/sdn'), ('SDN.Audit', '/sdn')]}

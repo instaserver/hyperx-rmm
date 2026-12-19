@@ -1,0 +1,10 @@
+[Unit]
+Description=HX RMM warm standby: fetch and restore the primary's newest backup
+[Timer]
+OnBootSec=10min
+OnCalendar=hourly
+RandomizedDelaySec=10min
+Persistent=true
+Unit=hxrmm-standby.service
+[Install]
+WantedBy=timers.target

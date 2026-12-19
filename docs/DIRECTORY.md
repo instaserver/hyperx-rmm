@@ -70,11 +70,11 @@ no mapped group cannot sign in, and their open sessions end at their next sign-i
 Command line (as root on the RMM server):
 
 ```
-python3 /opt/hyperx-rmm/identity/hxoidc.py status
-python3 /opt/hyperx-rmm/identity/hxoidc.py test
-python3 /opt/hyperx-rmm/identity/hxoidc.py set --provider keycloak --issuer https://keycloak.example.com/realms/example \
+python3 /opt/hxrmm/identity/hxoidc.py status
+python3 /opt/hxrmm/identity/hxoidc.py test
+python3 /opt/hxrmm/identity/hxoidc.py set --provider keycloak --issuer https://keycloak.example.com/realms/example \
   --client-id hyperx-rmm --map 'HX RMM Administrators=admin' --map 'HX RMM Read-only=viewer' --enable
-python3 /opt/hyperx-rmm/identity/hxoidc.py disable
+python3 /opt/hxrmm/identity/hxoidc.py disable
 ```
 
 `set` asks for the client secret (or reads it from standard input), tests, and saves only when the test passes.
@@ -85,18 +85,18 @@ Local accounts always keep working. The last enabled local administrator can be 
 directory setting goes wrong, sign in with the local administrator, or on the server as root:
 
 ```
-python3 /opt/hyperx-rmm/identity/hxdirectory.py status
-python3 /opt/hyperx-rmm/identity/hxdirectory.py disable ad      # or: disable entra
-python3 /opt/hyperx-rmm/identity/hxdirectory.py check-ad alice  # would alice get in, and with which role?
-python3 /opt/hyperx-rmm/identity/hxoidc.py disable              # OpenID Connect
+python3 /opt/hxrmm/identity/hxdirectory.py status
+python3 /opt/hxrmm/identity/hxdirectory.py disable ad      # or: disable entra
+python3 /opt/hxrmm/identity/hxdirectory.py check-ad alice  # would alice get in, and with which role?
+python3 /opt/hxrmm/identity/hxoidc.py disable              # OpenID Connect
 ```
 
 ## Files
 
-- `/etc/hyperx-rmm/identity/directory/directory.json` (owner `hxops-identity`, mode 0600): both configurations,
+- `/etc/hxrmm/identity/directory/directory.json` (owner `hxops-identity`, mode 0600): both configurations,
   including the service account password and the client secret.
-- `/etc/hyperx-rmm/identity/directory/oidc.json` (owner `hxops-identity`, mode 0600): the OpenID Connect settings,
+- `/etc/hxrmm/identity/directory/oidc.json` (owner `hxops-identity`, mode 0600): the OpenID Connect settings,
   including its client secret. The secret is never sent back to a browser.
-- Directory accounts are stored in `/var/lib/hyperx-rmm/identity/users.json` with `source` `ad`, `entra` or `oidc` and the
+- Directory accounts are stored in `/var/lib/hxrmm/identity/users.json` with `source` `ad`, `entra` or `oidc` and the
   directory's ID for the person, so a renamed account keeps its HX RMM account. A directory person whose name is
   already taken (for example by a local account) gets `name-ad`, `name-entra` or `name-oidc`; a local account is never taken over.

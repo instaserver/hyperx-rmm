@@ -5,7 +5,7 @@ connects to a NUT server (upsd, TCP 3493) that already talks to the UPS (a Linux
 NAS with "Enable network UPS server", a firewall appliance, ...) and only reads variables (LIST UPS, LIST VAR). It
 never logs in to upsd, never sends instant commands and never sets a variable, so no NUT password is needed or stored.
 
-Settings: /etc/hyperx-rmm/integrations/ups.json (root only, 0600)
+Settings: /etc/hxrmm/integrations/ups.json (root only, 0600)
     {"systems": {"UPS01": {"host": "192.0.2.40", "port": 3493, "ups": "ups", "added": ..., "added_by": ...,
                            "info": {"model": ..., "mfr": ..., "serial": ..., "checked": ...}}},
      "plan": {"ups": "UPS01",
@@ -19,15 +19,15 @@ The shutdown plan never runs by itself unless an administrator armed it. Arming 
 shown: it records a digest of the UPS, the trigger and the steps, and any later change to the plan disarms it. A plan
 that is not armed only notifies when its conditions are met; an administrator can then run it from the page.
 
-Live state: /var/lib/hyperx-rmm/command/ups-state.json, written by the UPS monitor inside hxcommand every few seconds
+Live state: /var/lib/hxrmm/command/ups-state.json, written by the UPS monitor inside hxcommand every few seconds
 (no secrets): every UPS's status, the plan's run and the last UPS events. The Ops collector and `hxups status` read it.
 """
 import hashlib, ipaddress, json, os, pathlib, re, shlex, socket, sys, time
 
 VERSION = '1.0.0'
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'ups.json'
-STATE = pathlib.Path(os.environ.get('HX_UPS_STATE', '/var/lib/hyperx-rmm/command/ups-state.json'))
+STATE = pathlib.Path(os.environ.get('HX_UPS_STATE', '/var/lib/hxrmm/command/ups-state.json'))
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 UPSNAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z')
 HOSTNAME = re.compile(r'(?=.{1,253}\Z)[A-Za-z0-9]([A-Za-z0-9-]{0,62})(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}))*\.?\Z')

@@ -20,7 +20,7 @@ Ops session, administrator workstation, LAN/proxy headers, Origin on every chang
 
 Every script run on every device is written to the remote session audit (Users > Remote session audit) with the
 Ops user, workstation, device, script name, start, end and result, and kept with its full script text and output
-(first 32 KB and last 96 KB per device) in /var/lib/hyperx-rmm/remote/scripts/library.sqlite3.
+(first 32 KB and last 96 KB per device) in /var/lib/hxrmm/remote/scripts/library.sqlite3.
 """
 import asyncio, base64, hashlib, json, logging, math, os, pathlib, re, secrets, socket, sqlite3, struct, time
 from aiohttp import web
@@ -32,9 +32,9 @@ import win_seal  # HX SEALED HAND-OVER 1.0: secrets reach Windows as encrypted i
 MARK = 'HX SCRIPT LIBRARY 1.1.0'
 APP = pathlib.Path(__file__).resolve().parent
 STARTER = pathlib.Path(os.environ.get('HX_SCRIPTS_STARTER', str(APP / 'starter')))
-DIR = pathlib.Path(os.environ.get('HX_SCRIPTS_DIR', '/var/lib/hyperx-rmm/remote/scripts'))
-DISABLED = pathlib.Path(os.environ.get('HX_SCRIPTS_DISABLED', '/etc/hyperx-rmm/remote/script-library.disabled'))
-LOG = logging.getLogger('hyperx-remote')
+DIR = pathlib.Path(os.environ.get('HX_SCRIPTS_DIR', '/var/lib/hxrmm/remote/scripts'))
+DISABLED = pathlib.Path(os.environ.get('HX_SCRIPTS_DISABLED', '/etc/hxrmm/remote/script-library.disabled'))
+LOG = logging.getLogger('hxrmm-remote')
 NAME = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 ID = re.compile(r'[0-9a-f]{16}\Z')
 SHELLS = {'powershell': 'PowerShell', 'bash': 'Bash'}
@@ -45,7 +45,7 @@ KEEP_HEAD = 32 * 1024; KEEP_TAIL = 96 * 1024; KEEP_RUNS = 500; KEEP_DAYS = 180; 
 PER_RUN = 5; GLOBAL = 10; MAX_ACTIVE_RUNS = 3
 TIMEOUTS = (60, 300, 600, 1800, 3600)
 # Patch Center (hxcommand, root) asks for step scripts here; see Library.serve_actions.
-ACTION_SOCKET = os.environ.get('HX_ACTION_SOCKET', '/run/hyperx-remote/actions.sock')
+ACTION_SOCKET = os.environ.get('HX_ACTION_SOCKET', '/run/hxrmm-remote/actions.sock')
 ACTION_PEERS = {0} | ({int(os.environ['HX_ACTION_PEER_UID'])} if os.environ.get('HX_ACTION_PEER_UID', '').isdigit() else set())
 ACTION_OUTPUT = 8 * 1024
 LINUX_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'

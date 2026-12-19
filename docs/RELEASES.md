@@ -39,7 +39,7 @@ assets:
 
 | Asset | Contents |
 | --- | --- |
-| `hyperx-rmm-<VERSION>.tar.gz` | The whole product. It is reproducible: the same files always give the same bytes |
+| `hxrmm-<VERSION>.tar.gz` | The whole product. It is reproducible: the same files always give the same bytes |
 | `hyperx-rmm-release.json` | Version, component versions, the full changelog, and the archive's size and SHA-256 |
 | `SHA256SUMS` | Checksums of both files |
 
@@ -50,19 +50,19 @@ on the branch, with *prerelease* ticked. Servers list it only in Update Center's
 nobody is offered it as a normal update. When the branch merges unchanged, the push to `main` promotes that same
 release to a general release. If the contents changed, run `bump` again so the release gets a new build.
 
-A build can also be handed over as a file. Upload `hyperx-rmm-<VERSION>.tar.gz` under **Pre-release builds**,
+A build can also be handed over as a file. Upload `hxrmm-<VERSION>.tar.gz` under **Pre-release builds**,
 compare the SHA-256 the page shows with the one you were given, and install it.
 
 ## What an install does
 
 Update Center downloads the archive and checks it three ways: the size and SHA-256 must agree between the manifest,
 `SHA256SUMS` and GitHub's own asset digest. Only releases made by the release workflow are accepted. It then starts
-`installer/upgrade.py` in its own systemd unit (`hyperx-rmm-upgrade-<job>`), which keeps running when the install
+`installer/upgrade.py` in its own systemd unit (`hxrmm-upgrade-<job>`), which keeps running when the install
 restarts Update Center itself:
 
 1. **Checks**: the archive is an HX RMM release newer than the installed one, and every Python file compiles.
    Command and Patch Center pause until the install ends.
-2. **Backup**: program files, units and commands that the install replaces go to `/var/lib/hyperx-rmm/backups`.
+2. **Backup**: program files, units and commands that the install replaces go to `/var/lib/hxrmm/backups`.
    The newest three backups are kept. Settings, keys, accounts and data are never replaced, so they are not part
    of the backup.
 3. **Install**: `installer/provision.py install` from the new release, the same as a fresh install.
@@ -71,16 +71,16 @@ restarts Update Center itself:
    up on their own within a few minutes. This replaces the old *Publish agent update* button.
 
 If step 3 or 4 fails, the backup is put back and the services restart. The job ends as **Rolled back**.
-**Roll back** on the page (or `hyperx-rmm-upgrade rollback`) restores the newest backup by hand. Agents that
+**Roll back** on the page (or `hxrmm-upgrade rollback`) restores the newest backup by hand. Agents that
 already updated keep their newer version: agents never accept an older payload.
 
 From a shell, as root:
 
 ```
-hyperx-rmm-upgrade install hyperx-rmm-<VERSION>.tar.gz
-hyperx-rmm-upgrade rollback
-hyperx-rmm-upgrade backups
-hyperx-rmm-upgrade publish-agents
+hxrmm-upgrade install hxrmm-<VERSION>.tar.gz
+hxrmm-upgrade rollback
+hxrmm-upgrade backups
+hxrmm-upgrade publish-agents
 ```
 
 ## GitHub access
@@ -92,7 +92,7 @@ still accepts a read-only token, for a private fork or for higher GitHub rate li
 
 From HX RMM 2.0 on, releases are published at `releases.hxrmm.app` instead of GitHub. Update Center checks both:
 GitHub for the releases already there, and the feed at `https://releases.hxrmm.app/v1/releases.json`. A server can
-point at another feed, or turn it off, in `/etc/hyperx-rmm/update-center/release-feed.json`:
+point at another feed, or turn it off, in `/etc/hxrmm/update-center/release-feed.json`:
 
 ```
 {"url": "https://releases.example.com/v1/", "enabled": true}
@@ -118,4 +118,25 @@ after this version's checks and backup. The installed upgrade tool runs
 `python3 -I <release>/installer/upgrade.py handoff <job dir> <release dir> <archive> <backup name>` while it holds the
 upgrade lock, and the new tool installs, checks services, publishes agents, rolls back on failure and finishes the
 job's `state.json`. HX RMM 2.0 uses this to move the install to its new paths. Archives named `hxrmm-<VERSION>` are
-accepted as well as `hyperx-rmm-<VERSION>`.
+accepted as well as `hxrmm-<VERSION>`.
+
+## From HyperX RMM 1.x to HX RMM 2.0
+
+HX RMM 2.0 renames the server's folders, units and commands. The upgrade does it in place, from Update Center or
+`hyperx-rmm-upgrade install`, and needs nothing from you:
+
+| HyperX RMM 1.x | HX RMM 2.0 |
+| --- | --- |
+| `/opt/hyperx-rmm`, `/etc/hyperx-rmm`, `/var/lib/hyperx-rmm` | `/opt/hxrmm`, `/etc/hxrmm`, `/var/lib/hxrmm` |
+| `/usr/local/libexec/hyperx-rmm`, `/var/backups/hyperx-rmm` | `/usr/local/libexec/hxrmm`, `/var/backups/hxrmm` |
+| `hyperx-rmm-*.service` and `.timer` | `hxrmm-*.service` and `.timer` (the `hx*` units keep their names) |
+| `hyperx-rmm-backup`, `hyperx-rmm-upgrade` and the other commands | `hxrmm-backup`, `hxrmm-upgrade`, … |
+| Docker container `hyperx-rmm-npm` | `hxrmm-npm` (same Nginx Proxy Manager data) |
+
+The 1.x upgrade tool checks the release and takes its usual backup, then hands over to the 2.0 installer
+(`installer/layout.py`), which stops the services, renames the folders on the same disk and leaves a link at each old
+path. Anything that still names an old path or command keeps working through 2.x. If the install fails, the 1.x
+layout and the backup are put back automatically, and **Roll back** in Update Center does the same later.
+
+Self-backups made by 1.x (`hyperx-rmm-*.hxbak`) restore into the new folders, and backup copies keep their
+retention across both names.

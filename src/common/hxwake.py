@@ -10,14 +10,14 @@ reported IPv4 networks and sends it a signed command job
 The agent checks that the broadcast address belongs to one of its own networks before sending (UDP ports 9 and 7).
 The device itself must have Wake-on-LAN turned on in its firmware and network adapter settings.
 
-Turned off for the whole server by creating /etc/hyperx-rmm/command/wake-on-lan.disabled.
+Turned off for the whole server by creating /etc/hxrmm/command/wake-on-lan.disabled.
 """
 import ipaddress, pathlib, re, sys
 
-DISABLED = pathlib.Path('/etc/hyperx-rmm/command/wake-on-lan.disabled')
+DISABLED = pathlib.Path('/etc/hxrmm/command/wake-on-lan.disabled')
 WIRE = re.compile(r'wake_on_lan:([0-9a-f]{12}):((?:[0-9]{1,3}\.){3}[0-9]{1,3})\Z')
 MAC = re.compile(r'[0-9a-f]{2}(?::[0-9a-f]{2}){5}\Z')
-SENTINEL = '/opt/hyperx-rmm/ops/sentinel'
+SENTINEL = '/opt/hxrmm/ops/sentinel'
 
 
 def enabled(disabled=None):

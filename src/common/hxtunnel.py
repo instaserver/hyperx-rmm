@@ -11,7 +11,7 @@ way in is accepted, and only this one:
 Two modes. Without Cloudflare Access (access: false) the dashboard and the client portal are public: only the
 HX RMM sign-in (and two-factor) protects them. With Cloudflare Access, the checks below apply as well.
 
-- cloudflared runs as hyperx-rmm-tunnel.service with the tunnel token from /etc/hyperx-rmm/tunnel/token.env
+- cloudflared runs as hxrmm-tunnel.service with the tunnel token from /etc/hxrmm/tunnel/token.env
   (root, 0600). The token is never written anywhere else and never shown again.
 - Nginx Proxy Manager lets requests with Cloudflare headers through only when they come from cloudflared on this
   server (127.0.0.1); it then passes the visitor's address (CF-Connecting-IP) as X-HX-Client.
@@ -22,29 +22,29 @@ HX RMM sign-in (and two-factor) protects them. With Cloudflare Access, the check
 - Agents and their downloads never use the tunnel: they keep their SSH channel and the agent networks.
 
 Files (no secrets except the token):
-  /etc/hyperx-rmm/tunnel.json          enabled, access, team, aud, portal_open, since (root, 0644)
-  /etc/hyperx-rmm/tunnel/keys.json     the team's Access signing keys, refreshed hourly (root, 0644)
-  /etc/hyperx-rmm/tunnel/token.env     TUNNEL_TOKEN=... (root, 0600)
+  /etc/hxrmm/tunnel.json          enabled, access, team, aud, portal_open, since (root, 0644)
+  /etc/hxrmm/tunnel/keys.json     the team's Access signing keys, refreshed hourly (root, 0644)
+  /etc/hxrmm/tunnel/token.env     TUNNEL_TOKEN=... (root, 0600)
 
-  hyperx-rmm-tunnel status
-  hyperx-rmm-tunnel setup --no-access                             reads the tunnel token from standard input
-  hyperx-rmm-tunnel setup --team NAME --aud TAG [--portal-open]   the same, behind Cloudflare Access
-  hyperx-rmm-tunnel disable
-  hyperx-rmm-tunnel keys                refresh the Access signing keys (hyperx-rmm-tunnel-keys.timer)
+  hxrmm-tunnel status
+  hxrmm-tunnel setup --no-access                             reads the tunnel token from standard input
+  hxrmm-tunnel setup --team NAME --aud TAG [--portal-open]   the same, behind Cloudflare Access
+  hxrmm-tunnel disable
+  hxrmm-tunnel keys                refresh the Access signing keys (hxrmm-tunnel-keys.timer)
 """
 import argparse, base64, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, shutil, subprocess, sys, tempfile, time
 import urllib.error, urllib.request
 
-ETC = pathlib.Path(os.environ.get('HXRMM_ETC', '/etc/hyperx-rmm'))
-VAR = pathlib.Path(os.environ.get('HXRMM_VAR', '/var/lib/hyperx-rmm'))
-OPT = pathlib.Path(os.environ.get('HXRMM_OPT', '/opt/hyperx-rmm'))
+ETC = pathlib.Path(os.environ.get('HXRMM_ETC', '/etc/hxrmm'))
+VAR = pathlib.Path(os.environ.get('HXRMM_VAR', '/var/lib/hxrmm'))
+OPT = pathlib.Path(os.environ.get('HXRMM_OPT', '/opt/hxrmm'))
 CONF = ETC / 'tunnel.json'
 DIR = ETC / 'tunnel'
 KEYS = DIR / 'keys.json'
 TOKEN = DIR / 'token.env'
-UNIT = 'hyperx-rmm-tunnel.service'
+UNIT = 'hxrmm-tunnel.service'
 OWN_UNIT = 'cloudflared.service'          # what 'cloudflared service install' creates
-TIMER = 'hyperx-rmm-tunnel-keys.timer'
+TIMER = 'hxrmm-tunnel-keys.timer'
 METRICS = '127.0.0.1:20241'          # cloudflared --metrics; /ready answers 200 once a connection to Cloudflare is up
 LOOPBACK = '127.0.0.1'               # where cloudflared connects to Nginx Proxy Manager from
 SKEW = 60                            # seconds of clock difference accepted on exp and nbf
@@ -250,7 +250,7 @@ def nginx_values():
     marks = ['if ($%s != "") { set $hx_edge "e"; }' % v for v in
              ('http_cf_connecting_ip', 'http_cf_connecting_ipv6', 'http_cf_ray', 'http_cf_visitor', 'http_cf_worker',
               'http_true_client_ip', 'http_cf_access_jwt_assertion')]
-    lines = ['# HX CLOUDFLARE TUNNEL 1.0: Cloudflare headers only from cloudflared on this server (hyperx-rmm-tunnel)',
+    lines = ['# HX CLOUDFLARE TUNNEL 1.0: Cloudflare headers only from cloudflared on this server (hxrmm-tunnel)',
              'set $hx_edge "";', 'set $hx_client $remote_addr;', *marks,
              'if ($realip_remote_addr != "%s") { set $hx_edge "${hx_edge}x"; }' % LOOPBACK,
              'if ($hx_edge = "ex") { return 403; }',
@@ -276,7 +276,7 @@ def _write(path, text, mode):
 
 
 def _fetch(url, limit=1024 * 1024, timeout=20):
-    req = urllib.request.Request(url, headers={'User-Agent': 'HyperX-RMM'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'HX-RMM'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
@@ -488,7 +488,7 @@ def start_job(action, data, operator, client, var=VAR, launch=None):
     if token:
         _write(path.with_suffix('.token'), token, 0o600)   # never in the job record, which the page reads back
     _save_job(path, job)
-    cmd = ['systemd-run', '--quiet', '--collect', '--unit=hyperx-rmm-tunnel-setup-' + job['id'],
+    cmd = ['systemd-run', '--quiet', '--collect', '--unit=hxrmm-tunnel-setup-' + job['id'],
            '--description=HX RMM Cloudflare Tunnel change', '/usr/bin/python3', '-I', str(OPT / 'common' / 'hxtunnel.py'),
            'run', job['id']]
     r = (launch or subprocess.run)(cmd, capture_output=True, text=True, timeout=60)
@@ -530,7 +530,7 @@ def run_job(job_id, var=VAR, **kw):
 # ---------------------------------------------------------------------------------------------------- console
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='hyperx-rmm-tunnel', description='Cloudflare Tunnel for HX RMM.')
+    p = argparse.ArgumentParser(prog='hxrmm-tunnel', description='Cloudflare Tunnel for HX RMM.')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('status', help='show the tunnel state')
     s = sub.add_parser('setup', help='turn the tunnel on or change it; the token is read from standard input')

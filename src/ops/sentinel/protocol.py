@@ -3,20 +3,20 @@ import base64, binascii, fcntl, json, math, os, pathlib, re, stat, struct, tempf
 HOME=pathlib.Path('/var/lib/hxsentinel')
 AUTH=HOME/'.ssh/authorized_keys'
 INBOX=HOME/'inbox'
-BIN='/opt/hyperx-rmm/ops/sentinel/receiver.py'
+BIN='/opt/hxrmm/ops/sentinel/receiver.py'
 HOST=re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 ENTRY=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' report ([A-Z0-9][A-Z0-9-]*) (linux|windows|macos)" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-agent\Z')
 BOOT=re.compile(r'restrict,command="/usr/bin/python3 '+re.escape(BIN)+r' enroll" ssh-ed25519 ([A-Za-z0-9+/=]+) sentinel-bootstrap\Z')
 MAX_AGENTS=500
 INBOX_MAX=2*1048576 # stored reports; inventories are the largest
 # HX HELP 1.0.0: help requests from the HX Help app wait in inbox/help (one file per request) until
-# hyperx-rmm-help.timer (root, hxhelp.py sync) takes them. HELP_OUT holds, per device, what the app may show:
+# hxrmm-help.timer (root, hxhelp.py sync) takes them. HELP_OUT holds, per device, what the app may show:
 # the end-user settings and that device's requests with the replies meant for the person (written by root).
 HELP_INBOX=INBOX/'help'
 HELP_OUT=HOME/'help'
 HELP_PENDING=20      # requests from one device waiting to be taken; more are refused until the timer has run
 # HX ANTIVIRUS 1.0: HX Anti-Virus reports (engine state and detections) wait in inbox/av, one file per report, until
-# hyperx-rmm-av.timer (root, hxav.py sync) takes them. AV_OUT holds the signature bundle and, per device, whether
+# hxrmm-av.timer (root, hxav.py sync) takes them. AV_OUT holds the signature bundle and, per device, whether
 # protection is on and its policy (written by root); the agent fetches them with mode "av_status".
 AV_INBOX=INBOX/'av'
 AV_OUT=HOME/'av'

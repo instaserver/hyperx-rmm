@@ -2,7 +2,7 @@
 Description=HX Agent Fleet read-only release compliance collector
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /opt/hyperx-rmm/ops/agent-fleet/fleet.py
+ExecStart=/usr/bin/python3 /opt/hxrmm/ops/agent-fleet/fleet.py
 TimeoutStartSec=20
 UMask=0077
 NoNewPrivileges=yes
@@ -10,6 +10,6 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
-ReadWritePaths=/var/lib/hyperx-rmm/ops
-InaccessiblePaths=/etc/hyperx-rmm/agent-release/signing.key /etc/hyperx-rmm/ops/sentinel-enrollment
+ReadWritePaths=/var/lib/hxrmm/ops
+InaccessiblePaths=/etc/hxrmm/agent-release/signing.key /etc/hxrmm/ops/sentinel-enrollment
 RestrictAddressFamilies=AF_UNIX

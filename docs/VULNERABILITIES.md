@@ -17,8 +17,8 @@ Agents send their software inventory after every patch scan (every 6 hours):
 | Hardware | Vendor, model, serial, BIOS, CPU, threads, memory | Same, from WMI |
 
 The receiver checks every field (lengths, characters, at most 8,000 packages or 4,000 programs, KB numbers only).
-`hyperx-rmm-vuln.timer` collects the newest inventory of every enrolled agent every 15 minutes into
-`/var/lib/hyperx-rmm/ops/inventory.db`.
+`hxrmm-vuln.timer` collects the newest inventory of every enrolled agent every 15 minutes into
+`/var/lib/hxrmm/ops/inventory.db`.
 
 **Security › Software inventory** shows every device with its operating system level and hardware, the full
 package or program list of a device (filter and CSV export), and a fleet-wide search: "where is 7-Zip installed?",
@@ -32,7 +32,7 @@ the inventory after their next patch scan.
 
 Off until an administrator turns it on: **Integrations › Vulnerability feeds › Turn on**. The wizard explains what
 is downloaded and lets you choose the feeds and when to send alerts. The settings are kept in
-`/etc/hyperx-rmm/integrations/vulnerabilities.json` (root only).
+`/etc/hxrmm/integrations/vulnerabilities.json` (root only).
 
 ### What leaves the server
 
@@ -98,7 +98,7 @@ on that host use, and checks them with OSV.dev like a Linux device.
   the Script Library run history as *Vulnerability Intelligence: read container images*.
 - **How often.** Every 6 hours per Docker host, and sooner when images were left for the next scan. An image never
   changes under one image id, so each image is read once; a pulled or rebuilt image has a new id and is read at the
-  next scan. `hyperx-rmm-vuln images` reads every Docker host now.
+  next scan. `hxrmm-vuln images` reads every Docker host now.
 - **What is covered.** Debian and Ubuntu images (including distroless images), and Alpine images. Images with an rpm
   database (Rocky Linux, AlmaLinux, Red Hat UBI and so on) and images without a package database (`scratch`, static
   binaries) are listed with the reason. Packages installed outside the package manager (a `pip`, `npm` or Go binary
@@ -126,7 +126,7 @@ names, package lists or findings: only the list of operating system releases in 
 **1. On the offline HX RMM server**, write down what the bundle must hold:
 
 ```
-sudo hyperx-rmm-vuln bundle request > request.json
+sudo hxrmm-vuln bundle request > request.json
 ```
 
 **2. On a computer with internet access** (any Linux or macOS computer with `git`, `python3` and `openssl` 3), copy
@@ -144,10 +144,10 @@ reuse the key. Without a request file, name the releases yourself: `--ecosystem 
 **3. Back on the offline server**, trust the key once, then import each new bundle:
 
 ```
-sudo hyperx-rmm-vuln bundle trust signing.pub       # once; compare the fingerprint it prints
-sudo hyperx-rmm-vuln bundle import feeds.hxvuln
-sudo hyperx-rmm-vuln run
-sudo hyperx-rmm-vuln bundle status
+sudo hxrmm-vuln bundle trust signing.pub       # once; compare the fingerprint it prints
+sudo hxrmm-vuln bundle import feeds.hxvuln
+sudo hxrmm-vuln run
+sudo hxrmm-vuln bundle status
 ```
 
 Make a new bundle as often as you want the findings to be current (weekly is a good start). The Vulnerabilities page
@@ -223,29 +223,29 @@ Accepted risks are left out of every alert.
 ### Commands
 
 ```
-hyperx-rmm-vuln run       # collect the inventory and check now (as the timer does)
-hyperx-rmm-vuln images    # the same, and read the container images on every Docker host now
-hyperx-rmm-vuln status    # the state of each feed at the last check
-hyperx-rmm-vuln bundle help   # offline feed bundles
-journalctl -u hyperx-rmm-vuln.service
+hxrmm-vuln run       # collect the inventory and check now (as the timer does)
+hxrmm-vuln images    # the same, and read the container images on every Docker host now
+hxrmm-vuln status    # the state of each feed at the last check
+hxrmm-vuln bundle help   # offline feed bundles
+journalctl -u hxrmm-vuln.service
 ```
 
 ### Files
 
 | Path | Contents |
 | --- | --- |
-| `/etc/hyperx-rmm/integrations/vulnerabilities.json` | Settings (root only, 0600), including the optional NVD API key |
-| `/etc/hyperx-rmm/integrations/vulnerability-exceptions.json` | Accepted risks (root only, 0600) |
-| `/var/lib/hyperx-rmm/vuln/feeds/` | Downloaded feeds and their cache headers |
-| `/var/lib/hyperx-rmm/vuln/osv.db` | Index of the distribution advisories for the releases in use |
-| `/var/lib/hyperx-rmm/vuln/feeds/proxmox/`, `feeds/synology/` | Proxmox and Synology advisories, parsed |
-| `/var/lib/hyperx-rmm/vuln/containers.json` | Containers on each Docker host and the packages of each image read |
-| `/var/lib/hyperx-rmm/vuln/feeds/bundle.json` | The imported offline bundle: created, imported, key fingerprint |
-| `/etc/hyperx-rmm/integrations/vulnerability-bundle.pub` | The trusted bundle signing key (public key only) |
-| `/var/lib/hyperx-rmm/ops/synology-systems.json` | Model and DSM version of each NAS from the last read |
-| `/var/lib/hyperx-rmm/vuln/vuln.db` | Findings with first seen, last seen and resolved times |
-| `/var/lib/hyperx-rmm/ops/inventory.db`, `inventory.json` | Software inventory for the dashboard |
-| `/var/lib/hyperx-rmm/ops/vulnerabilities.json` | The dashboard's view of the last check |
+| `/etc/hxrmm/integrations/vulnerabilities.json` | Settings (root only, 0600), including the optional NVD API key |
+| `/etc/hxrmm/integrations/vulnerability-exceptions.json` | Accepted risks (root only, 0600) |
+| `/var/lib/hxrmm/vuln/feeds/` | Downloaded feeds and their cache headers |
+| `/var/lib/hxrmm/vuln/osv.db` | Index of the distribution advisories for the releases in use |
+| `/var/lib/hxrmm/vuln/feeds/proxmox/`, `feeds/synology/` | Proxmox and Synology advisories, parsed |
+| `/var/lib/hxrmm/vuln/containers.json` | Containers on each Docker host and the packages of each image read |
+| `/var/lib/hxrmm/vuln/feeds/bundle.json` | The imported offline bundle: created, imported, key fingerprint |
+| `/etc/hxrmm/integrations/vulnerability-bundle.pub` | The trusted bundle signing key (public key only) |
+| `/var/lib/hxrmm/ops/synology-systems.json` | Model and DSM version of each NAS from the last read |
+| `/var/lib/hxrmm/vuln/vuln.db` | Findings with first seen, last seen and resolved times |
+| `/var/lib/hxrmm/ops/inventory.db`, `inventory.json` | Software inventory for the dashboard |
+| `/var/lib/hxrmm/ops/vulnerabilities.json` | The dashboard's view of the last check |
 
 ### Attribution
 

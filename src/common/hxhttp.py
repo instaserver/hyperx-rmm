@@ -112,7 +112,7 @@ class Client:
         """Returns (status, body bytes). form: dict sent as application/x-www-form-urlencoded."""
         c = self._connect(timeout or self.timeout)
         try:
-            h = {'Accept': 'application/json', 'User-Agent': 'HyperX-RMM'}
+            h = {'Accept': 'application/json', 'User-Agent': 'HX-RMM'}
             h.update(headers or {})
             body = None
             if form is not None:

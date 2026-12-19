@@ -2,7 +2,7 @@
 """HX RMM software library and app policies (HX SOFTWARE 1.0): the rules, without storage or network.
 
 The Software page (src/command/software.py, served by hxcommand) keeps three things on top of the software inventory
-that agents already send (ops/vuln/hxvuln.py writes /var/lib/hyperx-rmm/ops/inventory.db):
+that agents already send (ops/vuln/hxvuln.py writes /var/lib/hxrmm/ops/inventory.db):
 
   Package library   applications an administrator may deploy, each with a Windows source (winget or Chocolatey) and/or
                     a Linux source (APT), an optional pinned version, and a detection pattern matched against the

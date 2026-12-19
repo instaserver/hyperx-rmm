@@ -4,7 +4,7 @@ incidents with a scoped token, and ask for actions an administrator approves. Se
 
 Runs as hxapi.service (a dynamic user in groups hxapi, hxaudit and hxops-groups) on 127.0.0.1:8450, published by
 Nginx Proxy Manager at https://<ops host>/api/v1/ for the administrator networks only. It reads the files the
-dashboard reads and writes only its own folder (/var/lib/hyperx-rmm/api). It cannot reach an agent, change a setting
+dashboard reads and writes only its own folder (/var/lib/hxrmm/api). It cannot reach an agent, change a setting
 or approve anything: an approval request waits for an administrator in Administration > API & webhooks.
 
 Every call, allowed or refused, is a record in the audit log (service "api", the token's name and id).
@@ -17,7 +17,7 @@ import hxapi, hxaudit, hxtunnel
 
 VERSION = '1.2.0'
 PORT = 8450
-OPS = pathlib.Path(os.environ.get('HX_API_OPS', '/var/lib/hyperx-rmm/ops'))
+OPS = pathlib.Path(os.environ.get('HX_API_OPS', '/var/lib/hxrmm/ops'))
 CF = ('CF-Connecting-IP', 'CF-Connecting-IPv6', 'CF-Ray', 'CF-Visitor', 'CF-Worker', 'True-Client-IP', 'CF-Access-Jwt-Assertion')
 PREFIX = '/api/v1'
 MAX_BODY = 16384
@@ -287,7 +287,7 @@ def client_of(peer, headers):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.0'
-    server_version = 'HyperX-RMM-API'
+    server_version = 'HX-RMM-API'
     sys_version = ''
 
     def setup(self):

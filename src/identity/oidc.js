@@ -58,7 +58,7 @@
   const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
   function cli() {
     const f = form(), p = PRESET[f.provider];
-    const lines = ['python3 /opt/hyperx-rmm/identity/hxoidc.py set --provider ' + f.provider + ' \\',
+    const lines = ['python3 /opt/hxrmm/identity/hxoidc.py set --provider ' + f.provider + ' \\',
       '  --issuer ' + q(f.issuer || p.issuer) + ' \\', '  --client-id ' + q(f.client_id || 'CLIENT-ID') + ' \\'];
     if (f.label) lines.push('  --label ' + q(f.label) + ' \\');
     lines.push('  --scopes ' + q(f.scopes || p.scopes) + ' --group-claim ' + q(f.group_claim || p.claim) + ' \\');

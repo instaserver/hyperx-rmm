@@ -11,7 +11,7 @@ px = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(px)
 M = px.MANAGE
 EVERYDAY = 'hyperx-rmm@pve!rmm'
-MGMT = 'hyperx-rmm-manage@pve!manage'
+MGMT = 'hxrmm-manage@pve!manage'
 S1, S2 = '4f2c8a1e-9b7d-4c3e-a5f6-0123456789ab', '5f2c8a1e-9b7d-4c3e-a5f6-0123456789ab'
 MANAGE_PERMS = {'/': {p: 1 for p in M.PRIVS}}
 

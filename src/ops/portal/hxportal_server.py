@@ -3,14 +3,14 @@
 
 Runs as hxportal.service (a dynamic user in groups hxops-portal, hxops-psa, hxops-groups and hxaudit) on
 127.0.0.1:8452, published by Nginx Proxy Manager at https://<ops host>/portal/ for the portal networks
-(hyperx-rmm-networks portal; the administrator networks until you change it). It reads the device files the
+(hxrmm-networks portal; the administrator networks until you change it). It reads the device files the
 dashboard reads, writes only the portal database and the tickets database, and cannot reach an agent, the console,
 Command or Remote. A portal session is not a console session: nothing else accepts its cookie.
 
 Every sign-in, invitation, ticket and reply is a record in the audit log (service "portal").
 
 HX SESSION RECORDINGS 1.0: Recordings lists the remote session recordings an administrator shared with the account's
-client (hxrecshare.py: copies in /var/lib/hyperx-rmm/shared-recordings, never the Remote recordings folder) and plays
+client (hxrecshare.py: copies in /var/lib/hxrmm/shared-recordings, never the Remote recordings folder) and plays
 them with the same player as the console. Every playback is a record in the audit log.
 """
 import collections, http.server, ipaddress, json, os, pathlib, re, sys, threading, time, urllib.parse
@@ -114,7 +114,7 @@ def me(a, s):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.0'
-    server_version = 'HyperX-RMM-Portal'
+    server_version = 'HX-RMM-Portal'
     sys_version = ''
 
     def setup(self):

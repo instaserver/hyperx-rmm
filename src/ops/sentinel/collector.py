@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Read-only Sentinel collection, incident correlation and bounded history."""
 import concurrent.futures as cf, json, os, pathlib, sqlite3, sys, time, urllib.request, urllib.parse, ssl
-sys.path.insert(0,'/opt/hyperx-rmm/ops')
+sys.path.insert(0,'/opt/hxrmm/ops')
 import protocol as p
 import hxsettings as HXS
-ROOT=pathlib.Path('/var/lib/hyperx-rmm/ops'); CONF=pathlib.Path('/etc/hyperx-rmm/ops/sentinel.json'); STATE=pathlib.Path('/var/lib/hyperx-rmm/sentinel-state')
+ROOT=pathlib.Path('/var/lib/hxrmm/ops'); CONF=pathlib.Path('/etc/hxrmm/ops/sentinel.json'); STATE=pathlib.Path('/var/lib/hxrmm/sentinel-state')
 DEFAULT={'expected':{},'endpoints':{},'thresholds':{'warning':80,'critical':90},'heartbeat_seconds':240,'notify':False}
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*a,**kw): return None
@@ -315,7 +315,7 @@ def route(changes,routing=None):
         out.setdefault(key,[]).append(ch)
     return [(None if k is None else list(k),v) for k,v in out.items()]
 def notify(changes,routing=None,smart=None):
-    # Optional notification channels (root-only /etc/hyperx-rmm/notify.json), shared with Patch Center.
+    # Optional notification channels (root-only /etc/hxrmm/notify.json), shared with Patch Center.
     # HX SMART ALERTING 1.0: smart=(changes to tell, notes, held, devices, alerts) from hxcorrelate.triage gives one
     # grouped notice per routing batch (flapping and acknowledged changes held, storms and related changes folded).
     # Without it (grouping failed) the plain list: as severe as its worst change, a recovery alone is info.
@@ -382,7 +382,7 @@ def webhooks(changes,now,registered=None,incidents=None):
 
 def main():
     import ops4
-    cfg=settings(); legacy=load(pathlib.Path('/etc/hyperx-rmm/ops/compliance.json'))
+    cfg=settings(); legacy=load(pathlib.Path('/etc/hxrmm/ops/compliance.json'))
     for kind in ('linux','windows'):
         for h in legacy.get(kind,[]):
             if isinstance(h,str) and p.HOST.fullmatch(h): cfg['expected'][h]=kind

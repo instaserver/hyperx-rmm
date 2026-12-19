@@ -138,7 +138,8 @@ def changelog(root=ROOT):
 
 
 def install_command(version):
-    a = f'hyperx-rmm-{version}'
+    # HyperX RMM 1.x archives carry the old name; HX RMM 2.0 and later are hxrmm-<version>.
+    a = f'hyperx-rmm-{version}' if parse(version)[0] < 2 else f'hxrmm-{version}'
     return (f'curl -fsSLO https://github.com/{REPO}/releases/download/v{version}/{a}.tar.gz && '
             f'tar xzf {a}.tar.gz && ./{a}/installer/install.sh')
 

@@ -117,7 +117,7 @@ function bindControls(){for(const id of ['vx-search','vx-level','vx-fix','vx-hos
  $('vx-more').addEventListener('click',()=>{shown+=150;list();});
  $('vx-export').addEventListener('click',()=>{const rows=[['CVE','Level','Known exploited','CVSS','EPSS','Package','Device','Installed','Fixed in','Confidence','First seen','Fix by','Overdue','Accepted until','Accepted reason','Proposed fix']];
   for(const c of filtered())for(const h of c.hosts)rows.push([c.cve,c.level,c.kev||c.exploited?'yes':'no',c.cvss??'',c.epss??'',c.package,h.host,h.installed,h.fixed||'',h.confidence,day(h.first_seen),h.due?day(h.due):'',h.overdue?'yes':'no',h.accepted?day(h.accepted.until):'',h.accepted?h.accepted.reason:'',(h.fix||c.fix).text]);
-  csv('hyperx-vulnerabilities.csv',rows);});}
+  csv('hxrmm-vulnerabilities.csv',rows);});}
 async function vPoll(){if(vBusy||location.hash!=='#vulnerabilities'||document.hidden)return;vBusy=true;try{V=await getJSON('/api/vulnerabilities');vRender();}catch(e){$('vx-state').textContent='Unavailable: '+e.message;}finally{vBusy=false;}}
 
 // ------------------------------------------------------------------------------------------- Software inventory

@@ -42,7 +42,7 @@ class CertificateFilesOnLinux(unittest.TestCase):
     def test_system_and_sign_in_files_are_refused(self):
         for p in ('/etc/shadow', '/etc/passwd', '/etc/sudoers', '/etc/sudoers.d/x.pem', '/etc/ssh/sshd_config', '/root/.ssh/authorized_keys',
                   '/home/ann/.ssh/authorized_keys', '/etc/cron.d/cert', '/etc/systemd/system/x.service', '/etc/ld.so.preload',
-                  '/etc/profile.d/x.sh', '/usr/lib/x.pem', '/var/spool/cron/crontabs/root', '/etc/pam.d/sshd', '/etc/hyperx-rmm/x.pem'):
+                  '/etc/profile.d/x.sh', '/usr/lib/x.pem', '/var/spool/cron/crontabs/root', '/etc/pam.d/sshd', '/etc/hxrmm/x.pem'):
             with self.assertRaises(self.L['Refused'], msg=p):
                 self.L['check_path'](p)
         for p in ('/etc/ssl/hyperx/site/fullchain.pem', '/etc/nginx/ssl/site.key', '/srv/certs/site.pem', '/etc/haproxy/certs/site.pem'):

@@ -1,10 +1,10 @@
 """Independent Ops sources; no legacy collector, Homepage, or Glances runtime reads."""
 import json, pathlib, time, re, urllib.parse, urllib.request, concurrent.futures, math
-CONFIG=pathlib.Path('/etc/hyperx-rmm/ops/native-integrations.json')
+CONFIG=pathlib.Path('/etc/hxrmm/ops/native-integrations.json')
 # HX RMM: the cluster's node names are read from the cluster itself on every collection (HyperX Ops listed its two
 # lab nodes here). Empty until a Proxmox VE endpoint is configured.
 NODES=()
-NPM_ADMIN=pathlib.Path('/etc/hyperx-rmm/npm/admin.json')
+NPM_ADMIN=pathlib.Path('/etc/hxrmm/npm/admin.json')
 def config():
     # A fresh install has no integrations yet, so the file is optional: no Proxmox, no links, no expected hosts, and
     # the Nginx Proxy Manager that the installer runs on this server (its root-only admin account).

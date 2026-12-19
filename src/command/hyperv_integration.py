@@ -12,17 +12,17 @@ validated in src/ops/sentinel/protocol.py). This module turns those reports into
 
 A monitor reads the reports every five minutes and sends a notification (Administration > Notifications) when a new
 warning or critical problem appears, with the same rules as the appliance integrations. Settings (alerts on or off)
-in /etc/hyperx-rmm/integrations/hyperv.json; last state in /var/lib/hyperx-rmm/command/hyperv.json. Read only: HX
+in /etc/hxrmm/integrations/hyperv.json; last state in /var/lib/hxrmm/command/hyperv.json. Read only: HX
 RMM never starts, stops, checkpoints or changes a VM.
 """
 import json, os, pathlib, sys, threading, time
 import hxhypervisors
 
 VERSION = '1.0.0'
-SENTINEL = os.environ.get('HX_SENTINEL_DIR', '/opt/hyperx-rmm/ops/sentinel')
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+SENTINEL = os.environ.get('HX_SENTINEL_DIR', '/opt/hxrmm/ops/sentinel')
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'hyperv.json'
-RESULT = pathlib.Path(os.environ.get('HX_HYPERV_STATE', '/var/lib/hyperx-rmm/command/hyperv.json'))
+RESULT = pathlib.Path(os.environ.get('HX_HYPERV_STATE', '/var/lib/hxrmm/command/hyperv.json'))
 STALE = 3600          # a host's report older than this is a warning
 CHECKPOINT_DAYS = 7
 POLL = 300

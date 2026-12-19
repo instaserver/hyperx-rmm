@@ -10,7 +10,7 @@ target keeps its newest `keep` archives (default: the local number) and removes 
   pbs       Proxmox Backup Server, with proxmox-backup-client (from Proxmox's pbs-client repository) and an API token
             with the DatastoreBackup role. Each archive is one host backup "host/<backup id>".
 
-Settings live in /etc/hyperx-rmm/backup/backup.json under "targets" (root, 0600). Secrets never leave that file.
+Settings live in /etc/hxrmm/backup/backup.json under "targets" (root, 0600). Secrets never leave that file.
 """
 import datetime, hashlib, hmac, http.client, json, os, pathlib, re, shutil, subprocess, tempfile, time, urllib.parse
 import xml.etree.ElementTree as ET
@@ -19,7 +19,12 @@ from hxhttp import Problem, need
 
 KINDS = ('s3', 'synology', 'pbs')
 LABELS = {'s3': 'S3 storage', 'synology': 'Synology', 'pbs': 'Proxmox Backup Server'}
-ARCHIVE = re.compile(r'hyperx-rmm-\d{8}-\d{6}\.hxbak\Z')
+ARCHIVE = re.compile(r'(?:hyperx-rmm|hxrmm)-\d{8}-\d{6}\.hxbak\Z')
+def stamp(name):
+    """Sort key for self-backup archives: the time in the name (hyperx-rmm-... from 1.x and hxrmm-... sort together)."""
+    m = re.search(r'(\d{8}-\d{6})\.hxbak\Z', str(name))
+    return m.group(1) if m else str(name)
+
 # (field, label, secret)
 FIELDS = {
     's3': (('endpoint', 'Endpoint (blank for Amazon S3), e.g. https://s3.example.com', False),
@@ -217,7 +222,7 @@ class S3:
         c = _connect(self.base, self.t.get('pin'), 'The S3 service', timeout)
         try:
             h = {'Host': self.host, 'X-Amz-Date': amz_date, 'X-Amz-Content-Sha256': payload, 'Authorization': auth,
-                 'User-Agent': 'HyperX-RMM'}
+                 'User-Agent': 'HX-RMM'}
             if body is not None:
                 h['Content-Length'] = str(length); h['Content-Type'] = 'application/octet-stream'
             c.request(method, path + ('?' + cq if cq else ''), body=body, headers=h)
@@ -241,25 +246,27 @@ class S3:
 
     def list(self):
         """Our archives under the prefix: [(key, size)], oldest first (names sort by time)."""
-        out, token = [], None
-        for _ in range(100):
-            q = {'list-type': '2', 'prefix': self.prefix + 'hyperx-rmm-', 'max-keys': '1000'}
-            if token:
-                q['continuation-token'] = token
-            x = ET.fromstring(self.call('GET', query=q))
-            ns = {'s': x.tag[1:].split('}')[0]} if x.tag.startswith('{') else {}
-            p = 's:' if ns else ''
-            for c in x.findall(f'{p}Contents', ns):
-                k = c.findtext(f'{p}Key', '', ns)
-                if ARCHIVE.fullmatch(k[len(self.prefix):]):
-                    out.append((k, int(c.findtext(f'{p}Size', '0', ns) or 0)))
-            if (x.findtext(f'{p}IsTruncated', 'false', ns) or '').lower() != 'true':
-                break
-            token = x.findtext(f'{p}NextContinuationToken', None, ns)
-        return sorted(out)
+        out = []
+        for start in ('hyperx-rmm-', 'hxrmm-'):   # archives from HyperX RMM 1.x and from HX RMM 2.0
+            token = None
+            for _ in range(100):
+                q = {'list-type': '2', 'prefix': self.prefix + start, 'max-keys': '1000'}
+                if token:
+                    q['continuation-token'] = token
+                x = ET.fromstring(self.call('GET', query=q))
+                ns = {'s': x.tag[1:].split('}')[0]} if x.tag.startswith('{') else {}
+                p = 's:' if ns else ''
+                for c in x.findall(f'{p}Contents', ns):
+                    k = c.findtext(f'{p}Key', '', ns)
+                    if ARCHIVE.fullmatch(k[len(self.prefix):]):
+                        out.append((k, int(c.findtext(f'{p}Size', '0', ns) or 0)))
+                if (x.findtext(f'{p}IsTruncated', 'false', ns) or '').lower() != 'true':
+                    break
+                token = x.findtext(f'{p}NextContinuationToken', None, ns)
+        return sorted(out, key=lambda r: stamp(r[0]))
 
     def test(self):
-        probe = self.prefix + '.hyperx-rmm-write-test'
+        probe = self.prefix + '.hxrmm-write-test'
         self.call('PUT', probe, body=b'HX RMM write test\n', length=22)
         found = self.list()
         self.call('DELETE', probe)
@@ -318,7 +325,7 @@ class Synology:
                                                                  limit=5000), version=2)
         rows = [(f.get('name', ''), int((f.get('additional') or {}).get('size') or 0)) for f in d.get('files') or []
                 if isinstance(f, dict) and not f.get('isdir')]
-        return sorted(r for r in rows if ARCHIVE.fullmatch(r[0]))
+        return sorted((r for r in rows if ARCHIVE.fullmatch(r[0])), key=lambda r: stamp(r[0]))
 
     def _delete(self, names):
         if names:
@@ -344,7 +351,7 @@ class Synology:
         c = _connect(self.dsm.url, self.t.get('pin'), 'DSM', 600)
         try:
             c.request('POST', f'/webapi/{cgi}?_sid={urllib.parse.quote(self.dsm.sid)}', body=body(),
-                      headers={'Content-Type': f'multipart/form-data; boundary={boundary}', 'User-Agent': 'HyperX-RMM',
+                      headers={'Content-Type': f'multipart/form-data; boundary={boundary}', 'User-Agent': 'HX-RMM',
                                'Content-Length': str(len(head) + size + len(tail))})
             r = c.getresponse(); raw = r.read(1 << 20)
         except (OSError, http.client.HTTPException) as e:
@@ -366,9 +373,9 @@ class Synology:
             self._apis(); self._ensure_folder()
             import io
             data = b'HX RMM write test\n'
-            self._upload('.hyperx-rmm-write-test', io.BytesIO(data), len(data))
+            self._upload('.hxrmm-write-test', io.BytesIO(data), len(data))
             found = self._list()
-            self.dsm._post('SYNO.FileStation.Delete', 'delete', dict(path=json.dumps([self.t['folder'] + '/.hyperx-rmm-write-test'])), version=2)
+            self.dsm._post('SYNO.FileStation.Delete', 'delete', dict(path=json.dumps([self.t['folder'] + '/.hxrmm-write-test'])), version=2)
         return f'Connected to {self.t["url"]}: writing to {self.t["folder"]} works ({len(found)} HX RMM backups there).'
 
     def copy(self, path, keep):
@@ -396,7 +403,7 @@ class PBS:
         need(os.path.exists(PBS_CLIENT), 'proxmox-backup-client is not installed on this server. Install it from Proxmox\'s '
                                          'pbs-client repository (see docs/BACKUP.md), then try again.')
         # The backup unit sees a read-only file system outside the HX RMM folders: the client's home is ours.
-        home = pathlib.Path(os.environ.get('HX_BACKUP_STATE', '/var/lib/hyperx-rmm/self-backup')) / 'pbs-client'
+        home = pathlib.Path(os.environ.get('HX_BACKUP_STATE', '/var/lib/hxrmm/self-backup')) / 'pbs-client'
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
         env = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': str(home), 'PBS_REPOSITORY': self.repository(),
                'PBS_PASSWORD': self.t['secret'], 'LANG': 'C.UTF-8'}

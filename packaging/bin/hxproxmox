@@ -1,2 +1,2 @@
 #!/bin/sh
-exec /usr/bin/python3 -I /opt/hyperx-rmm/proxmox/hxproxmox.py "$@"
+exec /usr/bin/python3 -I /opt/hxrmm/proxmox/hxproxmox.py "$@"

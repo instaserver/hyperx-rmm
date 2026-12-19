@@ -331,19 +331,19 @@ class Packaging(unittest.TestCase):
     def test_wired(self):
         import provision, setup, npm_api
         self.assertIn('hxapi.service', provision.SERVICES)
-        self.assertIn('hyperx-rmm-webhooks.timer', provision.SERVICES)
+        self.assertIn('hxrmm-webhooks.timer', provision.SERVICES)
         self.assertEqual(provision.DIRS[provision.VAR / 'api'], ('root', 'hxapi', 0o2770))
         self.assertEqual(provision.DIRS[provision.VAR / 'webhooks'], ('root', 'root', 0o700))
         self.assertIn('api', npm_api.TEMPLATES)
         self.assertEqual(setup.PORTS['API'], 8450)
         unit = (ROOT / 'packaging/systemd/hxapi.service').read_text()
         self.assertIn('DynamicUser=yes', unit)
-        self.assertIn('-/var/lib/hyperx-rmm/webhooks', unit)   # webhook secrets are out of the API's reach
+        self.assertIn('-/var/lib/hxrmm/webhooks', unit)   # webhook secrets are out of the API's reach
         tmpl = (ROOT / 'packaging/npm/api.conf.tmpl').read_text()
         self.assertIn('proxy_set_header Cookie "";', tmpl)
         self.assertIn('{{ALLOW_ADMIN_NETWORKS}}', tmpl)
-        for name in ('hxsentinel.service', 'hyperx-rmm-vuln.service', 'hxcommand.service'):
-            self.assertIn('-/var/lib/hyperx-rmm/webhooks', (ROOT / 'packaging/systemd' / name).read_text(), name)
+        for name in ('hxsentinel.service', 'hxrmm-vuln.service', 'hxcommand.service'):
+            self.assertIn('-/var/lib/hxrmm/webhooks', (ROOT / 'packaging/systemd' / name).read_text(), name)
 
     def test_dashboard(self):
         html = (ROOT / 'src/ops/web/index.html').read_text()

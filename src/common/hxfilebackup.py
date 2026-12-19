@@ -23,8 +23,8 @@ How a run works
   folder, deduplicated by the server, pruned to the newest N snapshots.
 
 Where things are
-  /etc/hyperx-rmm/file-backup/targets.json             storage targets (no secrets: vault names only), root 0600
-  /var/lib/hyperx-rmm/command/file-backup.sqlite3      plans, runs, recovery points (hxcommand state)
+  /etc/hxrmm/file-backup/targets.json             storage targets (no secrets: vault names only), root 0600
+  /var/lib/hxrmm/command/file-backup.sqlite3      plans, runs, recovery points (hxcommand state)
 
 Command line (root on the server; read-only):
     hxfilebackup.py status      plans, the last run of each and what is due
@@ -33,10 +33,10 @@ Command line (root on the server; read-only):
 from contextlib import contextmanager
 import base64, datetime, json, os, pathlib, re, secrets, sqlite3, sys, time
 
-ETC = pathlib.Path(os.environ.get('HX_FILEBACKUP_ETC', '/etc/hyperx-rmm/file-backup'))
+ETC = pathlib.Path(os.environ.get('HX_FILEBACKUP_ETC', '/etc/hxrmm/file-backup'))
 TARGETS = ETC / 'targets.json'
-DB = pathlib.Path(os.environ.get('HX_FILEBACKUP_DB', '/var/lib/hyperx-rmm/command/file-backup.sqlite3'))
-VAULT_DB = pathlib.Path(os.environ.get('HX_VAULT_DB', '/var/lib/hyperx-rmm/remote/vault/vault.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_FILEBACKUP_DB', '/var/lib/hxrmm/command/file-backup.sqlite3'))
+VAULT_DB = pathlib.Path(os.environ.get('HX_VAULT_DB', '/var/lib/hxrmm/remote/vault/vault.sqlite3'))
 HERE = pathlib.Path(__file__).resolve().parent
 
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')

@@ -5,7 +5,7 @@ A client is a customer (or a department) and a site is one of its locations. Eve
 client and at most one of its sites. Devices nobody assigned belong to the Default client (id 1), so a server with
 one customer never has to think about clients at all.
 
-The tables live in the device groups database (/var/lib/hyperx-rmm/groups/groups.sqlite3), which every service
+The tables live in the device groups database (/var/lib/hxrmm/groups/groups.sqlite3), which every service
 that checks roles already reads:
 
   clients          id, name, notes
@@ -423,14 +423,14 @@ def _checks(d, view):
     if 'compliance' in d:   # the evidence again, from this client's devices only (none when it cannot be counted)
         d['compliance'] = None
         import pathlib
-        here = pathlib.Path(__file__).resolve().parent.parent / 'ops' / 'sentinel'   # /opt/hyperx-rmm/ops/sentinel, src/ops/sentinel
+        here = pathlib.Path(__file__).resolve().parent.parent / 'ops' / 'sentinel'   # /opt/hxrmm/ops/sentinel, src/ops/sentinel
         if str(here) not in sys.path:
             sys.path.append(str(here))
         import hxchecks
 
         def load(name):
             try:
-                return restrict(json.loads((pathlib.Path(os.environ.get('HX_OPS_ROOT', '/var/lib/hyperx-rmm/ops')) / name).read_text()), view)
+                return restrict(json.loads((pathlib.Path(os.environ.get('HX_OPS_ROOT', '/var/lib/hxrmm/ops')) / name).read_text()), view)
             except (OSError, ValueError):
                 return None
         d['compliance'] = hxchecks.compliance(hosts, load('posture.json'), load('vulnerabilities.json'), d.get('sampled') or time.time())

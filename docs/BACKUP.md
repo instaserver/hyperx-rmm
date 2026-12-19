@@ -7,8 +7,8 @@ It lives under **Backups → Server backups**, next to the device and VM backups
 
 | In the archive | Why |
 | --- | --- |
-| `/etc/hyperx-rmm` | Settings, Nginx Proxy Manager credentials, agent-release signing key, integrations, sign-in settings, the [secrets vault](VAULT.md) key |
-| `/var/lib/hyperx-rmm` | Every SQLite database (users, history, Sentinel, Patch Center, device documentation, the secrets vault with its values still encrypted, ...), command signing key, remote access key, Nginx Proxy Manager data and certificates |
+| `/etc/hxrmm` | Settings, Nginx Proxy Manager credentials, agent-release signing key, integrations, sign-in settings, the [secrets vault](VAULT.md) key |
+| `/var/lib/hxrmm` | Every SQLite database (users, history, Sentinel, Patch Center, device documentation, the secrets vault with its values still encrypted, ...), command signing key, remote access key, Nginx Proxy Manager data and certificates |
 | `/var/lib/hxsentinel` | The agents' SSH keys and the enrollment registry |
 | `/etc/ssh/ssh_host_*` | The server's SSH host keys, which every agent has pinned |
 
@@ -21,8 +21,8 @@ Nginx Proxy Manager logs.
 
 ## Where backups go
 
-- **On the server**: `/var/backups/hyperx-rmm/hyperx-rmm-YYYYMMDD-HHMMSS.hxbak`, root only. The newest 14 are kept.
-- **Copies (optional)**, set up on **Backups › Server backups**, or with `hyperx-rmm-backup target add`:
+- **On the server**: `/var/backups/hxrmm/hxrmm-YYYYMMDD-HHMMSS.hxbak`, root only. The newest 14 are kept.
+- **Copies (optional)**, set up on **Backups › Server backups**, or with `hxrmm-backup target add`:
   - **S3**: Amazon S3 or any S3-compatible storage (MinIO, Wasabi, Backblaze B2, Synology C2, ...). The access key
     needs to write, list and delete objects in the bucket or folder.
   - **Synology**: a shared folder through DSM File Station. Use a DSM account without two-factor sign-in that may use
@@ -49,25 +49,25 @@ Incident changes are e-mailed and sent to Teams like every other Sentinel incide
 ## The backup key
 
 Every archive is encrypted (AES-256, with a checksum that detects any change) with the server's backup key,
-`/etc/hyperx-rmm/backup/backup.key`, made at install. **The archives do not contain the key.** Without it, no backup
+`/etc/hxrmm/backup/backup.key`, made at install. **The archives do not contain the key.** Without it, no backup
 can be restored, so store it in your password manager now:
 
 ```
-sudo hyperx-rmm-backup key
+sudo hxrmm-backup key
 ```
 
 ## Command line
 
 ```
-sudo hyperx-rmm-backup create                 # back up now (and copy to the targets)
-sudo hyperx-rmm-backup list                   # backups on this server
-sudo hyperx-rmm-backup verify latest          # decrypt, check every file's checksum and every database
-sudo hyperx-rmm-backup status                 # last run, health, settings (no secrets)
-sudo hyperx-rmm-backup set --keep 30 --max-age-hours 48
-sudo hyperx-rmm-backup set --disable          # stop the nightly run (Sentinel warns)
-sudo hyperx-rmm-backup target add s3          # or synology, pbs; asks for each value, tests, then saves
-sudo hyperx-rmm-backup target test s3
-sudo hyperx-rmm-backup target remove s3
+sudo hxrmm-backup create                 # back up now (and copy to the targets)
+sudo hxrmm-backup list                   # backups on this server
+sudo hxrmm-backup verify latest          # decrypt, check every file's checksum and every database
+sudo hxrmm-backup status                 # last run, health, settings (no secrets)
+sudo hxrmm-backup set --keep 30 --max-age-hours 48
+sudo hxrmm-backup set --disable          # stop the nightly run (Sentinel warns)
+sudo hxrmm-backup target add s3          # or synology, pbs; asks for each value, tests, then saves
+sudo hxrmm-backup target test s3
+sudo hxrmm-backup target remove s3
 ```
 
 ## Restoring onto a new server
@@ -85,7 +85,7 @@ Restores run on the server console only, never from the browser.
 3. Copy the backup file to the new server (for example to `/root`) and restore it. It asks for the backup key:
 
 ```
-sudo hyperx-rmm-backup restore /root/hyperx-rmm-YYYYMMDD-HHMMSS.hxbak
+sudo hxrmm-backup restore /root/hxrmm-YYYYMMDD-HHMMSS.hxbak
 ```
 
 The restore checks the whole archive first, stops HX RMM, keeps the current folders as
@@ -113,4 +113,4 @@ sudo apt-get update && sudo apt-get install -y proxmox-backup-client
 `HXRMM-BACKUP-1` line, a JSON header (time, server, release, key id: readable without the key), then a gzip tar
 encrypted with `openssl enc -aes-256-ctr -pbkdf2` and a 32-byte HMAC-SHA256 over everything before it. Encryption and
 checksum keys are derived per archive from the backup key and a random salt. The tar ends with
-`hyperx-rmm-backup.json`, the SHA-256 of every file, which `verify` and `restore` check.
+`hxrmm-backup.json`, the SHA-256 of every file, which `verify` and `restore` check.

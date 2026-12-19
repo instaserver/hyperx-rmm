@@ -44,8 +44,8 @@ import hxlaps
 
 MARK = 'HX LOCAL ADMIN PASSWORDS 1.0.0'
 APP = pathlib.Path(__file__).resolve().parent
-DISABLED = pathlib.Path(os.environ.get('HX_LAPS_DISABLED', '/etc/hyperx-rmm/remote/local-admin.disabled'))
-LOG = logging.getLogger('hyperx-remote')
+DISABLED = pathlib.Path(os.environ.get('HX_LAPS_DISABLED', '/etc/hxrmm/remote/local-admin.disabled'))
+LOG = logging.getLogger('hxrmm-remote')
 ROUND = 600
 L, W, LW = ('linux',), ('windows',), ('linux', 'windows')
 # action -> (permission, platforms, seconds)

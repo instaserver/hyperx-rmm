@@ -1,0 +1,17 @@
+[Unit]
+Description=HX RMM outbound webhooks: deliver signed incident, finding and patch run events
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/common/hxwebhooks.py deliver
+TimeoutStartSec=110
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/hxrmm/webhooks
+InaccessiblePaths=-/etc/hxrmm/agent-release/signing.key -/etc/hxrmm/ops -/etc/hxrmm/update-center
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

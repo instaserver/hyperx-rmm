@@ -32,8 +32,8 @@ Policy
     per_round           devices changed in one 10-minute round (1 to 50)
 
 Storage
-  The secrets vault's key (/etc/hyperx-rmm/vault/vault.key, hxremote-native, 0600) and cipher (hxvault.seal: AES-256-CTR
-  by openssl under a per-value derived key, HMAC-SHA256 seal), in /var/lib/hyperx-rmm/remote/vault/laps.sqlite3. Each
+  The secrets vault's key (/etc/hxrmm/vault/vault.key, hxremote-native, 0600) and cipher (hxvault.seal: AES-256-CTR
+  by openssl under a per-value derived key, HMAC-SHA256 seal), in /var/lib/hxrmm/remote/vault/laps.sqlite3. Each
   password is sealed to its device and its row, so a value moved to another device or row in the database is refused.
   The self-backup carries both files, like the secrets vault and the recovery keys.
 
@@ -47,7 +47,7 @@ from contextlib import contextmanager
 import json, os, pathlib, re, secrets, sqlite3, string, sys, time
 import hxvault
 
-DB = pathlib.Path(os.environ.get('HX_LAPS_DB', '/var/lib/hyperx-rmm/remote/vault/laps.sqlite3'))
+DB = pathlib.Path(os.environ.get('HX_LAPS_DB', '/var/lib/hxrmm/remote/vault/laps.sqlite3'))
 HOST = re.compile(r'[A-Z0-9][A-Z0-9-]{0,62}\Z')
 WINDOWS_ACCOUNT = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}\Z')     # a local SAM name: 20 characters at most
 LINUX_ACCOUNT = re.compile(r'[a-z_][a-z0-9_-]{0,31}\Z')

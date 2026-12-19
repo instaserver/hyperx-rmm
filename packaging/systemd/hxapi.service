@@ -6,7 +6,7 @@ Wants=network-online.target
 # Reads what the dashboard reads; writes only its own folder (tokens' last use, approval requests).
 # It cannot reach an agent or approve anything: requests wait for an administrator in HX Command.
 SupplementaryGroups=hxapi hxaudit hxops-groups
-ExecStart=/usr/bin/python3 -I /opt/hyperx-rmm/ops/api/hxapi_server.py
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/ops/api/hxapi_server.py
 DynamicUser=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -21,8 +21,8 @@ RestrictRealtime=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 CapabilityBoundingSet=
-InaccessiblePaths=-/etc/hyperx-rmm/ops -/etc/hyperx-rmm/update-center -/etc/hyperx-rmm/agent-release -/etc/hyperx-rmm/integrations -/var/lib/hyperx-rmm/webhooks
-ReadWritePaths=/var/lib/hyperx-rmm/api
+InaccessiblePaths=-/etc/hxrmm/ops -/etc/hxrmm/update-center -/etc/hxrmm/agent-release -/etc/hxrmm/integrations -/var/lib/hxrmm/webhooks
+ReadWritePaths=/var/lib/hxrmm/api
 UMask=0007
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 Restart=on-failure

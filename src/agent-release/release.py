@@ -4,7 +4,7 @@ import base64, fcntl, grp, hashlib, json, os, pathlib, re, secrets, shutil, subp
 import hxsettings as HXS
 from prepare_payload import render_text
 import windows_msi
-BASE=pathlib.Path('/opt/hyperx-rmm/agent-release'); ROOT=pathlib.Path('/var/lib/hyperx-rmm/agent-release'); SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); BOOT=pathlib.Path('/etc/hyperx-rmm/ops/sentinel-enrollment/bootstrap'); AUTH=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); GROUP='hxagent-release'
+BASE=pathlib.Path('/opt/hxrmm/agent-release'); ROOT=pathlib.Path('/var/lib/hxrmm/agent-release'); SECRET=pathlib.Path('/etc/hxrmm/agent-release'); BOOT=pathlib.Path('/etc/hxrmm/ops/sentinel-enrollment/bootstrap'); AUTH=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); GROUP='hxagent-release'
 PLATFORMS={'linux':('linux-agent.py','Install-HyperXAgent.sh','linux-install.template','linux-run.py','linux-update.py'), 'windows':('windows-agent.ps1','Install-HyperXAgent.ps1','windows-install.template','windows-run.ps1','windows-update.ps1'), 'macos':('macos-agent.py','Install-HyperXAgent-macOS.sh','macos-install.template','linux-run.py','macos-update.py')}
 def b(x):return base64.b64encode(x).decode('ascii')
 def run(*args):return subprocess.check_output(args,timeout=30)

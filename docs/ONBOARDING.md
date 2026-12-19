@@ -32,7 +32,7 @@ These choices apply to the whole server, not one browser, and each is written to
 permission; Read-only users and roles without it see the checklist without the buttons. Roles limited to clients do
 not see it.
 
-The choices are kept in `/var/lib/hyperx-rmm/groups/onboarding.json`, which the nightly server backup includes.
+The choices are kept in `/var/lib/hxrmm/groups/onboarding.json`, which the nightly server backup includes.
 
 ## Finding a page or a setting
 

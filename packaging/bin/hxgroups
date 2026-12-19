@@ -1,2 +1,2 @@
 #!/bin/sh
-exec /usr/bin/python3 -I /opt/hyperx-rmm/common/hxgroups.py "$@"
+exec /usr/bin/python3 -I /opt/hxrmm/common/hxgroups.py "$@"

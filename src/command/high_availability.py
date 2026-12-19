@@ -2,7 +2,7 @@
 
 * Warm standby: read-only. Shows the paired standby servers, the backup each one last restored and how far behind it
   is (the standby reports on every hourly visit; see hxstandby.py). Pairing, promotion and repointing happen on the
-  server consoles with hyperx-rmm-standby, never from the browser.
+  server consoles with hxrmm-standby, never from the browser.
 * Fallback server addresses: the ordered list agents try when the primary does not answer (hxha.py).
 * Agent relays: an administrator picks an enrolled Linux agent at a remote site, the port it listens on, the site
   networks it accepts and the agents that should use it. Turning a relay on or off is a signed relay_on / relay_off job

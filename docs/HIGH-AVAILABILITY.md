@@ -20,7 +20,7 @@ address list and relays (Settings permission). Pairing, promotion and repointing
 ### How it works
 
 - The standby is a normal HX RMM install of the same release that never finishes its setup wizard.
-- Every hour (`hyperx-rmm-standby.timer`) it logs in to the primary as `hxstandby` over SSH, with the primary's host
+- Every hour (`hxrmm-standby.timer`) it logs in to the primary as `hxstandby` over SSH, with the primary's host
   key pinned, and asks for the newest backup. The account's only key carries a forced command; it can read only
   `/var/lib/hxstandby/outbox`, where the backup run puts the newest archive. The archive stays encrypted.
 - When there is a new archive, the standby checks its checksum, decrypts it with the backup key, checks every file and
@@ -30,13 +30,13 @@ address list and relays (Settings permission). Pairing, promotion and repointing
   standby** show the lag. Sentinel warns when the restored backup is older than 36 hours (change it on the page), when
   the standby has not visited for that long, or when its last sync failed.
 - The standby is as fresh as the newest backup: normally last night's. Click **Back up now** on the Backups page before
-  planned work; the standby picks it up within the hour (or run `sudo hyperx-rmm-standby sync` there).
+  planned work; the standby picks it up within the hour (or run `sudo hxrmm-standby sync` there).
 - Upgrades: upgrade the standby to the primary's release (or newer) too. A standby never restores a backup from a newer
   release than its own, and an upgrade leaves it stopped.
 
 ### Set it up
 
-You need the primary's backup key (`sudo hyperx-rmm-backup key` on the primary) and a clean Debian 13 server for the
+You need the primary's backup key (`sudo hxrmm-backup key` on the primary) and a clean Debian 13 server for the
 standby that can reach the primary on port 22.
 
 1. **On the standby**, install HX RMM. Do not open its setup wizard.
@@ -44,11 +44,11 @@ standby that can reach the primary on port 22.
    ```
    sudo apt-get update && sudo apt-get install -y curl
    curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.4.0-Build005/hyperx-rmm-1.4.0-Build005.tar.gz && tar xzf hyperx-rmm-1.4.0-Build005.tar.gz && sudo ./hyperx-rmm-1.4.0-Build005/installer/install.sh
-   sudo hyperx-rmm-standby init
+   sudo hxrmm-standby init
    ```
 
    `init` prints an `allow` command, for example
-   `sudo hyperx-rmm-standby allow 'ssh-ed25519 AAAA...' --name STANDBY01 --address standby.example.com`.
+   `sudo hxrmm-standby allow 'ssh-ed25519 AAAA...' --name STANDBY01 --address standby.example.com`.
    `--address` is the name or IP address agents will use to reach the standby. Fix it if the printed one is wrong.
 
 2. **On the primary**, run the `allow` command from step 1. It lets the standby fetch backups, adds the standby to the
@@ -57,7 +57,7 @@ standby that can reach the primary on port 22.
 3. **On the standby**, run the `connect` line from step 2 and paste the primary's backup key when asked:
 
    ```
-   sudo hyperx-rmm-standby connect hxstandby1:eyJ...
+   sudo hxrmm-standby connect hxstandby1:eyJ...
    ```
 
    It fetches and restores the newest backup straight away, then every hour.
@@ -65,11 +65,11 @@ standby that can reach the primary on port 22.
 4. Check it:
 
    ```
-   sudo hyperx-rmm-standby status        # on the standby
-   sudo hyperx-rmm-standby list          # on the primary
+   sudo hxrmm-standby status        # on the standby
+   sudo hxrmm-standby list          # on the primary
    ```
 
-To stop a standby from fetching backups: `sudo hyperx-rmm-standby revoke STANDBY01` on the primary, and remove its
+To stop a standby from fetching backups: `sudo hxrmm-standby revoke STANDBY01` on the primary, and remove its
 address on the High availability page.
 
 ### Fail over
@@ -81,8 +81,8 @@ Only when the primary is lost or is being replaced.
 2. **On the standby**:
 
    ```
-   sudo hyperx-rmm-standby status
-   sudo hyperx-rmm-standby promote
+   sudo hxrmm-standby status
+   sudo hxrmm-standby promote
    ```
 
    `promote` shows which backup it holds and how old it is, and asks you to type the standby's name. It refuses while
@@ -93,7 +93,7 @@ Only when the primary is lost or is being replaced.
 3. **Repoint** people and agents:
 
    ```
-   sudo hyperx-rmm-standby repoint
+   sudo hxrmm-standby repoint
    ```
 
    It checks where the HX RMM URL and the agents' SSH address resolve, and says which DNS records to change to
@@ -101,7 +101,7 @@ Only when the primary is lost or is being replaced.
    cannot change DNS for the agents' SSH address, make the standby's address their first one:
 
    ```
-   sudo hyperx-rmm-standby repoint --address standby.example.com
+   sudo hxrmm-standby repoint --address standby.example.com
    ```
 
 4. Anything done on the old primary after its last backup is not on the new one. Linux terminal sessions to agents
@@ -139,7 +139,7 @@ For a remote site whose agents cannot reach the server directly, or should not e
   the local SSH server. The relay never sees inside: agents still log in with their own keys and check the server's
   pinned host key end to end. A relay can only pass connections on, not read or change them.
 - The hub reaches SSH on its own loopback address, `127.0.0.2`. The installer adds
-  `/etc/ssh/sshd_config.d/hyperx-rmm-relay.conf`, so connections to that address can only log in as the agent account
+  `/etc/ssh/sshd_config.d/hxrmm-relay.conf`, so connections to that address can only log in as the agent account
   (`hxsentinel`) with a key, with no terminal or forwarding. Nobody at a relay's site can try a password or another
   account on this server through the relay. The hub refuses links while that file is missing; run the installer
   again to put it back (it keeps the file only if `sshd -t` accepts it).
@@ -155,11 +155,11 @@ For a remote site whose agents cannot reach the server directly, or should not e
 
 | Where | What |
 | --- | --- |
-| `/etc/hyperx-rmm/ha/ha.json` | Fallback servers, the agents' first address after a repoint, the standby age warning (no secrets) |
-| `/var/lib/hyperx-rmm/ha/ha.db` | Agent relays and their link status |
+| `/etc/hxrmm/ha/ha.json` | Fallback servers, the agents' first address after a repoint, the standby age warning (no secrets) |
+| `/var/lib/hxrmm/ha/ha.db` | Agent relays and their link status |
 | `/var/lib/hxstandby/` (primary) | The standby's key (`.ssh/authorized_keys`, root-owned), the outbox, the standby's last report |
-| `/etc/hyperx-rmm-standby/` (standby) | Pairing, the standby's SSH key, the primary's pinned host key, the backup key (root only) |
-| `/var/lib/hyperx-rmm-standby/` (standby) | Sync status and incoming archives |
+| `/etc/hxrmm-standby/` (standby) | Pairing, the standby's SSH key, the primary's pinned host key, the backup key (root only) |
+| `/var/lib/hxrmm-standby/` (standby) | Sync status and incoming archives |
 | `/opt/hyperx-agent/servers.json` (agents) | The address list the server sent |
 | `/opt/hyperx-agent/relay.json` (relay agent) | Relay port and site networks |
 

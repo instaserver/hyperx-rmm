@@ -44,7 +44,7 @@ device joins are expected. Everyone else needs to be listed in `admin_allow` to 
 
 ## Settings
 
-`/etc/hyperx-rmm/ops/posture.json` (root, mode 0644, no secrets). Every key is optional; a missing or damaged file
+`/etc/hxrmm/ops/posture.json` (root, mode 0644, no secrets). Every key is optional; a missing or damaged file
 means the defaults:
 
 ```json
@@ -73,7 +73,7 @@ The Sentinel collector reads the file every 30 seconds; changes show on the page
 The agent sends a `posture` report over the same SSH channel as its heartbeat. The receiver validates every field
 (`ops/sentinel/protocol.py`); a section that does not validate is stored as "No data" and never rejects the rest.
 The Sentinel collector evaluates the reports (`ops/sentinel/posture.py`) and writes
-`/var/lib/hyperx-rmm/ops/posture.json`, which the page reads through `/api/posture`.
+`/var/lib/hxrmm/ops/posture.json`, which the page reads through `/api/posture`.
 
 Posture findings do not open Sentinel incidents or send notifications yet. When Settings → Warnings & thresholds is
 available, each `severity` entry and the two signature-age thresholds become rules there (for example

@@ -392,10 +392,10 @@ class Playbooks(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_server_pieces(self):
         import provision, hxrbac
-        self.assertIn('hyperx-rmm-autofix.timer', provision.SERVICES)
-        unit = (ROOT / 'packaging/systemd/hyperx-rmm-autofix.service').read_text()
-        self.assertIn('hxautomation.py fixes', unit); self.assertIn('ReadWritePaths=/var/lib/hyperx-rmm/automation', unit)
-        self.assertTrue((ROOT / 'packaging/systemd/hyperx-rmm-autofix.timer').exists())
+        self.assertIn('hxrmm-autofix.timer', provision.SERVICES)
+        unit = (ROOT / 'packaging/systemd/hxrmm-autofix.service').read_text()
+        self.assertIn('hxautomation.py fixes', unit); self.assertIn('ReadWritePaths=/var/lib/hxrmm/automation', unit)
+        self.assertTrue((ROOT / 'packaging/systemd/hxrmm-autofix.timer').exists())
         collector = (ROOT / 'src/ops/sentinel/collector.py').read_text()
         for s in ('hxbaselines.Baselines', 'hxcorrelate.triage', 'hxcorrelate.compose', 'hxcorrelate.annotate'):
             self.assertIn(s, collector)

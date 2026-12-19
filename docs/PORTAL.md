@@ -33,15 +33,15 @@ A new install serves `/portal/` only to the administrator networks, like the con
 their own offices, or from anywhere, change it on the server:
 
 ```
-sudo hyperx-rmm-networks portal "0.0.0.0/0 ::/0"      # anywhere
-sudo hyperx-rmm-networks portal "198.51.100.0/24"     # one client office (several networks: separate them with spaces)
-sudo hyperx-rmm-networks portal --admin-only          # back to the administrator networks
-sudo hyperx-rmm-networks show                         # what is set now
+sudo hxrmm-networks portal "0.0.0.0/0 ::/0"      # anywhere
+sudo hxrmm-networks portal "198.51.100.0/24"     # one client office (several networks: separate them with spaces)
+sudo hxrmm-networks portal --admin-only          # back to the administrator networks
+sudo hxrmm-networks show                         # what is set now
 ```
 
 Only the `/portal/` location changes. The console, sign-in, Command, Remote, Update Center, the REST API and every
 agent endpoint stay limited to their own networks. The portal service checks the address again itself. The setting is
-`portal_networks` in `/etc/hyperx-rmm/rmm.json`; upgrades keep it.
+`portal_networks` in `/etc/hxrmm/rmm.json`; upgrades keep it.
 
 For clients outside your network, the HX RMM address must also be reachable from the internet (a port forward of
 443 to the server, or a reverse proxy in front of it) and use a certificate their browsers trust (see
@@ -95,7 +95,7 @@ Administrators see the buttons; the server refuses changes from anyone else.
 
 ### How it stays safe
 
-- Portal accounts live in their own database (`/var/lib/hyperx-rmm/portal/portal.sqlite3`), separate from HX RMM
+- Portal accounts live in their own database (`/var/lib/hxrmm/portal/portal.sqlite3`), separate from HX RMM
   users. Passwords are PBKDF2-SHA256 with 600,000 rounds; invitation links, session tokens and recovery codes are kept
   as hashes only.
 - Sessions last eight hours, in a `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Every change needs a same-origin
@@ -104,7 +104,7 @@ Administrators see the buttons; the server refuses changes from anyone else.
   an address with many failures waits a minute.
 - `hxportal.service` runs as a dynamic user with a read-only system; it writes only the portal database and the tickets
   database, and reads the device files the dashboard reads. It reads shared recordings only from the copies in
-  `/var/lib/hyperx-rmm/shared-recordings`; the recordings folder itself is out of its reach.
+  `/var/lib/hxrmm/shared-recordings`; the recordings folder itself is out of its reach.
 - Every sign-in (successful or not), invitation, account change, ticket, reply and recording playback is in the audit
   log (service `portal` for the portal, `ops` for changes on the dashboard).
 

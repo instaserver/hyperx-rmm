@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
 """HX RMM self-backup: an encrypted archive of the server's own settings, keys and databases.
 
-Every night (hyperx-rmm-backup.timer) the server writes one archive to /var/backups/hyperx-rmm, keeps the newest
+Every night (hxrmm-backup.timer) the server writes one archive to /var/backups/hxrmm, keeps the newest
 ones, and can copy each archive to a Synology NAS, a Proxmox Backup Server or an S3 bucket (see hxbackup_targets).
 `restore` puts an archive back onto a clean Debian 13 server that has the same (or a newer) release installed.
 
 What an archive holds
-  /etc/hyperx-rmm            settings, Nginx Proxy Manager credentials, agent-release signing key, integrations,
+  /etc/hxrmm            settings, Nginx Proxy Manager credentials, agent-release signing key, integrations,
                              the secrets vault key (vault/vault.key), the IT documentation key (itdocs/itdocs.key)
-  /var/lib/hyperx-rmm        SQLite databases (copied with SQLite's online backup API, so services keep running),
+  /var/lib/hxrmm        SQLite databases (copied with SQLite's online backup API, so services keep running),
                              including the secrets vault (values stay encrypted) and device documentation,
                              command signing key, remote broker key, Nginx Proxy Manager data and certificates
   /var/lib/hxsentinel        agent SSH keys (authorized_keys) and the enrollment registry
   /etc/ssh/ssh_host_*        the server's SSH host keys, which every agent has pinned
 Program files are not in it: they come from the release. Release downloads, upgrade rollbacks and logs are skipped.
 
-Archive format (file name hyperx-rmm-YYYYMMDD-HHMMSS.hxbak)
+Archive format (file name hxrmm-YYYYMMDD-HHMMSS.hxbak)
   line 1   HXRMM-BACKUP-1
   line 2   JSON header: created, host, version, key id, salt (readable without the key, used by `list`)
   body     gzip tar, encrypted by openssl enc AES-256-CTR (PBKDF2), passphrase = HMAC-SHA256(key, "enc" + salt)
   trailer  32 bytes HMAC-SHA256(HMAC-SHA256(key, "mac" + salt), everything before it): any change is detected
-The tar ends with hyperx-rmm-backup.json, the SHA-256 of every file, which `verify` checks.
+The tar ends with hxrmm-backup.json, the SHA-256 of every file, which `verify` checks.
 
 The backup key
-  /etc/hyperx-rmm/backup/backup.key (root, 0600), made at install. It is NOT inside the archives: without it no
-  archive can be opened. `hyperx-rmm-backup key` shows it; keep a copy somewhere safe away from this server.
+  /etc/hxrmm/backup/backup.key (root, 0600), made at install. It is NOT inside the archives: without it no
+  archive can be opened. `hxrmm-backup key` shows it; keep a copy somewhere safe away from this server.
 
-Settings: /etc/hyperx-rmm/backup/backup.json (root, 0600)
-  {"enabled": true, "keep": 14, "directory": "/var/backups/hyperx-rmm", "max_age_hours": 36, "targets": {...}}
-Status:   /var/lib/hyperx-rmm/self-backup/status.json (no secrets; read by Sentinel and the Backups page)
+Settings: /etc/hxrmm/backup/backup.json (root, 0600)
+  {"enabled": true, "keep": 14, "directory": "/var/backups/hxrmm", "max_age_hours": 36, "targets": {...}}
+Status:   /var/lib/hxrmm/self-backup/status.json (no secrets; read by Sentinel and the Backups page)
 """
 import datetime, fnmatch, getpass, hashlib, hmac, json, os, pathlib, re, secrets, shutil, socket, sqlite3, stat
 import subprocess, sys, tarfile, tempfile, threading, time
@@ -36,39 +36,40 @@ import subprocess, sys, tarfile, tempfile, threading, time
 MAGIC = b'HXRMM-BACKUP-1\n'
 FORMAT = 1
 SUFFIX = '.hxbak'
-NAME = re.compile(r'hyperx-rmm-(\d{8}-\d{6})\.hxbak\Z')
-ETC = pathlib.Path(os.environ.get('HX_BACKUP_ETC', '/etc/hyperx-rmm/backup'))
+NAME = re.compile(r'(?:hyperx-rmm|hxrmm)-(\d{8}-\d{6})\.hxbak\Z')
+ETC = pathlib.Path(os.environ.get('HX_BACKUP_ETC', '/etc/hxrmm/backup'))
 CONFIG = ETC / 'backup.json'
 KEY = ETC / 'backup.key'
-STATE = pathlib.Path(os.environ.get('HX_BACKUP_STATE', '/var/lib/hyperx-rmm/self-backup'))
+STATE = pathlib.Path(os.environ.get('HX_BACKUP_STATE', '/var/lib/hxrmm/self-backup'))
 STATUS = STATE / 'status.json'
 LOCK = STATE / 'run.lock'
-OPT = pathlib.Path('/opt/hyperx-rmm')
-UNIT = 'hyperx-rmm-backup.service'
+OPT = pathlib.Path('/opt/hxrmm')
+UNIT = 'hxrmm-backup.service'
 OPENSSL = os.environ.get('HX_OPENSSL', '/usr/bin/openssl')
 CIPHER = ['-aes-256-ctr', '-pbkdf2', '-iter', '10000', '-md', 'sha256']
-MANIFEST = 'hyperx-rmm-backup.json'
+MANIFEST = 'hxrmm-backup.json'
+MANIFESTS = (MANIFEST, 'hyperx-rmm-backup.json')   # 1.x archives carry the old name
 SQLITE_MAGIC = b'SQLite format 3\x00'
 
-DEFAULTS = {'enabled': True, 'keep': 14, 'directory': '/var/backups/hyperx-rmm', 'max_age_hours': 36, 'targets': {}}
+DEFAULTS = {'enabled': True, 'keep': 14, 'directory': '/var/backups/hxrmm', 'max_age_hours': 36, 'targets': {}}
 
 # What goes in (paths relative to /). /etc/ssh contributes only its host keys.
-SOURCES = ('etc/hyperx-rmm', 'var/lib/hyperx-rmm', 'var/lib/hxsentinel', 'etc/ssh')
+SOURCES = ('etc/hxrmm', 'var/lib/hxrmm', 'var/lib/hxsentinel', 'etc/ssh')
 ONLY = {'etc/ssh': ('ssh_host_*',)}
-EXCLUDE = ('etc/hyperx-rmm/backup/backup.key',          # never inside the archives it opens
-           'var/lib/hyperx-rmm/self-backup',             # this tool's own state
-           'var/lib/hyperx-rmm/backups',                 # program backups for Update Center rollbacks
-           'var/lib/hyperx-rmm/upgrade-work',
-           'var/lib/hyperx-rmm/update-center/downloads', # release archives (downloaded again when needed)
-           'var/lib/hyperx-rmm/update-center/uploads',
-           'var/lib/hyperx-rmm/update-inhibit',
-           'var/lib/hyperx-rmm/npm/data/logs',
-           'var/lib/hyperx-rmm/vuln/feeds',               # public vulnerability feeds, downloaded again
-           'var/lib/hyperx-rmm/vuln/osv.db',
-           'var/lib/hyperx-rmm/shared-recordings')       # portal copies of recordings kept in remote/recordings
+EXCLUDE = ('etc/hxrmm/backup/backup.key',          # never inside the archives it opens
+           'var/lib/hxrmm/self-backup',             # this tool's own state
+           'var/lib/hxrmm/backups',                 # program backups for Update Center rollbacks
+           'var/lib/hxrmm/upgrade-work',
+           'var/lib/hxrmm/update-center/downloads', # release archives (downloaded again when needed)
+           'var/lib/hxrmm/update-center/uploads',
+           'var/lib/hxrmm/update-inhibit',
+           'var/lib/hxrmm/npm/data/logs',
+           'var/lib/hxrmm/vuln/feeds',               # public vulnerability feeds, downloaded again
+           'var/lib/hxrmm/vuln/osv.db',
+           'var/lib/hxrmm/shared-recordings')       # portal copies of recordings kept in remote/recordings
 EXCLUDE_NAMES = ('*-wal', '*-shm', '*-journal')        # SQLite side files: the online backup copy is complete
 # A restore writes only below these (and refuses links that leave them).
-RESTORE_TOPS = ('etc/hyperx-rmm', 'var/lib/hyperx-rmm', 'var/lib/hxsentinel')
+RESTORE_TOPS = ('etc/hxrmm', 'var/lib/hxrmm', 'var/lib/hxsentinel')
 RESTORE_SSH = re.compile(r'etc/ssh/ssh_host_[a-z0-9_]+_key(\.pub)?\Z')
 
 
@@ -107,7 +108,7 @@ def normalize(raw):
     need(type(d['max_age_hours']) is int and 2 <= d['max_age_hours'] <= 24 * 14, 'The alert age must be 2 to 336 hours')
     need(isinstance(d['directory'], str) and d['directory'].startswith('/') and '..' not in d['directory'].split('/')
          and len(d['directory']) < 200, 'The backup folder must be an absolute path')
-    for top in ('/etc/hyperx-rmm', '/var/lib/hyperx-rmm', '/var/lib/hxsentinel', '/opt/hyperx-rmm'):
+    for top in ('/etc/hxrmm', '/var/lib/hxrmm', '/var/lib/hxsentinel', '/opt/hxrmm'):
         need(not (d['directory'] + '/').startswith(top + '/'), 'The backup folder must be outside ' + top)
     need(isinstance(d['targets'], dict), 'targets must be an object')
     return d
@@ -181,7 +182,7 @@ def load_key(path=None):
     try:
         return parse_key(pathlib.Path(path).read_text())
     except FileNotFoundError:
-        raise Problem(f'No backup key at {path}. Run: hyperx-rmm-backup key --create')
+        raise Problem(f'No backup key at {path}. Run: hxrmm-backup key --create')
 
 
 def ensure_key(path=None):
@@ -315,7 +316,7 @@ def write_tar(tf, root, staging, meta):
 
 def installed_version(root='/'):
     try:
-        return (pathlib.Path(root) / 'opt/hyperx-rmm/VERSION').read_text().strip() or 'development'
+        return (pathlib.Path(root) / 'opt/hxrmm/VERSION').read_text().strip() or 'development'
     except OSError:
         return 'development'
 
@@ -331,12 +332,12 @@ def server_label():
 def create(key, directory, root='/', now=None, version=None, host=None):
     """Write one archive into directory. Returns its description (name, path, size, sha256, files, ...)."""
     now = now or time.time()
-    need((pathlib.Path(root) / 'etc/hyperx-rmm').is_dir(), 'Nothing to back up: /etc/hyperx-rmm is missing. Is HX RMM installed?')
+    need((pathlib.Path(root) / 'etc/hxrmm').is_dir(), 'Nothing to back up: /etc/hxrmm is missing. Is HX RMM installed?')
     directory = pathlib.Path(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(directory, 0o700)
     stamp = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')
-    name = f'hyperx-rmm-{stamp}{SUFFIX}'
+    name = f'hxrmm-{stamp}{SUFFIX}'
     final = directory / name
     need(not final.exists(), f'{final} already exists')
     salt = secrets.token_bytes(16)
@@ -472,7 +473,7 @@ def verify(path, key, deep=True):
         try:
             with tarfile.open(fileobj=proc.stdout, mode='r|gz') as tf:
                 for m in tf:
-                    if m.name == MANIFEST:
+                    if m.name in MANIFESTS:
                         manifest = json.loads(tf.extractfile(m).read(64 * 1024 * 1024))
                         continue
                     if not m.isreg():
@@ -523,7 +524,8 @@ def archives(directory):
             except (Problem, OSError):
                 row.update(created=None, version=None, damaged=True)
             out.append(row)
-    return sorted(out, key=lambda r: r['name'], reverse=True)
+    import hxbackup_targets as T
+    return sorted(out, key=lambda r: T.stamp(r['name']), reverse=True)
 
 
 def prune(directory, keep, protect=()):
@@ -640,12 +642,23 @@ def version_key(v):
 def services(root='/'):
     """Units of the installed release (provision.SERVICES), timers first so nothing starts behind our back."""
     try:
-        text = (pathlib.Path(root) / 'opt/hyperx-rmm/installer/provision.py').read_text()
+        text = (pathlib.Path(root) / 'opt/hxrmm/installer/provision.py').read_text()
         m = re.search(r'^SERVICES = \(([^)]*)\)', text, re.M)
         units = re.findall(r"'([\w.-]+\.(?:service|timer))'", m.group(1))
     except (OSError, AttributeError):
         units = []
     return sorted(units, key=lambda u: not u.endswith('.timer'))
+
+
+# Archives made before HX RMM 2.0 hold the old folder names; they restore into the new ones.
+LEGACY_TOPS = {'etc/hyperx-rmm': 'etc/hxrmm', 'var/lib/hyperx-rmm': 'var/lib/hxrmm'}
+
+
+def modern_name(name):
+    for old, new in LEGACY_TOPS.items():
+        if name == old or name.startswith(old + '/'):
+            return new + name[len(old):]
+    return name
 
 
 def member_ok(m):
@@ -671,8 +684,9 @@ def extract(path, key, root):
     try:
         with tarfile.open(fileobj=proc.stdout, mode='r|gz') as tf:
             for m in tf:
-                if m.name == MANIFEST:
+                if m.name in MANIFESTS:
                     continue
+                m.name = modern_name(m.name)
                 need(member_ok(m), f'The archive holds an unexpected entry: {m.name[:200]}')
                 m.mode &= 0o7777 & ~0o7000             # no set-id bits
                 tf.extract(m, root, set_attrs=True, numeric_owner=False, filter='fully_trusted')
@@ -694,7 +708,7 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
     path = str(pathlib.Path(path).resolve())
     for top in RESTORE_TOPS:
         need(not path.startswith(str(root / top) + '/'), f'Copy the archive out of /{top} first (for example to /root)')
-    need((root / 'opt/hyperx-rmm/installer/provision.py').exists(),
+    need((root / 'opt/hxrmm/installer/provision.py').exists(),
          'HX RMM is not installed. Install the same release first (see docs/BACKUP.md), then restore.')
     log('Checking the archive...')
     info = verify(path, key, deep=True)
@@ -707,8 +721,8 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
     stamp = time.strftime('%Y%m%d-%H%M%S')
     units = services(root)
     log('Stopping HX RMM...')
-    run_cmd('systemctl', 'stop', *units, 'hyperx-rmm-setup.service', 'hyperx-rmm-backup.timer')
-    run_cmd('docker', 'stop', 'hyperx-rmm-npm')
+    run_cmd('systemctl', 'stop', *units, 'hxrmm-setup.service', 'hxrmm-backup.timer')
+    run_cmd('docker', 'stop', 'hxrmm-npm')
     moved = []
     for top in RESTORE_TOPS:
         p = root / top
@@ -722,7 +736,7 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
     try:
         log('Restoring files...')
         n = extract(path, key, root)
-        kdir = root / 'etc/hyperx-rmm/backup'
+        kdir = root / 'etc/hxrmm/backup'
         kdir.mkdir(mode=0o700, parents=True, exist_ok=True)
         atomic(kdir / 'backup.key', format_key(key) + '\n', 0o600)
     except BaseException:
@@ -734,22 +748,22 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
         for old in sorted(ssh_aside.glob('ssh_host_*')) if ssh_aside.is_dir() else []:
             shutil.copy2(old, root / 'etc/ssh' / old.name)
         if not standby:
-            run_cmd('docker', 'start', 'hyperx-rmm-npm')
+            run_cmd('docker', 'start', 'hxrmm-npm')
             run_cmd('systemctl', 'start', *units)
         raise
     log(f'Restored {n} files. ' + ('HX RMM stays stopped (standby).' if standby else 'Starting HX RMM...'))
     # Accounts, folders and Nginx Proxy Manager as the installed release lays them out (its compose file and image).
-    prov = 'import sys; sys.path.insert(0, "/opt/hyperx-rmm/installer"); import provision; '
+    prov = 'import sys; sys.path.insert(0, "/opt/hxrmm/installer"); import provision; '
     steps = [('/usr/bin/python3', '-I', '-c', prov + 'provision.ensure_accounts(); provision.ensure_dirs()'),
              ('/usr/bin/python3', '-I', '-c', prov + 'provision.ensure_npm()'),
              ('systemctl', 'daemon-reload'),
              ('systemctl', 'restart', 'ssh.service')]
     if standby:
-        steps = [steps[0], steps[2], steps[3], ('systemctl', 'disable', *units, 'hyperx-rmm-setup.service')]
-    elif (root / 'etc/hyperx-rmm/setup/complete').exists():
-        steps += [('systemctl', 'disable', '--now', 'hyperx-rmm-setup.service'), ('systemctl', 'enable', '--now', *units)]
+        steps = [steps[0], steps[2], steps[3], ('systemctl', 'disable', *units, 'hxrmm-setup.service')]
+    elif (root / 'etc/hxrmm/setup/complete').exists():
+        steps += [('systemctl', 'disable', '--now', 'hxrmm-setup.service'), ('systemctl', 'enable', '--now', *units)]
     else:
-        steps += [('systemctl', 'enable', '--now', 'hyperx-rmm-setup.service')]
+        steps += [('systemctl', 'enable', '--now', 'hxrmm-setup.service')]
     problems = []
     for cmd in steps:
         r = run_cmd(*cmd)
@@ -761,42 +775,42 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
     # The secrets vault needs its own key (both are in the archive): say so now rather than when a script runs.
     try:
         import hxvault
-        why = hxvault.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/vault.sqlite3')
+        why = hxvault.pair_problem(root / 'etc/hxrmm/vault/vault.key', root / 'var/lib/hxrmm/remote/vault/vault.sqlite3')
         if why:
             problems.append(why + ' (scripts that use secrets will fail; see docs/VAULT.md)')
     except Exception as e:
         problems.append('Secrets vault: could not be checked (%s)' % type(e).__name__)
     try:   # HX ENDPOINT SECURITY 1.0.0: disk encryption recovery keys use the same key
         import hxrecovery
-        why = hxrecovery.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/recovery.sqlite3')
+        why = hxrecovery.pair_problem(root / 'etc/hxrmm/vault/vault.key', root / 'var/lib/hxrmm/remote/vault/recovery.sqlite3')
         if why:
             problems.append(why + ' (stored BitLocker, FileVault and LUKS keys cannot be shown; see docs/ENDPOINT-SECURITY.md)')
     except Exception as e:
         problems.append('Recovery keys: could not be checked (%s)' % type(e).__name__)
     try:   # HX SSL AUTOMATION 1.0.0: private keys, ACME account keys and DNS tokens of Certificate Management
         import hxcerts
-        why = hxcerts.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/certs.sqlite3')
+        why = hxcerts.pair_problem(root / 'etc/hxrmm/vault/vault.key', root / 'var/lib/hxrmm/remote/vault/certs.sqlite3')
         if why:
             problems.append(why + ' (certificates cannot be renewed or installed; see docs/SSL-AUTOMATION.md)')
     except Exception as e:
         problems.append('Certificates: could not be checked (%s)' % type(e).__name__)
     try:   # HX LOCAL ADMIN PASSWORDS 1.0.0: local administrator passwords use the same key
         import hxlaps
-        why = hxlaps.pair_problem(root / 'etc/hyperx-rmm/vault/vault.key', root / 'var/lib/hyperx-rmm/remote/vault/laps.sqlite3')
+        why = hxlaps.pair_problem(root / 'etc/hxrmm/vault/vault.key', root / 'var/lib/hxrmm/remote/vault/laps.sqlite3')
         if why:
             problems.append(why + ' (stored local administrator passwords cannot be shown; see docs/LOCAL-ADMIN-PASSWORDS.md)')
     except Exception as e:
         problems.append('Local admin passwords: could not be checked (%s)' % type(e).__name__)
     try:   # HX IT DOCS 1.0: the IT documentation passwords need their own key the same way
         import hxitdocs
-        why = hxitdocs.pair_problem(root / 'etc/hyperx-rmm/itdocs/itdocs.key', root / 'var/lib/hyperx-rmm/itdocs/itdocs.sqlite3')
+        why = hxitdocs.pair_problem(root / 'etc/hxrmm/itdocs/itdocs.key', root / 'var/lib/hxrmm/itdocs/itdocs.sqlite3')
         if why:
             problems.append(why + ' (passwords cannot be shown; see docs/IT-DOCS.md)')
     except Exception as e:
         problems.append('IT documentation: could not be checked (%s)' % type(e).__name__)
     old_ip = this_ip = None
     try:
-        old_ip = json.loads((root / 'etc/hyperx-rmm/rmm.json').read_text()).get('server_ip')
+        old_ip = json.loads((root / 'etc/hxrmm/rmm.json').read_text()).get('server_ip')
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(('192.0.2.1', 9)); this_ip = s.getsockname()[0]       # no packet is sent
     except (OSError, ValueError, AttributeError):
@@ -823,18 +837,18 @@ def restore(path, key, root='/', run_cmd=None, log=print, allow_older=False, sta
 
 
 # ---------------------------------------------------------------------------------------------- command line
-USAGE = """hyperx-rmm-backup: back up and restore this HX RMM server
+USAGE = """hxrmm-backup: back up and restore this HX RMM server
 
-  hyperx-rmm-backup create                     make a backup now (and copy it to the configured targets)
-  hyperx-rmm-backup list                       backups on this server, newest first
-  hyperx-rmm-backup verify [FILE|latest]       check an archive: checksum, every file, every database
-  hyperx-rmm-backup restore FILE [--key-file PATH] [--yes]
+  hxrmm-backup create                     make a backup now (and copy it to the configured targets)
+  hxrmm-backup list                       backups on this server, newest first
+  hxrmm-backup verify [FILE|latest]       check an archive: checksum, every file, every database
+  hxrmm-backup restore FILE [--key-file PATH] [--yes]
                                                put a backup back (onto a clean server with HX RMM installed)
-  hyperx-rmm-backup status                     last backup, settings and targets
-  hyperx-rmm-backup key                        show the backup key (keep a copy away from this server)
-  hyperx-rmm-backup set [--keep N] [--enable|--disable] [--max-age-hours H] [--directory PATH]
-  hyperx-rmm-backup target add s3|synology|pbs  set up a copy target (asks for each value)
-  hyperx-rmm-backup target test|remove KIND
+  hxrmm-backup status                     last backup, settings and targets
+  hxrmm-backup key                        show the backup key (keep a copy away from this server)
+  hxrmm-backup set [--keep N] [--enable|--disable] [--max-age-hours H] [--directory PATH]
+  hxrmm-backup target add s3|synology|pbs  set up a copy target (asks for each value)
+  hxrmm-backup target test|remove KIND
 """
 
 
@@ -861,7 +875,7 @@ def _key_from(args, archive=None):
         if archive is None or read_header(archive).get('key_id') == key_id(key):
             return key
         print('This backup was made on another server (or with an earlier key). Enter the key that server showed with'
-              ' hyperx-rmm-backup key.')
+              ' hxrmm-backup key.')
     return parse_key(getpass.getpass('Backup key (HXBK-...): '))
 
 
@@ -880,7 +894,7 @@ def _option(args, name, conv=str):
 def cli_target(args):
     import hxbackup_targets as T
     need(len(args) == 2 and args[0] in ('add', 'test', 'remove') and args[1] in T.KINDS,
-         'Use: hyperx-rmm-backup target add|test|remove ' + '|'.join(T.KINDS))
+         'Use: hxrmm-backup target add|test|remove ' + '|'.join(T.KINDS))
     op, kind = args
     cfg = settings()
     if op == 'remove':
@@ -915,7 +929,7 @@ def main(argv=None):
     if not args or args[0] in ('-h', '--help', 'help'):
         print(USAGE); return 0
     cmd = args.pop(0)
-    need(os.geteuid() == 0, 'Run as root (sudo hyperx-rmm-backup ...)')
+    need(os.geteuid() == 0, 'Run as root (sudo hxrmm-backup ...)')
     os.umask(0o077)
     if cmd == 'create':
         scheduled = '--scheduled' in args
@@ -944,10 +958,10 @@ def main(argv=None):
         allow = '--allow-older' in args
         args = [a for a in args if a not in ('--yes', '--allow-older')]
         files = [a for i, a in enumerate(args) if not a.startswith('--') and (i == 0 or args[i - 1] != '--key-file')]
-        need(len(files) == 1, 'Use: hyperx-rmm-backup restore FILE [--key-file PATH] [--yes]')
+        need(len(files) == 1, 'Use: hxrmm-backup restore FILE [--key-file PATH] [--yes]')
         read_header(files[0])
         key = _key_from(args, files[0])
-        need(len(args) == 1, 'Use: hyperx-rmm-backup restore FILE [--key-file PATH] [--yes]')
+        need(len(args) == 1, 'Use: hxrmm-backup restore FILE [--key-file PATH] [--yes]')
         if not yes:
             print('This replaces every HX RMM setting, key and database on this server with the backup.')
             need(input('Type restore to continue: ').strip() == 'restore', 'Nothing changed')
@@ -979,7 +993,7 @@ def main(argv=None):
         cfg = settings()
         update_status(lambda s: (s.update(public_settings(cfg)), s.setdefault('initialized', time.time())))
         if created:
-            print('HX RMM backup key created. Show it with: hyperx-rmm-backup key')
+            print('HX RMM backup key created. Show it with: hxrmm-backup key')
     else:
         print(USAGE); return 2
     return 0
@@ -989,5 +1003,5 @@ if __name__ == '__main__':
     try:
         sys.exit(main())
     except (Problem, OSError, subprocess.SubprocessError, KeyboardInterrupt) as e:
-        print('hyperx-rmm-backup: ' + (str(e) or 'cancelled'), file=sys.stderr)
+        print('hxrmm-backup: ' + (str(e) or 'cancelled'), file=sys.stderr)
         sys.exit(1)

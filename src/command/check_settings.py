@@ -1,6 +1,6 @@
 """HX CONFIG CHECKS 1.0: settings for the Configuration checks page, saved by hxcommand under the Integrations API.
 
-File: /etc/hyperx-rmm/integrations/config-checks.json (root only, 0600), read by the Sentinel collector (hxchecks.py)
+File: /etc/hxrmm/integrations/config-checks.json (root only, 0600), read by the Sentinel collector (hxchecks.py)
     {"disabled": ["LNX-SSH-04"], "drift_alerts": true,
      "exceptions": [{"check": "WIN-AUTH-03", "host": "" or "FS01", "reason": "...", "until": epoch, "by": "...", "created": epoch}]}
 Routes (after api/): checks/disable, checks/enable, checks/accept, checks/unaccept, checks/drift.
@@ -8,7 +8,7 @@ Nothing here changes a device: turning a check off or accepting a failure only c
 """
 import json, os, pathlib, re, subprocess, time
 
-DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hyperx-rmm/integrations'))
+DIR = pathlib.Path(os.environ.get('HX_INTEGRATIONS_DIR', '/etc/hxrmm/integrations'))
 FILE = DIR / 'config-checks.json'
 CHECK_ID = re.compile(r'(LNX|WIN)-[A-Z]{2,5}-\d{2}')
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,62}')

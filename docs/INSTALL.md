@@ -30,18 +30,18 @@ memory and 20 GB of disk. The installer needs internet access for Debian package
 6. Press **Finish and close setup**, then open HX RMM. The first sign-in sets up two-factor sign-in with an
    authenticator app.
 
-Lost the setup link? Run `hyperx-rmm-setup-url` on the server.
+Lost the setup link? Run `hxrmm-setup-url` on the server.
 
 ## What the installer does
 
 | Step | Detail |
 | --- | --- |
 | Packages | Python 3 with aiohttp, OpenSSH, OpenSSL, SQLite, Docker and Docker Compose from Debian |
-| Program | `/opt/hyperx-rmm`, settings in `/etc/hyperx-rmm`, data in `/var/lib/hyperx-rmm` |
+| Program | `/opt/hxrmm`, settings in `/etc/hxrmm`, data in `/var/lib/hxrmm` |
 | Accounts | System users for each service, and `hxsentinel`, the SSH account agents report to (forced commands only) |
 | Keys | Command and release signing keys (RSA 3072), the remote-access SSH key and the agent enrollment key, created once and never replaced |
-| Nginx Proxy Manager | Docker Compose project `hyperx-rmm`, host networking, random admin password in `/etc/hyperx-rmm/npm/admin.json` |
-| Setup wizard | `hyperx-rmm-setup.service` on port 8440, stopped and disabled for good when setup finishes |
+| Nginx Proxy Manager | Docker Compose project `hyperx-rmm`, host networking, random admin password in `/etc/hxrmm/npm/admin.json` |
+| Setup wizard | `hxrmm-setup.service` on port 8440, stopped and disabled for good when setup finishes |
 
 Running the installer again upgrades the program files and keeps keys, accounts, settings and data.
 
@@ -63,8 +63,8 @@ lock out your own computer.
 Locked out anyway (for example your computer moved to another network)? On the server, as root:
 
 ```
-hyperx-rmm-networks show
-hyperx-rmm-networks set --admin "172.16.10.0/24 172.16.20.0/24"
+hxrmm-networks show
+hxrmm-networks set --admin "172.16.10.0/24 172.16.20.0/24"
 ```
 
 `--agents` changes the agent networks the same way.

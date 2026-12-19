@@ -174,7 +174,7 @@ async function approve(a, msg, box) {
  let approved;
  try { approved = (await post({action: 'approval_approve', id: a.id})).approval; }
  catch (e) { msg.textContent = e.message; msg.className = 'au-msg au-err'; await load(); return; }
- if (a.kind === 'playbook') {   // the server runs it (hyperx-rmm-autofix.timer), exactly as the request shows it
+ if (a.kind === 'playbook') {   // the server runs it (hxrmm-autofix.timer), exactly as the request shows it
   msg.textContent = 'Approved. The server starts the playbook within a minute; follow it under Auto-fix runs.'; msg.className = 'au-msg au-ok';
   setTimeout(load, 1500); return;
  }

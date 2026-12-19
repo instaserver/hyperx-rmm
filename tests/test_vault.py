@@ -153,9 +153,9 @@ class Wiring(unittest.TestCase):
         self.assertEqual(provision.DIRS[provision.VAR / 'remote' / 'vault'], ('hxremote-native', 'hxremote-native', 0o700))
         self.assertIn("vault_key = ETC / 'vault' / 'vault.key'", (ROOT / 'installer/provision.py').read_text())
         # Both the key and the vault are in every self-backup archive.
-        self.assertFalse(hxbackup.excluded('etc/hyperx-rmm/vault/vault.key'))
-        self.assertFalse(hxbackup.excluded('var/lib/hyperx-rmm/remote/vault/vault.sqlite3'))
-        self.assertFalse(hxbackup.excluded('var/lib/hyperx-rmm/docs/docs.sqlite3'))
+        self.assertFalse(hxbackup.excluded('etc/hxrmm/vault/vault.key'))
+        self.assertFalse(hxbackup.excluded('var/lib/hxrmm/remote/vault/vault.sqlite3'))
+        self.assertFalse(hxbackup.excluded('var/lib/hxrmm/docs/docs.sqlite3'))
         self.assertIn('hxvault.pair_problem', (ROOT / 'src/common/hxbackup.py').read_text())
 
 

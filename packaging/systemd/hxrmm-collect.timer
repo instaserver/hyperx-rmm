@@ -1,0 +1,9 @@
+[Unit]
+Description=HX RMM Ops collection cadence
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=hxrmm-collect.service
+[Install]
+WantedBy=timers.target

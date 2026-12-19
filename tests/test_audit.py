@@ -57,12 +57,12 @@ class Chain(unittest.TestCase):
 
     def test_daily_check_is_installed(self):
         root = pathlib.Path(__file__).resolve().parent.parent
-        timer = (root / 'packaging/systemd/hyperx-rmm-audit-verify.timer').read_text()
+        timer = (root / 'packaging/systemd/hxrmm-audit-verify.timer').read_text()
         self.assertIn('OnCalendar', timer)
-        svc = (root / 'packaging/systemd/hyperx-rmm-audit-verify.service').read_text()
+        svc = (root / 'packaging/systemd/hxrmm-audit-verify.service').read_text()
         self.assertIn('verify --notify', svc)
         for f in ('installer/provision.py', 'src/setup/setup.py'):
-            self.assertIn('hyperx-rmm-audit-verify.timer', (root / f).read_text(), f)
+            self.assertIn('hxrmm-audit-verify.timer', (root / f).read_text(), f)
 
     def test_changed_record_is_found(self):
         self.add(5)
