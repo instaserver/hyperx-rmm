@@ -601,7 +601,7 @@ class Feed(UpdateCenterBase):
         sent = {}
 
         def rsync(args, check):
-            self.assertEqual(args[-1], 'hxdeploy@release.example.com:releases/v1/releases.json')
+            self.assertEqual(args[-1], 'hxdeploy@release.example.com:releases/v1/')
             sent['feed'] = json.loads(pathlib.Path(args[-2]).read_text())
         with tempfile.TemporaryDirectory() as d:
             k = pathlib.Path(d) / 'k.pem'

@@ -126,7 +126,8 @@ def publish(args):
         if args.dry_run:
             print(feed.read_text()[:2000]); return 0
         ssh = ['-e', 'ssh -o IdentitiesOnly=yes -i ' + args.identity] if args.identity else []
-        subprocess.run(['rsync', *ssh, '--chmod=F644', str(feed), args.target + ':releases/v1/releases.json'], check=True)
+        # Upload into the directory: rsync 3.5's rrsync (--confine-root) cannot replace a file named as the destination.
+        subprocess.run(['rsync', *ssh, '--chmod=F644', str(feed), args.target + ':releases/v1/'], check=True)
         print(f'Published {args.version}{" as a pre-release" if args.prerelease else ""}: servers see it at their next check')
     return 0
 
