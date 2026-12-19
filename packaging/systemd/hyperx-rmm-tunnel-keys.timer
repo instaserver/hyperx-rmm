@@ -1,0 +1,8 @@
+[Unit]
+Description=HyperX RMM Cloudflare Tunnel: refresh the Cloudflare Access signing keys, hourly
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+AccuracySec=1min
+[Install]
+WantedBy=timers.target

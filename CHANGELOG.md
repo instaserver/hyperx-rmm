@@ -3,6 +3,15 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 1.11.0-Build014 — 2026-12-19
+
+- Cloudflare Tunnel (Integrations › Cloudflare Tunnel): open the dashboard and the client portal to the internet
+  without opening a port, for everyone or only for people Cloudflare Access lets in. A wizard installs cloudflared,
+  keeps the tunnel token on the server (root only) and updates Nginx Proxy Manager. Cloudflare requests are accepted
+  only from cloudflared on the server; behind Cloudflare Access every service checks the Access token on every
+  request. Agent downloads, updates and relays never use the tunnel. Off until turned on; `hyperx-rmm-tunnel` on the
+  server does the same (docs/CLOUDFLARE-TUNNEL.md).
+
 ## 1.10.0-Build013 — 2026-12-19
 
 - Sign-in: passkeys (WebAuthn) as the second factor, next to authenticator codes. Users add and remove their own

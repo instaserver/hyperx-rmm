@@ -64,6 +64,15 @@ administrator networks unless changed with `hyperx-rmm-networks portal`). Its ac
 files the dashboard reads and writes tickets and replies through `hxpsa`. Its cookie is accepted nowhere else. The
 technicians' phone app (`/m/`) is a page of the dashboard over the existing routes. See [PORTAL.md](PORTAL.md).
 
+## Optional Cloudflare Tunnel
+
+`hyperx-rmm-tunnel.service` runs cloudflared with a token in `/etc/hyperx-rmm/tunnel/token.env` (root only), set up at
+Integrations › Cloudflare Tunnel through Update Center. Nginx Proxy Manager then accepts Cloudflare requests only from
+cloudflared on the server (127.0.0.1) and passes the visitor's address as `X-HX-Client`; every web service asks
+`hxtunnel.edge_client()` before its own network check, which (when chosen) also verifies the Cloudflare Access token.
+Agent downloads, updates and relays never accept Cloudflare requests. Off, nothing changes. See
+[CLOUDFLARE-TUNNEL.md](CLOUDFLARE-TUNNEL.md).
+
 ## Optional Proxmox
 
 Proxmox VE, HA and Proxmox Backup Server endpoints are stored by the Proxmox connector (`hxproxmox`), added through

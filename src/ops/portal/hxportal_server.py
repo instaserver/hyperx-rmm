@@ -17,7 +17,7 @@ import collections, http.server, ipaddress, json, os, pathlib, re, sys, threadin
 from http.cookies import SimpleCookie
 
 import hxsettings as HXS
-import hxaudit, hxportal, hxrecshare
+import hxaudit, hxportal, hxrecshare, hxtunnel
 
 VERSION = '1.0.0'
 PORT = 8452
@@ -73,6 +73,9 @@ LIMITS = Limits()
 
 def client_of(peer, headers):
     """The visitor's address, as Nginx Proxy Manager set it, when the portal may be reached from it; else None."""
+    edge = hxtunnel.edge_client(peer, headers, HXS.PROXY, HXS.OPS_HOST, portal=True)   # HX CLOUDFLARE TUNNEL 1.0
+    if edge:
+        return edge
     try:
         if peer != HXS.PROXY or (headers.get('Host') or '').lower() != HXS.OPS_HOST.lower() or any(headers.get(k) for k in CF): return None
         a = headers.get_all('X-HX-Client') or []; b = headers.get_all('X-HX-Transport') or []

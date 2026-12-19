@@ -14,6 +14,7 @@ from identity_session import identity as ops_identity, read_only as ops_read_onl
 import releases as RL
 import hxsettings as HXS
 import hxnetworks
+import hxtunnel  # HX CLOUDFLARE TUNNEL 1.0
 import hxaudit  # HX RMM AUDIT 1.0.0
 import hxrbac  # HX RMM ROLES 1.0.0
 import hxclients  # HX CLIENTS 1.0
@@ -70,6 +71,8 @@ def set_password():
 
 
 def private_client(peer, h):
+    if hxtunnel.edge_client(peer, h, PROXY, HOST):   # through Cloudflare Access (hxtunnel checks its token)
+        return True
     try:
         return peer == PROXY and h.get('Host') == HOST and not any(h.get(x) for x in CF) and \
             all(any(ipaddress.ip_address(h.get(k, '')) in n for n in NETS) for k in ('X-HX-Client', 'X-HX-Transport'))
@@ -78,6 +81,8 @@ def private_client(peer, h):
 
 
 def admin_client(peer, headers):
+    if hxtunnel.edge_client(peer, headers, PROXY, HOST):
+        return True
     try:
         if not private_client(peer, headers):
             return False
@@ -156,6 +161,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
             if path == '/updates/api/networks':
                 self.networks(post, actor); return
+            if path == '/updates/api/tunnel':   # HX CLOUDFLARE TUNNEL 1.0: Integrations › Cloudflare Tunnel
+                self.tunnel(post, actor); return
             if path.startswith('/updates/api/audit'):
                 self.audit(post, path, u, actor); return
             if path == '/updates/api/backup':
@@ -188,12 +195,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
             need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
             d = self.data()
             try:
-                job = hxnetworks.start_job(d.get('admin'), d.get('agents'), actor.get('user', ''), client)
+                edge = bool(hxtunnel.edge_client(self.client_address[0], self.headers, PROXY, HOST))
+                job = hxnetworks.start_job(d.get('admin'), d.get('agents'), actor.get('user', ''), client, check_client=not edge)
             except (hxnetworks.Invalid, RuntimeError) as e:
                 raise Error(str(e)) from None
             self.reply(202, {'job': job}); return
         self.reply(200, {'current': hxnetworks.current(), 'job': hxnetworks.latest_job(), 'client': client,
                          'limits': {'admin': hxnetworks.ADMIN_LIMIT, 'agents': hxnetworks.AGENT_LIMIT}})
+
+    def tunnel(self, post, actor):
+        """Integrations › Cloudflare Tunnel: the tunnel state, or turn it on, change it or turn it off (as root, in its
+        own unit). Changes are accepted only from the administrator networks, never through the tunnel itself."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        edge = bool(hxtunnel.edge_client(self.client_address[0], self.headers, PROXY, HOST))
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            need(not edge, 'Change the Cloudflare Tunnel from a computer on an administrator network, not through the tunnel')
+            d = self.data()
+            try:
+                job = hxtunnel.start_job(d.get('action'), d, actor.get('user', ''), self.headers.get('X-HX-Client', ''))
+            except (hxtunnel.Invalid, RuntimeError) as e:
+                raise Error(str(e)) from None
+            self.reply(202, {'job': job}); return
+        self.reply(200, {'status': hxtunnel.status(), 'job': hxtunnel.latest_job(), 'host': HOST, 'through_tunnel': edge})
 
     TESTED = {}; NOTIFY_LOCK = threading.Lock()
 

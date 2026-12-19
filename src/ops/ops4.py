@@ -391,7 +391,7 @@ from identity_session import identity as ops_identity, token as ops_token, read_
 # HX OPS SECURITY 3.1.0: the dashboard and its actions (rolling reboots) follow the same
 # administrator-workstation list as sign-in. The mode is chosen at install time by a probe through
 # Nginx Proxy Manager that proves which client-address header the proxy overwrites (and so cannot be forged).
-import ipaddress
+import ipaddress, hxtunnel
 ADMIN_ACCESS=pathlib.Path('/etc/hyperx-rmm/ops-access/admin-access.json'); ADMIN_LIST=pathlib.Path('/etc/hyperx-rmm/identity/private-console.json')
 EDGE_HEADERS=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
 def client_address(headers,mode):
@@ -415,6 +415,7 @@ def admin_access(peer,proxy,headers):
         if not ADMIN_ACCESS.exists(): return True
         cfg=json.loads(ADMIN_ACCESS.read_text()); mode=cfg.get('mode')
         if mode=='off': return True
+        if hxtunnel.edge_client(peer,headers,proxy,HXS.OPS_HOST): return True   # HX CLOUDFLARE TUNNEL 1.0
         if mode not in ('hx','real-ip') or peer!=proxy or any(headers.get(x) for x in EDGE_HEADERS): return False
         try: nets=json.loads(ADMIN_LIST.read_text())['admin_ipv4']
         except (OSError,ValueError,KeyError,TypeError): nets=cfg['admin_ipv4']
@@ -429,6 +430,7 @@ FILES['/sentinel.css']=('sentinel.css','text/css; charset=utf-8')
 # HX Agent Fleet 1.0.0 — read-only sanitized snapshot
 FILES['/fleet.js']=('fleet.js','application/javascript; charset=utf-8')
 FILES['/networks.js']=('networks.js','application/javascript; charset=utf-8')
+FILES['/tunnel.js']=('tunnel.js','application/javascript; charset=utf-8'); FILES['/tunnel.css']=('tunnel.css','text/css; charset=utf-8')   # HX CLOUDFLARE TUNNEL 1.0
 FILES['/backups.js']=('backups.js','application/javascript; charset=utf-8'); FILES['/backups.css']=('backups.css','text/css; charset=utf-8')
 FILES['/notify.js']=('notify.js','application/javascript; charset=utf-8')
 FILES['/notify.css']=('notify.css','text/css; charset=utf-8')

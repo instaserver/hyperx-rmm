@@ -1,0 +1,7 @@
+/* HX CLOUDFLARE TUNNEL 1.0 — Integrations › Cloudflare Tunnel (uses the Proxmox wizard's pxw-* styles) */
+#int-cloudflare .cft-choice{display:flex!important;grid-template-columns:none;align-items:flex-start;gap:10px;font-weight:400!important;cursor:pointer;
+ padding:10px 12px;border:1px solid #31495f;border-radius:8px;background:#0a1a2980;max-width:640px}
+#int-cloudflare .cft-choice:has(input:checked){border-color:var(--accent,#56d9ef)}
+#int-cloudflare .cft-choice input{flex:none;width:16px;height:16px;min-height:0;margin:3px 0 0;padding:0;accent-color:var(--accent,#56d9ef)}
+#int-cloudflare .cft-choice span{display:grid;gap:2px;line-height:1.45}
+#int-cloudflare .cft-choices{display:grid;gap:8px;margin:8px 0 12px}

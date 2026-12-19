@@ -6,6 +6,7 @@ ROOT=pathlib.Path('/var/lib/hyperx-rmm/command'); APP=pathlib.Path(__file__).res
 from identity_session import identity as ops_identity, read_only as ops_read_only
 import hxrbac # HX RMM ROLES 1.0.0
 import hxsettings as HXS
+import hxtunnel  # HX CLOUDFLARE TUNNEL 1.0
 import hxaudit  # HX RMM AUDIT 1.0.0
 import hxclients  # HX CLIENTS 1.0
 RELEASE_SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); AUTH=pathlib.Path('/etc/hyperx-rmm/update-center/auth.json'); ENABLED=ROOT/'enabled'; KEY=ROOT/'command.key'
@@ -32,11 +33,13 @@ def need(x,m):
     if not x:raise Error(m)
 def read(p):return json.loads(p.read_text())
 def private(peer,h):
+    if hxtunnel.edge_client(peer,h,PROXY,HOST):return True   # through Cloudflare Access (hxtunnel checks its token)
     try:return peer==PROXY and h.get('Host')==HOST and not any(h.get(k) for k in CF) and all(any(ipaddress.ip_address(h.get(k,'')) in n for n in NETS) for k in ('X-HX-Client','X-HX-Transport'))
     except ValueError:return False
 # HX private console workstation restriction v1
 ADMIN_CONFIG=pathlib.Path('/etc/hyperx-rmm/update-center/private-console.json')
 def admin_client(peer,headers):
+    if hxtunnel.edge_client(peer,headers,PROXY,HOST):return True
     try:
         if not private(peer,headers):return False
         allowed=read(ADMIN_CONFIG)['admin_ipv4']
