@@ -31,7 +31,7 @@ heartbeats add about one core per 600 devices.
 
    <!-- install-command -->
    ```
-   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016.tar.gz && tar xzf hxrmm-2.0.0-Build016.tar.gz && ./hxrmm-2.0.0-Build016/installer/install.sh
+   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.1-Build017.tar.gz && tar xzf hxrmm-2.0.1-Build017.tar.gz && ./hxrmm-2.0.1-Build017/installer/install.sh
    ```
    <!-- /install-command -->
 

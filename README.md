@@ -16,7 +16,7 @@ HX RMM is a self-hosted **remote monitoring and management** server for Windows,
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 2.0.0-Build016.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 2.0.1-Build017.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,7 +25,7 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.0-Build016.tar.gz && tar xzf hxrmm-2.0.0-Build016.tar.gz && ./hxrmm-2.0.0-Build016/installer/install.sh
+curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.1-Build017.tar.gz && tar xzf hxrmm-2.0.1-Build017.tar.gz && ./hxrmm-2.0.1-Build017/installer/install.sh
 ```
 <!-- /install-command -->
 
