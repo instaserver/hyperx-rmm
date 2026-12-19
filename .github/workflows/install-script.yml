@@ -1,0 +1,42 @@
+name: Install script
+
+# Uploads installer/bootstrap.sh to the release server as https://releases.hxrmm.app/install.sh, the one-line
+# installer. It releases nothing: the script installs only releases signed into the feed with the release key.
+on:
+  push:
+    branches: [main]
+    paths: [installer/bootstrap.sh, .github/workflows/install-script.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the script
+        run: sh -n installer/bootstrap.sh
+      - name: Upload install.sh
+        env:
+          KEY: ${{ secrets.HXDEPLOY_SSH_KEY }}
+          TARGET: ${{ secrets.HXDEPLOY_TARGET }}
+          KNOWN: ${{ secrets.HXDEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/hxdeploy; chmod 600 ~/.ssh/hxdeploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          ssh="ssh -i $HOME/.ssh/hxdeploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          mkdir -p up && cp installer/bootstrap.sh up/install.sh
+          # Into the directory: rsync 3.5's rrsync cannot replace a file named as the destination.
+          rsync -e "$ssh" --chmod=F644 up/install.sh "$TARGET:releases/"
+          sleep 2
+          curl -fsSL -H 'Cache-Control: no-cache' https://releases.hxrmm.app/install.sh -o served.sh
+          cmp served.sh installer/bootstrap.sh
+          echo "install.sh is live: curl -fsSL https://releases.hxrmm.app/install.sh | sh" >> "$GITHUB_STEP_SUMMARY"

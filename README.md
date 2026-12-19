@@ -24,14 +24,21 @@ publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
 On a fresh Debian 13 server, as root:
 
+```
+apt-get update && apt-get install -y curl && curl -fsSL https://releases.hxrmm.app/install.sh | sh
+```
+
+It installs the newest general release after checking its signature and SHA-256 against the signed release feed.
+To install this exact release by hand instead:
+
 <!-- install-command -->
 ```
 curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.3-Build019.tar.gz && tar xzf hxrmm-2.0.3-Build019.tar.gz && ./hxrmm-2.0.3-Build019/installer/install.sh
 ```
 <!-- /install-command -->
 
-Then open the setup link it prints. Releases download from `releases.hxrmm.app`; the install guide also shows how to
-check the archive against its SHA-256 first. Details, requirements and server sizing: [docs/INSTALL.md](docs/INSTALL.md),
+Then open the setup link it prints. The install guide also shows how to check a hand-downloaded archive against its
+SHA-256 first. Details, requirements and server sizing: [docs/INSTALL.md](docs/INSTALL.md),
 also at [docs.hxrmm.app](https://docs.hxrmm.app/).
 
 A new server runs a 30-day trial for up to 100 devices, then the free tier: up to 50 devices with every feature. Paid
