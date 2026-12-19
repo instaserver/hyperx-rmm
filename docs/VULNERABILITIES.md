@@ -134,7 +134,7 @@ sudo hxrmm-vuln bundle request > request.json
 there):
 
 ```
-V=2.0.3-Build019
+V=2.1.0-Build020
 curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-$V.tar.gz && tar xzf hxrmm-$V.tar.gz
 python3 hxrmm-$V/src/ops/vuln/hxvuln.py bundle create --request request.json --out feeds.hxvuln --key signing.key
 ```

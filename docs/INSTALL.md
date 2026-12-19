@@ -53,7 +53,7 @@ three files: the archive `hxrmm-<VERSION>.tar.gz`, its manifest `hxrmm-<VERSION>
 
    <!-- install-command -->
    ```
-   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.3-Build019.tar.gz && tar xzf hxrmm-2.0.3-Build019.tar.gz && ./hxrmm-2.0.3-Build019/installer/install.sh
+   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.1.0-Build020.tar.gz && tar xzf hxrmm-2.1.0-Build020.tar.gz && ./hxrmm-2.1.0-Build020/installer/install.sh
    ```
    <!-- /install-command -->
 
@@ -62,10 +62,10 @@ three files: the archive `hxrmm-<VERSION>.tar.gz`, its manifest `hxrmm-<VERSION>
 
    <!-- verify-command -->
    ```
-   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.3-Build019.tar.gz
-   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.0.3-Build019-SHA256SUMS
-   sha256sum -c --ignore-missing hxrmm-2.0.3-Build019-SHA256SUMS
-   tar xzf hxrmm-2.0.3-Build019.tar.gz && ./hxrmm-2.0.3-Build019/installer/install.sh
+   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.1.0-Build020.tar.gz
+   curl -fsSLO https://releases.hxrmm.app/v1/files/hxrmm-2.1.0-Build020-SHA256SUMS
+   sha256sum -c --ignore-missing hxrmm-2.1.0-Build020-SHA256SUMS
+   tar xzf hxrmm-2.1.0-Build020.tar.gz && ./hxrmm-2.1.0-Build020/installer/install.sh
    ```
    <!-- /verify-command -->
 
