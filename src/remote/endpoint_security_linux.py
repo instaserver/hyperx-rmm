@@ -4,18 +4,20 @@
 # never runs through a shell. The answer is one line, MARK + JSON, on stdout.
 #
 # Antivirus: ClamAV (clamscan, freshclam, clamav-daemon) and Microsoft Defender for Endpoint (mdatp). Scans run as a
-# transient systemd unit (hyperx-av-scan), so they keep running after this program ends, and write a short log that
+# transient systemd unit (hxav-scan; hyperx-av-scan before HX RMM 2.0), so they keep running after this program ends, and write a short log that
 # the next status reads. Encryption: LUKS volumes from lsblk; their passphrases cannot be read back, so recovery keys
 # for LUKS are typed in on the server.
 import base64, json, os, re, shutil, subprocess, sys, time
 
 MARK = '@@HXTOOL@@'
 ENV = {'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8', 'SYSTEMD_PAGER': '', 'SYSTEMD_COLORS': '0'}
-UNIT = 'hyperx-av-scan'
-LOG = '/var/log/hyperx-av-scan.log'
+UNIT = 'hxav-scan'
+LOG = '/var/log/hxav-scan.log'
+LEGACY_UNIT = 'hyperx-av-scan'   # a scan an earlier release started may still be running
 QUICK = ('/home', '/root', '/tmp', '/var/tmp', '/srv', '/opt')
 # Never scanned: kernel and device file systems, and the agent's own folders.
-SKIP = ('^/proc/', '^/sys/', '^/dev/', '^/run/', '^/opt/hyperx-agent/', '^/etc/hxsentinel-agent/', '^/var/lib/hyperx-help/')
+SKIP = ('^/proc/', '^/sys/', '^/dev/', '^/run/', '^/opt/hxagent/', '^/opt/hyperx-agent/', '^/etc/hxsentinel-agent/', '^/var/lib/hxhelp/',
+        '^/var/lib/hyperx-help/')
 
 
 class Refused(Exception):
@@ -55,7 +57,7 @@ def active(unit):
 
 
 def scanning():
-    return active(UNIT) is True
+    return active(UNIT) is True or active(LEGACY_UNIT) is True
 
 
 def last_scan():

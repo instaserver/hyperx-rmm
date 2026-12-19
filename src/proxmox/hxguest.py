@@ -36,18 +36,20 @@ def need(ok, msg):
 
 # ---------------------------------------------------------------------------------------------- guest scripts
 LINUX_PREP = r'''export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
-MODE=__MODE__; S=/root/.hx-rmm-install-__RAND__; B=/opt/hyperx-agent
+MODE=__MODE__; S=/root/.hx-rmm-install-__RAND__; B=/opt/hxagent
+# An agent from HyperX RMM 1.x not moved yet: its installer moves the folder.
+[ ! -e "$B" ] && [ ! -L "$B" ] && [ -d /opt/hyperx-agent ] && [ ! -L /opt/hyperx-agent ] && B=/opt/hyperx-agent
 say(){ printf 'HXPREP %s\n' "$1"; }
 missing=; for c in __TOOLS__; do command -v "$c" >/dev/null 2>&1 || missing="$missing $c"; done
 host=$(hostname -s 2>/dev/null | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z0-9-' | cut -c1-64)
 os=$( (. /etc/os-release 2>/dev/null; printf '%s' "$ID") | tr -cd 'a-z0-9._-' | cut -c1-32)
-[ -L "$B" ] && { say '{"error":"/opt/hyperx-agent is a symbolic link"}'; exit 0; }
+[ -L "$B" ] && { say '{"error":"/opt/hxagent is a symbolic link"}'; exit 0; }
 sentinel=0; [ -e /etc/hxsentinel-agent ] && sentinel=1
 state=none; [ -f "$B/id_ed25519" ] && state=identity
 timer=0; systemctl is-enabled --quiet hxagent-heartbeat.timer 2>/dev/null && timer=1
 if [ "$MODE" = prepare ] && [ -z "$missing" ] && [ $sentinel = 0 ]; then
   umask 077
-  install -d -m 0700 "$B" || { say '{"error":"cannot create /opt/hyperx-agent"}'; exit 0; }
+  install -d -m 0700 "$B" || { say '{"error":"cannot create /opt/hxagent"}'; exit 0; }
   rm -f "$B/bootstrap"
   [ -f "$B/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -f "$B/id_ed25519" </dev/null >/dev/null || { say '{"error":"ssh-keygen failed"}'; exit 0; }
   chmod 600 "$B/id_ed25519"

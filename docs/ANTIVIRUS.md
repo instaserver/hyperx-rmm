@@ -129,7 +129,7 @@ If an isolated device cannot reach the server (or you are standing at it), relea
 administrator:
 
 ```bash
-sudo python3 /opt/hyperx-agent/agent.py avrelease
+sudo python3 /opt/hxagent/agent.py avrelease
 ```
 
 ```powershell

@@ -1,11 +1,33 @@
 #!/usr/bin/env python3
-# HyperX RMM macOS agent: heartbeat, security posture, software inventory and macOS update scan, and since HX MACOS
+# HX RMM macOS agent: heartbeat, security posture, software inventory and macOS update scan, and since HX MACOS
 # MANAGEMENT 1.0 the same signed command channel as the Linux agent: Patch Center installs and restarts, launchd
 # services, processes, diagnostics and Script Library runs. The server never sends code to run except a Script Library
 # script, and only inside a stream that a signed, single-use script_open ticket asked this agent to open.
 # Reports go over the same pinned SSH transport as the Linux agent (hxsentinel, forced command, Ed25519 identity).
 import json, os, pathlib, plistlib, re, socket, subprocess, sys, time
-BASE=pathlib.Path('/opt/hyperx-agent'); VERSION='1.9.1'
+BASE=pathlib.Path('/opt/hxagent'); VERSION='1.9.1'
+# HX RMM 2.0 moved the agent from /opt/hyperx-agent to /opt/hxagent and its launchd labels from com.hyperx.agent.* to
+# app.hxrmm.agent.*. The first heartbeat of this version (as root) moves the folder and leaves a link at the old path,
+# so a 1.x updater or LaunchDaemon that still names it keeps working; labels_migrate() then moves the LaunchDaemons.
+def layout_migrate(root=''):
+    """root: '' on a device; a test folder in the tests."""
+    old,new=root+'/opt/hyperx-agent',root+'/opt/hxagent'
+    if os.path.isdir(old) and not os.path.islink(old) and not os.path.lexists(new):
+        os.rename(old,new)
+        try: os.symlink(new,old)
+        except OSError: os.rename(new,old); raise
+    if not os.path.isdir(new) or os.path.islink(new): return
+    for f in (new+'/run.py',new+'/update.py'):
+        try: t=pathlib.Path(f).read_text()
+        except (OSError,UnicodeDecodeError): continue
+        n=t.replace("'/opt/hyperx-agent'","'/opt/hxagent'")
+        if n!=t: tmp=f+'.hx-new'; pathlib.Path(tmp).write_text(n); os.chmod(tmp,0o600); os.replace(tmp,f)
+    log=root+'/var/log/hyperx-agent.log'
+    if os.path.isfile(log) and not os.path.lexists(root+'/var/log/hxagent.log'): os.rename(log,root+'/var/log/hxagent.log')
+if __name__=='__main__' and sys.argv[1:2]==['heartbeat'] and os.geteuid()==0:
+    try: layout_migrate()
+    except Exception as e: print('Agent folder not moved:',type(e).__name__,str(e)[:160],file=sys.stderr)
+if not BASE.is_dir() and os.path.isdir('/opt/hyperx-agent'): BASE=pathlib.Path('/opt/hyperx-agent')   # not moved (yet)
 ENV={'PATH':'/usr/bin:/bin:/usr/sbin:/sbin','LC_ALL':'C','LANG':'C'}
 POSTURE_EVERY=3600
 def run(args,timeout=10): return subprocess.check_output(args,text=True,timeout=timeout,env=ENV,stderr=subprocess.DEVNULL).strip()
@@ -13,7 +35,7 @@ def safe(fn,default=None):
     try: return fn()
     except Exception: return default
 def host_name():
-    # LocalHostName is the Bonjour name: letters, digits and dashes only, as HyperX host names must be.
+    # LocalHostName is the Bonjour name: letters, digits and dashes only, as HX host names must be.
     n=safe(lambda:run(['/usr/sbin/scutil','--get','LocalHostName'],5)) or socket.gethostname().split('.')[0]
     return n.upper()
 HOST=host_name()
@@ -214,16 +236,16 @@ def inventory():
                 os={k:o[k] for k in ('id','name','version_id','pretty','build') if o.get(k)},hardware={k:v for k,v in hardware.items() if v not in ('',None)})
 
 # ================================================================================ HX MACOS MANAGEMENT 1.0
-# The Linux agent's signed command channel (hx-command-v1), for kind 'macos'. A LaunchDaemon (com.hyperx.agent.command,
+# The Linux agent's signed command channel (hx-command-v1), for kind 'macos'. A LaunchDaemon (app.hxrmm.agent.command,
 # set up by the heartbeat) keeps one outbound SSH request waiting for a job. Every job is a manifest signed by this
 # server's Command key, names this Mac and expires within two minutes; the agent runs only the fixed actions below.
-# Turn the whole channel off on a Mac with: sudo touch /opt/hyperx-agent/commands.disabled
+# Turn the whole channel off on a Mac with: sudo touch /opt/hxagent/commands.disabled
 COMMAND_PUB='__HX_COMMAND_PEM_B64__'
 PROTECTED_HOST=r'__HX_PROTECTED_RE__'
-COMMAND_LABEL='com.hyperx.agent.command'; COMMAND_PLIST=pathlib.Path('/Library/LaunchDaemons/'+COMMAND_LABEL+'.plist')
-JOBS=('com.hyperx.agent.heartbeat','com.hyperx.agent.patch','com.hyperx.agent.update',COMMAND_LABEL)
+COMMAND_LABEL='app.hxrmm.agent.command'; COMMAND_PLIST=pathlib.Path('/Library/LaunchDaemons/'+COMMAND_LABEL+'.plist')
+JOBS=('app.hxrmm.agent.heartbeat','app.hxrmm.agent.patch','app.hxrmm.agent.update',COMMAND_LABEL)
 FIXED_ACTIONS={'diagnostics','services','patch_scan','patch_inventory','patch_status','service_inventory','process_inventory','time_health','agent_status','agent_logs','force_update','heartbeat_now'}
-PROTECTED_SERVICE=r'(?i)(?:^com\.apple\.|ssh|hyperx|hxagent|launchd|loginwindow|windowserver|securityd|opendirectory|mdm|firewall|socketfilter|xprotect|backup|timemachine|filevault|crypt|kext|softwareupdate|syspolicy|trustd|tccd)'
+PROTECTED_SERVICE=r'(?i)(?:^com\.apple\.|ssh|hyperx|hxrmm|hxagent|launchd|loginwindow|windowserver|securityd|opendirectory|mdm|firewall|socketfilter|xprotect|backup|timemachine|filevault|crypt|kext|softwareupdate|syspolicy|trustd|tccd)'
 PROTECTED_PROCESS=r'(?i)(?:^launchd$|loginwindow|windowserver|^finder$|^dock$|systemuiserver|^bash$|^zsh$|^sh$|^tcsh$|^ksh$|python|perl|ruby|^node$|java|sudo|^login$|^cron$|softwareupdate|installer|^ssh|hyperx|securityd|^kernel)'
 SERVICE_RE=r'(service_start|service_stop|service_restart):([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})'
 PROCESS_RE=r'process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z0-9][A-Za-z0-9_.-]{0,79})'
@@ -270,7 +292,7 @@ def boot_epoch():
     m=re.search(r'sec = (\d+)',run(['/usr/sbin/sysctl','-n','kern.boottime'],5)); return int(m.group(1)) if m else None
 def launchctl(*args,timeout=10): return subprocess.run(['/bin/launchctl',*args],capture_output=True,text=True,timeout=timeout,env=ENV)
 def kickstart(label):
-    if label=='com.hyperx.agent.update' and (BASE/'updates.disabled').exists(): raise RuntimeError('Updates disabled')
+    if label=='app.hxrmm.agent.update' and (BASE/'updates.disabled').exists(): raise RuntimeError('Updates disabled')
     p=launchctl('kickstart','system/'+label)
     if p.returncode!=0: raise RuntimeError('launchd refused the request')
     return {'request':'accepted','component':label,'completion':'Request accepted; see the device for the result'}
@@ -356,7 +378,7 @@ def component_status():
             'scripts_disabled':(BASE/'scripts.disabled').exists(),'patches_disabled':(BASE/'patches.disabled').exists(),'components':[job_state(l) for l in JOBS]}
 def agent_logs():
     try:
-        with open('/var/log/hyperx-agent.log','rb') as f:
+        with open('/var/log/hxagent.log','rb') as f:
             f.seek(0,2); f.seek(max(0,f.tell()-65536)); lines=f.read().decode('utf-8','replace').splitlines()
     except OSError: lines=[]
     keep=('Agent updated to','New release available; agent busy','Update failed; current agent retained','Updates disabled','Enrollment incomplete','Command channel:','Script session','Patch install')
@@ -370,7 +392,7 @@ def time_health():
 # ---------------------------------------------------------------------------------------------- Patch Center
 # softwareupdate updates, by label. An install ticket names update IDs (a hash of label and version) from this Mac's
 # own last scan; the agent installs exactly those labels and nothing else. Major macOS upgrades are listed as
-# "Upgrades" (never auto-approved). Turn installs off on a Mac with: sudo touch /opt/hyperx-agent/patches.disabled
+# "Upgrades" (never auto-approved). Turn installs off on a Mac with: sudo touch /opt/hxagent/patches.disabled
 PATCH_LIST_MAX=120
 def patch_id(label,version):
     import hashlib
@@ -429,7 +451,7 @@ def patch_status():
                 boot_epoch=safe(boot_epoch),disabled=patch_disabled(),last=last)
 def spawn(*args):
     # Detached from the command channel (its own session), so a restart of the channel never stops the work.
-    with open('/var/log/hyperx-agent.log','ab') as log:
+    with open('/var/log/hxagent.log','ab') as log:
         subprocess.Popen([sys.executable,'-E','-s',str(BASE/'agent.py'),*args],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True,cwd=str(BASE),env=ENV)
 def patch_install(action):
     m=re.fullmatch(PATCH_INSTALL_RE,action)
@@ -447,7 +469,7 @@ def patch_install(action):
     return dict(install='started',deployment=dep,updates=len(ids),reboot_policy=policy)
 def schedule_restart():
     # Restart one minute from now, like Patch Center on Windows and Linux (a short delay lets the result reach the server).
-    return subprocess.run(['/sbin/shutdown','-r','+1','HyperX RMM: restarting to finish updates'],capture_output=True,timeout=20,env=ENV).returncode==0
+    return subprocess.run(['/sbin/shutdown','-r','+1','HX RMM: restarting to finish updates'],capture_output=True,timeout=20,env=ENV).returncode==0
 def patch_reboot(action):
     if not re.fullmatch(PATCH_REBOOT_RE,action) or not valid_action(action): raise ValueError('Patch action prohibited')
     if patch_disabled(): raise RuntimeError('Patching disabled on this endpoint')
@@ -500,7 +522,7 @@ def patch_install_run(dep):
 # /bin/bash in its own session, with a time limit; closing the stream stops it and everything it started.
 # Frames: 3 bytes (kind, length) then the payload. Server: 3 = {"size","timeout","sha256"}, 0 = script bytes,
 # 2 = stop. Agent: 0 = output, 4 = {"state","code","message"} at the end.
-# Turn scripts off on a Mac with: sudo touch /opt/hyperx-agent/scripts.disabled
+# Turn scripts off on a Mac with: sudo touch /opt/hxagent/scripts.disabled
 SCRIPT_MAX=256*1024; SCRIPT_SLOTS=4; SCRIPT_PATH='/usr/bin:/bin:/usr/sbin:/sbin'; SCRIPT_HOME='/var/root'
 def frame(kind,payload=b''):
     import struct
@@ -633,8 +655,8 @@ def command_action(action,r):
     if action=='time_health': return time_health()
     if action=='agent_status': return component_status()
     if action=='agent_logs': return agent_logs()
-    if action=='heartbeat_now': return kickstart('com.hyperx.agent.heartbeat')
-    if action=='patch_scan': return dict(kickstart('com.hyperx.agent.patch'),scan='requested',completion='Request accepted, not a completed scan')
+    if action=='heartbeat_now': return kickstart('app.hxrmm.agent.heartbeat')
+    if action=='patch_scan': return dict(kickstart('app.hxrmm.agent.patch'),scan='requested',completion='Request accepted, not a completed scan')
     if action=='force_update': return {'request':'deferred until command lock released'}
     if action=='diagnostics':
         if not 0<=time.time()-r.get('sampled',0)<=240: raise ValueError('Heartbeat cache stale')
@@ -692,7 +714,7 @@ def command_cycle(key,expected):
         if env is None:
             if response.get('release_watch') is True and newer_release(response.get('update_available')) and watch:
                 NEXT_UPDATE_SIGNAL=time.monotonic()+20
-                safe(lambda:kickstart('com.hyperx.agent.update'))
+                safe(lambda:kickstart('app.hxrmm.agent.update'))
             return
         jid=response.get('id')
         if not isinstance(jid,str) or not re.fullmatch('[0-9a-f]{32}',jid): raise ValueError('Invalid delivery ID')
@@ -711,7 +733,7 @@ def command_cycle(key,expected):
                 accepted=True; stage='execute'
                 r=safe(lambda:json.loads((BASE/'command-heartbeat.json').read_text()),{}) if j['action']=='diagnostics' else {}
                 result={'mode':'command_result','id':jid,'state':'completed','data':command_action(j['action'],r or {})}
-            if j['action']=='force_update': result['data']=kickstart('com.hyperx.agent.update')
+            if j['action']=='force_update': result['data']=kickstart('app.hxrmm.agent.update')
         except FileExistsError: raise   # an earlier delivery may have run; never overwrite its outcome
         except Exception as e:
             result={'mode':'command_result','id':jid,'state':'failed','data':{'stage':stage,'error':type(e).__name__,'message':text(str(e),200),'execution_started':accepted}}
@@ -732,7 +754,7 @@ def command_worker():
         time.sleep(.2)
 def command_plist(python):
     return plistlib.dumps({'Label':COMMAND_LABEL,'ProgramArguments':[python,'-E','-s',str(BASE/'agent.py'),'command'],'KeepAlive':True,'RunAtLoad':True,
-                           'ThrottleInterval':5,'Umask':63,'ProcessType':'Background','StandardErrorPath':'/var/log/hyperx-agent.log'})
+                           'ThrottleInterval':5,'Umask':63,'ProcessType':'Background','StandardErrorPath':'/var/log/hxagent.log'})
 def ensure_command_worker(r):
     """Keep the heartbeat for diagnostics, and install and load the command LaunchDaemon once (agents updated from 1.4)."""
     if pathlib.Path(__file__).resolve()!=BASE/'agent.py': return
@@ -747,6 +769,28 @@ def ensure_command_worker(r):
         if p.returncode!=0: raise RuntimeError('launchd did not load the command channel')
 
 
+def legacy_plist(raw):
+    """A HyperX RMM 1.x LaunchDaemon (com.hyperx.agent.*) as its app.hxrmm.agent.* replacement."""
+    d=plistlib.loads(raw)
+    d['Label']=d['Label'].replace('com.hyperx.agent.','app.hxrmm.agent.')
+    d['ProgramArguments']=[a.replace('/opt/hyperx-agent/','/opt/hxagent/') for a in d.get('ProgramArguments',[])]
+    if 'StandardErrorPath' in d: d['StandardErrorPath']='/var/log/hxagent.log'
+    return plistlib.dumps(d)
+def labels_migrate(folder='/Library/LaunchDaemons'):
+    """Move the 1.x LaunchDaemons to their new labels. The heartbeat's own job goes last: booting it out ends this run."""
+    if pathlib.Path(__file__).resolve()!=BASE/'agent.py' or BASE!=pathlib.Path('/opt/hxagent'): return
+    old_command=pathlib.Path(folder,'com.hyperx.agent.command.plist')
+    if old_command.exists():   # ensure_command_worker writes the new one on the next heartbeat
+        launchctl('bootout','system/com.hyperx.agent.command',timeout=20); old_command.unlink()
+    for job in ('patch','update','heartbeat'):
+        old=pathlib.Path(folder,'com.hyperx.agent.%s.plist'%job); new=pathlib.Path(folder,'app.hxrmm.agent.%s.plist'%job)
+        if not old.exists(): continue
+        if not new.exists():
+            tmp=new.with_name('.'+new.name+'.tmp'); tmp.write_bytes(legacy_plist(old.read_bytes())); os.chmod(tmp,0o644); os.chown(tmp,0,0); os.replace(tmp,new)
+        if launchctl('print','system/app.hxrmm.agent.'+job,timeout=5).returncode!=0:
+            if launchctl('bootstrap','system',str(new),timeout=20).returncode!=0: raise RuntimeError('launchd did not load '+new.name)
+        old.unlink(); launchctl('bootout','system/com.hyperx.agent.'+job,timeout=20)
+
 def main(mode):
     os.umask(0o077)
     key=ensure()
@@ -758,6 +802,8 @@ def main(mode):
     r.update(host=HOST,kind='macos',sampled=time.time()); send(key,r)
     if mode=='heartbeat':
         (BASE/'heartbeat.ok').write_text(str(int(r['sampled'])))
+        try: labels_migrate()   # HX RMM 2.0; ends this run when it moves the heartbeat's own LaunchDaemon
+        except Exception as e: print('LaunchDaemons not moved:',type(e).__name__,str(e)[:120],file=sys.stderr)
         try: ensure_command_worker(r)
         except Exception as e: print('Command channel setup failed:',type(e).__name__,str(e)[:120],file=sys.stderr)
         try: posture_send(key)

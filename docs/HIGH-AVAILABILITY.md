@@ -160,8 +160,8 @@ For a remote site whose agents cannot reach the server directly, or should not e
 | `/var/lib/hxstandby/` (primary) | The standby's key (`.ssh/authorized_keys`, root-owned), the outbox, the standby's last report |
 | `/etc/hxrmm-standby/` (standby) | Pairing, the standby's SSH key, the primary's pinned host key, the backup key (root only) |
 | `/var/lib/hxrmm-standby/` (standby) | Sync status and incoming archives |
-| `/opt/hyperx-agent/servers.json` (agents) | The address list the server sent |
-| `/opt/hyperx-agent/relay.json` (relay agent) | Relay port and site networks |
+| `/opt/hxagent/servers.json` (agents) | The address list the server sent |
+| `/opt/hxagent/relay.json` (relay agent) | Relay port and site networks |
 
 The standby's files live outside the folders a restore replaces, and the primary's `ha.json` travels in the backup, so
 a promoted standby keeps the same address list and relays.

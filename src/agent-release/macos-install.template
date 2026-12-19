@@ -1,5 +1,5 @@
 #!/bin/bash
-# HyperX RMM Agent for macOS: execute only after the complete function is received. Works with macOS's own bash 3.2.
+# HX RMM Agent for macOS: execute only after the complete function is received. Works with macOS's own bash 3.2.
 hx_install() {
 set -Eeuo pipefail
 umask 077
@@ -39,13 +39,17 @@ for p in /Library/Frameworks/Python.framework/Versions/Current/bin/python3 /usr/
 done
 [[ -n $PY ]] || { echo 'Python 3.9 or later owned by root is needed: install Python from python.org or the Command Line Tools (xcode-select --install), then run this again. Homebrew Python is not used: your own account owns it.'; exit 1; }
 for cmd in /usr/bin/ssh /usr/bin/ssh-keygen /usr/bin/openssl /bin/launchctl; do [[ -x $cmd ]] || { echo "Missing $cmd"; exit 1; }; done
-B=/opt/hyperx-agent
+B=/opt/hxagent
+# An agent from HyperX RMM 1.x lives in /opt/hyperx-agent: move the folder and leave a link behind.
+if [[ -d /opt/hyperx-agent && ! -L /opt/hyperx-agent && ! -e $B && ! -L $B ]]; then mv /opt/hyperx-agent "$B" && ln -s "$B" /opt/hyperx-agent; fi
 [[ ! -e $B/id_ed25519 || -e $B/bootstrap ]] || { echo "Agent identity already exists; use its update mechanism, not this installer."; exit 1; }
 [[ ! -L $B && ! -L /opt ]] || { echo "Agent directory must not be a symlink"; exit 1; }
 install -d -m 0755 -o root -g wheel /opt
 install -d -m 0700 -o root -g wheel "$B"
-for job in heartbeat patch update command; do launchctl bootout system/com.hyperx.agent.$job 2>/dev/null || true; done
-rm -f /Library/LaunchDaemons/com.hyperx.agent.command.plist  # the first heartbeat writes it again for this Python
+for job in heartbeat patch update command; do launchctl bootout system/app.hxrmm.agent.$job 2>/dev/null || true; done
+# and its com.hyperx.agent.* LaunchDaemons (HyperX RMM 1.x)
+for job in heartbeat patch update command; do launchctl bootout system/com.hyperx.agent.$job 2>/dev/null || true; rm -f /Library/LaunchDaemons/com.hyperx.agent.$job.plist; done
+rm -f /Library/LaunchDaemons/app.hxrmm.agent.command.plist  # the first heartbeat writes it again for this Python
 put() { printf '%s' "$1" | "$PY" -c 'import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' > "$2"; }
 put '__KNOWN__' "$B/known_hosts"
 if [[ ! -f $B/id_ed25519 || -f $B/bootstrap ]]; then put '__BOOT__' "$B/bootstrap"; fi
@@ -60,15 +64,15 @@ plist() { # label, interval seconds, timeout seconds, arguments...
     printf '<key>Label</key><string>%s</string>\n<key>ProgramArguments</key><array>' "$label"
     for a in "$@"; do printf '<string>%s</string>' "$a"; done
     printf '</array>\n<key>StartInterval</key><integer>%s</integer>\n<key>RunAtLoad</key><true/>\n<key>Umask</key><integer>63</integer>\n' "$every"
-    printf '<key>ExitTimeOut</key><integer>%s</integer>\n<key>ProcessType</key><string>Background</string>\n<key>StandardErrorPath</key><string>/var/log/hyperx-agent.log</string>\n</dict></plist>\n' "$timeout"
+    printf '<key>ExitTimeOut</key><integer>%s</integer>\n<key>ProcessType</key><string>Background</string>\n<key>StandardErrorPath</key><string>/var/log/hxagent.log</string>\n</dict></plist>\n' "$timeout"
   } > "/Library/LaunchDaemons/$label.plist"
   chown root:wheel "/Library/LaunchDaemons/$label.plist"; chmod 644 "/Library/LaunchDaemons/$label.plist"
 }
-plist com.hyperx.agent.heartbeat 60 180 "$PY" -E -s "$B/run.py" heartbeat
-plist com.hyperx.agent.patch 21600 1100 "$PY" -E -s "$B/run.py" patch
-plist com.hyperx.agent.update 60 300 "$PY" -E -s "$B/update.py"
+plist app.hxrmm.agent.heartbeat 60 180 "$PY" -E -s "$B/run.py" heartbeat
+plist app.hxrmm.agent.patch 21600 1100 "$PY" -E -s "$B/run.py" patch
+plist app.hxrmm.agent.update 60 300 "$PY" -E -s "$B/update.py"
 "$PY" -E -s "$B/run.py" heartbeat
-for job in heartbeat patch update; do launchctl bootstrap system /Library/LaunchDaemons/com.hyperx.agent.$job.plist; done
-echo 'HyperX RMM Agent for macOS enrolled. Heartbeat accepted. Command channel started. Software update scan scheduled. Automatic release check every minute.'
+for job in heartbeat patch update; do launchctl bootstrap system /Library/LaunchDaemons/app.hxrmm.agent.$job.plist; done
+echo 'HX RMM Agent for macOS enrolled. Heartbeat accepted. Command channel started. Software update scan scheduled. Automatic release check every minute.'
 }
 hx_install

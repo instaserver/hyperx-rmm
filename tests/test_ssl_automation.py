@@ -132,7 +132,7 @@ class Store(Base):
         hxcerts.ca_create({}, 'ann')
         cid = hxcerts.create({'source': 'ca', 'name': 'Web', 'domains': 'web.example.com'}, 'ann')
         t = hxcerts.target(hxcerts.add_target(cid, 'fs01', 'nginx', {}, 'ann'))
-        self.assertEqual((t['host'], t['options']['cert_path']), ('FS01', '/etc/ssl/hyperx/web/fullchain.pem'))
+        self.assertEqual((t['host'], t['options']['cert_path']), ('FS01', '/etc/ssl/hxrmm/web/fullchain.pem'))
         for kind, opts, why in (('nginx', {'cert_path': '/etc/../root/x'}, r'\.\.'), ('file', {}, 'at least one'), ('file', {'key_path': '/proc/x'}, 'full path'),
                                 ('iis', {'site': 'Default Web Site', 'sni': True}, 'SNI needs'), ('file', {'cert_path': '/srv/a', 'reload': '-x'}, 'service'),
                                 ('winfile', {'pfx_path': '/srv/a.pfx'}, 'full path'), ('nope', {}, 'Choose')):

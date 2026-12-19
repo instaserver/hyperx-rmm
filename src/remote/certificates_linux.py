@@ -23,7 +23,7 @@ FORBIDDEN = ('/proc/', '/sys/', '/dev/', '/run/', '/boot/', '/bin/', '/sbin/', '
              '/etc/group', '/etc/gshadow', '/etc/sudoers', '/etc/pam.d/', '/etc/security/', '/etc/ssh/', '/etc/systemd/',
              '/etc/init.d/', '/etc/rc', '/etc/cron', '/etc/anacrontab', '/var/spool/cron/', '/etc/profile', '/etc/bash',
              '/etc/environment', '/etc/ld.so', '/etc/modprobe.d/', '/etc/modules', '/etc/udev/', '/etc/apt/', '/etc/yum',
-             '/etc/dnf/', '/etc/hyperx', '/opt/hyperx', '/var/lib/hyperx', '/etc/hxrmm', '/opt/hxrmm', '/var/lib/hxrmm', '/root/.ssh/', '/etc/polkit-1/', '/etc/fstab',
+             '/etc/dnf/', '/etc/hyperx', '/opt/hyperx', '/var/lib/hyperx', '/etc/hxrmm', '/opt/hxrmm', '/var/lib/hxrmm', '/opt/hxagent', '/opt/hxhelp', '/var/lib/hxhelp', '/root/.ssh/', '/etc/polkit-1/', '/etc/fstab',
              '/etc/hosts', '/etc/resolv.conf', '/etc/nsswitch.conf', '/etc/login.defs', '/etc/default/')
 # A file that is already there is replaced only when it holds a certificate, a key or a PFX (or is empty), so a place
 # in the list can never overwrite a configuration file, a program or a user's keys.
@@ -271,7 +271,7 @@ def discover(a):
             add('cockpit', {'cert': p, 'key': key if os.path.exists(key) else p, 'names': ['Cockpit']})
     for p in sorted(glob.glob('/etc/letsencrypt/live/*/cert.pem'))[:100]:
         add('certbot', {'cert': p, 'names': [os.path.basename(os.path.dirname(p))]}, 'certbot (renews itself)')
-    for p in sorted(glob.glob('/etc/ssl/hyperx/*/*.pem'))[:200]:
+    for p in sorted(glob.glob('/etc/ssl/hxrmm/*/*.pem') + glob.glob('/etc/ssl/hyperx/*/*.pem'))[:200]:   # hyperx: HyperX RMM 1.x
         if 'privkey' not in p and 'combined' not in p:
             add('hyperx', {'cert': p, 'names': [os.path.basename(os.path.dirname(p))]}, 'Installed by HX RMM')
     return {'found': found, 'servers': servers, 'platform': 'linux'}

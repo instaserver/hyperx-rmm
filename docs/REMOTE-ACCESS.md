@@ -36,8 +36,8 @@ Requirements:
     in to it. The terminal, Script Library runs and remote tools all work this way; the terminal shows
     "Bash (agent)". The session audit, recording and consent prompt work the same as over SSH.
 
-  To turn the agent way off on one device, run `sudo touch /opt/hyperx-agent/remote-shell.disabled` (terminal) or
-  `sudo touch /opt/hyperx-agent/scripts.disabled` (scripts and tools) on that device.
+  To turn the agent way off on one device, run `sudo touch /opt/hxagent/remote-shell.disabled` (terminal) or
+  `sudo touch /opt/hxagent/scripts.disabled` (scripts and tools) on that device.
 
 ## Limiting or turning off remote access
 

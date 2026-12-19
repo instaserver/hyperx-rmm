@@ -384,7 +384,7 @@ def device_policy(p):
 # pattern with nested repetition could stall the engine on a long one.
 NESTED = re.compile(r'\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*[+*{]')
 BENIGN = {
-    'linux': ('/usr/bin/python3 -i /opt/hyperx-agent/agent.py heartbeat', '/usr/sbin/sshd -d', 'sshd: admin [priv]', '/sbin/init', '/lib/systemd/systemd --user',
+    'linux': ('/usr/bin/python3 -i /opt/hxagent/agent.py heartbeat', '/usr/sbin/sshd -d', 'sshd: admin [priv]', '/sbin/init', '/lib/systemd/systemd --user',
               '-bash', 'bash', '/bin/sh -c run-parts --report /etc/cron.daily', 'ls -la /home', 'cat /etc/hostname', 'systemctl status nginx',
               'apt-get update', 'dpkg --configure -a', '/usr/sbin/cron -f', 'sudo -i', 'vim /etc/hosts', 'ps aux', 'top', 'ssh admin@fs01.example.com',
               'nginx: worker process', 'python3 manage.py runserver', 'node server.js', 'git pull'),

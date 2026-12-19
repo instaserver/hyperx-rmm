@@ -338,7 +338,7 @@ function placeForm(c) {
   const keep = kind.value;
   kind.replaceChildren(...Object.entries(O.targets).filter(([, v]) => !plat || v.platform === plat).map(([k, v]) => { const e = h('option', {value: k, text: v.label}); if (k === keep) e.selected = true; return e; }));
   for (const k in fields) delete fields[k];
-  const k = kind.value, slug = c.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'site', base = '/etc/ssl/hyperx/' + slug;
+  const k = kind.value, slug = c.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'site', base = '/etc/ssl/hxrmm/' + slug;
   const rows = [];
   if (['nginx', 'apache', 'lighttpd', 'postfix', 'dovecot'].includes(k)) rows.push(mk('cert_path', 'Certificate file (full chain)', 'The path the server\'s configuration names', base + '/fullchain.pem'), mk('key_path', 'Private key file', '', base + '/privkey.pem'));
   if (k === 'apache') rows.push(mk('chain_path', 'Chain file (optional)', 'Only for Apache before 2.4.8 (SSLCertificateChainFile)'));

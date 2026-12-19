@@ -22,7 +22,7 @@ answers**). Internal notes never leave the server.
 ## How it stays safe
 
 - The app runs as the person, with no rights. It writes the request into a drop folder
-  (`C:\ProgramData\HyperXHelp\outbox`, `/var/lib/hyperx-help/outbox`) where everyone may add a file but nobody can
+  (`C:\ProgramData\HyperXHelp\outbox`, `/var/lib/hxhelp/outbox`) where everyone may add a file but nobody can
   list or read anyone else's.
 - The agent (SYSTEM / root) names the account from **the file's owner**, never from what the file says. Windows
   accepts only user accounts (`S-1-5-21-…`, Entra ID `S-1-12-1-…`); Linux refuses files with more than one name

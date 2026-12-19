@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# HyperX RMM macOS agent: signed update check (the Linux updater with the macOS channel).
+# HX RMM macOS agent: signed update check (the Linux updater with the macOS channel).
 import base64, fcntl, json, os, pathlib, re, ssl, subprocess, sys, tempfile, urllib.request
-BASE=pathlib.Path('/opt/hyperx-agent'); URL='__HX_OPS_URL__/agents/stable/macos.json'; LIMIT=2*1024*1024
+BASE=pathlib.Path('/opt/hxagent'); URL='__HX_OPS_URL__/agents/stable/macos.json'; LIMIT=2*1024*1024
 # The server's self-signed certificate while it has one (empty once the URL has a publicly trusted certificate).
 # The server sends its current certificate over the authenticated SSH command channel when it changes (tls.json).
 PINNED='__HX_TLS_PEM_B64__'

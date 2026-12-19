@@ -611,7 +611,7 @@ function Invoke-HxPatchInstall {
 # software-<deployment>.json; the server reads it with sw_status tickets. Protected packages are never removed.
 $script:HxSwWire='^sw_(install|remove):([0-9a-f]{32}):(winget|choco):([A-Za-z0-9][A-Za-z0-9._+-]{0,127})(?:=([A-Za-z0-9][A-Za-z0-9._+~:-]{0,63}))?$'
 $script:HxSwChoco='^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
-$script:HxSwProtected='(?i)(?:hyperx|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|^linux-(?:image|headers|modules|base)|^grub|^shim|^init|^bash$|coreutils|util-linux|proxmox|^pve|ceph|corosync|zfs|^docker|containerd|netplan|ifupdown|network-manager|^openssl$|ca-certificates|^chocolatey$|^Microsoft\.(?:Windows|VCLibs|UI\.Xaml|DesktopAppInstaller|WinGet|PowerShell|DotNet|AppInstaller)|defender)'
+$script:HxSwProtected='(?i)(?:hyperx|hxrmm|hxagent|openssh|^ssh|sudo|systemd|^apt|dpkg|^python3?(?:\.[0-9]+)?(?:-minimal)?$|^libc6|^linux-(?:image|headers|modules|base)|^grub|^shim|^init|^bash$|coreutils|util-linux|proxmox|^pve|ceph|corosync|zfs|^docker|containerd|netplan|ifupdown|network-manager|^openssl$|ca-certificates|^chocolatey$|^Microsoft\.(?:Windows|VCLibs|UI\.Xaml|DesktopAppInstaller|WinGet|PowerShell|DotNet|AppInstaller)|defender)'
 function Get-HxSoftwareWire([string]$action){
     if($action -cnotmatch $script:HxSwWire){return $null}
     $w=@{op=$Matches[1];dep=$Matches[2];src=$Matches[3];pkg=$Matches[4];ver=[string]$Matches[5]}

@@ -118,7 +118,7 @@ everywhere by itself (unless automatic install is turned off for that certificat
 | Certificate store | Windows | Imported into the store you choose, optionally removing older HX copies |
 | Files | Windows | A password-protected PFX and/or PEM files in the paths you choose, for any other program |
 
-Default paths on Linux are `/etc/ssl/hyperx/<certificate>/fullchain.pem` and `privkey.pem`. Installing needs the
+Default paths on Linux are `/etc/ssl/hxrmm/<certificate>/fullchain.pem` and `privkey.pem`. Installing needs the
 device online with a working remote channel (Linux: the device SSH account; Windows: the HX agent).
 
 ![One certificate opened: facts, export buttons, installed on nginx and IIS, and where it was seen](assets/screenshot-cert-detail.png)
@@ -134,7 +134,7 @@ picks up where it stopped.
 
 **Discovery** reads, never changes, the certificates in use on each device: `nginx -T`, Apache virtual hosts,
 HAProxy, lighttpd, Postfix and Dovecot settings, Proxmox VE, Cockpit, certbot's `live` folder and
-`/etc/ssl/hyperx` on Linux; IIS bindings, `netsh http` SSL bindings, the Remote Desktop certificate and the
+`/etc/ssl/hxrmm` on Linux; IIS bindings, `netsh http` SSL bindings, the Remote Desktop certificate and the
 `LocalMachine\My` and `WebHosting` stores on Windows. Only certificates are read, never private keys. Every device
 is checked every seven days by itself (a few per round), and **Discover** checks one now.
 

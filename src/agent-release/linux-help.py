@@ -1,17 +1,17 @@
 #!/usr/bin/python3
-"""HyperX Help for Linux desktops: send a help request to IT and read the answers. HX HELP 1.0.0
+"""HX Help for Linux desktops: send a help request to IT and read the answers. HX HELP 1.0.0
 
-Installed by the HyperX RMM agent as /opt/hyperx-help/hyperx-help with a "Request IT help" entry in the application
+Installed by the HX RMM agent as /opt/hxhelp/hxhelp with a "Request IT help" entry in the application
 menu, only while an administrator has turned the app on. It runs as the person who opens it and needs no rights:
-it writes the request to /var/lib/hyperx-help/outbox (a drop folder everyone may add to but nobody may list or read),
-and the agent, which runs as root, sends it to HyperX RMM within a minute, naming the account that owns the file.
-Answers come back to /var/lib/hyperx-help/status/<uid>.json, readable only by that account.
+it writes the request to /var/lib/hxhelp/outbox (a drop folder everyone may add to but nobody may list or read),
+and the agent, which runs as root, sends it to HX RMM within a minute, naming the account that owns the file.
+Answers come back to /var/lib/hxhelp/status/<uid>.json, readable only by that account.
 
-It uses zenity (GNOME and most desktops) or, without it, questions in the terminal (hyperx-help --text).
+It uses zenity (GNOME and most desktops) or, without it, questions in the terminal (hxhelp --text).
 """
 import json, os, pathlib, secrets, shutil, subprocess, sys, tempfile, time
 
-ROOT = pathlib.Path('/var/lib/hyperx-help')
+ROOT = pathlib.Path('/var/lib/hxhelp')
 OUTBOX = ROOT / 'outbox'
 URGENCY = (('normal', 'Normal'), ('low', 'Low: whenever you have time'), ('high', 'High: I cannot work'))
 SHOT_MAX = 700 * 1024
@@ -198,15 +198,15 @@ def text_mode(cfg):
     urgent = input('Can you still work? [Y/n] ').strip().lower().startswith('n')
     phone = input('Phone (optional): ')
     drop(request_body(subject, '\n'.join(lines), 'high' if urgent else 'normal', phone, '', None))
-    print('Sent. Your IT team will see it within a minute. Run "hyperx-help --text --list" to read the answers.')
+    print('Sent. Your IT team will see it within a minute. Run "hxhelp --text --list" to read the answers.')
 
 
 def main():
     if os.geteuid() == 0:
-        raise SystemExit('Run HyperX Help as yourself, not as root.')
+        raise SystemExit('Run HX Help as yourself, not as root.')
     cfg = settings()
     if cfg.get('enabled') is not True or not OUTBOX.is_dir():
-        raise SystemExit('HyperX Help is turned off on this computer.')
+        raise SystemExit('HX Help is turned off on this computer.')
     if '--text' in sys.argv or not (shutil.which('zenity') and (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))):
         text_mode(cfg)
     else:
