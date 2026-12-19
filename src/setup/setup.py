@@ -29,7 +29,7 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hxrmm-collect.timer', 
             'hxrmm-backup.timer', 'hxrmm-vuln.timer', 'hxrmm-notify.timer',
             'hxrmm-reports.timer', 'hxrmm-automation.timer', 'hxrmm-autofix.timer', 'hxapi.service', 'hxrmm-webhooks.timer',
             'hxrelay.service', 'hxrmm-help.timer', 'hxportal.service', 'hxrmm-certs.timer',
-            'hxrmm-av.timer', 'hxrmm-audit-verify.timer', 'hxrmm-snmptrap.service')
+            'hxrmm-av.timer', 'hxrmm-audit-verify.timer', 'hxrmm-snmptrap.service', 'hxrmm-license.timer')
 PORTS = {'Dashboard': 61211, 'Identity': 8449, 'Command': 8447, 'Remote': 8448, 'Update Center': 8446, 'Agent release': 8445, 'API': 8450, 'Relay hub': 8451,
          'Client portal': 8452}
 COOKIE = 'hxrmm-setup'

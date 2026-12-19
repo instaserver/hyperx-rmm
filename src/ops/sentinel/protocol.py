@@ -75,6 +75,19 @@ def locked():
         import pwd; u=pwd.getpwnam('hxsentinel'); os.fchown(fd,u.pw_uid,u.pw_gid)
     f=os.fdopen(fd,'r+'); fcntl.flock(f,fcntl.LOCK_EX); return f
 
+# HX RMM LICENSE 1.0: the license module (hxrmm-license.timer, root) decides whether new agents may enroll and writes it
+# here; this receiver has no network access, so it only reads the decision. A missing or unreadable file never blocks
+# enrollment. Agents already enrolled (and replacements of their key) are never refused for the license.
+LICENSE_GATE=HOME/'license.json'
+def license_gate(count):
+    try: g=read_json(LICENSE_GATE,16384)
+    except (OSError,ValueError,TypeError): return
+    if not isinstance(g,dict) or g.get('schema')!=1: return
+    msg=g.get('message') if isinstance(g.get('message'),str) and g.get('message') else 'The HX RMM license does not allow more devices'
+    need(g.get('enroll_open') is not False,msg[:300])
+    cap=g.get('max_registered')
+    need(type(cap) is not int or count<cap,msg[:300] or 'The HX RMM license does not allow more devices')
+
 def enroll(r):
     host=r.get('host'); kind=r.get('kind'); need(isinstance(host,str) and HOST.fullmatch(host) and kind in ('linux','windows','macos'),'Invalid agent identity')
     key=key_blob(r.get('public_key'))
@@ -87,6 +100,7 @@ def enroll(r):
             need(agents[host]=={'kind':kind,'key':key},'Identity already registered; existing key retained')
             return host
         need(len(agents)<MAX_AGENTS and all(x['key']!=key for x in agents.values()),'Agent limit or duplicate key')
+        license_gate(len(agents))
         lines.append(f'restrict,command="/usr/bin/python3 {BIN} report {host} {kind}" ssh-ed25519 {key} sentinel-agent')
         atomic(AUTH,'\n'.join(lines)+'\n')
     return host

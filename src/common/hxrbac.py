@@ -573,6 +573,10 @@ def classify(service, path, body=None, query=None):
         return 'settings', []
     if service == 'identity':
         return 'admin', []
+    # HX RMM LICENSE 1.0: which license this server runs under is the Administrator's; refreshing it, the improvement
+    # program and feedback are Settings.
+    if service == 'update-center' and path == '/updates/api/license' and body.get('action') in ('activate', 'trial', 'deactivate', 'offline'):
+        return 'admin', []
     return 'settings', []
 
 

@@ -835,6 +835,7 @@ CI runs both, plus a compile check of every Python and JavaScript file.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Releases and updates](docs/RELEASES.md)
+- [Licensing: device limits, trial, offline license, what is sent](docs/LICENSING.md)
 
 ## Licence
 

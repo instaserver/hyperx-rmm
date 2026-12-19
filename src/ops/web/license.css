@@ -1,0 +1,18 @@
+/* HX RMM LICENSE 1.0: Administration › License and the license banners above every page */
+.hx-lic-banners{display:grid;gap:8px;margin:16px 0 0}
+.hx-lic-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 15px;border:1px solid #38536a;border-left:3px solid var(--tone,#56d9ef);background:#112539;color:#cfe3f0;border-radius:9px;font-size:13px;line-height:1.5}
+.hx-lic-banner[data-level=info]{--tone:#56d9ef}
+.hx-lic-banner[data-level=warning]{--tone:#facc15;border-color:#76623a;background:#2e291e;color:#f1d28e}
+.hx-lic-banner[data-level=critical]{--tone:#fb7185;border-color:#964c61;background:#351c2a;color:#fecdd3}
+.hx-lic-banner a{white-space:nowrap;font-weight:650;color:inherit;text-decoration:underline}
+#license .grid.four{margin-bottom:16px}
+#license .hx-content-panel{padding:20px;margin-bottom:16px}
+#license .hx-content-panel h2{margin-bottom:12px}
+.hx-lic-facts{display:grid;grid-template-columns:minmax(140px,max-content) minmax(0,1fr);gap:8px 18px;margin:0 0 6px;font-size:13px}
+.hx-lic-facts dt{color:var(--muted);font-weight:600}
+.hx-lic-facts dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.hx-lic-field{display:flex;flex-direction:column;gap:6px;margin:14px 0 0;max-width:640px}
+.hx-lic-field small{font-size:12px;color:var(--muted)}
+.hx-lic-field textarea{background:#071a28;color:var(--text);border:1px solid #335064;border-radius:7px;padding:8px 10px;font:inherit;resize:vertical}
+#license .hx-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:520px){.hx-lic-banner{flex-direction:column;align-items:flex-start}.hx-lic-facts{grid-template-columns:1fr}}

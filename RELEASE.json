@@ -72,6 +72,14 @@
       ],
       "fingerprint": "d3b26341bb40598663a2490fb80f1af7d4ed9da8260566c02d72a489834585ae"
     },
+    "licensing": {
+      "title": "License",
+      "version": "0.0.0-Build015",
+      "paths": [
+        "src/licensing"
+      ],
+      "fingerprint": ""
+    },
     "agent": {
       "title": "Windows and Linux agent",
       "version": "1.9.0-Build014",
