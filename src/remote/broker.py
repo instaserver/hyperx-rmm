@@ -29,6 +29,7 @@ import hxrecshare # HX SESSION RECORDINGS 1.0: keep for audits, share with a cli
 # HX REMOTE WINDOWS 2.2.2
 from identity_session import identity as ops_identity, token as ops_token, read_only as ops_read_only
 import hxsettings as HXS
+import hxtunnel  # HX CLOUDFLARE TUNNEL 1.0
 P=pathlib.Path('/etc/hyperx-rmm/remote'); HOME=pathlib.Path('/var/lib/hyperx-rmm/remote'); APP=pathlib.Path(__file__).resolve().parent
 FLEET=pathlib.Path('/var/lib/hyperx-rmm/ops/agent-fleet.json')
 HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PREFIX='/updates/remote/'; PROXY=HXS.PROXY; PORT=8448; BIND=HXS.BIND
@@ -54,6 +55,7 @@ def read(p,limit=2*1024*1024):
  if len(b)>limit:raise ValueError('file too large')
  return json.loads(b)
 def private(peer,h):
+ if hxtunnel.edge_client(peer,h,PROXY,HOST) and h.get('X-Forwarded-Proto')=='https':return True   # HX CLOUDFLARE TUNNEL 1.0
  try:
   ips=read(ADMIN)['admin_ipv4']; a=str(ipaddress.IPv4Address(h.get('X-HX-Client',''))); b=str(ipaddress.IPv4Address(h.get('X-HX-Transport','')))
   return peer==PROXY and h.get('Host')==HOST and h.get('X-Forwarded-Proto')=='https' and not any(h.get(x) for x in CF) and isinstance(ips,list) and 1<=len(ips)<=8 and a==b and any(ipaddress.IPv4Address(a) in ipaddress.IPv4Network(x, strict=True) for x in ips) and HXS.admin_network(a)

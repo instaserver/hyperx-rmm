@@ -6,6 +6,7 @@ import identity_session as shared
 import hx_totp # HX OPS SECURITY 3.1.0
 import hx_webauthn as WA # HX PASSKEYS 1.0: passkeys as the second factor
 import hxsettings as HXS
+import hxtunnel # HX CLOUDFLARE TUNNEL 1.0: Cloudflare Access visitors, checked on every request
 import hxdirectory as DIR, hxldap # HX RMM DIRECTORY 1.0.0: Active Directory and Entra ID sign-in, roles
 import hxaudit # HX RMM AUDIT 1.0.0: tamper-evident audit log
 import hxoidc as OIDC # HX RMM OIDC 1.0.0: generic OpenID Connect sign-in (authentik, Keycloak, Okta, Entra ID, ...)
@@ -36,6 +37,7 @@ def atomic(p,d,mode):
         if os.path.exists(n):os.unlink(n)
 def read(p):return json.loads(p.read_text())
 def private(peer,h):
+    if hxtunnel.edge_client(peer,h,PROXY,HOST):return True
     try:
         a=ipaddress.IPv4Address(h.get('X-HX-Client',''));b=ipaddress.IPv4Address(h.get('X-HX-Transport',''))
         return peer==PROXY and h.get('Host')==HOST and a==b and any(a in ipaddress.IPv4Network(n, strict=True) for n in read(PRIVATE)['admin_ipv4']) and HXS.admin_network(a) and not any(h.get(x) for x in CF)

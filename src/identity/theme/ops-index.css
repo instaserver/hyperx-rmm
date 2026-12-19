@@ -14,6 +14,7 @@
  * src/ops/web/hx-brand.css
  * src/ops/web/appdir.css
  * src/ops/web/start.css
+ * src/ops/web/tunnel.css
  * src/ops/web/notify.css
  * src/ops/web/push.css
  * src/ops/web/vuln.css
@@ -588,6 +589,9 @@
 :root[data-theme=light] .ob-step[data-state=done] .ob-tag{color:#127756}
 :root[data-theme=light] .ob-step[data-state=todo] .ob-tag{color:#097180}
 :root[data-theme=light] .hx-ob-badge{background:#77bed6}
+:root[data-theme=light] #int-cloudflare .cft-choice{border:1px solid #ceddeb;background:#f7fbff80}
+:root[data-theme=light] #int-cloudflare .cft-choice:has(input:checked){border-color:var(--accent,#0d7482)}
+:root[data-theme=light] #int-cloudflare .cft-choice input{accent-color:var(--accent,#0d7482)}
 :root[data-theme=light] #hx-notify .hx-nf-card{border:1px solid var(--border);background:#f6faff}
 :root[data-theme=light] #hx-notify .hx-nf-card>summary::before{color:var(--muted)}
 :root[data-theme=light] #hx-notify .hx-nf-help{color:var(--muted)}
