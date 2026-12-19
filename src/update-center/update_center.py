@@ -24,6 +24,8 @@ import hxprobes, hxhistory
 import hxdatastore  # HX DATA 1.0
 import hxalerts
 import hxwebpush  # HX RMM PUSH 1.0.0: browser push devices
+sys.path.append(str(pathlib.Path(__file__).resolve().parent.parent / 'licensing'))
+import hxlicense  # HX RMM LICENSE 1.0: Administration › License
 
 ROOT = pathlib.Path('/var/lib/hxrmm/update-center'); CONF = pathlib.Path('/etc/hxrmm/update-center')
 VAR = pathlib.Path('/var/lib/hxrmm'); APP = pathlib.Path(__file__).resolve().parent
@@ -121,9 +123,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length', '0')); need(0 < n <= limit, 'Invalid request size')
         b = self.rfile.read(n); need(len(b) == n, 'Incomplete request'); return b
 
-    def data(self):
+    def data(self, limit=8192):
         need(self.headers.get('Content-Type', '').split(';')[0] == 'application/json', 'Expected JSON')
-        obj = json.loads(self.body(8192)); need(isinstance(obj, dict), 'Expected object'); self.hx_body = obj; return obj
+        obj = json.loads(self.body(limit)); need(isinstance(obj, dict), 'Expected object'); self.hx_body = obj; return obj
 
     def send_response(self, code, message=None):
         self.hx_status = code; super().send_response(code, message)
@@ -161,6 +163,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 name, mime = STATIC[path]; self.reply(200, (APP / name).read_bytes(), mime); return
             if path == '/updates/api/networks':
                 self.networks(post, actor); return
+            if path == '/updates/api/license':   # HX RMM LICENSE 1.0: Administration › License and the license banners
+                self.license(post, actor); return
             if path == '/updates/api/tunnel':   # HX CLOUDFLARE TUNNEL 1.0: Integrations › Cloudflare Tunnel
                 self.tunnel(post, actor); return
             if path.startswith('/updates/api/audit'):
@@ -218,6 +222,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise Error(str(e)) from None
             self.reply(202, {'job': job}); return
         self.reply(200, {'status': hxtunnel.status(), 'job': hxtunnel.latest_job(), 'host': HOST, 'through_tunnel': edge})
+
+    def license(self, post, actor):
+        """HX RMM LICENSE 1.0: the license, devices in use and banners for every signed-in user; administrators change the
+        license (key, trial, offline file, release), anyone with Settings refreshes it, sends feedback or changes the
+        improvement program. The audit log keeps the action, never the key, the file or the feedback text."""
+        need(self.headers.get('X-HX-Update') == '1', 'Missing request guard')
+        data = {}
+        if post:
+            need(self.headers.get('Origin') == 'https://' + HOST, 'Invalid origin')
+            data = self.data(32768)
+            self.hx_body = hxlicense.audit_body(data)
+        status, body = hxlicense.api(post, data, hxrbac.is_admin(actor), hxrbac.can(actor, 'settings'))
+        if post:
+            print('License: %s by %s' % (self.hx_body.get('action'), actor.get('user', '?')), flush=True)
+        self.reply(status, body)
 
     TESTED = {}; NOTIFY_LOCK = threading.Lock()
 

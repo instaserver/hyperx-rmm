@@ -22,7 +22,7 @@ SETUP_PORT = 8440
 # Program folders copied from the release (source path -> installed name).
 MODULES = {'src/common': 'common', 'src/ops': 'ops', 'src/identity': 'identity', 'src/command': 'command',
            'src/remote': 'remote', 'src/update-center': 'update-center', 'src/agent-release': 'agent-release',
-           'src/proxmox': 'proxmox', 'src/mirror-status': 'mirror-status', 'src/setup': 'setup', 'packaging/npm': 'npm-templates', 'installer': 'installer'}
+           'src/proxmox': 'proxmox', 'src/mirror-status': 'mirror-status', 'src/setup': 'setup', 'src/licensing': 'licensing', 'packaging/npm': 'npm-templates', 'installer': 'installer'}
 
 # System accounts: name -> (primary group, home, shell, supplementary groups)
 GROUPS = ('hxops-session', 'hxops-proxmox', 'hxagent-release', 'hxremote-native', 'hxops-identity', 'hxsentinel', 'hxaudit',
@@ -75,6 +75,7 @@ DIRS = {
     VAR / 'help': ('root', 'hxops-help', 0o2770),     # help requests from the HX Help app (dashboard and the root timer)
     VAR / 'portal': ('root', 'hxops-portal', 0o2770),
     VAR / 'av': ('root', 'root', 0o700),              # HX Anti-Virus: detections, policy, signatures (hxav.py, Command)
+    ETC / 'license': ('root', 'root', 0o700),         # HX RMM LICENSE 1.0: instance id, license key and lease (0600)
     ETC / 'av': ('root', 'root', 0o700),              # HX Anti-Virus hash feed settings, with any feed API key (feeds.json, 0600)  # client portal accounts and sessions (portal service and the dashboard)
     VAR / 'identity': ('hxops-identity', 'hxops-session', 0o750),
     VAR / 'approvals': ('root', 'hxapprovals', 0o2770),  # four-eyes approval requests (Command and Remote file, identity decides)
@@ -124,7 +125,7 @@ SERVICES = ('hxaudit.service', 'hxops-identity.service', 'hxrmm-collect.timer', 
             'hxrmm-backup.timer', 'hxrmm-vuln.timer', 'hxrmm-notify.timer',
             'hxrmm-reports.timer', 'hxrmm-automation.timer', 'hxrmm-autofix.timer', 'hxapi.service', 'hxrmm-webhooks.timer',
             'hxrelay.service', 'hxrmm-help.timer', 'hxportal.service', 'hxrmm-certs.timer',
-            'hxrmm-av.timer', 'hxrmm-audit-verify.timer', 'hxrmm-snmptrap.service')
+            'hxrmm-av.timer', 'hxrmm-audit-verify.timer', 'hxrmm-snmptrap.service', 'hxrmm-license.timer')
 
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.17.1'
 

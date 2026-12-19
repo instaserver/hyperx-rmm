@@ -16,7 +16,8 @@ HX RMM release feed: from HX RMM 2.0 on, releases are published at releases.hxrm
 (FEED_URL + releases.json, or the "url" in /etc/hxrmm/update-center/release-feed.json) lists each release with
 its manifest, an Ed25519 signature over that manifest by a key in FEED_KEYS, and the archive's https URL on the feed's
 own host. A release is trusted only when its signature checks out; the download must then match the manifest's size
-and SHA-256. Nothing secret is sent to the feed.
+and SHA-256. The feed gets this server's instance id and signed license lease (never the license key), so the release
+server can offer releases to licensed servers.
 """
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, tarfile, threading, time, urllib.error, urllib.parse, urllib.request
 
@@ -247,9 +248,21 @@ class FeedRedirect(urllib.request.HTTPRedirectHandler):
 FEED_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler(), FeedRedirect())
 
 
+def license_headers():
+    """HX RMM LICENSE 1.0: the release server offers releases to licensed servers, so the feed gets this server's
+    instance id and its signed lease (no license key). Never fails: without them the feed decides what to offer."""
+    try:
+        import hxlicense
+        return hxlicense.feed_headers()
+    except Exception:
+        return {}
+
+
 def open_feed(url, timeout=30):
     """Open a feed URL. Separated so the tests can replace it."""
-    return FEED_OPENER.open(urllib.request.Request(url, headers={'Accept': 'application/json, application/octet-stream', 'User-Agent': UA}), timeout=timeout)
+    headers = {'Accept': 'application/json, application/octet-stream', 'User-Agent': UA}
+    headers.update(license_headers())
+    return FEED_OPENER.open(urllib.request.Request(url, headers=headers), timeout=timeout)
 
 
 def verify_signature(manifest_text, key_id, signature):

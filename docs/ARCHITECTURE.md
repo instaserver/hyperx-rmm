@@ -64,6 +64,15 @@ administrator networks unless changed with `hxrmm-networks portal`). Its account
 files the dashboard reads and writes tickets and replies through `hxpsa`. Its cookie is accepted nowhere else. The
 technicians' phone app (`/m/`) is a page of the dashboard over the existing routes. See [PORTAL.md](PORTAL.md).
 
+## License
+
+`src/licensing/hxlicense.py` keeps the instance id, license key and the Ed25519-signed lease from `license.hxrmm.app`
+in `/etc/hxrmm/license` (root, 0600) and checks the lease offline against the public keys shipped in the release.
+`hxrmm-license.timer` (root, every 15 minutes) checks in once a day, counts devices from the Agent Fleet snapshot and
+writes the enrollment decision to `/var/lib/hxsentinel/license.json`, which the Sentinel receiver reads before it
+registers a new agent. Update Center serves Administration › License (`/updates/api/license`) and sends the lease to the
+release feed. Existing devices are never cut off. See [LICENSING.md](LICENSING.md).
+
 ## Optional Cloudflare Tunnel
 
 `hxrmm-tunnel.service` runs cloudflared with a token in `/etc/hxrmm/tunnel/token.env` (root only), set up at

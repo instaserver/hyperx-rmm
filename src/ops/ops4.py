@@ -431,6 +431,7 @@ FILES['/sentinel.css']=('sentinel.css','text/css; charset=utf-8')
 FILES['/fleet.js']=('fleet.js','application/javascript; charset=utf-8')
 FILES['/networks.js']=('networks.js','application/javascript; charset=utf-8')
 FILES['/tunnel.js']=('tunnel.js','application/javascript; charset=utf-8'); FILES['/tunnel.css']=('tunnel.css','text/css; charset=utf-8')   # HX CLOUDFLARE TUNNEL 1.0
+FILES['/license.js']=('license.js','application/javascript; charset=utf-8'); FILES['/license.css']=('license.css','text/css; charset=utf-8')   # HX RMM LICENSE 1.0
 FILES['/backups.js']=('backups.js','application/javascript; charset=utf-8'); FILES['/backups.css']=('backups.css','text/css; charset=utf-8')
 FILES['/notify.js']=('notify.js','application/javascript; charset=utf-8')
 FILES['/notify.css']=('notify.css','text/css; charset=utf-8')

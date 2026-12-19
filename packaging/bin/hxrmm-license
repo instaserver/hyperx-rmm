@@ -1,0 +1,3 @@
+#!/bin/sh
+# HX RMM license: status, check in, activate a key, start a trial, offline file. See: hxrmm-license help
+exec /usr/bin/python3 -I /opt/hxrmm/licensing/hxlicense.py "$@"

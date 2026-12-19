@@ -40,6 +40,7 @@
  * src/ops/web/navhubs.css
  * src/ops/web/pxmanage.css
  * src/ops/web/theme.css
+ * src/ops/web/license.css
  * src/ops/web/groups.css
  * src/ops/web/automation.css
  * src/ops/web/policies.css
@@ -1083,6 +1084,14 @@
 :root[data-theme=light] .hx-theme-choice button{border:0;background:transparent;color:var(--muted)}
 :root[data-theme=light] .hx-theme-choice button:hover{color:var(--text)}
 :root[data-theme=light] .hx-theme-choice button[aria-pressed=true]{background:#cfe6f2;color:#152528;box-shadow:0 1px 4px #1e293b1f}
+:root[data-theme=light] .hx-lic-banner{border:1px solid #bfd3e4;border-left:3px solid var(--tone,#0d7482);background:#f0f7ff;color:#33444f}
+:root[data-theme=light] .hx-lic-banner[data-level=info]{--tone:#0d7482}
+:root[data-theme=light] .hx-lic-banner[data-level=warning]{--tone:#77600a;border-color:#c4af86;background:#f7f4ec;color:#6f5303}
+:root[data-theme=light] .hx-lic-banner[data-level=critical]{--tone:#bd3852;border-color:#e493a8;background:#fff1f8;color:#653e44}
+:root[data-theme=light] .hx-lic-banner a{color:inherit;text-decoration:underline}
+:root[data-theme=light] .hx-lic-facts dt{color:var(--muted)}
+:root[data-theme=light] .hx-lic-field small{color:var(--muted)}
+:root[data-theme=light] .hx-lic-field textarea{background:#f7fcff;color:var(--text);border:1px solid #c5d8e6}
 :root[data-theme=light] .gx-chip{border:1px solid var(--gx-b,#bdd1e0);background:var(--gx-bg,#1b1b1b0d);color:var(--gx-t,#35424b)}
 :root[data-theme=light] .gx-c-slate{--gx-b:#abc0d2;--gx-bg:#abc0d226;--gx-t:#4e5962}
 :root[data-theme=light] .gx-c-blue{--gx-b:#377ef2;--gx-bg:#377ef226;--gx-t:#465c7f}

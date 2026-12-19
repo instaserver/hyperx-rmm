@@ -1,0 +1,9 @@
+[Unit]
+Description=HX RMM license: check the device limit every 15 minutes, check in with the license server once a day
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=15min
+RandomizedDelaySec=2min
+AccuracySec=1min
+[Install]
+WantedBy=timers.target

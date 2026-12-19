@@ -1,0 +1,16 @@
+[Unit]
+Description=HX RMM license: daily check-in with the license server and the device limit for new agents
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/hxrmm/licensing/hxlicense.py tick
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/etc/hxrmm/license /var/lib/hxsentinel
+InaccessiblePaths=-/etc/hxrmm/agent-release/signing.key -/etc/hxrmm/update-center -/etc/hxrmm/vault
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
