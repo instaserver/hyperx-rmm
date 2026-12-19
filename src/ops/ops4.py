@@ -344,7 +344,7 @@ def fleet_summary(now):
     try:
         f=json.loads((ROOT/'agent-fleet.json').read_text())
         if f.get('collection_ok') is not True or not 0<=now-number(f.get('sampled'))<=600: return None
-        rows=[{k:a.get(k) for k in FLEET_KEYS} for a in f.get('agents',[]) if isinstance(a,dict) and a.get('enrolled') is True][:500]
+        rows=[{k:a.get(k) for k in FLEET_KEYS} for a in f.get('agents',[]) if isinstance(a,dict) and a.get('enrolled') is True][:2000]   # HX RMM SCALE 1.0: protocol.MAX_AGENTS
         rel=f.get('release') if isinstance(f.get('release'),dict) else {}
         return dict(sampled=f['sampled'],counts=f.get('counts') or {},agents=rows,
                     release=dict(versions=rel.get('versions') or {},deployment_enabled=rel.get('deployment_enabled') is True))

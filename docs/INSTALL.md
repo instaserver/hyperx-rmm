@@ -3,6 +3,21 @@
 HX RMM installs on a fresh **Debian 13** server (virtual machine or bare metal) with at least 2 CPUs, 4 GB of
 memory and 20 GB of disk. The installer needs internet access for Debian packages and the Nginx Proxy Manager image.
 
+### Server size
+
+One server takes up to **2,000 devices**. Every online agent keeps one SSH session open for its command channel
+(about 8 MB of memory) and logs in about once a minute with its heartbeat, so size the server by the devices it manages:
+
+| Devices | CPUs | Memory |
+|---|---|---|
+| up to 100 | 2 | 4 GB |
+| up to 500 | 4 | 8 GB |
+| up to 1,000 | 6 | 16 GB |
+| up to 2,000 | 8 | 32 GB |
+
+Measured with 600 simulated agents over real SSH: the command channels used about 5 GB of memory and under one CPU core;
+heartbeats add about one core per 600 devices.
+
 ## Before you start
 
 - Pick the **HX RMM URL**, for example `https://rmm.example.com`, and point that DNS name at the server.
