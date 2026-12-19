@@ -12,6 +12,12 @@
 # http01_put    an ACME HTTP-01 answer in <web root>\.well-known\acme-challenge (with a web.config so IIS serves
 #               files without an extension); http01_remove deletes it again
 # trust_ca      the internal CA in LocalMachine\Root; untrust_ca removes it
+# adcs_find     the enterprise CAs of the device's Active Directory forest (Enrollment Services), with their templates
+# adcs_test     reaches a Windows Server CA and reads its name and published templates
+# adcs_submit   sends a CSR made on the server to a Windows Server CA with a template (CertificateAuthority.Request, as the
+#               device's computer account); the answer is the certificate and chain, or the request ID when a CA manager
+#               must approve it. adcs_retrieve asks again for such a request; adcs_revoke revokes a serial number
+#               (CertificateAuthority.Admin: the computer account needs Issue and Manage Certificates on the CA)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
@@ -292,6 +298,95 @@ function Trust([bool]$remove) {
     @{ ok = $true; message = $msg }
 }
 
+# ------------------------------------------------------------------------------------- Windows Server CA (AD CS)
+# Every call is by number (dispositions, flags and property IDs from certcli.h), so the answer does not depend on the
+# language of Windows.
+function CaConfig {
+    $c = [string](Arg 'config')
+    Need ($c -match '^[A-Za-z0-9][A-Za-z0-9.-]{0,252}\\[^\\"\x00-\x1f]{1,64}$') 'Invalid CA (host name\CA name)'
+    $c
+}
+function CaTemplate {
+    $t = [string](Arg 'template')
+    Need ($t -match '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$') 'Invalid certificate template name'
+    $t
+}
+function CaCom([string]$progId) {
+    try { New-Object -ComObject $progId } catch { throw [Refused]::new("Certificate Services client ($progId) is not available on this device") }
+}
+function CaAnswer($req, [int]$disp) {
+    $id = 0; try { $id = [int]$req.GetRequestId() } catch { }
+    $msg = ''; try { $msg = Str $req.GetDispositionMessage() 300 } catch { }
+    if ($disp -eq 3 -or $disp -eq 4) {                                  # CR_DISP_ISSUED, CR_DISP_ISSUED_OUT_OF_BAND
+        $cert = [string]$req.GetCertificate(0)                          # CR_OUT_BASE64HEADER
+        $chain = @()
+        try {
+            $p7 = [string]$req.GetCertificate(0x101)                    # CR_OUT_BASE64 | CR_OUT_CHAIN (PKCS #7)
+            $col = New-Object Security.Cryptography.X509Certificates.X509Certificate2Collection
+            $col.Import([Convert]::FromBase64String(($p7 -replace '\s', '')))
+            foreach ($x in $col) { $chain += (Pem $x) }
+        } catch { }
+        return @{ ok = $true; disposition = 'issued'; request_id = $id; cert = $cert; chain = $chain; message = $msg }
+    }
+    if ($disp -eq 5) { return @{ ok = $true; disposition = 'pending'; request_id = $id; message = $msg } }   # CR_DISP_UNDER_SUBMISSION
+    $st = 0; try { $st = [int]$req.GetLastStatus() } catch { }
+    $what = switch ($disp) { 2 { 'denied' } 6 { 'revoked' } default { 'failed' } }
+    @{ ok = $true; disposition = $what; request_id = $id; message = $msg; status = ('0x{0:X8}' -f $st) }
+}
+function Adcs-Submit {
+    $config = CaConfig; $template = CaTemplate
+    $csr = [string](Arg 'csr')
+    Need ($csr -match '^-----BEGIN CERTIFICATE REQUEST-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE REQUEST-----\s*$') 'Invalid CSR'
+    $req = CaCom 'CertificateAuthority.Request'
+    $disp = $req.Submit(0x100, $csr, "CertificateTemplate:$template", $config)    # CR_IN_PKCS10 | CR_IN_BASE64HEADER
+    CaAnswer $req $disp
+}
+function Adcs-Retrieve {
+    $config = CaConfig
+    $id = [int](Arg 'request_id')
+    Need ($id -gt 0) 'Invalid request ID'
+    $req = CaCom 'CertificateAuthority.Request'
+    $disp = $req.RetrievePending($id, $config)
+    CaAnswer $req $disp
+}
+function Adcs-Test {
+    $config = CaConfig
+    $req = CaCom 'CertificateAuthority.Request'
+    $name = Str ($req.GetCAProperty($config, 6, 0, 4, 0)) 200                   # CR_PROP_CANAME, PROPTYPE_STRING
+    $templates = @()
+    try {
+        $parts = ([string]$req.GetCAProperty($config, 29, 0, 4, 0)) -split "`n"  # CR_PROP_TEMPLATES: name, OID, name, OID...
+        for ($i = 0; $i -lt $parts.Count; $i += 2) { $t = Str $parts[$i] 64; if ($t) { $templates += $t } }
+    } catch { }
+    @{ ok = $true; name = $name; templates = $templates; message = "Connected to $name" }
+}
+function Adcs-Find {
+    $root = [ADSI]'LDAP://RootDSE'
+    $nc = [string]$root.configurationNamingContext
+    Need $nc 'This device is not in an Active Directory domain'
+    $base = [ADSI]("LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services," + $nc)
+    $s = New-Object DirectoryServices.DirectorySearcher($base, '(objectClass=pKIEnrollmentService)')
+    [void]$s.PropertiesToLoad.Add('cn'); [void]$s.PropertiesToLoad.Add('dnshostname'); [void]$s.PropertiesToLoad.Add('certificatetemplates')
+    $cas = @()
+    foreach ($r in $s.FindAll()) {
+        $cn = Str ($r.Properties['cn'] | Select-Object -First 1) 64
+        $dns = Str ($r.Properties['dnshostname'] | Select-Object -First 1) 253
+        if (-not $cn -or -not $dns) { continue }
+        $cas += @{ config = "$dns\$cn"; name = $cn; host = $dns; templates = @($r.Properties['certificatetemplates'] | ForEach-Object { Str $_ 64 } | Sort-Object) }
+    }
+    @{ ok = $true; cas = $cas; message = ('{0} certificate authorit{1} found' -f $cas.Count, $(if ($cas.Count -eq 1) { 'y' } else { 'ies' })) }
+}
+function Adcs-Revoke {
+    $config = CaConfig
+    $serial = [string](Arg 'serial')
+    Need ($serial -match '^[0-9A-Fa-f]{2,64}$') 'Invalid serial number'
+    $reason = [int](Arg 'reason')
+    Need ($reason -in 0, 1, 4, 5) 'Invalid reason'
+    $adm = CaCom 'CertificateAuthority.Admin'
+    $adm.RevokeCertificate($config, $serial, $reason, [DateTime]::Now)
+    @{ ok = $true; message = 'Revoked on the CA' }
+}
+
 $Ops = @{
     'discover'      = { Discover }
     'deploy'        = { Deploy }
@@ -299,6 +394,11 @@ $Ops = @{
     'http01_remove' = { Http01-Remove }
     'trust_ca'      = { Trust $false }
     'untrust_ca'    = { Trust $true }
+    'adcs_find'     = { Adcs-Find }
+    'adcs_test'     = { Adcs-Test }
+    'adcs_submit'   = { Adcs-Submit }
+    'adcs_retrieve' = { Adcs-Retrieve }
+    'adcs_revoke'   = { Adcs-Revoke }
 }
 try {
     $A = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($hxA)) | ConvertFrom-Json

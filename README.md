@@ -16,7 +16,7 @@ HyperX RMM is a self-hosted **remote monitoring and management** server for Wind
 machines, with deep **Proxmox** integration. It installs on Debian 13 together with Nginx Proxy Manager, which
 publishes it over HTTPS, and a browser wizard sets it up in a few minutes.
 
-> **Current release: 1.10.0-Build013.** Releases are cumulative: Update Center installs each new one with every
+> **Current release: 1.11.0-Build014.** Releases are cumulative: Update Center installs each new one with every
 > component in it. See [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Install
@@ -25,7 +25,7 @@ On a fresh Debian 13 server, as root:
 
 <!-- install-command -->
 ```
-curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.10.0-Build013/hyperx-rmm-1.10.0-Build013.tar.gz && tar xzf hyperx-rmm-1.10.0-Build013.tar.gz && ./hyperx-rmm-1.10.0-Build013/installer/install.sh
+curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.11.0-Build014/hyperx-rmm-1.11.0-Build014.tar.gz && tar xzf hyperx-rmm-1.11.0-Build014.tar.gz && ./hyperx-rmm-1.11.0-Build014/installer/install.sh
 ```
 <!-- /install-command -->
 
@@ -69,7 +69,8 @@ distribution.
 <td width="50%" valign="top">
 
 **🔐 [SSL certificate management](docs/SSL-AUTOMATION.md)** · *Certificate Management*<br>
-Let's Encrypt and any ACME authority (DNS or HTTP validation, wildcards), an internal CA, CSRs and imports.
+Let's Encrypt and about 20 other ACME authorities (DNS or HTTP validation, wildcards), your Windows Server CA, an internal CA,
+CSRs and imports.
 Renewed 30 days ahead and installed on nginx, Apache, HAProxy, Postfix, Proxmox, IIS, Remote Desktop and
 certificate stores, rolled back if the test fails. Discovery and SSL scans find the certificates you did not know
 about.
@@ -407,7 +408,7 @@ for web remote desktop with an RDP session open.
 | 🧾 **Audit and recovery** | Tamper-evident audit log of every change, nightly encrypted self-backups with one-command restore ([audit](docs/AUDIT.md), [backups](docs/BACKUP.md)) |
 | 🛟 **High availability** | A warm standby restores the nightly self-backup every hour and shows its lag; failover is a human-approved `promote`. Agents carry fallback server addresses, and a Linux agent can relay a remote site over one outbound TLS link ([details](docs/HIGH-AVAILABILITY.md)) |
 | 🧰 **Remote tools** | Files, services, processes, event logs, registry and scheduled tasks on any device, from its page, without opening a session; changes can need four-eyes approval ([details](docs/DEVICE-TOOLS.md)) |
-| 🔒 **Certificate Management** | Its own sidebar section: free certificates from Let's Encrypt, ZeroSSL, Google Trust Services or any ACME CA (DNS-01 with Cloudflare, Route 53, DigitalOcean or acme-dns, or HTTP-01), an internal CA for private names, CSRs for commercial CAs and imports; renewed by itself and installed on nginx, Apache, HAProxy, Postfix, Proxmox, IIS, Remote Desktop and more, with discovery, SSL scans and expiry alerts ([details](docs/SSL-AUTOMATION.md)) |
+| 🔒 **Certificate Management** | Its own sidebar section: certificates from Let's Encrypt, Google Trust Services, ZeroSSL, DigiCert, Sectigo, GlobalSign and a dozen more ACME CAs or any ACME server (DNS-01 with Cloudflare, Route 53, DigitalOcean, Azure DNS, RFC 2136 or acme-dns, or HTTP-01), a Windows Server CA (Active Directory Certificate Services), an internal CA for private names, CSRs for commercial CAs and imports; renewed by itself and installed on nginx, Apache, HAProxy, Postfix, Proxmox, IIS, Remote Desktop and more, with discovery, SSL scans and expiry alerts ([details](docs/SSL-AUTOMATION.md)) |
 | 🦠 **Antivirus and encryption** | Microsoft Defender, ClamAV and Defender for Endpoint scans, signature updates and real-time protection from the device page; BitLocker recovery keys stored automatically and encrypted, FileVault and LUKS keys typed in, every key shown audited ([details](docs/ENDPOINT-SECURITY.md)) |
 | 🙋 **HyperX Help for end users** | A tray app on Windows and a "Request IT help" launcher on Linux: people describe the problem, add a screenshot if they choose, and read your answers; requests land on the Help requests page with notifications, webhooks and optional tickets ([details](docs/HELP.md)) |
 | 📚 **Device docs and vault** | Notes, runbooks, links and attachments on every device; an encrypted secrets vault for scripts ([docs](docs/DEVICE-DOCS.md), [vault](docs/VAULT.md)) |
@@ -459,10 +460,13 @@ tickets and the scheduled vulnerability report (open, overdue, accepted, mean ti
 Certificate Management is a section of its own in the sidebar, next to Patching. It takes a certificate from
 request to every server that uses it, and keeps it there:
 
-- **Issue from anywhere.** Let's Encrypt, ZeroSSL, Google Trust Services, SSL.com or any ACME server, validated by
-  DNS (Cloudflare, Route 53, DigitalOcean, acme-dns, or by hand) for wildcards and servers that are not on the
-  internet, or by HTTP on a managed web server. An internal CA covers short names and IP addresses; CSRs cover
-  commercial EV and OV certificates; existing certificates are imported from PEM or PFX.
+- **Issue from anywhere.** Let's Encrypt, Google Trust Services, ZeroSSL, SSL.com, Actalis, DigiCert, Sectigo,
+  GlobalSign, Telia, HARICA, SwissSign, Amazon Trust Services, step-ca, Vault, EJBCA or any other ACME server,
+  validated by DNS (Cloudflare, Route 53, DigitalOcean, Azure DNS, RFC 2136, acme-dns, or by hand) for wildcards and
+  servers that are not on the internet, or by HTTP on a managed web server. Your Windows Server CA (Active Directory
+  Certificate Services) issues from your own templates, so domain computers trust the certificates already. An
+  internal CA covers short names and IP addresses; CSRs cover anything else; existing certificates are imported from
+  PEM or PFX.
 - **Install everywhere, safely.** nginx, Apache, HAProxy, lighttpd, Postfix, Dovecot, Proxmox VE and Cockpit on
   Linux are tested and reloaded, and the old files come back if the test fails. On Windows, IIS bindings, the
   Remote Desktop listener, certificate stores and PFX files.

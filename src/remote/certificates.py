@@ -5,17 +5,20 @@ already-authorised paths with the same runner, so agents need no update:
   * Linux: certificates_linux.py over the managed root SSH trust (nginx, Apache, HAProxy, lighttpd, Postfix, Dovecot,
     Proxmox VE, Cockpit, plain files; HTTP-01 files in a web root; the internal CA in the system trust store).
   * Windows: certificates_windows.ps1 through the agent's signed PowerShell channel, as SYSTEM (IIS bindings, the
-    Remote Desktop listener, the LocalMachine certificate stores, PFX/PEM files; HTTP-01 files; the Root store).
+    Remote Desktop listener, the LocalMachine certificate stores, PFX/PEM files; HTTP-01 files; the Root store;
+    requests to a Windows Server CA from a domain-joined device).
 The browser never sends code: it names an action from a fixed list, and its arguments are data for the device program.
 
 Issuing
-  ACME (Let's Encrypt, ZeroSSL, Google Trust Services, SSL.com, any RFC 8555 CA) through hxacme, with DNS-01 (hxdns:
-  Cloudflare, Route 53, DigitalOcean, acme-dns, manual) or HTTP-01 (a file in a device's web root); the internal CA
-  and imported certificates through hxcerts; a CSR for a commercial CA that is completed with the CA's answer.
+  ACME (Let's Encrypt, Google Trust Services, ZeroSSL, DigiCert, Sectigo, GlobalSign and the others in
+  hxcerts.DIRECTORIES, any RFC 8555 CA) through hxacme, with DNS-01 (hxdns) or HTTP-01 (a file in a device's web
+  root); the internal CA and imported certificates through hxcerts; a Windows Server CA (Active Directory Certificate
+  Services) through a domain-joined Windows device, which submits the server's CSR with a template and, when a CA
+  manager must approve it, asks again every round; a CSR for a commercial CA that is completed with the CA's answer.
   Every issue makes a new private key. Issuing runs in the background; the page shows its state.
 
 By itself, every 5 minutes (one round):
-  * renews ACME and internal CA certificates that expire within their renew days (a failure is retried after 1, 3, 6,
+  * renews ACME, internal CA and Windows Server CA certificates that expire within their renew days (a failure is retried after 1, 3, 6,
     12 and then every 24 hours) and installs the new certificate on every place in its list;
   * installs the current certificate where an earlier install failed or the device was offline (every
     deploy_retry_minutes);
@@ -50,7 +53,9 @@ NAME = device_tools.NAME
 # action -> (permission, platforms, seconds)
 L, W, LW = ('linux',), ('windows',), ('linux', 'windows')
 ACTIONS = {'discover': ('certs.deploy', LW, 240), 'deploy': ('certs.deploy', LW, 300), 'http01_put': ('certs.deploy', LW, 120),
-           'http01_remove': ('certs.deploy', LW, 120), 'trust_ca': ('certs.deploy', LW, 180), 'untrust_ca': ('certs.deploy', LW, 180)}
+           'http01_remove': ('certs.deploy', LW, 120), 'trust_ca': ('certs.deploy', LW, 180), 'untrust_ca': ('certs.deploy', LW, 180),
+           'adcs_find': ('certs.manage', W, 120), 'adcs_test': ('certs.manage', W, 120), 'adcs_submit': ('certs.manage', W, 180),
+           'adcs_retrieve': ('certs.manage', W, 120), 'adcs_revoke': ('certs.manage', W, 120)}
 BUSY = ('issuing', 'deploying')
 MAX_RAW = 512 * 1024
 
@@ -184,7 +189,7 @@ class Certs(device_tools.Tools):
     async def issue(self, cid, operator):
         r = await asyncio.to_thread(hxcerts.get, cid)
         src = r['source']
-        need(src in ('acme', 'ca', 'csr'), 'Imported certificates are renewed by importing the new one')
+        need(src in ('acme', 'ca', 'adcs', 'csr'), 'Imported certificates are renewed by importing the new one')
         await asyncio.to_thread(hxcerts.set_state, cid, 'issuing', 'Issuing…', operator, 'issue', 'Started by ' + (operator or 'system'))
         if src == 'csr':
             key = await asyncio.to_thread(hxcerts.new_key, r['key_type'])
@@ -194,6 +199,8 @@ class Certs(device_tools.Tools):
             return
         if src == 'ca':
             await asyncio.to_thread(hxcerts.ca_issue, cid, operator or 'system')
+        elif src == 'adcs':
+            await self.adcs_issue(cid, operator)
         else:
             await self.acme(cid, operator)
         await self.after_issue(cid, operator)
@@ -210,6 +217,53 @@ class Certs(device_tools.Tools):
         if failed:
             msg += '; %d failed (tried again later): %s' % (len(failed), '; '.join(failed)[:300])
         await asyncio.to_thread(hxcerts.set_state, cid, 'issued', msg)
+
+    # ------------------------------------------------------------------ Windows Server CA
+    async def adcs_issue(self, cid, operator):
+        """A new key and CSR here; the domain-joined device sends the CSR to the CA with the certificate's template."""
+        r = await asyncio.to_thread(hxcerts.get, cid)
+        chal = json.loads(r['challenge'] or '{}')
+        conn = await asyncio.to_thread(hxcerts.adcs_get, chal.get('adcs'))
+        key = await asyncio.to_thread(hxcerts.new_key, r['key_type'])
+        der = await asyncio.to_thread(hxcerts.csr, key, json.loads(r['domains']))
+        await asyncio.to_thread(hxcerts.set_pending, cid, key, {'adcs': conn['id'], 'started': time.time()}, None, 'issuing',
+                                'Sending the request to %s through %s…' % (conn['config'], conn['host']))
+        answer = await self.device(conn['host'], 'adcs_submit', operator, config=conn['config'], template=chal['template'], csr=hxcerts.csr_pem(der))
+        await self.adcs_answer(cid, conn, answer, operator)
+
+    async def adcs_answer(self, cid, conn, answer, operator):
+        disp = answer.get('disposition')
+        rid = answer.get('request_id') if type(answer.get('request_id')) is int else None
+        if disp == 'issued':
+            chain = answer.get('chain') if isinstance(answer.get('chain'), list) else []
+            await asyncio.to_thread(hxcerts.adcs_issued, cid, [str(answer.get('cert') or '')] + [str(x) for x in chain], operator or 'system')
+            return 'issued'
+        if disp == 'pending':
+            pending = await asyncio.to_thread(hxcerts.pending_of, cid)
+            first = pending.get('request_id') != rid
+            pending.update({'adcs': conn['id'], 'request_id': rid})
+            pending.setdefault('since', time.time())
+            msg = 'Request %s waits for a CA manager to issue it on %s; HyperX RMM checks again every few minutes' % (rid, conn['config'])
+            await asyncio.to_thread(hxcerts.set_pending, cid, None, pending, None, 'waiting_approval', msg)
+            if first:
+                await asyncio.to_thread(hxcerts.set_state, cid, 'waiting_approval', msg, operator or 'system', 'waiting', 'Request %s is pending on %s' % (rid, conn['config']))
+            return 'pending'
+        why = str(answer.get('message') or '').strip() or 'no reason given'
+        raise hxcerts.Error('%s did not issue the certificate (request %s %s, %s): %s' % (conn['config'], rid, disp or 'failed', answer.get('status') or '', why))
+
+    async def adcs_check(self, cid, operator='system'):
+        """A request that waits for approval: ask the CA again (skipped while the device is offline)."""
+        r = await asyncio.to_thread(hxcerts.get, cid)
+        pending = await asyncio.to_thread(hxcerts.pending_of, cid)
+        conn = await asyncio.to_thread(hxcerts.adcs_get, pending.get('adcs'))
+        kind, why = self.kind(conn['host'])
+        if why or r['state'] != 'waiting_approval' or not pending.get('request_id'):
+            return 'skipped'
+        answer = await self.device(conn['host'], 'adcs_retrieve', operator, config=conn['config'], request_id=pending['request_id'])
+        out = await self.adcs_answer(cid, conn, answer, operator)
+        if out == 'issued':
+            await self.after_issue(cid, operator)
+        return out
 
     def _acme_client(self, acct):
         return hxacme.Client(acct['directory'], acct['key'], acct['kid'], acct['trust_pem'])
@@ -344,15 +398,31 @@ class Certs(device_tools.Tools):
                 with self._acme_client(acct) as c:
                     c.revoke(r['pem'], reasons[reason])
             await asyncio.to_thread(go)
+        elif r['source'] == 'adcs':
+            conn = await asyncio.to_thread(hxcerts.adcs_get, json.loads(r['challenge'] or '{}').get('adcs'))
+            try:
+                await self.device(conn['host'], 'adcs_revoke', operator, config=conn['config'], serial=r['serial'], reason=reasons[reason])
+            except Refused as e:
+                await asyncio.to_thread(hxcerts.revoked, cid, reason, operator)
+                return {'ok': True, 'warning': True, 'message': 'Marked as revoked here, but %s refused (%s). Revoke serial number %s in the '
+                                                                'Certification Authority console' % (conn['config'], _err(e)[:200], r['serial'])}
         await asyncio.to_thread(hxcerts.revoked, cid, reason, operator)
-        return {'ok': True, 'message': 'Revoked' + (' at the certificate authority' if r['source'] == 'acme' else
+        return {'ok': True, 'message': 'Revoked' + (' at the certificate authority' if r['source'] in ('acme', 'adcs') else
                                                      ' (listed in the internal CA\'s CRL)' if r['source'] == 'ca' else ' here; also revoke it at your CA')}
 
     # ------------------------------------------------------------------ the automatic round
     async def round(self):
         if self.disabled():
             return {}
-        out = {'renewed': 0, 'deployed': 0, 'scanned': 0, 'discovered': 0}
+        out = {'renewed': 0, 'deployed': 0, 'scanned': 0, 'discovered': 0, 'approved': 0}
+        for cid in (await asyncio.to_thread(hxcerts.adcs_waiting))[:10]:
+            if cid in self.jobs:
+                continue
+            try:
+                if await self.adcs_check(cid) == 'issued':
+                    out['approved'] += 1
+            except (Refused, hxcerts.Error) as e:
+                await asyncio.to_thread(hxcerts.failed, cid, _err(e), 'system')
         for cid in (await asyncio.to_thread(hxcerts.due_renewals))[:3]:
             if cid in self.jobs:
                 continue
@@ -475,12 +545,12 @@ def routes(app, prefix, broker, g, lib):
         s = session(r)
 
         def read():
-            return {'summary': hxcerts.summary(), 'certs': hxcerts.listing(), 'accounts': hxcerts.accounts(), 'dns': hxcerts.dns_list(),
+            return {'summary': hxcerts.summary(), 'certs': hxcerts.listing(), 'accounts': hxcerts.accounts(), 'dns': hxcerts.dns_list(), 'adcs': hxcerts.adcs_list(),
                     'ca': hxcerts.ca_info(), 'settings': hxcerts.settings(), 'endpoints': hxcerts.endpoints(), 'discoveries': hxcerts.discoveries()}
         out = await asyncio.to_thread(read)
         out.update({'devices': certs.devices(), 'disabled': certs.disabled(), 'busy': sorted(certs.jobs),
                     'can_manage': hxrbac.can(s, 'certs.manage'), 'can_deploy': hxrbac.can(s, 'certs.deploy'), 'can_keys': hxrbac.can(s, 'certs.keys'),
-                    'is_admin': hxrbac.is_admin(s), 'directories': {k: {'label': v[0], 'url': v[1], 'eab': v[2]} for k, v in hxcerts.DIRECTORIES.items()},
+                    'is_admin': hxrbac.is_admin(s), 'directories': hxcerts.directories(),
                     'dns_kinds': hxcerts.DNS_KINDS, 'targets': {k: {'label': v[0], 'platform': v[1]} for k, v in hxcerts.TARGETS.items()},
                     'key_types': hxcerts.KEY_TYPES, 'sources': hxcerts.SOURCES})
         return out
@@ -701,6 +771,53 @@ def routes(app, prefix, broker, g, lib):
         await asyncio.to_thread(hxcerts.dns_delete, num(d), operator(r))
         return {'ok': True}
 
+    async def windows_host(d):
+        host = host_of(d).upper()
+        dk = next((x['kind'] for x in certs.devices() if x['name'] == host), None)
+        need(dk, 'Device not found in the device list')
+        need(dk == 'windows', 'Choose a Windows device that is joined to the domain')
+        return host
+
+    async def adcs_find(r, d):
+        need(set(d) <= {'host'}, 'Unknown field')
+        res = await certs.device(await windows_host(d), 'adcs_find', operator(r))
+        cas = [{'config': str(x.get('config') or '')[:330], 'name': str(x.get('name') or '')[:64], 'host': str(x.get('host') or '')[:253],
+                'templates': [str(t)[:64] for t in (x.get('templates') or ())][:200]} for x in res.get('cas') or () if isinstance(x, dict)]
+        return {'ok': True, 'cas': cas, 'message': res.get('message') or ''}
+
+    async def adcs_test_one(aid, op):
+        conn = await asyncio.to_thread(hxcerts.adcs_get, aid)
+        try:
+            res = await certs.device(conn['host'], 'adcs_test', op, config=conn['config'])
+        except (Refused, hxcerts.Error) as e:
+            await asyncio.to_thread(hxcerts.adcs_tested, aid, 'Failed: ' + _err(e))
+            raise
+        templates = [str(t)[:64] for t in res.get('templates') or ()]
+        msg = str(res.get('message') or 'Connected')[:200]
+        if templates:
+            msg += '; template %s is %s' % (conn['template'], 'published' if conn['template'].lower() in (t.lower() for t in templates) else
+                                             'NOT published on this CA')
+        await asyncio.to_thread(hxcerts.adcs_tested, aid, msg, templates)
+        return msg
+
+    async def adcs_add(r, d):
+        need(set(d) <= {'name', 'host', 'config', 'template'}, 'Unknown field')
+        d = dict(d, host=await windows_host(d))
+        aid = await asyncio.to_thread(hxcerts.adcs_add, d, operator(r))
+        try:
+            msg = await adcs_test_one(aid, operator(r))
+        except (Refused, hxcerts.Error) as e:
+            return {'ok': True, 'id': aid, 'warning': True, 'message': 'Added, but the test failed: ' + _err(e)}
+        return {'ok': True, 'id': aid, 'message': 'Added. ' + msg}
+
+    async def adcs_test(r, d):
+        need(set(d) <= {'id'}, 'Unknown field')
+        return {'ok': True, 'message': await adcs_test_one(num(d), operator(r))}
+
+    async def adcs_delete(r, d):
+        await asyncio.to_thread(hxcerts.adcs_delete, num(d), operator(r))
+        return {'ok': True}
+
     async def ca_create(r, d):
         return {'ok': True, 'ca': await asyncio.to_thread(hxcerts.ca_create, d, operator(r))}
 
@@ -732,6 +849,8 @@ def routes(app, prefix, broker, g, lib):
                           ('inventory/delete', inventory_delete, False), ('accounts/add', account_add, True),
                           ('accounts/delete', account_delete, False), ('dns/add', dns_add, False), ('dns/test', dns_test, False),
                           ('dns/delete', dns_delete, False), ('ca/create', ca_create, False), ('ca/delete', ca_delete, False),
+                          ('adcs/find', adcs_find, False), ('adcs/add', adcs_add, False), ('adcs/test', adcs_test, False),
+                          ('adcs/delete', adcs_delete, False),
                           ('settings', settings, False)):
         app.router.add_post(p + path, handler(fn, raw))
     if g.get('HX_CERTS_LOOP', True):

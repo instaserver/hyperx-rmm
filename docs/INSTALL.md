@@ -16,7 +16,7 @@ memory and 20 GB of disk. The installer needs internet access for Debian package
 
    <!-- install-command -->
    ```
-   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.10.0-Build013/hyperx-rmm-1.10.0-Build013.tar.gz && tar xzf hyperx-rmm-1.10.0-Build013.tar.gz && ./hyperx-rmm-1.10.0-Build013/installer/install.sh
+   curl -fsSLO https://github.com/instaserver/hyperx-rmm/releases/download/v1.11.0-Build014/hyperx-rmm-1.11.0-Build014.tar.gz && tar xzf hyperx-rmm-1.11.0-Build014.tar.gz && ./hyperx-rmm-1.11.0-Build014/installer/install.sh
    ```
    <!-- /install-command -->
 
