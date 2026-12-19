@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/auth/theme.js?v=1.0.0"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>HX RMM · Account security</title><link rel="stylesheet" href="identity.css?v=3.4.0"><script defer src="qrcode.js"></script><script defer src="security.js?v=1.0.0"></script><link rel="stylesheet" href="/auth/theme/identity-security.css?v=c8a193346d"><script src="/auth/readonly.js?v=1.0.0" data-app="security"></script></head><body class="users security"><main>
+<!-- HX ACCOUNT SECURITY 1.0: your own account, from the menu under your name. Inside the dashboard, its page heading names the page and this header is hidden. -->
+<header><div><small>YOUR ACCOUNT</small><h1>Account security</h1><p>Authenticator apps, passkeys and security keys, recovery codes, your password and where you are signed in.</p></div></header>
+
+<section class="panel sec-who"><div><b id="who-name">…</b><small id="who-line"></small></div><ul class="sec-status" id="who-status"></ul></section>
+
+<p class="note" id="sso-note" hidden></p>
+
+<div id="own-factors" hidden>
+<section class="panel" id="apps-panel"><h2>Authenticator apps</h2>
+<p class="muted">Any app or device that shows 6-digit codes works: Microsoft Authenticator, Google Authenticator, 1Password, Bitwarden, Authy, or a programmable hardware TOTP token. Add a second one, such as a spare phone or your password manager, so a lost phone never locks you out. Any of them signs you in.</p>
+<div class="tablewrap"><table><thead><tr><th>Name</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody id="app-rows"></tbody></table></div>
+<form id="app-add" class="row sec-add" autocomplete="off"><label>Name<input id="app-name" maxlength="40" placeholder="Spare phone" required></label><label>Current code from an app you already have<input id="app-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="6-digit code"></label><button type="submit">Add an authenticator app</button></form>
+<div id="app-setup" class="sec-setup" hidden>
+<ol class="howto"><li>On the new phone, in the password manager or on the token, add an account and scan this code.</li><li>Type the 6-digit code it shows.</li></ol>
+<canvas id="qr" width="512" height="512" role="img" aria-label="QR code for the new authenticator app"></canvas>
+<details><summary>Can't scan? Type this key instead</summary><code id="app-secret"></code></details>
+<form id="app-confirm" class="row"><label>6-digit code from the new app<input id="app-new-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label><button type="submit">Confirm and add</button><button type="button" class="secondary" id="app-cancel">Cancel</button></form>
+</div>
+</section>
+
+<section class="panel" id="pk-panel"><h2>Passkeys and security keys</h2>
+<p class="muted">A passkey on this computer or your phone (Windows Hello, Touch ID, Face ID, Android) or a hardware security key such as a YubiKey can replace the 6-digit code after your password. Up to <span id="pk-max">10</span> per account.</p>
+<p class="note warn" id="pk-unsupported" hidden>This browser does not support passkeys. Use a current version of Edge, Chrome, Firefox or Safari.</p>
+<div class="tablewrap"><table><thead><tr><th>Name</th><th>Type</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody id="pk-rows"></tbody></table></div>
+<form id="pk-add" class="sec-add" autocomplete="off">
+<fieldset class="providers sec-kind"><legend>What do you want to add?</legend><label><input type="radio" name="pk-kind" value="device" checked>This computer or a phone</label><label><input type="radio" name="pk-kind" value="key">A security key (USB, NFC or Bluetooth)</label></fieldset>
+<div class="row"><label>Name<input id="pk-name" maxlength="40" placeholder="Work laptop" required></label><label>Current authenticator code<input id="pk-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="6-digit code"></label><button type="submit" id="pk-go">Add a passkey</button></div>
+<p class="muted small" id="pk-hint">Your browser asks you to confirm with your fingerprint, face, PIN or phone.</p>
+</form>
+</section>
+
+<section class="panel" id="rec-panel"><h2>Recovery codes</h2>
+<p class="muted">Each recovery code signs you in once when you have none of your authenticator apps or passkeys at hand. <b id="rec-left"></b></p>
+<form id="rec-new" class="row" autocomplete="off"><label>Current authenticator code<input id="rec-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="6-digit code"></label><button type="submit">Make new recovery codes</button></form>
+<div id="rec-show" hidden><p class="note">Your new recovery codes. The old ones no longer work. Keep these somewhere safe, such as your password manager; they are shown only once.</p><ol class="codes" id="rec-codes"></ol><div class="row"><button type="button" id="rec-copy" class="secondary">Copy</button><button type="button" id="rec-done">I saved them</button></div></div>
+</section>
+</div>
+
+<section class="panel" id="pw-panel" hidden><h2>Password</h2>
+<form id="pw-form" class="grid2" autocomplete="off"><label>Current password<input id="pw-current" type="password" autocomplete="current-password" required maxlength="256"></label><span></span><label>New password<input id="pw-new" type="password" autocomplete="new-password" required minlength="16" maxlength="256"><span class="hint">16 to 256 characters. A passphrase of several words is fine.</span></label><label>New password again<input id="pw-again" type="password" autocomplete="new-password" required minlength="16" maxlength="256"></label><div class="wide row"><button type="submit">Change password</button><span class="muted small">Your other sessions end; this one stays.</span></div></form>
+</section>
+
+<section class="panel" id="ses-panel"><h2>Where you are signed in</h2>
+<p id="ses-line" class="muted"></p>
+<div class="row"><button type="button" id="ses-end" class="secondary">Sign out everywhere else</button></div>
+</section>
+
+<section class="panel" id="lost-panel" hidden><h2>Lost every authenticator app?</h2>
+<p class="muted">Sign in with a recovery code or a passkey, then start over: every authenticator app and passkey of your account is removed, you are signed out, and the next sign-in shows a new QR code to scan.</p>
+<form id="lost-form" class="row" autocomplete="off"><label>Current code or recovery code<input id="lost-code" autocomplete="one-time-code" maxlength="14" required></label><button type="submit" class="secondary danger">Remove all and set up again</button></form>
+</section>
+
+<p id="message" role="status"></p></main></body></html>
+<!-- HX ACCOUNT SECURITY 1.0 -->

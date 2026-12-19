@@ -16,7 +16,7 @@ html.hx-readonly.hx-top:not([data-hx-app="ops"]):not([data-hx-app="remote-sessio
 }
 
 /* ---- Dashboard (ops) ---- */
-html.hx-readonly[data-hx-app="ops"] #hx-auth-user::after { content: " · Read-only"; opacity: .8; }
+html.hx-readonly[data-hx-app="ops"] #hx-auth-name::after { content: " · Read-only"; opacity: .8; }
 html.hx-readonly[data-hx-app="ops"] :is(
   a[href^="#enroll"], #enroll .hx-wizard,          /* adding agents */
   #hx-start,                                       /* first-run guide: the dashboard's setup reminder */
@@ -85,4 +85,5 @@ html:not(.hx-top):is([data-hx-app="ha"],[data-hx-app="maintenance"],[data-hx-app
   background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; justify-content: flex-end !important; min-height: 0 !important;
 }
 html:not(.hx-top)[data-hx-app="command"] body>main>header,
-html:not(.hx-top)[data-hx-app="updates"] body>header { display: none !important; }
+html:not(.hx-top)[data-hx-app="updates"] body>header,
+html:not(.hx-top)[data-hx-app="security"] body>main>header { display: none !important; }

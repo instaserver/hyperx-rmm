@@ -67,7 +67,8 @@ three files: the archive `hxrmm-<VERSION>.tar.gz`, its manifest `hxrmm-<VERSION>
    administrator. Press **Set up HX RMM** and watch each step finish.
 6. Save the Nginx Proxy Manager login the last page shows.
 7. Press **Finish and close setup**, then open HX RMM. The first sign-in sets up two-factor sign-in with an
-   authenticator app. Passkeys can be added afterwards on **Administration › Users & roles** ([SIGN-IN.md](SIGN-IN.md)).
+   authenticator app. Passkeys, security keys and more authenticator apps can be added afterwards: click your name at the top right and
+   choose **Security** ([SIGN-IN.md](SIGN-IN.md)).
 
 Lost the setup link? Run `hxrmm-setup-url` on the server.
 

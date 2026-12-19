@@ -15,7 +15,7 @@ P=pathlib.Path('/var/lib/hxrmm/identity'); APP=pathlib.Path(__file__).resolve().
 PRIVATE=pathlib.Path('/etc/hxrmm/identity/private-console.json'); HOST=HXS.OPS_HOST; ORIGIN=HXS.OPS_URL; PROXY=HXS.PROXY; PREFIX='/auth/'; TTL=8*3600
 CODE_LIMIT=5; CODE_LOCK=15*60
 STEPUP=5*60; FRESH=10*60 # HX RMM PUSH 1.0.0: a confirmed step-up lasts 5 minutes; a single sign-on account counts as confirmed for 10 minutes after signing in
-MAX_USERS=500; MAX_LOCAL=64; MAX_PASSKEYS=10; PASSKEY_TTL=180; SSO_COOKIE='__Host-hxsso'
+MAX_USERS=500; MAX_LOCAL=64; MAX_PASSKEYS=10; PASSKEY_TTL=180; MAX_APPS=5; APP_TTL=600; SSO_COOKIE='__Host-hxsso'
 CF=('CF-Connecting-IP','CF-Connecting-IPv6','CF-Ray','CF-Visitor','CF-Worker','True-Client-IP','CF-Access-Jwt-Assertion')
 LOG=logging.getLogger('hxrmm-identity')
 def audit(r,action,actor='',target='',result='ok',**detail):
@@ -56,6 +56,21 @@ def role(row):
 def session_role(v):return {'role':v} if v in hxrbac.BUILTIN else {'role':'custom','role_id':v}
 def binding(row):return row.get('salt') if source(row)=='local' else source(row)+':'+row.get('external','')
 def local_admins(u,skip=None):return sum(1 for n,v in u.items() if n!=skip and source(v)=='local' and v.get('enabled') is True and role(v)=='admin')
+# HX ACCOUNT SECURITY 1.0: an account can keep several authenticator apps (a phone, a second phone, a password manager or a
+# hardware TOTP token). The first is row['totp'], which also holds the recovery codes; the others are in row['totp_more'].
+def authenticators(row):
+    t=row.get('totp')
+    return [t]+[x for x in row.get('totp_more') or [] if isinstance(x,dict)] if isinstance(t,dict) else []
+def app_id(a):return a.get('id') or 'primary'
+def match_any(row,code):
+    """(authenticator, time step) for a current code from any of the account's apps, else (None, None). Each app refuses
+    its own replayed codes."""
+    for a in authenticators(row):
+        step=hx_totp.match(a['secret'],code,a.get('last',-1))
+        if step is not None:return a,step
+    return None,None
+def drop_second_factors(row):
+    for k in ('totp','totp_more','passkeys'):row.pop(k,None)
 def directory_name(u,info,src):
     """Account name for a directory user: the existing one for this person, else a free name from the directory."""
     for n,v in u.items():
@@ -166,14 +181,14 @@ class Store:
                 atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None);t=self.issue(r,name,u[name])
                 LOG.info('Login user=%s source=%s role=%s client=%s second_factor=passkey',name,source(row),role(row),r.headers.get('X-HX-Client'));audit(r,'sign-in',name,source=source(row),role=role(row),second_factor='passkey',passkey=cred.get('name',''))
                 return self.cookie(web.json_response({'user':name,'recovery_left':None}),t)
-            step=hx_totp.match(mfa['secret'],code,mfa.get('last',-1))
-            if step is None:
+            hit,step=match_any(row,code)
+            if hit is None:
                 rest=hx_totp.use_recovery(mfa.get('recovery',[]),code)
                 if rest is None:
                     self.code_failed(name);LOG.warning('Failed two-factor code user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'sign-in',name,result='failed',reason='wrong two-factor code')
                     raise web.HTTPUnauthorized(text='That code did not work. Enter the newest 6-digit code from your authenticator app.')
                 mfa['recovery']=rest;used='recovery code'
-            else:mfa['last']=step
+            else:hit['last']=step;hit['last_used']=int(time.time())
             u[name]['totp']=mfa;atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None)
             t=self.issue(r,name,u[name])
         LOG.info('Login user=%s source=%s role=%s client=%s second_factor=%s',name,source(row),role(row),r.headers.get('X-HX-Client'),used);audit(r,'sign-in',name,source=source(row),role=role(row),second_factor=used)
@@ -199,10 +214,10 @@ class Store:
         LOG.info('Two-factor enabled user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'two-factor.enable',name,name)
         return self.cookie(web.json_response({'user':name,'recovery':codes}),t)
     # ---- HX PASSKEYS 1.0: passkeys as the second factor (hx_webauthn) ----------------------------------------------
-    def pk_put(self,key,chal):
+    def pk_put(self,key,chal,ttl=PASSKEY_TTL):
         now=time.monotonic();self.pk={k:v for k,v in self.pk.items() if v[1]>now}
         if len(self.pk)>=256:raise web.HTTPTooManyRequests(text='Retry shortly')
-        self.pk[key]=(chal,now+PASSKEY_TTL)
+        self.pk[key]=(chal,now+ttl)
     def pk_take(self,key):
         v=self.pk.pop(key,None);return v[0] if v and v[1]>time.monotonic() else None
     async def passkey_begin(self,r):
@@ -218,21 +233,16 @@ class Store:
             if not isinstance(mfa,dict):raise web.HTTPBadRequest(text='Set up two-factor sign-in first')
             keys=row.get('passkeys') or []
             if len(keys)>=MAX_PASSKEYS:raise web.HTTPBadRequest(text=f'Up to {MAX_PASSKEYS} passkeys per account; remove one first')
-            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
-            if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
-            step=hx_totp.match(mfa['secret'],d.get('code'),mfa.get('last',-1))
-            if step is None:
-                self.code_failed(name);audit(r,'passkey.add',name,name,'failed',reason='wrong two-factor code')
-                raise web.HTTPUnauthorized(text='That code did not work. Enter the newest 6-digit code from your authenticator app.')
-            mfa['last']=step;u[name]['totp']=mfa;atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None)
-            chal=WA.challenge();self.pk_put('add:'+name,chal)
-        return web.json_response({'options':WA.creation_options(chal,HOST,name,keys)})
+            self.confirm(r,name,row,d.get('code'),'passkey.add');atomic(P/'users.json',u,0o600)
+            kind=d.get('kind') if d.get('kind') in ('device','key') else 'any' # HX ACCOUNT SECURITY 1.0: this device or phone, or a security key
+            chal=WA.challenge();self.pk_put('add:'+name,(chal,kind))
+        return web.json_response({'options':WA.creation_options(chal,HOST,name,keys,kind)})
     async def passkey_finish(self,r):
         d=await self.data(r);label=' '.join(str(d.get('name') or '').split())[:40] or 'Passkey'
         async with self.lock:
             s=self.current(r)
             if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
-            name=s['user'];u=self.users();row=u.get(name);chal=self.pk_take('add:'+name)
+            name=s['user'];u=self.users();row=u.get(name);chal,kind=self.pk_take('add:'+name) or (None,None)
             if not row or not chal:raise web.HTTPBadRequest(text='The request expired; start again')
             try:cred=await asyncio.to_thread(WA.register,d.get('credential'),chal,HOST,ORIGIN)
             except ImportError:raise web.HTTPServiceUnavailable(text='Passkeys need python3-cryptography on the server: sudo apt install python3-cryptography')
@@ -240,7 +250,7 @@ class Store:
             keys=row.get('passkeys') or []
             if any(c['id']==cred['id'] for c in keys):raise web.HTTPBadRequest(text='This passkey is already registered')
             if len(keys)>=MAX_PASSKEYS:raise web.HTTPBadRequest(text=f'Up to {MAX_PASSKEYS} passkeys per account')
-            cred.update(name=label,created=int(time.time()),last_used=None);row['passkeys']=keys+[cred];atomic(P/'users.json',u,0o600)
+            cred.update(name=label,kind=kind,created=int(time.time()),last_used=None);row['passkeys']=keys+[cred];atomic(P/'users.json',u,0o600)
         LOG.info('Passkey added user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'passkey.add',name,name,passkey=label)
         return web.json_response({'ok':True,'id':cred['id']})
     async def passkey_remove(self,r):
@@ -255,6 +265,111 @@ class Store:
             if not row['passkeys']:row.pop('passkeys')
             atomic(P/'users.json',u,0o600)
         audit(r,'passkey.remove',name,name,passkey=gone[0].get('name',''));return web.json_response({'ok':True})
+    # ---- HX ACCOUNT SECURITY 1.0: your own account (the menu under your name): authenticator apps, recovery codes, passkeys,
+    # password and sessions. Every account reaches it, also Read-only and custom roles; it only ever changes the caller.
+    def confirm(self,r,name,row,code,action,target=None):
+        """A fresh code from one of the account's authenticator apps (the caller holds the lock and saves users.json)."""
+        if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+        if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
+        hit,step=match_any(row,code)
+        if hit is None:
+            self.code_failed(name);LOG.warning('Failed two-factor code action=%s user=%s client=%s',action,name,r.headers.get('X-HX-Client'))
+            audit(r,action,name,name if target is None else target,'failed',reason='wrong two-factor code')
+            raise web.HTTPUnauthorized(text='That code did not work. Enter the newest 6-digit code from your authenticator app.')
+        hit['last']=step;hit['last_used']=int(time.time());self.code_fail.pop(name,None)
+    def mine(self,r):
+        """(name, users, row) of the signed-in account; refuses a disabled or removed one."""
+        s=self.current(r)
+        if not s:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
+        u=self.users();row=u.get(s['user'])
+        if not row or row.get('enabled') is not True:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
+        return s['user'],u,row
+    def own_factors(self,row):
+        if source(row) not in ('local','ad'):raise web.HTTPBadRequest(text='Your sign-in provider handles two-factor sign-in and passkeys for this account')
+        if not isinstance(row.get('totp'),dict):raise web.HTTPBadRequest(text='Set up two-factor sign-in first')
+    async def account(self,r):
+        name,u,row=self.mine(r);s=self.current(r);src=source(row);mfa=row.get('totp') if isinstance(row.get('totp'),dict) else {}
+        mine=[v for v in self.sessions().values() if v['user']==name]
+        return web.json_response({'user':name,'display':row.get('display',''),'source':src,'role':hxrbac.names().get(role(row),role(row)),
+            'own_factors':src in ('local','ad'),'password':src=='local','two_factor':bool(mfa),
+            'apps':[{'id':app_id(a),'name':a.get('name') or 'Authenticator app','created':a.get('created'),'last_used':a.get('last_used')} for a in authenticators(row)],
+            'max_apps':MAX_APPS,'recovery_left':len(mfa.get('recovery') or []) if mfa else None,
+            'passkeys':[{k:c.get(k) for k in ('id','name','kind','created','last_used')} for c in row.get('passkeys') or []],'max_passkeys':MAX_PASSKEYS,
+            'sessions':len(mine),'signed_in':s.get('issued'),'last_login':row.get('last_login')})
+    async def app_begin(self,r):
+        """Add another authenticator app: a current code from an app you already have, then scan the new QR code."""
+        d=await self.data(r)
+        async with self.lock:
+            name,u,row=self.mine(r);self.own_factors(row)
+            if len(authenticators(row))>=MAX_APPS:raise web.HTTPBadRequest(text=f'Up to {MAX_APPS} authenticator apps per account; remove one first')
+            self.confirm(r,name,row,d.get('code'),'two-factor.app-add');atomic(P/'users.json',u,0o600)
+            secret=hx_totp.new_secret();self.pk_put('app:'+name,{'secret':secret,'tries':0},APP_TTL)
+        return web.json_response({'secret':secret,'uri':hx_totp.uri(secret,name)})
+    async def app_finish(self,r):
+        d=await self.data(r);label=' '.join(str(d.get('name') or '').split())[:40] or 'Authenticator app'
+        async with self.lock:
+            name,u,row=self.mine(r);self.own_factors(row)
+            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+            v=self.pk.get('app:'+name);pend=v[0] if v and v[1]>time.monotonic() else None
+            if not pend:raise web.HTTPBadRequest(text='Setup timed out. Start again.')
+            step=hx_totp.match(pend['secret'],d.get('code'))
+            if step is None:
+                pend['tries']+=1;self.fail_until=time.monotonic()+3
+                if pend['tries']>=CODE_LIMIT:self.pk.pop('app:'+name,None);raise web.HTTPBadRequest(text='Too many wrong codes. Start again.')
+                raise web.HTTPBadRequest(text='That code did not match. Check that the clock of the phone or token is right and enter the newest code.')
+            if len(authenticators(row))>=MAX_APPS:raise web.HTTPBadRequest(text=f'Up to {MAX_APPS} authenticator apps per account')
+            self.pk.pop('app:'+name,None);now=int(time.time())
+            row['totp_more']=[x for x in row.get('totp_more') or [] if isinstance(x,dict)]+[{'id':secrets.token_hex(8),'name':label,'secret':pend['secret'],'last':step,'created':now,'last_used':now}]
+            atomic(P/'users.json',u,0o600)
+        LOG.info('Authenticator app added user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'two-factor.app-add',name,name,app=label)
+        return web.json_response({'ok':True})
+    async def app_remove(self,r):
+        """Remove one authenticator app. The last one stays: two-factor sign-in is required. When the first app goes, the
+        next one takes its place and keeps the recovery codes."""
+        d=await self.data(r)
+        async with self.lock:
+            name,u,row=self.mine(r);self.own_factors(row);apps=authenticators(row)
+            gone=next((a for a in apps if app_id(a)==d.get('id')),None)
+            if not gone:raise web.HTTPBadRequest(text='Unknown authenticator app')
+            if len(apps)<2:raise web.HTTPBadRequest(text='This is your only authenticator app. Add another one first, or use "Set up again on a new phone".')
+            rest=[a for a in apps if a is not gone];more=rest[1:]
+            if gone is apps[0]:row['totp']={**{k:v for k,v in rest[0].items() if k!='id'},'recovery':gone.get('recovery',[])}
+            if more:row['totp_more']=more
+            else:row.pop('totp_more',None)
+            atomic(P/'users.json',u,0o600)
+        audit(r,'two-factor.app-remove',name,name,app=gone.get('name') or 'Authenticator app');return web.json_response({'ok':True})
+    async def recovery_new(self,r):
+        """New recovery codes (the old ones stop working), after a current authenticator code."""
+        d=await self.data(r)
+        async with self.lock:
+            name,u,row=self.mine(r);self.own_factors(row)
+            self.confirm(r,name,row,d.get('code'),'two-factor.recovery-new')
+            codes,hashes=hx_totp.new_recovery();row['totp']['recovery']=hashes;atomic(P/'users.json',u,0o600)
+        audit(r,'two-factor.recovery-new',name,name);return web.json_response({'recovery':codes})
+    async def password_own(self,r):
+        """Change your own password (local accounts): the current one first. Your other sessions end."""
+        d=await self.data(r)
+        async with self.lock:
+            name,u,row=self.mine(r)
+            if source(row)!='local':raise web.HTTPBadRequest(text='This account uses its directory password. Change it in Active Directory, Entra ID or your sign-in provider.')
+            if time.monotonic()<self.fail_until:raise web.HTTPTooManyRequests(text='Retry shortly')
+            if not await asyncio.to_thread(verify,d.get('current'),row):
+                self.fail_until=time.monotonic()+3;audit(r,'password.change',name,name,'failed',reason='wrong current password')
+                raise web.HTTPBadRequest(text='Your current password is not right')
+            if d.get('password')==d.get('current'):raise web.HTTPBadRequest(text='Choose a new password, not the current one')
+            try:new=await asyncio.to_thread(password_record,d.get('password'))
+            except ValueError as e:raise web.HTTPBadRequest(text=str(e))
+            ended=self.end_others(r,name);row.update(salt=new['salt'],hash=new['hash']);atomic(P/'users.json',u,0o600)
+        LOG.info('Password changed user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'password.change',name,name,sessions_ended=ended)
+        return web.json_response({'ok':True,'ended':ended})
+    def end_others(self,r,name):
+        s=self.sessions();t=shared.token(r.headers);me=hashlib.sha256(t.encode()).hexdigest() if t else ''
+        keep={k:v for k,v in s.items() if v['user']!=name or k==me};self.save_sessions(keep);return len(s)-len(keep)
+    async def sessions_end(self,r):
+        """Sign out everywhere else: every other session of your account ends; this one stays."""
+        async with self.lock:
+            name,u,row=self.mine(r);ended=self.end_others(r,name)
+        audit(r,'sessions.end',name,name,reason='signed out everywhere else',sessions_ended=ended);return web.json_response({'ok':True,'ended':ended})
     async def logout(self,r):
         async with self.lock:
             s=self.sessions();t=shared.token(r.headers);who=None
@@ -282,12 +397,7 @@ class Store:
             if not row or row.get('enabled') is not True:raise web.HTTPUnauthorized(text='Sign in to HX RMM')
             mfa=row.get('totp')
             if isinstance(mfa,dict):
-                if time.monotonic()<self.code_fail.get(name,(0,0))[1]:raise web.HTTPTooManyRequests(text='Too many wrong codes. Wait 15 minutes, then try again.')
-                step=hx_totp.match(mfa['secret'],code,mfa.get('last',-1))
-                if step is None:
-                    self.code_failed(name);LOG.warning('Failed step-up code user=%s client=%s',name,r.headers.get('X-HX-Client'));audit(r,'step-up',name,result='failed',reason='wrong two-factor code')
-                    raise web.HTTPUnauthorized(text='That code did not work. Enter the newest 6-digit code from your authenticator app.')
-                mfa['last']=step;u[name]['totp']=mfa;atomic(P/'users.json',u,0o600);self.code_fail.pop(name,None);used='two-factor code'
+                self.confirm(r,name,row,code,'step-up',target='');atomic(P/'users.json',u,0o600);used='two-factor code'
             elif source(row) in ('entra','oidc'):
                 if now-float(s.get('issued') or 0)>FRESH:return web.json_response({'need':'signin','error':'Sign in again with your sign-in provider, then approve within 10 minutes.'},status=401)
                 used='recent single sign-on'
@@ -336,13 +446,12 @@ class Store:
                         row['role']=new
                     elif action=='reset':
                         if not local:raise ValueError('Directory accounts use their directory password. Reset it in Active Directory, Entra ID or the sign-in provider.')
-                        enabled=row['enabled'];mfa=row.get('totp');keep=row.get('role','admin');u[name]=await asyncio.to_thread(password_record,d.get('password'));u[name]['enabled']=enabled;u[name]['role']=keep
-                        if mfa:u[name]['totp']=mfa # password reset keeps two-factor
+                        new=await asyncio.to_thread(password_record,d.get('password'));row.update(salt=new['salt'],hash=new['hash']) # keeps two-factor, passkeys, role and state
                     elif action=='reset2fa':
                         mfa=row.get('totp')
                         if not isinstance(mfa,dict):raise ValueError('Two-factor sign-in is not set up for this account')
-                        if name==actor and hx_totp.match(mfa['secret'],d.get('code'),mfa.get('last',-1)) is None and hx_totp.use_recovery(mfa.get('recovery',[]),d.get('code')) is None:raise ValueError('Enter a current code from your authenticator app, or a recovery code')
-                        del row['totp'];row.pop('passkeys',None) # HX PASSKEYS 1.0: passkeys are a second factor too
+                        if name==actor and match_any(row,d.get('code'))[0] is None and hx_totp.use_recovery(mfa.get('recovery',[]),d.get('code')) is None:raise ValueError('Enter a current code from your authenticator app, or a recovery code')
+                        drop_second_factors(row) # HX PASSKEYS 1.0: passkeys are a second factor too, and so is every authenticator app
                     elif action=='delete':
                         if local:raise ValueError('Local accounts are disabled, not removed')
                         if name==actor:raise ValueError('Cannot remove your own account')
@@ -535,8 +644,8 @@ class Store:
         a.set_cookie(SSO_COOKIE,'',max_age=0,secure=True,httponly=True,samesite='Lax',path='/');return self.cookie(a,t)
     async def asset(self,r):
         name=r.match_info.get('name','login.html')
-        if name not in ('login.html','users.html','identity.js','identity.css','qrcode.js','directory.js','oidc.js','readonly.js','readonly.css','roles.js','theme.js'):raise web.HTTPNotFound()
-        if name=='users.html':self.require(r,admin=False)
+        if name not in ('login.html','users.html','security.html','security.js','identity.js','identity.css','qrcode.js','directory.js','oidc.js','readonly.js','readonly.css','roles.js','theme.js'):raise web.HTTPNotFound()
+        if name in ('users.html','security.html'):self.require(r,admin=False)
         if name=='login.html' and self.current(r):raise web.HTTPFound('/')
         return web.FileResponse(APP/name)
     async def theme(self,r):
@@ -554,8 +663,9 @@ class Store:
         a.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"});return a
     def app(self):
         a=web.Application(middlewares=[self.guard],client_max_size=65536);a.router.add_get(PREFIX,self.asset)
-        for n,f in [('me',self.me),('users',self.list_users),('directory',self.directory),('options',self.options),('roles',self.roles),('approvals',self.approvals)]:a.router.add_get(PREFIX+'api/'+n,f)
-        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('stepup',self.stepup),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide),('passkey/begin',self.passkey_begin),('passkey/finish',self.passkey_finish),('passkey/remove',self.passkey_remove)]:a.router.add_post(PREFIX+'api/'+n,f)
+        for n,f in [('me',self.me),('account',self.account),('users',self.list_users),('directory',self.directory),('options',self.options),('roles',self.roles),('approvals',self.approvals)]:a.router.add_get(PREFIX+'api/'+n,f)
+        for n,f in [('login',self.login),('enroll',self.enroll),('logout',self.logout),('change',self.change),('stepup',self.stepup),('directory',self.directory_change),('roles',self.roles_change),('approvals',self.approvals_decide),('passkey/begin',self.passkey_begin),('passkey/finish',self.passkey_finish),('passkey/remove',self.passkey_remove),
+                      ('account/app/begin',self.app_begin),('account/app/finish',self.app_finish),('account/app/remove',self.app_remove),('account/recovery',self.recovery_new),('account/password',self.password_own),('account/sessions/end',self.sessions_end)]:a.router.add_post(PREFIX+'api/'+n,f)
         a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/start',self.sso_start);a.router.add_get(PREFIX+'sso/{kind:entra|oidc}/callback',self.sso_callback)
         a.router.add_get(PREFIX+'theme/{name}',self.theme);a.router.add_get(PREFIX+'{name}',self.asset);return a
 if __name__=='__main__':

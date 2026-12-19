@@ -12,7 +12,7 @@ function pages(){
   if(a.closest('[data-needs]')&&getComputedStyle(a.closest('[data-needs]')).display==='none')continue;
   if(a.matches('[data-needs]')&&getComputedStyle(a).display==='none')continue;
   const g=a.closest('.hx-nav-group'),label=(a.querySelector('span')||a).textContent.trim();
-  out.push({kind:'Page',label,where:g?g.querySelector('.hx-group-button span').textContent.trim():'Workspace',href:'#'+a.dataset.tab});
+  out.push({kind:'Page',label,where:g?g.querySelector('.hx-group-button span').textContent.trim():a.dataset.group||'Workspace',href:'#'+a.dataset.tab});
  }
  return out;
 }
@@ -68,7 +68,7 @@ function eyebrows(){
   const sec=$(a.dataset.tab),eb=sec&&sec.querySelector('.pagehead .eyebrow');if(!eb)continue;
   const label=(a.querySelector('span')||a).textContent.trim();if(!label)continue;
   const g=a.closest('.hx-nav-group'),gl=g&&g.querySelector('.hx-group-button span');
-  const text=((gl?gl.textContent.trim():'Workspace')+' / '+label).toUpperCase();
+  const text=((gl?gl.textContent.trim():a.dataset.group||'Workspace')+' / '+label).toUpperCase();
   if(eb.textContent!==text)eb.textContent=text;
  }
 }

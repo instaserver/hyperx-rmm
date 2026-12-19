@@ -186,13 +186,19 @@ def authenticate(resp, chal, rp_id, origin, cred):
     return count
 
 
-def creation_options(chal, rp_id, user, existing):
-    """What the browser's navigator.credentials.create() needs (binary values as base64url; the page decodes them)."""
-    return {'challenge': chal, 'rp': {'id': rp_id, 'name': 'HX RMM'},
+def creation_options(chal, rp_id, user, existing, kind='any'):
+    """What the browser's navigator.credentials.create() needs (binary values as base64url; the page decodes them).
+    kind (HX ACCOUNT SECURITY 1.0): 'device' offers this computer or a phone first (Windows Hello, Touch ID, Face ID,
+    Android), 'key' a hardware security key such as a YubiKey (USB, NFC or Bluetooth), 'any' lets the browser ask."""
+    sel = {'residentKey': 'discouraged', 'userVerification': 'preferred'}
+    if kind == 'key':
+        sel['authenticatorAttachment'] = 'cross-platform'
+    hints = {'device': ['client-device', 'hybrid'], 'key': ['security-key']}.get(kind)
+    return {**({'hints': hints} if hints else {}), 'challenge': chal, 'rp': {'id': rp_id, 'name': 'HX RMM'},
             'user': {'id': b64u(hashlib.sha256(('hyperx-rmm:' + user).encode()).digest()[:16]), 'name': user, 'displayName': user},
             'pubKeyCredParams': [{'type': 'public-key', 'alg': a} for a in ALGORITHMS],
             'excludeCredentials': [{'type': 'public-key', 'id': c['id']} for c in existing],
-            'authenticatorSelection': {'residentKey': 'discouraged', 'userVerification': 'preferred'},
+            'authenticatorSelection': sel,
             'attestation': 'none', 'timeout': 120000}
 
 

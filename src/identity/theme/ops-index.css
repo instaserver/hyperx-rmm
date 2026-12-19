@@ -314,6 +314,15 @@
 :root[data-theme=light] #hx-networks label small{color:var(--muted)}
 :root[data-theme=light] .hd-perf-bar label,:root[data-theme=light] .hd-io-pick{color:var(--muted)}
 :root[data-theme=light] #hd-chart .hxh-chart{border:0;background:none}
+:root[data-theme=light] .hx-auth-user.button{color:#18717f}
+:root[data-theme=light] .hx-account-menu{background:var(--panel);border:1px solid var(--border);box-shadow:0 14px 40px #1e293b3d}
+:root[data-theme=light] .hx-account-who{border-bottom:1px solid var(--border)}
+:root[data-theme=light] .hx-account-who b{color:var(--text)}
+:root[data-theme=light] .hx-account-who small{color:var(--muted)}
+:root[data-theme=light] .hx-account-menu [role=menuitem]{border:0;background:none;color:var(--text);text-decoration:none}
+:root[data-theme=light] .hx-account-menu [role=menuitem] .hx-icon{color:var(--accent)}
+:root[data-theme=light] .hx-account-menu [role=menuitem] small{color:var(--muted)}
+:root[data-theme=light] .hx-account-menu [role=menuitem]:hover,:root[data-theme=light] .hx-account-menu [role=menuitem]:focus-visible{background:#e3f2ff;outline:none}
 :root[data-theme=light] .hx-os-families .hx-os:hover{border-color:#78a3c0}
 :root[data-theme=light] .hx-os-families .hx-os[aria-pressed=true]:hover{border-color:#0b717e}
 :root[data-theme=light] .hx-os-tile{--os:#5d7384;background:color-mix(in srgb,var(--os) 13%,#f7fbff);border:1px solid color-mix(in srgb,var(--os) 34%,transparent);box-shadow:inset 0 1px #1b1b1b0d,0 4px 14px color-mix(in srgb,var(--os) 10%,transparent)}

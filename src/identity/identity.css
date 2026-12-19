@@ -51,3 +51,20 @@ label.check small{display:block;font-weight:400;color:#8aa6bb;letter-spacing:0;f
 td .chips{display:flex;flex-wrap:wrap;gap:4px}td .chip{padding:2px 8px;border-radius:999px;background:#1c3346;font-size:11px;color:#c5d8e7}
 td .chip.warn{background:#3a2c14;color:#f2d29a}
 #appr-count{margin-left:6px;padding:1px 7px;background:#7a5a2a;color:#fff}
+
+/* HX ACCOUNT SECURITY 1.0: your own account (security.html) */
+.security .sec-who{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.security .sec-who b{display:block;font-size:16px;color:#e5f4ff}.security .sec-who small{display:block;margin-top:4px;letter-spacing:0;font-size:12px;color:#93aec3}
+.sec-status{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.sec-status li{padding:4px 11px;border-radius:999px;font-size:12px;font-weight:650;background:#2a2112;border:1px solid #7a5a2a}
+.sec-status li.ok{background:#123327;border-color:#2d6b52}
+.security form.row{display:flex;flex-wrap:wrap;align-items:end;gap:10px}.security form.row label,.security .sec-add .row label{flex:1;min-width:200px}
+.security form.row button,.security .sec-add .row button{width:auto;margin:0}
+.security form.sec-add{display:block;margin-top:14px}.security .sec-add .row{align-items:end;margin:10px 0 4px}
+.security fieldset.sec-kind{border:0;padding:0;margin:0}.security fieldset.sec-kind legend{font-weight:600;color:#c5d8e7;margin-bottom:8px;padding:0}
+.security .sec-setup{margin-top:14px;padding:14px;border:1px solid #304b63;border-radius:10px;background:#0c1f2e}
+.security #qr{display:block;margin:4px 0 12px;border-radius:10px;width:220px;height:220px;image-rendering:pixelated}
+.security #app-secret{display:block;margin:8px 0;padding:8px;font-size:14px;letter-spacing:.06em;user-select:all}
+.security .codes{max-width:420px;margin:10px 0}
+.security td button.small{width:auto}
+@media(max-width:720px){#apps-panel :is(th,td):nth-child(2),#pk-panel :is(th,td):nth-child(3){display:none}.security form.row label,.security .sec-add .row label{min-width:100%}.security form.row button,.security .sec-add .row button{width:100%}}
