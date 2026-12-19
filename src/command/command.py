@@ -28,7 +28,7 @@ PROCESS_WIRE=re.compile(r"process_stop:([1-9][0-9]{0,9}):([a-f0-9]{64}):([A-Za-z
 SERVICE_ACTIONS={"service_start","service_stop","service_restart"}
 BULK_ACTIONS={"diagnostics","services","service_inventory","process_inventory","time_health","agent_status","agent_logs","patch_scan","heartbeat_now","force_update"}
 AGENT_SLOTS=2000+128   # protocol.MAX_AGENTS plus room
-WAIT_SECONDS=40; READY_VERSION="2.0.1"; READY_VERSIONS=("1.0.0","1.1.0","1.2.0","1.3.0","1.4.0","1.5.0","1.6.0","1.7.0","1.8.0","1.9.0","1.9.1","2.0.0",READY_VERSION) # agents stay usable in the minutes before they update
+WAIT_SECONDS=40; READY_VERSION="2.0.2"; READY_VERSIONS=("1.0.0","1.1.0","1.2.0","1.3.0","1.4.0","1.5.0","1.6.0","1.7.0","1.8.0","1.9.0","1.9.1","2.0.0","2.0.1",READY_VERSION) # agents stay usable in the minutes before they update
 class Error(Exception):pass
 def need(x,m):
     if not x:raise Error(m)

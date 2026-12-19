@@ -7,12 +7,12 @@ test is reversible.
    "SSH server" and "standard system utilities" options. Give it a name in DNS, for example `rmm-test.example.com`.
 2. Take a snapshot named `clean`.
 3. Build the pre-release: in GitHub, **Actions › Release › Run workflow** on the pull request's branch. When it ends,
-   its summary names the version it uploaded to the release server, for example `2.0.1-Build017`. It is not offered
+   its summary names the version it uploaded to the release server, for example `2.0.2-Build018`. It is not offered
    to any server until it is published.
 4. In the VM console as root, paste these lines, with that version in the first one:
 
    ```
-   V=2.0.1-Build017
+   V=2.0.2-Build018
    apt-get update && apt-get install -y curl ca-certificates
    cd /root && rm -rf "hxrmm-$V" "hxrmm-$V.tar.gz" "hxrmm-$V-SHA256SUMS"
    curl -fsSLO "https://releases.hxrmm.app/v1/files/hxrmm-$V.tar.gz"
@@ -21,7 +21,7 @@ test is reversible.
    tar xzf "hxrmm-$V.tar.gz" && "./hxrmm-$V/installer/install.sh"
    ```
 
-   `sha256sum` must print `hxrmm-2.0.1-Build017.tar.gz: OK` (with your version) before the installer runs.
+   `sha256sum` must print `hxrmm-2.0.2-Build018.tar.gz: OK` (with your version) before the installer runs.
 
 5. Open the setup link it prints and finish the wizard. Then check:
    - HX RMM opens at its URL from a computer in the administrator networks, and is refused from anywhere else.

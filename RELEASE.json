@@ -1,25 +1,25 @@
 {
   "schema": 1,
   "product": "HX RMM",
-  "version": "2.0.1-Build017",
+  "version": "2.0.2-Build018",
   "upgrade": {
     "handoff": 1
   },
   "previous": {
-    "version": "2.0.0-Build016",
+    "version": "2.0.1-Build017",
     "components": {
-      "platform": "2.0.0-Build016",
+      "platform": "2.0.1-Build017",
       "ops": "1.11.1-Build016",
       "identity": "1.7.1-Build016",
-      "command": "1.9.1-Build016",
-      "remote": "1.5.7-Build016",
+      "command": "1.9.2-Build017",
+      "remote": "1.5.8-Build017",
       "update-center": "1.5.1-Build016",
       "licensing": "1.0.0-Build016",
-      "agent": "2.0.0-Build016",
+      "agent": "2.0.1-Build017",
       "proxmox": "1.2.1-Build016",
       "mirror-status": "1.0.1-Build016"
     },
-    "agent_update_number": "2.0.0"
+    "agent_update_number": "2.0.1"
   },
   "components": {
     "platform": {
@@ -51,19 +51,19 @@
     },
     "command": {
       "title": "Command, Patch Center and patching actions",
-      "version": "1.9.2-Build017",
+      "version": "1.9.3-Build018",
       "paths": [
         "src/command"
       ],
-      "fingerprint": "9dc66bb20b7aa52942a393bdccb61bc54dc21ea9be7d4ec77790c0318c73372a"
+      "fingerprint": "1c126804dcbecd1c60cdf52dde3122e9009453d0f6b68c23dd3bcb16b6b4dc89"
     },
     "remote": {
       "title": "Remote access and Script Library",
-      "version": "1.5.8-Build017",
+      "version": "1.5.9-Build018",
       "paths": [
         "src/remote"
       ],
-      "fingerprint": "79b1762785c1a9f1070d75bf55f896227685fecc82f2f38ff4ef332bf66a1ad0"
+      "fingerprint": "f87d288703de2c14ce56718f5a8097fe7ad618994e8f15b9a51eff89da76ffa4"
     },
     "update-center": {
       "title": "Update Center",
@@ -83,12 +83,12 @@
     },
     "agent": {
       "title": "Windows and Linux agent",
-      "version": "2.0.1-Build017",
+      "version": "2.0.2-Build018",
       "paths": [
         "src/agent-release"
       ],
-      "fingerprint": "929d7672c5985d2bf7a89eb3b4ccc15b10dbad89a0825d94eeed85061824e9ce",
-      "update_number": "2.0.1"
+      "fingerprint": "a0e64975a79ea1e2ed5f5820d536883d424ea8d849f2a4365a64e5ce64371f1c",
+      "update_number": "2.0.2"
     },
     "proxmox": {
       "title": "Proxmox integration",
@@ -119,6 +119,7 @@
     "1.9.0": "1.8.0-Build013",
     "1.9.1": "1.9.0-Build014",
     "2.0.0": "2.0.0-Build016",
-    "2.0.1": "2.0.1-Build017"
+    "2.0.1": "2.0.1-Build017",
+    "2.0.2": "2.0.2-Build018"
   }
 }
