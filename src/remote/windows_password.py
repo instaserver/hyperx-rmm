@@ -17,7 +17,7 @@ def regular(p):
  return p
 def paths(host,managed):return managed/('win-'+host+'.json'),managed/('win-'+host+'.known_hosts')
 def report(host,kind,r,registry,conf,managed,put):
- if host!=PILOT or kind!='windows' or r.get('host')!=host or r.get('kind')!=kind or r.get('phase')!='windows_password_ready' or r.get('agent_version') not in ('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0','1.7.0','1.8.0','1.9.0','1.9.1'):raise ValueError('Not authorized pilot')
+ if host!=PILOT or kind!='windows' or r.get('host')!=host or r.get('kind')!=kind or r.get('phase')!='windows_password_ready' or r.get('agent_version') not in ('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0','1.7.0','1.8.0','1.9.0','1.9.1','2.0.0'):raise ValueError('Not authorized pilot')
  item=registry.get(host,{})
  if item.get('kind')!=kind or not item.get('key'):raise ValueError('No enrolled identity')
  identity=item['key'];pin=key(r.get('host_key'));path,known=paths(host,managed)
