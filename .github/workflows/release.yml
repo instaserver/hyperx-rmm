@@ -66,7 +66,7 @@ jobs:
             if [ "$old" != "$sha" ]; then echo "::error::$v is already uploaded with different contents. Run python3 tools/release.py bump for a new build."; exit 1; fi
             echo "$v is already on the release server with the same contents"; exit 0
           fi
-          rsync -e "$ssh" --chmod=F644 --ignore-existing up/ "$TARGET:releases/v1/files/"
+          rsync -r -e "$ssh" --chmod=F644 --ignore-existing up/ "$TARGET:releases/v1/files/"
           echo "Uploaded $v. Publish it from your computer: python3 tools/release_feed.py publish --key <release-signing.key> --version $v --target <hxdeploy target> [--prerelease]" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
