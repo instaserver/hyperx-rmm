@@ -361,7 +361,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
         # Removed from every group: refused, and open sessions end.
         bad = await self.sso(['Staff'])
         self.assertEqual(bad.status, 303)
-        self.assertIn('not+in+a+HyperX+RMM+group', bad.headers['Location'].replace('%20', '+'))
+        self.assertIn('not+in+an+HX+RMM+group', bad.headers['Location'].replace('%20', '+'))
         with self.assertRaises(KeyError):
             self.session(tok2)
         # No password sign-in for an OpenID Connect account, and the local break-glass account still works.
