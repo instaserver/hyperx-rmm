@@ -3,6 +3,7 @@
 import base64, fcntl, grp, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, tempfile, time
 import hxsettings as HXS
 from prepare_payload import render_text
+import windows_msi
 BASE=pathlib.Path('/opt/hyperx-rmm/agent-release'); ROOT=pathlib.Path('/var/lib/hyperx-rmm/agent-release'); SECRET=pathlib.Path('/etc/hyperx-rmm/agent-release'); BOOT=pathlib.Path('/etc/hyperx-rmm/ops/sentinel-enrollment/bootstrap'); AUTH=pathlib.Path('/var/lib/hxsentinel/.ssh/authorized_keys'); GROUP='hxagent-release'
 PLATFORMS={'linux':('linux-agent.py','Install-HyperXAgent.sh','linux-install.template','linux-run.py','linux-update.py'), 'windows':('windows-agent.ps1','Install-HyperXAgent.ps1','windows-install.template','windows-run.ps1','windows-update.ps1'), 'macos':('macos-agent.py','Install-HyperXAgent-macOS.sh','macos-install.template','linux-run.py','macos-update.py')}
 def b(x):return base64.b64encode(x).decode('ascii')
@@ -62,8 +63,15 @@ def publish(source,refresh=False):
                     if v==old['versions'][platform] and hashes[platform]!=old['hashes'][platform]:raise ValueError('Changed payload requires a new version')
                 (stage/filename).write_bytes(code); (stage/(platform+'.json')).write_bytes(envelope(platform,v,code,key))
                 if boot is not None:(stage/installer).write_bytes(build_installer(platform,code,pins,boot,public[1] if platform=='windows' else public[0]))
+            # HX MASS DEPLOYMENT 1.0: the same Windows installer as an MSI for Intune, Group Policy and msiexec. Never
+            # blocks a release: without wixl, or if it fails, agents still update and the one-line install still works.
+            msi=None
+            if boot is not None and windows_msi.available():
+                try:msi=windows_msi.build((stage/PLATFORMS['windows'][1]).read_bytes(),versions['windows'],stage/windows_msi.FILENAME)
+                except (OSError,ValueError,subprocess.SubprocessError) as e:print('Windows MSI not built:',e)
+            elif boot is not None:print('Windows MSI not built: install the wixl package (apt install wixl)')
             if len(set(versions.values()))!=1:raise ValueError('Publish matching Windows, Linux and macOS versions')
-            (stage/'release.json').write_text(json.dumps(dict(schema=1,versions=versions,hashes=hashes,enrollment_downloads=boot is not None,published=int(time.time())),indent=2)+'\n')
+            (stage/'release.json').write_text(json.dumps(dict(schema=1,versions=versions,hashes=hashes,enrollment_downloads=boot is not None,windows_msi=msi,published=int(time.time())),indent=2)+'\n')
             for p in stage.iterdir():os.chown(p,0,gid);os.chmod(p,0o640)
             os.chown(stage,0,gid);os.chmod(stage,0o750)
             target=ROOT/('release-'+versions['linux']+'-'+secrets.token_hex(5));os.rename(stage,target)
@@ -88,7 +96,8 @@ def verify_proxy(enabled):
     expected=json.loads((ROOT/'current/release.json').read_text())
     observed=json.loads(proxy_probe('/agents/stable/release.json'))
     if observed!=expected:raise ValueError('Proxy did not return current release metadata')
-    for path in ('/deploy/linux','/deploy/debian','/deploy/debain','/deploy/ubuntu','/deploy/windows','/deploy/macos'):
+    msi=('/deploy/windows.msi',) if expected.get('windows_msi') else ()
+    for path in ('/deploy/linux','/deploy/debian','/deploy/debain','/deploy/ubuntu','/deploy/windows','/deploy/macos')+msi:
         if proxy_probe(path,head=True)!=(b'200' if enabled else b'403'):raise ValueError('Unexpected proxy status for '+path)
         if proxy_probe(path,edge=True,head=True)!=b'403':raise ValueError('Cloudflare header guard failed for '+path)
     if proxy_probe('/agents/stable/release.json',edge=True,head=True)!=b'403':raise ValueError('Cloudflare update path guard failed')

@@ -1,10 +1,14 @@
 #Requires -RunAsAdministrator
 $ErrorActionPreference='Stop'
+# The MSI (mass deployment) copy of this installer sets $true: it runs as SYSTEM without anyone watching, so an
+# already-enrolled computer is a success, and a first heartbeat that is late is not a failure (the task keeps trying).
+$hxUnattended=$false
 if(-not ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))){throw 'Run in elevated PowerShell'}
 if($env:COMPUTERNAME -notmatch '^[A-Z0-9][A-Z0-9-]{0,62}$'){throw "This computer's name must use only letters, digits and dashes"}
 foreach($f in @('ssh.exe','ssh-keygen.exe')){if(-not(Test-Path "$env:WINDIR\System32\OpenSSH\$f")){throw 'Install Windows OpenSSH Client from approved source first'}}
 if((Test-Path (Join-Path $env:ProgramData 'HyperXSentinel')) -or (Get-ScheduledTask -TaskName 'HyperX Sentinel Heartbeat' -ErrorAction SilentlyContinue) -or (Get-ScheduledTask -TaskName 'HyperX Sentinel Patch' -ErrorAction SilentlyContinue)){throw 'Sentinel endpoint already installed; migration required to preserve its identity'}
 $base=Join-Path $env:ProgramData 'HyperXAgent'
+if($hxUnattended -and (Test-Path "$base\id_ed25519") -and -not((Test-Path "$base\bootstrap") -or (Test-Path "$base\bootstrap.next"))){Write-Host 'HyperX RMM Agent is already enrolled on this computer. Nothing to do.';return}
 if((Test-Path "$base\id_ed25519") -and -not((Test-Path "$base\bootstrap") -or (Test-Path "$base\bootstrap.next"))){throw "Agent identity already exists; use its update mechanism, not this installer."}
 New-Item -ItemType Directory -Path $base -Force | Out-Null
 if((Get-Item $base -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Agent directory must not be a reparse point'}
@@ -40,9 +44,10 @@ foreach($mode in @('heartbeat','patch')){
     Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 }
 Start-ScheduledTask -TaskName 'HyperX Agent Heartbeat'
-$deadline=(Get-Date).AddMinutes(3)
+$deadline=(Get-Date).AddMinutes($(if($hxUnattended){2}else{3}))
 while(-not(Test-Path "$base\heartbeat.ok") -and (Get-Date) -lt $deadline){Start-Sleep -Seconds 3}
-if(-not(Test-Path "$base\heartbeat.ok")){throw 'First heartbeat not confirmed. Check HyperX Agent Heartbeat task and SSH connectivity; legacy scan left enabled.'}
+if($hxUnattended -and -not(Test-Path "$base\heartbeat.ok")){Write-Warning 'First heartbeat not confirmed yet. The HyperX Agent Heartbeat task keeps trying every minute.'}
+elseif(-not(Test-Path "$base\heartbeat.ok")){throw 'First heartbeat not confirmed. Check HyperX Agent Heartbeat task and SSH connectivity; legacy scan left enabled.'}
 $old=Get-ScheduledTask -TaskName 'HyperX Compliance Scan' -ErrorAction SilentlyContinue
 if($old){Disable-ScheduledTask -TaskName 'HyperX Compliance Scan' | Out-Null}
 if(-not $old -or $old.State -ne 'Running'){Start-ScheduledTask -TaskName 'HyperX Agent Patch'}

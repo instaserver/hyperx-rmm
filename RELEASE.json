@@ -27,7 +27,7 @@
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "bc814d3587f21e89c07a5e830d65b4670a5bb801fe1121ca961478e7c48cd243"
+      "fingerprint": "936916218c9112e5cb3ae7f199b76d6acce49911555ca8498d2a5ce33c63c07f"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
@@ -35,7 +35,7 @@
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "6de3db60806559f6696f2d3d80d946ec43a3faef8eec91cbbfe12fa6a91a0f79"
+      "fingerprint": "97c1a169a7df5127bae208db802d74f7c4d10e837d33b5c51099759de8471cff"
     },
     "identity": {
       "title": "Sign-in and users",
@@ -47,19 +47,19 @@
     },
     "command": {
       "title": "Command, Patch Center and patching actions",
-      "version": "1.7.0-Build013",
+      "version": "1.8.0-Build014",
       "paths": [
         "src/command"
       ],
-      "fingerprint": "2db90ef97729b8c381733f875bea96bca651e5f35226521fcde901062af1108f"
+      "fingerprint": "de8e99552c3be38440c435ae5969824cfb048ff4460f96ed4ee1b836559d75d1"
     },
     "remote": {
       "title": "Remote access and Script Library",
-      "version": "1.6.0-Build014",
+      "version": "1.5.5-Build014",
       "paths": [
         "src/remote"
       ],
-      "fingerprint": "8f16d4aaa29ca7e00cf206852f6c540e715e96573cdc6fca1715829b4e4d2e58"
+      "fingerprint": "7f77c3c7c4caaa39879ce5e760d2e13154b5161adb1a3b9aa50af105cd29c920"
     },
     "update-center": {
       "title": "Update Center",
@@ -71,12 +71,12 @@
     },
     "agent": {
       "title": "Windows and Linux agent",
-      "version": "1.8.0-Build013",
+      "version": "1.9.0-Build014",
       "paths": [
         "src/agent-release"
       ],
-      "fingerprint": "de09318360b05a5ef8407fd75958699d44883669adec4e4a9dc919681a9a40ea",
-      "update_number": "1.9.0"
+      "fingerprint": "378329990f1f3434accef9fe80d192327a95fbfcae680be2e099ef55ed229d88",
+      "update_number": "1.9.1"
     },
     "proxmox": {
       "title": "Proxmox integration",
@@ -104,6 +104,7 @@
     "1.6.0": "1.5.0-Build009",
     "1.7.0": "1.6.0-Build010",
     "1.8.0": "1.7.0-Build011",
-    "1.9.0": "1.8.0-Build013"
+    "1.9.0": "1.8.0-Build013",
+    "1.9.1": "1.9.0-Build014"
   }
 }

@@ -5,18 +5,16 @@ entry lists what changed since the release before it. Component versions are in 
 
 ## 1.11.0-Build014 — 2026-12-19
 
-- Certificates: about 20 ACME certificate authorities to choose from, grouped as free, commercial, your own server
-  and testing: Let's Encrypt, Google Trust Services (and its staging), ZeroSSL, SSL.com (RSA and ECDSA), Actalis,
-  LiteSSL, FreeSSL.cn, DigiCert (US, EU, Japan or your own URL), Sectigo DV, OV and EV, InCommon, GlobalSign Atlas,
-  Telia, HARICA, SwissSign, Amazon Trust Services (AWS Certificate Manager), step-ca, HashiCorp Vault or OpenBao,
-  EJBCA and Caddy, or any other ACME server. The form says which CAs need External Account Binding and where to find
-  it, and checks that a per-customer URL belongs to the CA chosen.
-- Certificates: Windows Server CA (Active Directory Certificate Services) as a certificate source. A domain-joined
-  Windows device with the HyperX agent sends the request with your template (the key stays on the server); requests
-  that need a CA manager's approval wait and are picked up when issued; Find lists the CAs of the domain. Details:
-  docs/SSL-AUTOMATION.md.
-- Certificates: a certificate valid for less time than its renew days renews when a third of its life is left
-  instead of right away.
+- Agents: a Windows MSI for mass deployment. The server builds `HyperX-Agent.msi` (with `wixl`) every time it
+  publishes agents. It installs silently as SYSTEM, leaves computers that already run the agent as they are, logs to
+  `C:\Windows\Temp\HyperX-Agent-Setup.log`, and removes the agent when it is uninstalled (never when a newer MSI
+  replaces it). Details: docs/MASS-DEPLOYMENT.md.
+- Add a device: a second mode, Many Windows computers, with a four-step wizard for Microsoft Intune (line-of-business
+  or Win32 app), Group Policy (share, GPO and package, with your names filled in) or any msiexec tool, and a live view
+  of the computers as they enroll. The MSI downloads through sign-in (Settings permission, audited) and its SHA-256 is
+  checked in the browser.
+- Server: installs the `wixl` package; Update Center adds it on upgrade.
+- Agent update 1.9.1 (no behavior change; the release carries the MSI).
 
 ## 1.10.0-Build013 — 2026-12-19
 
