@@ -27,7 +27,7 @@ class NoOldBranding(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[1] / 'src'
         for p in list(root.rglob('*.html')) + list(root.rglob('*.webmanifest')):
             t = p.read_text()
-            for old in ('HyperX Ops', 'HyperX Operations', 'HYPERX OPERATIONS', 'SOLUTIONS', 'HX V4'):
+            for old in ('HyperX Ops', 'HyperX Operations', 'HYPERX OPERATIONS', 'SOLUTIONS', 'HX V4', 'HYPERX'):
                 self.assertNotIn(old, t, f'{p.name} still says {old}')
 
 

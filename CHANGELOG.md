@@ -3,6 +3,11 @@
 Every release is cumulative: it carries every component, and installing it brings all of them up to date. Each
 entry lists what changed since the release before it. Component versions are in RELEASE.json and in Update Center.
 
+## 2.0.3-Build019 — 2026-12-19
+
+- The console header says HX RMM; it still read "HYPERX RMM". The Windows deployment wizard's example share and
+  folders are now `HXRMM$`, `D:\Deploy\HXRMM` and `C:\HXRMM`.
+
 ## 2.0.2-Build018 — 2026-12-19
 
 - Fix: a Windows agent that moved from HyperX RMM 1.x kept the old "HyperX Agent Heartbeat" task and the
