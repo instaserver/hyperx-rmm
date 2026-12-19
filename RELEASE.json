@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "product": "HyperX RMM",
-  "version": "1.9.1-Build012",
+  "version": "1.10.0-Build013",
   "previous": {
-    "version": "1.9.0-Build011",
+    "version": "1.9.1-Build012",
     "components": {
-      "platform": "1.9.0-Build011",
+      "platform": "1.9.1-Build012",
       "ops": "1.8.0-Build011",
       "identity": "1.5.0-Build009",
       "command": "1.6.0-Build011",
-      "remote": "1.5.2-Build011",
+      "remote": "1.5.3-Build012",
       "update-center": "1.4.1-Build008",
       "agent": "1.7.0-Build011",
       "proxmox": "1.2.0-Build006",
@@ -20,63 +20,63 @@
   "components": {
     "platform": {
       "title": "Installer and platform",
-      "version": "1.9.1-Build012",
+      "version": "1.10.0-Build013",
       "paths": [
         "installer",
         "packaging",
         "src/common",
         "src/setup"
       ],
-      "fingerprint": "99639bc995c4bd5b5af01d70316472e4983fab10aef5cdb2e895d0927386dff2"
+      "fingerprint": "e505d04f840feb863e7de4e055203ed27c808564f1edc59b7e14143aacf26760"
     },
     "ops": {
       "title": "Dashboard and Sentinel",
-      "version": "1.8.0-Build011",
+      "version": "1.9.0-Build013",
       "paths": [
         "src/ops"
       ],
-      "fingerprint": "756000c0d1ffd1fc87d8f56046b62bd5d792ba1a781b6030423604ec293b602a"
+      "fingerprint": "1ac393a63f96c6f1aad4fdf15cc7a203b96324a009101f95f165daabfbaa7fae"
     },
     "identity": {
       "title": "Sign-in and users",
-      "version": "1.5.0-Build009",
+      "version": "1.6.0-Build013",
       "paths": [
         "src/identity"
       ],
-      "fingerprint": "1e8a5a26bbbc1be429635d86b9dd0cd615321d8c53a3cbffe1faba767a41d2fe"
+      "fingerprint": "cafe77d282807c1a7ca20cc459ce715442e5729c89e859a9f9ebfae8a85f4a69"
     },
     "command": {
       "title": "Command, Patch Center and patching actions",
-      "version": "1.6.0-Build011",
+      "version": "1.7.0-Build013",
       "paths": [
         "src/command"
       ],
-      "fingerprint": "939b38185992141069debe8df7a842767273161b42133e0ad20eaf0ccb76eee3"
+      "fingerprint": "7d5f3eefb6c0c2f755df2f4a6503efb131be162b328abb46b2cf2f7c008b8dd1"
     },
     "remote": {
       "title": "Remote access and Script Library",
-      "version": "1.5.3-Build012",
+      "version": "1.5.4-Build013",
       "paths": [
         "src/remote"
       ],
-      "fingerprint": "783925fce0deaecc0b4787a56001c62a7c787583e6aedc933fd7b1da64052b2f"
+      "fingerprint": "bbdf58bf9113459019767d2e242e9dd73f99299b9708b57c78268df0288f25db"
     },
     "update-center": {
       "title": "Update Center",
-      "version": "1.4.1-Build008",
+      "version": "1.4.2-Build013",
       "paths": [
         "src/update-center"
       ],
-      "fingerprint": "a00b363d251d1a9616b50320955c642a61a32b7073be9e3fe1235da7afec3c67"
+      "fingerprint": "2728b378331f06069e284e4b803369eee76a350ed5836cf8fb4760870468d48f"
     },
     "agent": {
       "title": "Windows and Linux agent",
-      "version": "1.7.0-Build011",
+      "version": "1.8.0-Build013",
       "paths": [
         "src/agent-release"
       ],
-      "fingerprint": "621c8c184c769f823cd9abca5ebaa123070e7ca976f27e0479ce756f93881e3e",
-      "update_number": "1.8.0"
+      "fingerprint": "75ba3870b197645dff16d304ffc4425681a1e9860f86242f2879e41d4edb4ed9",
+      "update_number": "1.9.0"
     },
     "proxmox": {
       "title": "Proxmox integration",
@@ -103,6 +103,7 @@
     "1.5.0": "1.4.0-Build007",
     "1.6.0": "1.5.0-Build009",
     "1.7.0": "1.6.0-Build010",
-    "1.8.0": "1.7.0-Build011"
+    "1.8.0": "1.7.0-Build011",
+    "1.9.0": "1.8.0-Build013"
   }
 }
