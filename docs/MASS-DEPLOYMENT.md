@@ -85,7 +85,7 @@ sudo hxagent-release refresh-installers
 ## Group Policy
 
 1. Put the MSI on a share that domain computers can read (the wizard writes the PowerShell for your server, share and
-   folder names, for example `\\FS01\HyperX$`).
+   folder names, for example `\\FS01\HXRMM$`).
 2. Create a GPO and link it to the computers' OU. The wizard's script also turns on *Always wait for the network at
    computer startup and logon*, so the install can reach the share and the server.
 3. In Group Policy Management, edit the GPO: Computer Configuration › Policies › Software Settings › Software
