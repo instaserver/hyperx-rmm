@@ -60,7 +60,7 @@ def probe(item):
     name,url=item; begin=time.monotonic()
     try:
         u=urllib.parse.urlsplit(url); p.need(u.scheme=='https' and u.hostname and not u.username and not u.password and not u.fragment and not u.query,'HTTPS endpoint required')
-        with OPENER.open(urllib.request.Request(url,method='GET',headers={'User-Agent':'HyperX-Sentinel/1.0'}),timeout=6) as r: code=r.status
+        with OPENER.open(urllib.request.Request(url,method='GET',headers={'User-Agent':'HX-Sentinel/1.0'}),timeout=6) as r: code=r.status
         lev='healthy' if 200<=code<300 else 'unknown'; msg=f'HTTP {code}'
     except urllib.error.HTTPError as e:
         code=e.code; lev='unknown' if code in (401,403) or 300<=code<400 else 'critical';msg=f'HTTP {code} (authentication or redirect not followed)' if lev=='unknown' else f'HTTP {code}'

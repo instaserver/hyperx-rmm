@@ -197,8 +197,9 @@ def sign(secret, ts, body):
 def _webhook(cfg, event, payload, opener=None):
     ts = int(time.time())
     body = json.dumps(dict(payload, source='hyperx-rmm', event=event, time=ts), separators=(',', ':'), ensure_ascii=False).encode()
-    return call(cfg, 'POST', '', raw=body, opener=opener,
-                headers={'X-HyperX-Event': event, 'X-HyperX-Timestamp': str(ts), 'X-HyperX-Signature': sign(cfg['secret'], ts, body)})
+    signed = {'X-HX-Event': event, 'X-HX-Timestamp': str(ts), 'X-HX-Signature': sign(cfg['secret'], ts, body)}
+    signed.update({'X-HyperX-' + k[5:]: v for k, v in list(signed.items())})   # the HyperX RMM 1.x names too
+    return call(cfg, 'POST', '', raw=body, opener=opener, headers=signed)
 
 
 # ---------------------------------------------------------------------------------------------- providers

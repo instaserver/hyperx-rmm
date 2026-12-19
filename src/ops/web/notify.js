@@ -23,7 +23,7 @@ const CH={
     ['token','Application API token','secret',''],['user','User or group key','secret','']]},
   matrix:{title:'Matrix',help:'Posts to a Matrix room through your homeserver. Use the access token of an account that has joined the room (a bot account is best); the room ID is under Room settings › Advanced.',fields:[
     ['url','Homeserver','text','https://matrix.example.com'],['room','Room ID','text','!AbCdEf:example.com'],['token','Access token','secret','']]},
-  webhook:{title:'Signed webhook',help:'Posts JSON to your own service. Each request carries X-HyperX-Timestamp and X-HyperX-Signature (sha256= HMAC-SHA256 of "timestamp.body" with the signing secret).',fields:[
+  webhook:{title:'Signed webhook',help:'Posts JSON to your own service. Each request carries X-HX-Timestamp and X-HX-Signature (sha256= HMAC-SHA256 of "timestamp.body" with the signing secret).',fields:[
     ['url','Address','secret','https://hooks.example.com/hyperx'],['secret','Signing secret (16–256 characters)','secret','','generate']]},
   webpush:{title:'Browser push',help:'Notices on the phones and computers where someone turned on push (Push on this device, above). Each person turns it on in their own browser; nothing to fill in here. On iPhone and iPad it works in the app added to the Home Screen.',fields:[]},
 };

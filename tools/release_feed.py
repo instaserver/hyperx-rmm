@@ -13,6 +13,13 @@ archive's https URL on the feed's own host. Update Center skips any entry that d
   python3 tools/release_feed.py sign --key release-signing.key --manifest dist/hyperx-rmm-release.json \\
       --base-url https://releases.hxrmm.app/v1/files/ --feed releases.json [--prerelease]
   python3 tools/release_feed.py verify --feed releases.json
+  python3 tools/release_feed.py publish --key release-signing.key --version 2.0.0-Build001 --target hxdeploy@HOST [--prerelease]
+
+publish is the usual way from HX RMM 2.0: the release workflow has uploaded hxrmm-<VERSION>.tar.gz and
+hxrmm-<VERSION>-release.json to https://releases.hxrmm.app/v1/files/. publish downloads that manifest and the archive,
+checks the archive against the manifest, signs the manifest into the live releases.json, verifies every entry, and
+uploads the new releases.json over SSH (rsync to the hxdeploy account, whose root is /srv/hxrmm). Run it again without
+--prerelease to promote a tested pre-release: the entry is replaced, its publish date kept.
   python3 tools/release_feed.py public-key --key release-signing.key
 
 The private key (openssl genpkey -algorithm ed25519) stays with the publisher; never commit it.
@@ -81,6 +88,48 @@ def sign(args):
     print(f'Signed {version} with {kid} into {args.feed}')
 
 
+def fetch(url, cap):
+    import urllib.request
+    req = urllib.request.Request(url, headers={'User-Agent': 'HX-RMM-release-feed/1.0', 'Cache-Control': 'no-cache'})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = r.read(cap + 1)
+    if len(data) > cap:
+        raise SystemExit(f'{url} is larger than expected')
+    return data
+
+
+def publish(args):
+    import hashlib, subprocess, tempfile, urllib.error
+    base = args.base_url.rstrip('/') + '/'
+    files = base + 'files/'
+    with tempfile.TemporaryDirectory(prefix='hx-feed-') as td:
+        d = pathlib.Path(td)
+        manifest = d / f'hxrmm-{args.version}-release.json'
+        manifest.write_bytes(fetch(files + manifest.name, 1024 * 1024))
+        m = json.loads(manifest.read_text(encoding='utf-8'))
+        if m.get('version') != args.version:
+            raise SystemExit(f'{manifest.name} is for {m.get("version")}, not {args.version}')
+        pkg = m['package']
+        archive = fetch(files + pkg['name'], 512 * 1024 * 1024)
+        if len(archive) != pkg['bytes'] or hashlib.sha256(archive).hexdigest() != pkg['sha256']:
+            raise SystemExit(f'{pkg["name"]} on the release server does not match its manifest; not published')
+        feed = d / 'releases.json'
+        try:
+            feed.write_bytes(fetch(base + 'releases.json', 16 * 1024 * 1024))
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            print('No releases.json yet: starting the feed')
+        sign(argparse.Namespace(key=args.key, manifest=str(manifest), base_url=files, feed=str(feed), prerelease=args.prerelease))
+        if verify(argparse.Namespace(feed=str(feed), base=base)):
+            raise SystemExit('The new feed does not verify; nothing uploaded')
+        if args.dry_run:
+            print(feed.read_text()[:2000]); return 0
+        subprocess.run(['rsync', '--chmod=F644', str(feed), args.target + ':releases/v1/releases.json'], check=True)
+        print(f'Published {args.version}{" as a pre-release" if args.prerelease else ""}: servers see it at their next check')
+    return 0
+
+
 def verify(args):
     RL = releases_module()
     if RL.uc is None:
@@ -109,6 +158,13 @@ def main(argv):
     v = sub.add_parser('verify')
     v.add_argument('--feed', required=True)
     v.add_argument('--base', help='feed base URL the archive URLs must be on (default: the built-in feed URL)')
+    p = sub.add_parser('publish')
+    p.add_argument('--key', required=True)
+    p.add_argument('--version', required=True)
+    p.add_argument('--target', required=True, help='user@host of the hxdeploy account (rrsync, rooted at /srv/hxrmm)')
+    p.add_argument('--base-url', default='https://releases.hxrmm.app/v1/')
+    p.add_argument('--prerelease', action='store_true')
+    p.add_argument('--dry-run', action='store_true', help='sign and verify, print the feed, upload nothing')
     k = sub.add_parser('public-key')
     k.add_argument('--key', required=True)
     a = ap.parse_args(argv)
@@ -117,6 +173,8 @@ def main(argv):
         return 0
     if a.cmd == 'verify':
         return verify(a)
+    if a.cmd == 'publish':
+        return publish(a)
     print(public_b64(load_key(a.key)))
     return 0
 

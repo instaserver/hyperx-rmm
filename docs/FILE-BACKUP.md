@@ -69,7 +69,7 @@ some clients sees only their devices.
 
 Device page › **Backup** › **Backups you can restore** › **Restore…**:
 
-- **Into a new folder** (default `/var/tmp/hyperx-restore/<date>` or `C:\HyperX-Restore\<date>`): the backed-up paths
+- **Into a new folder** (default `/var/tmp/hxrmm-restore/<date>` or `C:\HX-Restore\<date>`): the backed-up paths
   are recreated below it (`/etc/nginx` becomes `<folder>/etc/nginx`, `C:\Users` becomes `<folder>\C\Users`).
 - **Over the original location** (S3 only): type `OVERWRITE` to confirm. Existing files are replaced; files that are
   in use on Windows are listed as not written.

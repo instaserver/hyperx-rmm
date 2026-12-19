@@ -312,7 +312,7 @@ class Plans(unittest.TestCase):
     def test_restore_choices(self):
         pt = dict(kind='s3', platform='windows', archives=None)
         r = HX.clean_restore(dict(mode='folder', only=['C:\\Users\\Public']), pt, 'windows', time.time())
-        self.assertTrue(r['dest'].startswith('C:\\HyperX-Restore\\'))
+        self.assertTrue(r['dest'].startswith('C:\\HX-Restore\\'))
         self.assertEqual(r['only'], ['C/Users/Public'])
         with self.assertRaisesRegex(HX.Error, 'OVERWRITE'):
             HX.clean_restore(dict(mode='original'), pt, 'windows', time.time())

@@ -102,9 +102,12 @@ summary holds. Three headers come with it:
 
 | Header | Value |
 | --- | --- |
-| `X-HyperX-Event` | The same as `event` |
-| `X-HyperX-Timestamp` | Unix time in seconds |
-| `X-HyperX-Signature` | `sha256=` and the hex HMAC-SHA256 of `<timestamp>.<raw body>`, keyed with the signing secret |
+| `X-HX-Event` | The same as `event` |
+| `X-HX-Timestamp` | Unix time in seconds |
+| `X-HX-Signature` | `sha256=` and the hex HMAC-SHA256 of `<timestamp>.<raw body>`, keyed with the signing secret |
+
+Every header is also sent under its HyperX RMM 1.x name (`X-HyperX-Event`, `X-HyperX-Signature`, …), so a receiver set up
+before HX RMM 2.0 keeps working. New receivers should read the `X-HX-` names.
 
 Check it before you trust the request, and refuse a timestamp more than five minutes away from your clock:
 

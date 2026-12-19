@@ -142,7 +142,7 @@ function hookForm(hk) {
    const body = {name: f.querySelector('[name=name]').value, url: f.querySelector('[name=url]').value.trim(), enabled: f.querySelector('[name=enabled]').checked,
     events: [...f.querySelectorAll('[data-event]:checked')].map(i => i.dataset.event), scope: readScope(f, 'hook')};
    if (hk) { body.id = hk.id; body.rotate = f.querySelector('[name=rotate]').checked; }
-   act('webhook_save', body, r => { editing = null; if (r.secret) shown = {title: 'Signing secret for ' + r.hook.name, value: r.secret, note: 'Copy it to the receiving service now: it is not shown again. Check X-HyperX-Signature with it.'}; }); }},
+   act('webhook_save', body, r => { editing = null; if (r.secret) shown = {title: 'Signing secret for ' + r.hook.name, value: r.secret, note: 'Copy it to the receiving service now: it is not shown again. Check X-HX-Signature with it.'}; }); }},
   h('h3', {text: hk ? 'Change ' + hk.name : 'New receiver'}),
   h('div', {class: 'ax-grid'},
    h('label', {}, 'Name', h('input', {name: 'name', required: true, maxlength: '48', value: hk ? hk.name : '', spellcheck: 'false'})),
@@ -169,7 +169,7 @@ function hooksPanel() {
    h('button', {type: 'button', class: 'button secondary', text: 'Change', onclick: () => { editing = x.id; render(); }}),
    h('button', {type: 'button', class: 'button secondary', text: 'Delete', onclick: () => { if (confirm('Delete the receiver ' + x.name + '? Events waiting for it are dropped.')) act('webhook_delete', {id: x.id}); }}))));
  const deliveries = (S.deliveries || []).slice(0, 20);
- return [h('div', {class: 'sectionhead'}, h('h2', {text: 'Webhooks'}), h('span', {text: 'Signed JSON to your own services: X-HyperX-Signature = sha256= HMAC-SHA256 of "timestamp.body"'})),
+ return [h('div', {class: 'sectionhead'}, h('h2', {text: 'Webhooks'}), h('span', {text: 'Signed JSON to your own services: X-HX-Signature = sha256= HMAC-SHA256 of "timestamp.body"'})),
   h('div', {class: 'panel tablewrap'}, rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Receiver', 'Events', 'Devices', 'State', 'Last delivery', ''].map(t => h('th', {text: t})))), h('tbody', {}, rows))
    : h('p', {class: 'muted', text: 'No receivers yet.'})),
   h('div', {class: 'panel'}, hookForm(editing ? (S.hooks || []).find(x => x.id === editing) : null)),
