@@ -27,7 +27,7 @@ const METHODS={
 const STEPS=['Method','Package','Deploy','Track'];
 const KEY='hx-deploy-v1';let prefs={};try{const v=JSON.parse(localStorage.getItem(KEY)||'{}');if(v&&typeof v==='object')prefs=v;}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(prefs));}catch{}};
-const GPO_DEFAULTS={server:'FS01',share:'HyperX$',folder:'D:\\Deploy\\HyperX',ou:'OU=Workstations,DC=example,DC=com'};
+const GPO_DEFAULTS={server:'FS01',share:'HXRMM$',folder:'D:\\Deploy\\HXRMM',ou:'OU=Workstations,DC=example,DC=com'};
 let step=1,method=METHODS[prefs.method]?prefs.method:null,intune=prefs.intune==='win32'?'win32':'lob',info=null,enabled=null,loaded=false,downloaded=false,baseline=null,since=null,timer=null,busy=false;
 const gpo=Object.assign({},GPO_DEFAULTS,prefs.gpo||{});
 const q=s=>"'"+String(s).replace(/'/g,"''")+"'";   // a PowerShell single-quoted string
@@ -96,7 +96,7 @@ function stepIntune(){
   {title:'Add a line-of-business app',text:'In the Intune admin center: Apps › Windows › Create (or Add) › App type: Line-of-business app › Select.',extra:[link('https://intune.microsoft.com/#view/Microsoft_Intune_DeviceSettings/AppsWindowsMenu/~/windowsApps','Open Intune › Apps › Windows')]},
   {title:'Upload HX-Agent.msi and fill in the app information',extra:[h('div',{class:'hx-dp-fields'},field('Name','HX RMM Agent'),field('Publisher','HX RMM'),field('App install context','Device'),field('Ignore app version','Yes','The agent updates itself; Intune should not try to.'),field('Command-line arguments','/qn /norestart'))]},
   assign,pre]:[
-  {title:'Wrap the MSI with the Microsoft Win32 Content Prep Tool',text:'Put HX-Agent.msi alone in a folder, then run IntuneWinAppUtil.exe (from Microsoft\'s GitHub). It writes HX-Agent.intunewin.',extra:[code('.\\IntuneWinAppUtil.exe -c C:\\HyperX -s HX-Agent.msi -o C:\\HyperX\\out -q'),link('https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool','Download the Content Prep Tool')]},
+  {title:'Wrap the MSI with the Microsoft Win32 Content Prep Tool',text:'Put HX-Agent.msi alone in a folder, then run IntuneWinAppUtil.exe (from Microsoft\'s GitHub). It writes HX-Agent.intunewin.',extra:[code('.\\IntuneWinAppUtil.exe -c C:\\HXRMM -s HX-Agent.msi -o C:\\HXRMM\\out -q'),link('https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool','Download the Content Prep Tool')]},
   {title:'Add a Windows app (Win32) and upload HX-Agent.intunewin',text:'Apps › Windows › Create › Windows app (Win32). Intune reads most fields from the MSI; check these:',extra:[h('div',{class:'hx-dp-fields'},field('Install command','msiexec /i "HX-Agent.msi" /qn /norestart'),field('Uninstall command',`msiexec /x ${pc()} /qn /norestart`,'Uninstalling removes the agent from the computer.'),field('Install behavior','System'),field('Device restart behavior','No specific action'),field('Detection rule','MSI · product code '+pc()),field('Requirements','64-bit · Windows 10 1809 or later'))]},
   assign,pre];
  return [h('div',{class:'hx-dp-recipe-head'},h('span',{class:'hx-dp-method-icon',tone:METHODS.intune.tone},icon(I.intune)),h('div',{},h('h2',{text:'Deploy with Microsoft Intune'}),h('p',{text:'Intune installs the MSI as SYSTEM on every device in the group, retries failures and reports each install.'}))),sw,recipe(steps)];
